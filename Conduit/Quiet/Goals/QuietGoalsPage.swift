@@ -264,6 +264,7 @@ struct QuietCheckbox: View {
 
 /// The one menu a goal has, in its row and on its page.
 struct QuietGoalActions: View {
+    @EnvironmentObject private var appState: AppState
     let goal: QuietGoal
     let toggle: () -> Void
     let run: () -> Void
@@ -278,6 +279,11 @@ struct QuietGoalActions: View {
                 Button(job.isActive ? "Pause" : "Resume", systemImage: job.isActive ? "pause" : "arrow.clockwise",
                        action: toggle)
             }
+            let isBackground = QuietBackgroundJob.holds(job)
+            Button(isBackground ? "Show in Goals" : "Move to Background",
+                   systemImage: isBackground ? "checkmark.square" : "gearshape") {
+                appState.quietMove(job, toBackground: !isBackground)
+            }
             Button("Delete", systemImage: "trash", role: .destructive, action: delete)
         case .work(let item):
             if !item.sessionID.isEmpty { Button("Open chat", systemImage: "bubble", action: openChat) }
@@ -290,7 +296,7 @@ struct QuietGoalActions: View {
 }
 
 /// A goal by itself: how it goes, and what each run came to.
-private struct QuietGoalDetail: View {
+struct QuietGoalDetail: View {
     let goalID: String
     let kept: QuietGoal
     let openChat: (String) -> Void
@@ -300,7 +306,13 @@ private struct QuietGoalDetail: View {
     @State private var asksDelete = false
     @State private var failed = false
 
-    private var goal: QuietGoal { appState.quietGoals.first { $0.id == goalID } ?? kept }
+    private var goal: QuietGoal {
+        (appState.quietGoals + appState.quietBackgroundJobs).first { $0.id == goalID } ?? kept
+    }
+
+    private var isBackground: Bool {
+        if case .job(let job) = goal.origin { QuietBackgroundJob.holds(job) } else { false }
+    }
 
     var body: some View {
         let goal = goal
@@ -336,7 +348,8 @@ private struct QuietGoalDetail: View {
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
         .task { if case .job(let job) = goal.origin { await appState.loadCronRuns(for: job) } }
-        .confirmationDialog("Delete this goal?", isPresented: $asksDelete, titleVisibility: .visible) {
+        .confirmationDialog(isBackground ? "Delete this job?" : "Delete this goal?",
+                            isPresented: $asksDelete, titleVisibility: .visible) {
             Button("Delete", role: .destructive) {
                 guard case .job(let job) = self.goal.origin else { return }
                 Task { if await appState.deleteCronJob(job) { dismiss() } else { failed = true } }

@@ -4,11 +4,19 @@ import SwiftUI
 struct QuietActivitySheet: View {
     @EnvironmentObject private var appState: AppState
     @Environment(\.dismiss) private var dismiss
+    @State private var showsBackground = false
+    @State private var opened: QuietGoal?
 
     var body: some View {
         let activity = appState.quietActivity
         NavigationStack {
             List {
+                if activity.isEmpty, !activity.background.isEmpty {
+                    Text("Nothing going on")
+                        .foregroundStyle(QuietTheme.textSecondary)
+                        .listRowSeparator(.hidden)
+                        .listRowBackground(Color.clear)
+                }
                 needsYou(activity)
                 now(activity)
                 if !activity.next.isEmpty {
@@ -17,13 +25,14 @@ struct QuietActivitySheet: View {
                 if !activity.done.isEmpty {
                     section("Done") { ForEach(activity.done) { row($0) } }
                 }
+                background(activity.background)
                 waitingMessages
             }
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
             .background(QuietTheme.background)
             .overlay {
-                if activity.isEmpty {
+                if activity.isEmpty, activity.background.isEmpty {
                     if appState.quietJobsFailed {
                         ContentUnavailableView("Couldn't check what's going on", systemImage: "wifi.exclamationmark")
                     } else {
@@ -42,6 +51,14 @@ struct QuietActivitySheet: View {
         .foregroundStyle(QuietTheme.textPrimary)
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
+        .sheet(item: $opened) { goal in
+            QuietGoalDetail(goalID: goal.id, kept: goal) { chat in
+                opened = nil
+                dismiss()
+                QuietChatTrail.shared.willOpen(in: appState)
+                appState.openWorkstream(session: chat, profile: appState.activeProfile)
+            }
+        }
         .task { await appState.loadCronJobs() }
         .task { await appState.refreshNeedsYou() }
         .task { await appState.refreshBotWork(profile: appState.activeProfile) }
@@ -84,6 +101,29 @@ struct QuietActivitySheet: View {
                 }
                 ForEach(activity.now) { row($0) }
             }
+        }
+    }
+
+    /// Folded until asked for: it runs all the time and wants nothing.
+    @ViewBuilder
+    private func background(_ jobs: [QuietGoal]) -> some View {
+        if !jobs.isEmpty {
+            DisclosureGroup(isExpanded: $showsBackground) {
+                ForEach(jobs) { job in
+                    Button { opened = job } label: { rowLabel(title: job.title, detail: job.status, opens: true) }
+                }
+            } label: {
+                HStack {
+                    Text("Background").font(.body)
+                    Spacer(minLength: 0)
+                    Text(jobs.count, format: .number).foregroundStyle(QuietTheme.textSecondary)
+                }
+                .frame(minHeight: 44)
+                .accessibilityElement(children: .combine)
+            }
+            .tint(QuietTheme.textSecondary)
+            .listRowBackground(Color.clear)
+            .listRowSeparatorTint(QuietTheme.separator)
         }
     }
 

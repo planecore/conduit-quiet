@@ -35,7 +35,10 @@ struct QuietActivity: Equatable {
     var now: [Row] = []
     var next: [Row] = []
     var done: [Row] = []
+    /// Upkeep the agent does by itself, apart from the rest.
+    var background: [QuietGoal] = []
 
+    /// Whether there is nothing to say but the upkeep.
     var isEmpty: Bool {
         approvals.isEmpty && waits.isEmpty && !chatIsWorking && now.isEmpty && next.isEmpty && done.isEmpty
     }
@@ -136,8 +139,9 @@ extension AppState {
             waits: QuietActivity.waits(quietWaits, beside: approvals, openChat: activeSessionId),
             chatIsWorking: chatOnScreenIsBusy,
             now: QuietActivity.now(work),
-            next: QuietActivity.next(cronJobs, after: Date()),
-            done: QuietActivity.done(work)
+            next: QuietActivity.next(quietJobs, after: Date()),
+            done: QuietActivity.done(work),
+            background: quietBackgroundJobs
         )
     }
 

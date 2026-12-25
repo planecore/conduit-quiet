@@ -139,7 +139,7 @@ enum QuietGoalTopic: String, CaseIterable, Identifiable {
 
 extension AppState {
     var quietGoals: [QuietGoal] {
-        QuietGoal.all(jobs: cronJobs, work: botWork.snapshot(activeProfile)?.items ?? [])
+        QuietGoal.all(jobs: quietJobs, work: botWork.snapshot(activeProfile)?.items ?? [])
     }
 
     func quietLoadGoals() async {
