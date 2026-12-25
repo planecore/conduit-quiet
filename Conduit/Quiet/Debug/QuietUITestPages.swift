@@ -14,6 +14,7 @@ extension QuietUITestFixture {
         guard isEnabled else { return nil }
         switch UserDefaults.standard.string(forKey: "QUIET_UI_TEST_PLACE") {
         case "library": return .library
+        case "connectors": return .connectors
         case "space": return siteApps?.first.map { .space(QuietSpace($0)) }
         case let name?: return QuietTab(rawValue: name).map(QuietDestination.init)
         case nil: return nil

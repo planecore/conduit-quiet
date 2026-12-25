@@ -1,58 +1,47 @@
 import SwiftUI
 
-/// Quiet's settings. For now, the way into every upstream setting and the
-/// switch back to the full UI; the rest comes with Phase 3.
+/// Quiet's settings: the few things that matter day to day, and the way into
+/// every upstream setting.
 struct QuietSettingsSheet: View {
+    private enum Page: Hashable { case agent, connections, notifications }
+
+    /// Where upstream's Settings opens: its Voice page, or its first one.
+    private enum Upstream: Identifiable {
+        case voice, everything
+        var id: Self { self }
+        var link: ConduitAppLink.SettingsLink? { self == .voice ? .voice : nil }
+    }
+
     @EnvironmentObject private var appState: AppState
     @Environment(\.dismiss) private var dismiss
+    @ObservedObject private var notifications = PushNotificationService.shared
     @AppStorage(QuietPreference.key) private var quietEnabled = QuietPreference.defaultValue
-    @State private var showsEverySetting = false
-    @AppStorage(QuietBrowserAddress.key) private var browserAddress = ""
-    @AppStorage(QuietArtifactSite.addressKey) private var siteAddress = QuietArtifactSite.defaultAddress
+    @State private var path = NavigationPath()
+    @State private var upstream: Upstream?
+    @State private var detail: QuietConnectionDetail?
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             Form {
                 Section {
-                    TextField("Address", text: $siteAddress)
-                        .keyboardType(.URL)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                } header: {
-                    Text("Artifacts site")
-                } footer: {
-                    if QuietArtifactSite.url(siteAddress) == nil {
-                        Text("Needs an address that starts with https.")
-                    } else {
-                        Text("Where the Library's apps come from.")
+                    row { path.append(Page.agent) } label: {
+                        HStack(spacing: 14) {
+                            QuietAgentFace(identity: appState.quietAgentIdentity, diameter: 52).clipShape(Circle())
+                                .accessibilityHidden(true)
+                            Text(verbatim: appState.quietAgentName).font(.title3.weight(.semibold))
+                        }
+                        .padding(.vertical, 4)
                     }
                 }
                 Section {
-                    TextField("Address", text: $browserAddress)
-                        .keyboardType(.URL)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                } header: {
-                    Text("Agent's browser")
-                } footer: {
-                    if browserAddress.isEmpty {
-                        Text("Add the address of Camofox's viewer to watch your agent browse and take over.")
-                    } else if QuietBrowserAddress.url(browserAddress) == nil {
-                        Text("Needs an address that starts with https.")
-                    } else {
-                        Text("Anyone who can open this address can use the browser. Keep it behind a sign-in.")
+                    row { upstream = .voice } label: { label("Voice", symbol: "waveform") } value: { voice }
+                    row { path.append(Page.connections) } label: { label("Connections", symbol: "powerplug.portrait") }
+                    row { path.append(Page.notifications) } label: { label("Notifications", symbol: "bell") } value: {
+                        notifications.isEnabled ? String(localized: "On") : String(localized: "Off")
                     }
                 }
                 Section("Advanced") {
-                    Button {
-                        showsEverySetting = true
-                    } label: {
-                        LabeledContent("All settings") {
-                            Image(systemName: "chevron.forward").font(.footnote.weight(.semibold))
-                        }
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
+                    row { upstream = .everything } label: { Text("All settings") }
                     Toggle("Use full Conduit UI", isOn: Binding(
                         get: { !quietEnabled },
                         set: { full in
@@ -72,8 +61,48 @@ struct QuietSettingsSheet: View {
                     Button("Done") { dismiss() }
                 }
             }
+            .navigationDestination(for: Page.self) { page in
+                switch page {
+                case .agent: QuietAgentForm()
+                case .notifications: QuietNotificationsForm(notifications: .shared)
+                case .connections:
+                    QuietConnectionsForm(phone: appState.phoneSync, health: appState.healthSync,
+                                         location: .shared, detail: $detail)
+                        .navigationTitle("Connections")
+                        .navigationBarTitleDisplayMode(.inline)
+                        .navigationDestination(item: $detail) { QuietConnectionDetailPage(detail: $0) }
+                }
+            }
         }
-        .sheet(isPresented: $showsEverySetting) { QuietUpstreamSettings(link: nil) }
+        .tint(QuietTheme.accent)
+        .sheet(item: $upstream) { QuietUpstreamSettings(link: $0.link) }
+    }
+
+    /// The live voice in use, or nothing for the classic one.
+    private var voice: String {
+        appState.configuredLiveVoiceEngine(profile: appState.activeProfile)?.liveVoiceModeName.displayName ?? ""
+    }
+
+    private func label(_ title: LocalizedStringKey, symbol: String) -> some View {
+        Label { Text(title) } icon: { Image(systemName: symbol).foregroundStyle(QuietTheme.textPrimary) }
+    }
+
+    private func row(open: @escaping () -> Void, @ViewBuilder label: () -> some View,
+                     value: () -> String = { "" }) -> some View {
+        let value = value()
+        return Button(action: open) {
+            LabeledContent {
+                HStack(spacing: 8) {
+                    if !value.isEmpty { Text(verbatim: value) }
+                    Image(systemName: "chevron.forward").font(.footnote.weight(.semibold))
+                }
+                .foregroundStyle(QuietTheme.textSecondary)
+            } label: {
+                label()
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 }
 

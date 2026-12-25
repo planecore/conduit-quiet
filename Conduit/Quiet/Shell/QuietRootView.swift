@@ -460,7 +460,7 @@ struct QuietRootView: View {
             QuietGoalsPage(showsAll: $showsAllGoals, start: { begin($0.starter) }, showChat: showChat)
         case .library:
             QuietLibraryPage(apps: apps, spaces: spaces, open: { open(.space($0)) }, showChat: showChat)
-        case .connectors: QuietUnavailablePage(title: "Connectors", symbol: "powerplug.portrait")
+        case .connectors: QuietConnectorsPage()
         case .space(let space): QuietSpacePage(space: space, spaces: spaces, apps: apps)
         case .channel(let source):
             QuietChannelPage(source: source, open: { appState.openListedSession($0) })

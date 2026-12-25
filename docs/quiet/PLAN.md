@@ -246,3 +246,21 @@ now and then.
 **Library's apps are covers:** a picture of the top of each page, taken on the device by opening the page the way a tap
 would, one at a time and only while Library shows. Taken again when the page changes or after a week, once for light and
 once for dark. The page's own icon stands beside the name and in the sidebar. Everything is kept in the app's caches.
+
+## 11. Decided during Phase 3
+
+- **Settings** is four things: your agent (name and picture), Voice, Connections and Notifications. Advanced holds
+  every upstream setting and the switch to the full Conduit UI. Voice opens upstream's own Voice page, so the provider
+  and its keys, consent and tests stay in one place.
+- **Connections** is one switch for each thing from this iPhone, plus the artifacts site and the browser's address. The
+  sidebar's Connectors page is the same list. A switch calls what upstream's page calls (`turnOnPhoneSync`,
+  `updatePhoneSync`, `turnOnHealthSync`, `LocationSharingController.turnOn` and their opposites), with upstream's own
+  consent sheet the first time and the question about deleting what was sent when it stops. "Details" opens upstream's
+  page for the rest. A switch is off and can't be turned on when the host's plugin doesn't report the capability.
+- **Share sheet** has no switch: it's always there, as upstream has it.
+- **Notifications** can't be turned on while the relay is upstream's, since Apple wouldn't deliver through it to this
+  app. The relay's address is on the same page.
+- **Crash reports** aren't offered in Quiet. They go to upstream's developer, and this isn't their app.
+- **Location Push** is behind `QUIET_LOCATION_PUSH` in `Config/Quiet.xcconfig`, off until Apple approves it: signing
+  fails with an entitlement the team doesn't have. `QUIET_PUSH_ENVIRONMENT` says which of Apple's push servers the
+  build's tokens belong to.

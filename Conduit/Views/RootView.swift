@@ -557,7 +557,7 @@ struct MainView: View {
                 // A newer Conduit plugin for this dashboard's host.
                 NotifierPluginUpdateBanner()
                 // Send the report of a crash or freeze? (CrashReportOffer.swift)
-                CrashReportBanner()
+                if !QuietPreference.isOn { CrashReportBanner() } // QUIET: its reports go to upstream's developer
                 // Another chat started waiting on the user (NeedsYou.swift);
                 // a call's screen shows it over the call.
                 if !appState.isVoiceCallScreenPresented {

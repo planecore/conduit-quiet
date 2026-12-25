@@ -56,6 +56,16 @@ extension AppState {
         quietMainBot?.displayLabel ?? profileDisplayName(activeProfile)
     }
 
+    /// The agent's face, whichever chat is open.
+    var quietAgentIdentity: ConversationAgentIdentity {
+        guard let bot = quietMainBot else {
+            return .workspace(name: quietAgentName, photoURL: profileAvatarURL(for: activeProfile), profile: activeProfile)
+        }
+        return ConversationAgentIdentity(name: bot.displayLabel, photoURL: nil, botFace: .init(
+            name: bot.name, colorString: bot.shownColor, image: botAvatarImage(for: bot), starterFace: bot.starterFace
+        ))
+    }
+
     func quietListedSession(_ id: String) -> SessionSummary? {
         chatListRows.sessions.first { $0.id == id }
     }

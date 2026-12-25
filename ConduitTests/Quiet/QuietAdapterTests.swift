@@ -244,4 +244,40 @@ final class QuietAdapterTests: XCTestCase {
         XCTAssertTrue(page.hasPrefix("https://browser.example.com/vnc.html?"))
         XCTAssertTrue(page.contains("view_only=true"))
     }
+
+    // MARK: Connections
+
+    func testASwitchChangesOnlyItsOwnChoice() {
+        var before = PhoneSyncPreferences(calendar: .readOnly, reminders: true)
+        before.details = true
+        before.voiceReaders = ["grok-live"]
+        for share in QuietPhoneShare.allCases {
+            let on = share.set(true, in: before)
+            XCTAssertTrue(share.isOn(in: on), share.rawValue)
+            let off = share.set(false, in: on)
+            XCTAssertFalse(share.isOn(in: off), share.rawValue)
+            for other in QuietPhoneShare.allCases where other != share {
+                XCTAssertEqual(other.isOn(in: on), other.isOn(in: before), "\(share) moved \(other)")
+                XCTAssertEqual(other.isOn(in: off), other.isOn(in: before), "\(share) moved \(other)")
+            }
+            XCTAssertEqual(on.voiceReaders, before.voiceReaders)
+            XCTAssertTrue(on.details)
+        }
+    }
+
+    func testTheCalendarKeepsItsLevelAndTheLastSwitchLeavesNothingShared() {
+        let readOnly = PhoneSyncPreferences(calendar: .readOnly)
+        XCTAssertEqual(QuietPhoneShare.calendar.set(true, in: readOnly).calendar, .readOnly)
+        XCTAssertEqual(QuietPhoneShare.calendar.set(true, in: PhoneSyncPreferences()).calendar, .full)
+        XCTAssertFalse(QuietPhoneShare.calendar.set(false, in: readOnly).sharesAnything)
+    }
+
+    func testUpstreamsRelayIsOnlyForUpstreamsApp() {
+        let own = "com.example.quiet"
+        XCTAssertTrue(QuietNotificationsForm.canDeliver(savedRelay: "https://push.example.com", bundleID: own))
+        XCTAssertFalse(QuietNotificationsForm.canDeliver(
+            savedRelay: PushNotificationService.upstreamRelayURL.absoluteString, bundleID: own
+        ))
+        XCTAssertTrue(QuietNotificationsForm.canDeliver(savedRelay: "", bundleID: QuietAppIdentity.upstreamBundleID))
+    }
 }

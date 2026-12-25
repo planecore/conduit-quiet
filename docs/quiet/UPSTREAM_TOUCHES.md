@@ -12,7 +12,7 @@ List them again after a merge:
 
 | File | Change |
 | --- | --- |
-| `Conduit/Views/RootView.swift` | `QuietRootView` in place of `V2Shell`; the older drawer shell's handlers stay off |
+| `Conduit/Views/RootView.swift` | `QuietRootView` in place of `V2Shell`; the older drawer shell's handlers stay off; upstream's crash-report offer stays off |
 | `Conduit/ConduitApp.swift` | Quiet's accent instead of the saved one, which is never written |
 | `Conduit/Theme.swift` | A flat backdrop, with nothing drifting; `conduitAttention` and the fallback accent are Quiet's |
 | `Conduit/Cards/RichChartView.swift`, `Conduit/Cards/RichInfoCardViews.swift` | A chart's palette and the heat scale name the system's orange (see below) |

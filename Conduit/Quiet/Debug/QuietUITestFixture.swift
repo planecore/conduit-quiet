@@ -26,6 +26,9 @@ enum QuietUITestFixture {
     /// Ends the main chat on a question with choices.
     static let questionArgument = "-QUIET_UI_TEST_QUESTION"
 
+    /// Lets Connections' switches be turned on, as a host that serves them does.
+    static let bridgesArgument = "-QUIET_UI_TEST_BRIDGES"
+
     /// Ends the main chat on a turn that used the browser.
     static let browserArgument = "-QUIET_UI_TEST_BROWSER"
 
@@ -96,6 +99,15 @@ enum QuietUITestFixture {
         appState.isConnected = true
         owner.appState = appState
         addPages(to: appState)
+        if ProcessInfo.processInfo.arguments.contains(bridgesArgument) {
+            var plugin = NotifierPluginStatus(state: .reported(
+                version: nil,
+                capabilities: Set(NotifierPluginStatus.usedCapabilities + QuietPhoneShare.allCases.map(\.capability)
+                    + [AppState.healthSyncCapability, LocationSharingController.capability])
+            ))
+            plugin.asksToUpdate = false
+            appState.notifierPlugin = plugin
+        }
         Task { await appState.refreshBotRoster() }
         return appState
     }
