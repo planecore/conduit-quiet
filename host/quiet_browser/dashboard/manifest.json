@@ -1,0 +1,9 @@
+{
+  "name": "quiet_browser",
+  "label": "Quiet browser",
+  "description": "Fits the agent's browser page to the phone's screen",
+  "version": "0.1.0",
+  "tab": { "path": "/quiet_browser", "hidden": true },
+  "entry": "dist/index.js",
+  "api": "plugin_api.py"
+}
