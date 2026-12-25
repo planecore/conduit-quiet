@@ -341,10 +341,7 @@ struct QuietRootView: View {
     private func tabButtons(_ tab: QuietTab, layout: QuietLayout) -> some ToolbarContent {
         ToolbarItem(placement: .topBarLeading) { sidebarButton(layout) }
         if tab == .chat {
-            ToolbarItemGroup(placement: .topBarTrailing) {
-                QuietActivityButton { sheet = .activity }
-                V2VoiceButton(context: .conversation, style: .toolbar)
-            }
+            ToolbarItem(placement: .topBarTrailing) { V2VoiceButton(context: .conversation, style: .toolbar) }
         } else if tab == .feed || tab == .goals {
             ToolbarItem(placement: .topBarTrailing) { contextButton(QuietDestination(tab)) }
         }
@@ -463,9 +460,6 @@ struct QuietRootView: View {
         .toolbarBackground(.hidden, for: .navigationBar)
         .toolbarVisibility(.hidden, for: .tabBar)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) { QuietActivityButton { sheet = .activity } }
-            // Apart in a Duo's strip, as on the chat below.
-            if layout.isDuo, #available(iOS 26, *) { ToolbarSpacer(.fixed, placement: .topBarTrailing) }
             ToolbarItem(placement: .topBarTrailing) { V2VoiceButton(context: .conversation, style: .toolbar) }
         }
     }
@@ -491,10 +485,6 @@ struct QuietRootView: View {
                     if #available(iOS 26, *) { ToolbarSpacer(.fixed, placement: .topBarTrailing) }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
-                    QuietActivityButton { sheet = .activity }.modifier(QuietDimsBesideDrawer(drawer: drawer))
-                }
-                if #available(iOS 26, *) { ToolbarSpacer(.fixed, placement: .topBarTrailing) }
-                ToolbarItem(placement: .topBarTrailing) {
                     V2VoiceButton(context: .conversation, style: .toolbar).modifier(QuietDimsBesideDrawer(drawer: drawer))
                 }
             } else if destination.hasContextButton {
@@ -516,7 +506,6 @@ struct QuietRootView: View {
             QuietRailCircle { sidebarButton(layout) }
             if destination == .chat {
                 if layout.isOpen, !trail.stops.isEmpty { QuietRailCircle { backButton } }
-                QuietRailCircle { QuietActivityButton { sheet = .activity } }
                 QuietRailCircle { V2VoiceButton(context: .conversation, style: .capsule) }
             } else if destination.hasContextButton {
                 QuietRailCircle { contextButton(destination) }

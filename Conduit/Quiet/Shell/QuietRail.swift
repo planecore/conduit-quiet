@@ -31,15 +31,6 @@ struct QuietSidebarButton: View {
     }
 }
 
-struct QuietActivityButton: View {
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) { Image(systemName: "checklist") }
-            .accessibilityLabel(Text("Activity"))
-    }
-}
-
 /// One floating control of the rail where no system strip draws it.
 struct QuietRailCircle<Content: View>: View {
     @ViewBuilder let content: Content
