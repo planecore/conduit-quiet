@@ -34,10 +34,14 @@ git fetch --quiet upstream main || fail "Couldn't reach upstream."
 
 branch=$(git branch --show-current)
 new=$(git rev-list --count HEAD..upstream/main)
-if (( new == 0 )); then say "Already has everything in upstream/main."; exit 0; fi
-say "$new new upstream commits for ${branch:-this checkout}:"
-git log --no-decorate --format='  %h %s' HEAD..upstream/main | head -20
-(( new > 20 )) && say "  … and $(( new - 20 )) more"
+if (( new == 0 )); then
+  say "Already has everything in upstream/main."
+  [[ $mode == check ]] && exit 0
+else
+  say "$new new upstream commits for ${branch:-this checkout}:"
+  git log --no-decorate --format='  %h %s' HEAD..upstream/main | head -20
+  (( new > 20 )) && say "  … and $(( new - 20 )) more"
+fi
 
 # Says for each conflicting file whether Quiet edits it on purpose.
 report() {
@@ -62,27 +66,31 @@ if [[ $mode == check ]]; then
   exit 2
 fi
 
-[[ -n $branch ]] || fail "Check out a branch first (quiet/main)."
-[[ $branch == main ]] && fail "This is main, not Quiet's branch."
-[[ -z $(git status --porcelain --untracked-files=no) ]] || fail "Commit your changes first."
+# Nothing to merge still generates and builds: that is the second run, after
+# a conflict was settled.
+if (( new > 0 )); then
+  [[ -n $branch ]] || fail "Check out a branch first (quiet/main)."
+  [[ $branch == main ]] && fail "This is main, not Quiet's branch."
+  [[ -z $(git status --porcelain --untracked-files=no) ]] || fail "Commit your changes first."
 
-before=$(git rev-parse HEAD)
-if ! git merge --no-edit upstream/main >/dev/null 2>&1; then
-  conflicts=(${(f)"$(git diff --name-only --diff-filter=U)"})
-  (( $#conflicts )) || fail "The merge didn't start: run git merge upstream/main to see why."
-  say "Conflicts in:"
-  report $conflicts
-  say "Fix them, git add, git commit, then run this again to build."
-  say "Or git merge --abort."
-  exit 2
+  before=$(git rev-parse HEAD)
+  if ! git merge --no-edit upstream/main >/dev/null 2>&1; then
+    conflicts=(${(f)"$(git diff --name-only --diff-filter=U)"})
+    (( $#conflicts )) || fail "The merge didn't start: run git merge upstream/main to see why."
+    say "Conflicts in:"
+    report $conflicts
+    say "Fix them, git add, git commit, then run this again to build."
+    say "Or git merge --abort."
+    exit 2
+  fi
+  say "Merged. To undo: git reset --keep ${before[1,10]}"
+
+  # Quiet's hooks that a clean merge could still have dropped.
+  for file in $(git grep -l 'QUIET' "$before" -- ':!Conduit/Quiet' ':!docs' ':!ConduitTests/Quiet' ':!scripts/quiet-sync-upstream.sh' | cut -d: -f2-); do
+    was=$(git show "$before:$file" | grep -c QUIET); now=$(grep -c QUIET "$file" 2>/dev/null || true)
+    (( ${now:-0} < was )) && say "  Look at $file: it had $was QUIET marks and has ${now:-0}."
+  done
 fi
-say "Merged. To undo: git reset --keep ${before[1,10]}"
-
-# Quiet's hooks that a clean merge could still have dropped.
-for file in $(git grep -l 'QUIET' "$before" -- ':!Conduit/Quiet' ':!docs' ':!ConduitTests/Quiet' ':!scripts/quiet-sync-upstream.sh' | cut -d: -f2-); do
-  was=$(git show "$before:$file" | grep -c QUIET); now=$(grep -c QUIET "$file" 2>/dev/null || true)
-  (( ${now:-0} < was )) && say "  Look at $file: it had $was QUIET marks and has ${now:-0}."
-done
 
 command -v xcodegen >/dev/null || fail "xcodegen is missing: brew install xcodegen"
 xcodegen generate --spec project.quiet.yml --quiet || fail "xcodegen failed."
