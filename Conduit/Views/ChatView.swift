@@ -1708,8 +1708,12 @@ struct MessageBubble: View, Equatable {
     private func workResult(_ note: WorkResultNote) -> some View {
         let split = BotWorkLinks.split(note.body, kept: keptWorkLinkURL)
         return VStack(alignment: .leading, spacing: 8) {
+            if QuietPreference.isOn { // QUIET: said by the agent
+                QuietWorkResult(ref: note.ref, text: split?.text ?? note.body, gatewayResolver: gatewayResolver)
+            } else {
             WorkResultCard(ref: note.ref, text: split?.text ?? note.body, timestamp: message.timestamp,
                            gatewayResolver: gatewayResolver, disclosureID: message.id)
+            }
             ForEach(split?.links ?? [], id: \.ref) { written in
                 workLinkCard(written)
                     .frame(maxWidth: 560, alignment: .leading)
@@ -1906,7 +1910,8 @@ struct MessageBubble: View, Equatable {
             } else if let report = message.delegationReport {
                 // Background agents finished: each one's result a tap away
                 // (issue 1553).
-                DelegationReportCard(message: message, report: report)
+                if QuietPreference.isOn { QuietDelegationRow(message: message, report: report) } // QUIET
+                else { DelegationReportCard(message: message, report: report) }
             } else if let report = CronBotChatReport.parse(message.content) {
                 // A cron job's report the bot wasn't asked to act on: the
                 // report itself, not a system line (cron_bot_chat).
@@ -1925,7 +1930,9 @@ struct MessageBubble: View, Equatable {
                 // brought here (Edit Bot > Events), notice or turn.
                 ConnectorEventCard(event: event, timestamp: message.timestamp, disclosureID: message.id)
             } else if let review = message.review ?? MessageNormalizer.reviewActivity(fromText: message.content) {
-                if let reviewRun, reviewRun.run.count >= 2, reviewRun.index == 0, let disclosure = rowDisclosure {
+                if QuietPreference.isOn { // QUIET
+                    QuietReviewMessage(review: review, timestamp: message.timestamp, placement: reviewRun)
+                } else if let reviewRun, reviewRun.run.count >= 2, reviewRun.index == 0, let disclosure = rowDisclosure {
                     ReviewRunCard(run: reviewRun.run, disclosure: disclosure, toggles: disclosure.groupToggles) {
                         ReviewSummaryCard(activity: review, timestamp: message.timestamp)
                     }
@@ -1935,11 +1942,13 @@ struct MessageBubble: View, Equatable {
             } else if let modelChange = MessageNormalizer.modelChangeActivity(
                 fromText: message.rawContent ?? message.content
             ) {
-                ModelChangeSummaryCard(
+                if QuietPreference.isOn { // QUIET
+                    QuietSystemLine(text: AppLocalization.string("Model has been changed to \(modelChange.provider)/\(modelChange.model)", table: .chat))
+                } else { ModelChangeSummaryCard(
                     model: modelChange.model,
                     provider: modelChange.provider,
                     timestamp: message.timestamp
-                )
+                ) }
             } else {
                 SystemBubble(message: message)
             }
@@ -4484,6 +4493,7 @@ struct ThinkingCard: View {
 
     var body: some View {
         if rowState.displayPreferences.showReasoning || shownAnyway, !message.content.isEmpty {
+            if QuietPreference.isOn { QuietThoughtRow(message: message, isStreaming: streaming) } else { // QUIET: a small line
             SettledThinkingCardContent(
                 message: message,
                 sizeCategory: sizeCategory,
@@ -4493,6 +4503,7 @@ struct ThinkingCard: View {
                 streaming: streaming
             )
             .equatable()
+            }
         }
     }
 }
@@ -4940,13 +4951,17 @@ struct ToolCard: View {
 
     var body: some View {
         if rowState.displayPreferences.showToolProgress, message.tool != nil {
+            let label = ChatStepLabel(
+                toolName: message.tool?.name ?? "",
+                input: message.tool?.input,
+                catalog: rowState.toolCatalog
+            )
+            if QuietPreference.isOn { // QUIET: a small line
+                QuietToolRow(message: message, label: label, gatewayResolver: gatewayMediaFiles ?? appState.chatMediaResolver)
+            } else {
             SettledToolCardContent(
                 message: message,
-                label: ChatStepLabel(
-                    toolName: message.tool?.name ?? "",
-                    input: message.tool?.input,
-                    catalog: rowState.toolCatalog
-                ),
+                label: label,
                 expandToolsByDefault: rowState.displayPreferences.expandToolsByDefault,
                 sizeCategory: sizeCategory,
                 grouped: grouped,
@@ -4954,6 +4969,7 @@ struct ToolCard: View {
                 gatewayResolver: gatewayMediaFiles ?? appState.chatMediaResolver
             )
             .equatable()
+            }
         }
     }
 

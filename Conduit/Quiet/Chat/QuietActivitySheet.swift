@@ -122,6 +122,7 @@ struct QuietActivitySheet: View {
         if let chatID = row.chatID {
             Button {
                 dismiss()
+                if chatID != appState.activeSessionId { QuietChatTrail.shared.willOpen(in: appState) }
                 appState.requestOpenSession(chatID)
             } label: { rowLabel(title: row.title, detail: row.detail, opens: true) }
         } else {

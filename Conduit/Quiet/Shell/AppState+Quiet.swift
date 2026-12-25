@@ -28,6 +28,30 @@ extension AppState {
         }
     }
 
+    /// Every agent Hermes has, in the order of its own list; none when
+    /// there is only one to talk to.
+    var quietAgents: [QuietSidebarContent.Agent] {
+        let bots = shownBotRoster.filter { !$0.isHiddenByMeta || Self.profilesMatch($0.name, activeProfile) }
+        guard bots.count > 1 else { return [] }
+        return bots.map { bot in
+            .init(id: bot.name, title: bot.displayLabel, isCurrent: Self.profilesMatch(bot.name, activeProfile),
+                  isUnread: isBotChatUnread(bot))
+        }
+    }
+
+    /// Moves all of Quiet to another agent, on its main chat. As upstream's
+    /// own switches do, it waits for a call to end.
+    func quietSwitchAgent(to name: String) {
+        guard !Self.profilesMatch(name, activeProfile) else { return openQuietMainChat() }
+        let refusal = String(localized: "End the call to switch agents.")
+        guard !isCallEndingProfileSwitch else { return showSessionMutationNotice(refusal) }
+        let seen = chatViewportTransitionGeneration
+        Task {
+            guard await switchProfile(to: name, reusing: nil, refusingCallsWith: refusal, navigationSeenAt: seen) else { return }
+            openQuietMainChat()
+        }
+    }
+
     var quietSidebarContent: QuietSidebarContent {
         let listed = chatListRows.sessions
         let listedIDs = Set(listed.flatMap(\.nestingIDs))
@@ -43,6 +67,7 @@ extension AppState {
         )
         return QuietSidebarContent(
             agentName: quietAgentName,
+            agents: quietAgents,
             mainChatIsOpen: quietMainChatIsOpen,
             mainChatIsUnread: quietMainBot.map { self.isBotChatUnread($0) } ?? false,
             channels: rows.channels,

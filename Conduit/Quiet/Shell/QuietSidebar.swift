@@ -19,7 +19,9 @@ struct QuietSidebar: View {
         var delete: (String) -> Void
         var settings: () -> Void
         var search: () -> Void
-        var compose: () -> Void
+        /// With this agent, or the current one.
+        var compose: (String?) -> Void
+        var switchAgent: (String) -> Void
         var createSpace: () -> Void
     }
 
@@ -58,18 +60,6 @@ struct QuietSidebar: View {
                 }
                 row(isSelected: false, action: actions.createSpace) {
                     rowLabel(Text("Create a space"), symbol: "plus.square", isQuiet: true)
-                }
-                if !content.channels.isEmpty {
-                    divider
-                    header("Channels")
-                    ForEach(content.channels) { channel in
-                        row(isSelected: destination == .channel(channel.source)) {
-                            actions.open(.channel(channel.source))
-                        } label: {
-                            rowLabel(Text(verbatim: channel.source.label), symbol: channel.source.iconName,
-                                     isUnread: channel.isUnread)
-                        }
-                    }
                 }
                 if !content.sideChats.isEmpty {
                     divider
@@ -217,18 +207,52 @@ struct QuietSidebar: View {
 
     // MARK: Bars the list scrolls under
 
+    /// The agent's name; with more than one agent, the way to the others.
+    @ViewBuilder
+    private var name: some View {
+        let name = Text(verbatim: content.agentName).font(.title2.bold()).lineLimit(1)
+        if content.agents.isEmpty {
+            name.accessibilityAddTraits(.isHeader)
+        } else {
+            Menu {
+                Picker("Agent", selection: Binding(
+                    get: { content.agents.first(where: \.isCurrent)?.id },
+                    set: { if let id = $0 { actions.switchAgent(id) } }
+                )) {
+                    ForEach(content.agents) { agent in
+                        Label {
+                            Text(verbatim: agent.title)
+                        } icon: {
+                            if agent.isUnread { Image(systemName: "circle.fill").accessibilityLabel(Text("Unread")) }
+                        }
+                        .tag(Optional(agent.id))
+                    }
+                }
+            } label: {
+                HStack(spacing: 6) {
+                    name
+                    Image(systemName: "chevron.down")
+                        .font(.footnote.weight(.bold))
+                        .foregroundStyle(QuietTheme.textSecondary)
+                        .accessibilityHidden(true)
+                    if content.agents.contains(where: { $0.isUnread && !$0.isCurrent }) { unreadDot }
+                }
+                .contentShape(Rectangle())
+            }
+            .menuOrder(.fixed)
+            .accessibilityHint(Text("Switches agents"))
+        }
+    }
+
     private var title: some View {
-        Text(verbatim: content.agentName)
-            .font(.title2.bold())
+        name
             .foregroundStyle(QuietTheme.textPrimary)
-            .lineLimit(1)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 24)
             // An iPad's clock stands right above the name.
             .padding(.top, UIDevice.current.userInterfaceIdiom == .pad ? 16 : 4 + lift)
             .padding(.bottom, 18)
             .background { QuietScrollFade(edge: .top) }
-            .accessibilityAddTraits(.isHeader)
     }
 
     private var bottomBar: some View {
@@ -245,13 +269,36 @@ struct QuietSidebar: View {
             }
             .buttonStyle(.plain)
             .quietGlass(in: Capsule())
-            barButton("New side chat", symbol: "square.and.pencil", action: actions.compose)
+            compose
         }
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         .padding(.horizontal, 20)
         .padding(.top, 20)
         .padding(.bottom, foot)
         .background { QuietScrollFade(edge: .bottom) }
+    }
+
+    /// A new chat with the agent in use; held, with any of them.
+    @ViewBuilder
+    private var compose: some View {
+        if content.agents.isEmpty {
+            barButton("New side chat", symbol: "square.and.pencil") { actions.compose(nil) }
+        } else {
+            Menu {
+                Section("New chat with") {
+                    ForEach(content.agents) { agent in
+                        Button { actions.compose(agent.id) } label: { Text(verbatim: agent.title) }
+                    }
+                }
+            } label: {
+                QuietRailCircle { Image(systemName: "square.and.pencil") }
+            } primaryAction: {
+                actions.compose(nil)
+            }
+            .buttonStyle(.plain)
+            .menuOrder(.fixed)
+            .accessibilityLabel(Text("New side chat"))
+        }
     }
 
     private func barButton(_ title: LocalizedStringKey, symbol: String, action: @escaping () -> Void) -> some View {

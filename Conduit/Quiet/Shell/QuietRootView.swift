@@ -5,6 +5,7 @@ import SwiftUI
 struct QuietRootView: View {
     @EnvironmentObject private var appState: AppState
     @StateObject private var model = QuietShellModel()
+    @ObservedObject private var trail = QuietChatTrail.shared
 
     @State private var destination = QuietDestination.chat
     /// The tab a page without one of its own opens over (regular iPhone).
@@ -68,6 +69,9 @@ struct QuietRootView: View {
                             .toolbarBackground(.hidden, for: .navigationBar)
                             .toolbar(layout.isDuo ? .visible : .hidden, for: .navigationBar)
                             .toolbar { stripButtons(layout) }
+                            .modifier(QuietChatPush(depth: 0, isEnabled: layout.isDuo && !layout.isOpen) { depth in
+                                pushedChat(layout, window: proxy, depth: depth)
+                            })
                     }
                 }
             }
@@ -109,11 +113,19 @@ struct QuietRootView: View {
             landOnMainChat()
         }
         .onAppear { model.follow(appState) }
+        .onChange(of: appState.activeSessionId) { _, id in trail.chatChanged(to: id) }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+            Task { await appState.quietRefreshEveryone() }
+        }
         .sheet(item: $sheet) { sheet in
             switch sheet {
             case .activity: QuietActivitySheet()
             case .search: QuietSearchSheet(chats: model.sidebar.sideChats, open: openChat)
-            case .settings: QuietSettingsSheet()
+            case .settings:
+                QuietSettingsSheet(channels: model.sidebar.channels) { chat in
+                    open(.chat)
+                    appState.openListedSession(chat)
+                }
             case .feedPrompt: QuietFeedPromptEditor(model: feed.digest)
             case .upstreamSettings(let link): QuietUpstreamSettings(link: link)
             }
@@ -207,7 +219,7 @@ struct QuietRootView: View {
             // its draft and its scroll position.
             Group {
                 if layout.isDuo {
-                    duoTabs(leading: sidebarWidth, isUpright: layout.isUpright)
+                    duoTabs(leading: sidebarWidth, isUpright: layout.isUpright, isOpen: layout.isOpen)
                 } else {
                     page.padding(.leading, sidebarWidth)
                 }
@@ -247,7 +259,7 @@ struct QuietRootView: View {
     /// its draft and its scroll position. It always spans the window, with the
     /// pages making room for the sidebar: iOS drops the tab bar from the strip
     /// when the tab view changes width.
-    private func duoTabs(leading: CGFloat, isUpright: Bool) -> some View {
+    private func duoTabs(leading: CGFloat, isUpright: Bool, isOpen: Bool) -> some View {
         TabView(selection: tabSelection) {
             ForEach(QuietTab.allCases) { tab in
                 Tab(value: tab) {
@@ -255,8 +267,10 @@ struct QuietRootView: View {
                     ZStack {
                         Group {
                             if tab == .chat {
-                                QuietChatPage(header: model.header, showActivity: { sheet = .activity },
-                                              lift: isUpright ? QuietAvatarHeader.uprightLift : 4)
+                                QuietChatStep(depth: 0, slides: isOpen) {
+                                    QuietChatPage(header: model.header, showActivity: { sheet = .activity },
+                                                  lift: isUpright ? QuietAvatarHeader.uprightLift : 4)
+                                }
                             } else {
                                 underHeader(QuietDestination(tab), lift: isUpright ? QuietAvatarHeader.uprightLift : 4)
                             }
@@ -301,6 +315,9 @@ struct QuietRootView: View {
                         tabRoot(tab)
                             .background(QuietTheme.background.ignoresSafeArea())
                             .toolbar { tabButtons(tab, layout: layout) }
+                            .modifier(QuietChatPush(depth: 0, isEnabled: tab == .chat) { depth in
+                                pushedChat(layout, window: window, depth: depth)
+                            })
                             .navigationDestination(item: pushed(on: tab)) { place in
                                 otherPage(place)
                                     .background(QuietTheme.background.ignoresSafeArea())
@@ -321,9 +338,11 @@ struct QuietRootView: View {
     @ViewBuilder
     private func tabRoot(_ tab: QuietTab) -> some View {
         if tab == .chat {
-            QuietChatPage(header: model.header, showActivity: { sheet = .activity },
-                          lift: QuietAvatarHeader.navigationBarLift)
-                .navigationBarTitleDisplayMode(.inline)
+            QuietChatStep(depth: 0, slides: false) {
+                QuietChatPage(header: model.header, showActivity: { sheet = .activity },
+                              lift: QuietAvatarHeader.navigationBarLift)
+            }
+            .navigationBarTitleDisplayMode(.inline)
         } else {
             otherPage(QuietDestination(tab))
                 .navigationBarTitleDisplayMode(.inline)
@@ -426,7 +445,9 @@ struct QuietRootView: View {
         ZStack {
             // Kept mounted under every other page: its transcript is the
             // most expensive thing here to build again.
-            QuietChatPage(header: model.header, showActivity: { sheet = .activity })
+            QuietChatStep(depth: 0, slides: true) {
+                QuietChatPage(header: model.header, showActivity: { sheet = .activity })
+            }
                 .opacity(destination == .chat ? 1 : 0)
                 .allowsHitTesting(destination == .chat)
                 .accessibilityHidden(destination != .chat)
@@ -462,9 +483,35 @@ struct QuietRootView: View {
             QuietLibraryPage(apps: apps, spaces: spaces, open: { open(.space($0)) }, showChat: showChat)
         case .connectors: QuietConnectorsPage()
         case .space(let space): QuietSpacePage(space: space, spaces: spaces, apps: apps)
-        case .channel(let source):
-            QuietChannelPage(source: source, open: { appState.openListedSession($0) })
         }
+    }
+
+    /// A work's chat over the chat it was opened from, with the system's
+    /// own Back and swipe.
+    private func pushedChat(_ layout: QuietLayout, window: GeometryProxy, depth: Int) -> some View {
+        QuietChatStep(depth: depth, slides: false) {
+            QuietChatPage(header: model.header, showActivity: { sheet = .activity },
+                          lift: layout.usesTabBar ? QuietAvatarHeader.navigationBarLift
+                              : layout.isUpright ? QuietAvatarHeader.uprightLift : 4)
+        }
+        .environment(\.quietComposerFoot, QuietComposerMetrics.composerFoot(safeArea: window.safeAreaInsets.bottom))
+        .modifier(shellContext(layout, window: window, leadingInset: window.safeAreaInsets.leading))
+        .background(QuietTheme.background.ignoresSafeArea())
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(.hidden, for: .navigationBar)
+        .toolbarVisibility(.hidden, for: .tabBar)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) { QuietActivityButton { sheet = .activity } }
+            // Apart in a Duo's strip, as on the chat below.
+            if layout.isDuo, #available(iOS 26, *) { ToolbarSpacer(.fixed, placement: .topBarTrailing) }
+            ToolbarItem(placement: .topBarTrailing) { V2VoiceButton(context: .conversation, style: .toolbar) }
+        }
+    }
+
+    /// Back, where the chat's own column slides.
+    private var backButton: some View {
+        Button("Back", systemImage: "chevron.backward") { trail.goBack(to: trail.stops.count - 1, in: appState) }
+            .labelStyle(.iconOnly)
     }
 
     // MARK: Rail
@@ -477,6 +524,10 @@ struct QuietRootView: View {
             ToolbarItem(placement: layout.isUpright ? .topBarLeading : .topBarTrailing) { sidebarButton(layout) }
             if #available(iOS 26, *) { ToolbarSpacer(.fixed, placement: .topBarTrailing) }
             if destination == .chat {
+                if layout.isOpen, !trail.stops.isEmpty {
+                    ToolbarItem(placement: .topBarTrailing) { backButton }
+                    if #available(iOS 26, *) { ToolbarSpacer(.fixed, placement: .topBarTrailing) }
+                }
                 ToolbarItem(placement: .topBarTrailing) { QuietActivityButton { sheet = .activity } }
                 if #available(iOS 26, *) { ToolbarSpacer(.fixed, placement: .topBarTrailing) }
                 ToolbarItem(placement: .topBarTrailing) {
@@ -496,6 +547,7 @@ struct QuietRootView: View {
         VStack(spacing: QuietTheme.controlGap) {
             QuietRailCircle { sidebarButton(layout) }
             if destination == .chat {
+                if layout.isOpen, !trail.stops.isEmpty { QuietRailCircle { backButton } }
                 QuietRailCircle { QuietActivityButton { sheet = .activity } }
                 QuietRailCircle { V2VoiceButton(context: .conversation, style: .capsule) }
             } else if destination.hasContextButton {
@@ -567,6 +619,7 @@ struct QuietRootView: View {
 
     private func open(_ next: QuietDestination) {
         hasLanded = true
+        if next != .chat { trail.clear() }
         withAnimation(motion) {
             destination = next
             drawerIsOpen = false
@@ -578,15 +631,18 @@ struct QuietRootView: View {
 
     /// A new side chat with these words waiting in the composer.
     private func begin(_ words: String) {
+        trail.clear()
         Task { await appState.quietStartChat(words, showChat: showChat) }
     }
 
     private func openMainChat() {
+        trail.clear()
         open(.chat)
         appState.openQuietMainChat()
     }
 
     private func openChat(_ id: String) {
+        trail.clear()
         open(.chat)
         if let session = appState.quietListedSession(id) {
             appState.openListedSession(session)
@@ -627,9 +683,15 @@ struct QuietRootView: View {
                 delete: { id in chatPendingDeletion = appState.quietListedSession(id) },
                 settings: { sheet = .settings },
                 search: { sheet = .search },
-                compose: {
+                compose: { agent in
+                    trail.clear()
                     open(.chat)
-                    appState.startNewChat()
+                    if let agent { appState.startNewChat(inProfile: agent) } else { appState.startNewChat() }
+                },
+                switchAgent: { agent in
+                    trail.clear()
+                    open(.chat)
+                    appState.quietSwitchAgent(to: agent)
                 },
                 createSpace: { begin(String(localized: "Build me a page I can open here. It should show ")) }
             ),

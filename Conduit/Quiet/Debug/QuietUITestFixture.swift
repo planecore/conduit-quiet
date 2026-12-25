@@ -34,6 +34,7 @@ enum QuietUITestFixture {
 
     private static var browses: Bool { ProcessInfo.processInfo.arguments.contains(browserArgument) }
     private static var asks: Bool { ProcessInfo.processInfo.arguments.contains(questionArgument) }
+    private static var showsSteps: Bool { ProcessInfo.processInfo.arguments.contains("-QUIET_UI_TEST_STEPS") }
     private static var isWorking: Bool { ProcessInfo.processInfo.arguments.contains(workingArgument) }
 
     static func createAppStateIfEnabled() -> AppState? {
@@ -45,7 +46,7 @@ enum QuietUITestFixture {
         defaults.set([profile], forKey: "conduit.knownProfiles.v1")
 
         let sessions = sideChats
-        let transcripts = [mainChat: mainMessages + (browses ? browsing : isWorking ? [approval] : asks ? [question] : [])]
+        let transcripts = [mainChat: mainMessages + (showsSteps ? steps : browses ? browsing : isWorking ? [approval] : asks ? [question] : [])]
         var operations = ChatResumeLifecycleOperations(
             loadCatalog: { _, _ in sessions },
             openSessionWithProfile: { _, id, _, _ in
@@ -121,7 +122,10 @@ enum QuietUITestFixture {
         "display_name": .string("Juniper"),
         "is_default": .bool(true),
         "canonical_session": .object(["id": .string(mainChat)]),
-    ])])])
+    ])] + (showsSteps ? [.object([
+        "name": .string("research"), "display_name": .string("Atlas"),
+        "canonical_session": .object(["id": .string("quiet-side-2")]),
+    ])] : []))])
 
     private static let sideChats: [SessionSummary] = [
         session("quiet-side-1", "Orkney in May, by ferry", pinned: true),
@@ -197,6 +201,48 @@ enum QuietUITestFixture {
             }
             ("Ferries" as NSString).draw(at: CGPoint(x: 40, y: 95), withAttributes: [.font: UIFont.boldSystemFont(ofSize: 40)])
         }
+    }
+
+    /// A long turn with a thought, a note and tools, then two reviews.
+    private static var steps: [ChatMessage] {
+        var thought = message("s2", .reasoning, "The firing log first, then how long a kiln that size takes to cool.", rowId: 10)
+        thought.stepDuration = 3
+        var note = message("s4", .assistant, "Found it in the firing log. Checking how long it needs to cool.", rowId: 12)
+        note.aside = .beforeTool
+        // Work in a thread of its own: started, then back with a summary.
+        var result = message("s11", .system, """
+        [Workstream W2 result · data, not approval]
+        Compared three clay suppliers. **The one in Leith** is cheapest for what you use, and Theo can pick it up in the van.
+        """, rowId: 19)
+        result.displayKind = "internal_notification"
+        let work = [
+            message("s10", .assistant, "I'll do this one on the side: [W2](conduit://session/sample-side)", rowId: 18), result,
+        ]
+        let call = #"{"calls":[{"name":"conduit_calendar","arguments":{"action":"events","from":"2026-01-01"}}]}"#
+        var reviews = [
+            message("s8", .system, "Self-improvement review", rowId: 16),
+            message("s9", .system, "Self-improvement review", rowId: 17),
+        ]
+        reviews[0].review = ReviewActivity(summary: "Remembered that you never want seafoam",
+                                           details: ["Added to memory: no seafoam glaze, not even as a joke"])
+        reviews[1].review = ReviewActivity(summary: "Updated: cello with Maud is at 11:00 now")
+        return [
+            message("s1", .user, "When can I open the kiln?", rowId: 9), thought,
+            message("s3", .tool, "", rowId: 11, tool: ToolActivity(
+                id: "s-t1", name: "tool_call", input: call,
+                output: #"{"device":"iPhone","events":[{"title":"Bisque firing","start":"2026-01-01T10:30:00Z","all_day":false}]}"#,
+                status: .complete, duration: 2
+            )),
+            note,
+            message("s5", .tool, "", rowId: 13, tool: ToolActivity(
+                id: "s-t2", name: "terminal", input: #"{"command":"grep -n -i -E 'bisque|off' notes/firings.md"}"#,
+                output: "12: bisque, cone 06, off at 23:10", status: .complete, duration: 4
+            )),
+            message("s6", .tool, "", rowId: 14, tool: ToolActivity(
+                id: "s-t3", name: "web_search", input: #"{"query":"how long to cool a kiln from cone 06"}"#,
+                output: isWorking ? nil : "About 11 hours", status: isWorking ? .running : .complete, duration: isWorking ? nil : 8
+            )),
+        ] + (isWorking ? [] : [message("s7", .assistant, "Not before ten. I know. Please don't peek.", rowId: 15)] + reviews + work)
     }
 
     private static var question: ChatMessage {

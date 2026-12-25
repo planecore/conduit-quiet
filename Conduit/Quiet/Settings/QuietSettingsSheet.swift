@@ -3,7 +3,11 @@ import SwiftUI
 /// Quiet's settings: the few things that matter day to day, and the way into
 /// every upstream setting.
 struct QuietSettingsSheet: View {
-    private enum Page: Hashable { case agent, connections, notifications }
+    private enum Page: Hashable { case agent, connections, notifications, channels, channel(SessionSource) }
+
+    /// WhatsApp, Telegram and the like, once Hermes has chats from them.
+    let channels: [QuietSidebarContent.Channel]
+    let openChat: (SessionSummary) -> Void
 
     /// Where upstream's Settings opens: its Voice page, or its first one.
     private enum Upstream: Identifiable {
@@ -39,6 +43,11 @@ struct QuietSettingsSheet: View {
                     row { path.append(Page.notifications) } label: { label("Notifications", symbol: "bell") } value: {
                         notifications.isEnabled ? String(localized: "On") : String(localized: "Off")
                     }
+                    if !channels.isEmpty {
+                        row { path.append(Page.channels) } label: {
+                            label("Channels", symbol: "bubble.left.and.bubble.right")
+                        }
+                    }
                 }
                 Section("Advanced") {
                     row { upstream = .everything } label: { Text("All settings") }
@@ -65,6 +74,15 @@ struct QuietSettingsSheet: View {
                 switch page {
                 case .agent: QuietAgentForm()
                 case .notifications: QuietNotificationsForm(notifications: .shared)
+                case .channels: channelList
+                case .channel(let source):
+                    QuietChannelPage(source: source) { chat in
+                        dismiss()
+                        openChat(chat)
+                    }
+                    .background(QuietTheme.background)
+                    .navigationTitle(Text(verbatim: source.label))
+                    .environment(\.quietUsesNavigationTitles, true)
                 case .connections:
                     QuietConnectionsForm(phone: appState.phoneSync, health: appState.healthSync,
                                          location: .shared, detail: $detail)
@@ -76,6 +94,28 @@ struct QuietSettingsSheet: View {
         }
         .tint(QuietTheme.accent)
         .sheet(item: $upstream) { QuietUpstreamSettings(link: $0.link) }
+    }
+
+    private var channelList: some View {
+        Form {
+            Section {
+                ForEach(channels) { channel in
+                    row { path.append(Page.channel(channel.source)) } label: {
+                        Label { Text(verbatim: channel.source.label) } icon: {
+                            Image(systemName: channel.source.iconName).foregroundStyle(QuietTheme.textPrimary)
+                        }
+                    } value: {
+                        channel.isUnread ? String(localized: "New") : ""
+                    }
+                }
+            } footer: {
+                Text("Chats people started with your agent in other apps.")
+            }
+        }
+        .scrollContentBackground(.hidden)
+        .background(QuietTheme.background)
+        .navigationTitle("Channels")
+        .navigationBarTitleDisplayMode(.inline)
     }
 
     /// The live voice in use, or nothing for the classic one.

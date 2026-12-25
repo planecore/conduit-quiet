@@ -10,7 +10,6 @@ enum QuietChatDisplay {
         shown.openRunningSteps = false
         shown.expandToolsByDefault = false
         shown.openThinking = .never
-        shown.showReviews = false
         return shown
     }
 

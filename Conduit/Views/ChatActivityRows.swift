@@ -1082,7 +1082,9 @@ private struct ChatStepRowBody: View {
         live: Bool = false,
         gatewayResolver: GatewayMediaDataURLResolver? = nil
     ) -> some View {
-        if message.role == .assistant {
+        if QuietPreference.isOn, message.role == .assistant { // QUIET: a plain line
+            QuietProgressNote(message: message, gatewayResolver: gatewayResolver)
+        } else if message.role == .assistant {
             ChatProgressNoteRow(message: message, gatewayResolver: gatewayResolver)
         } else if message.role == .reasoning {
             ThinkingCard(message: message, grouped: grouped, shownAnyway: thinkingShown, live: live)
@@ -1149,10 +1151,12 @@ private struct ChatStepRowBody: View {
                         Self.single(message, grouped: true, thinkingShown: thinkingShown, live: live, gatewayResolver: gatewayResolver)
                     }
                     .background {
+                        if !QuietPreference.isOn { // QUIET: no card
                         ChatStepSegmentShape(roundsTop: isFirst, roundsBottom: isLast)
                             .fill(Color.primary.opacity(0.05))
                         ChatStepSegmentBorder(roundsTop: isFirst, roundsBottom: isLast)
                             .stroke(Color.primary.opacity(0.07), lineWidth: 0.5)
+                        }
                     }
                     // Close the transcript's gap to the row above: one card.
                     .padding(.top, isFirst ? 0 : -ChatStepStyle.transcriptRowSpacing)
@@ -1354,6 +1358,7 @@ private struct ChatStepGroupHeader: View {
                 TimelineView(.periodic(from: .now, by: isLive ? 1 : 3_600)) { context in
                     QuietWorkedLabel(
                         seconds: ChatStepTiming.workedSpan(of: group, isLive: isLive, now: context.date),
+                        toolCount: (counted ?? members).filter { $0.kind == .tool }.count,
                         isLive: isLive,
                         isExpanded: expanded
                     )

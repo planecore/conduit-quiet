@@ -233,6 +233,7 @@ struct QuietGoalsPage: View {
 
     private func open(_ chat: String) {
         guard !chat.isEmpty else { return }
+        QuietChatTrail.shared.willOpen(in: appState)
         appState.openWorkstream(session: chat, profile: appState.activeProfile)
         showChat()
     }

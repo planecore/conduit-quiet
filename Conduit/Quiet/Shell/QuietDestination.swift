@@ -31,7 +31,6 @@ enum QuietDestination: Hashable {
     case chat, feed, ideas, goals
     case library, connectors
     case space(QuietSpace)
-    case channel(SessionSource)
 
     init(_ tab: QuietTab) {
         switch tab {
@@ -48,7 +47,7 @@ enum QuietDestination: Hashable {
         case .feed: .feed
         case .ideas: .ideas
         case .goals: .goals
-        case .library, .connectors, .space, .channel: nil
+        case .library, .connectors, .space: nil
         }
     }
 

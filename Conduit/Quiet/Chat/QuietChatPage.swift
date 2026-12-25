@@ -11,6 +11,7 @@ struct QuietChatPage: View {
     var lift: CGFloat = 4
 
     @EnvironmentObject private var appState: AppState
+    @Environment(\.openURL) private var openURL
 
     var body: some View {
         Group {
@@ -29,6 +30,12 @@ struct QuietChatPage: View {
             }
         }
         .environment(\.v2ComposerRests, true)
+        // A work's chat goes over this one, with a way back.
+        .environment(\.openURL, OpenURLAction { url in
+            if case .session = ConduitAppLink(url: url) { QuietChatTrail.shared.willOpen(in: appState) }
+            openURL(url)
+            return .handled
+        })
         .readableChatColumn()
         .refreshesBotWork(profile: appState.activeProfile)
     }

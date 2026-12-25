@@ -150,8 +150,69 @@ final class QuietAdapterTests: XCTestCase {
         XCTAssertTrue(shown.foldsProgressNotes)
         XCTAssertFalse(shown.openRunningSteps)
         XCTAssertEqual(shown.showReasoning, saved.showReasoning)
+        XCTAssertEqual(shown.showReviews, saved.showReviews)
         XCTAssertEqual(QuietChatDisplay.textSize(saved: ChatTextSize.default.rawValue), .larger)
         XCTAssertEqual(QuietChatDisplay.textSize(saved: ChatTextSize.largest.rawValue), .largest)
+    }
+
+    func testAToolsLineNeverShowsRawJSON() {
+        let call = ToolActivity(id: "t", name: "tool_call", input: #"{"calls":[{"name":"calendar","arguments":{}}]}"#,
+                                output: #"{"events":[]}"#, status: .complete)
+        let shown = QuietToolRow.subject(of: call, label: ChatStepLabel(toolName: call.name, input: call.input))
+        XCTAssertFalse(shown?.contains("{") ?? false)
+        let command = ToolActivity(id: "t", name: "terminal", input: #"{"command":"ls ~"}"#, output: "a", status: .complete)
+        XCTAssertEqual(QuietToolRow.subject(of: command, label: ChatStepLabel(toolName: command.name, input: command.input)), "ls ~")
+    }
+
+    // MARK: Lock Screen
+
+    func testOnlyLongWorkOrAWaitTakesTheLockScreen() {
+        func shows(_ phase: HermesTurnPhase, tools: Int = 0, age: TimeInterval) -> Bool {
+            QuietLongTurns.isWorthShowing(.init(phase: phase, tools: tools), age: age)
+        }
+        XCTAssertFalse(shows(.thinking, age: 4))
+        XCTAssertFalse(shows(.tool, tools: 1, age: 8))
+        XCTAssertTrue(shows(.tool, tools: 3, age: 8))
+        XCTAssertTrue(shows(.writing, age: 25))
+        XCTAssertTrue(shows(.approval, age: 2))
+        XCTAssertFalse(shows(.done, tools: 9, age: 90))
+    }
+
+    @MainActor
+    func testATurnThatEndsBeforeLeavingNeverTakesTheLockScreen() {
+        let turns = QuietLongTurns()
+        var started: [String] = []
+        turns.hold(["quick"], profile: nil, dashboardID: nil, events: []) { _, _ in started.append("quick") }
+        turns.leaving()
+        XCTAssertEqual(started, [])
+        turns.hold(["waits"], profile: nil, dashboardID: nil, events: [.toolStart(sessionId: "waits", toolName: "clarify", toolInput: nil)]) { _, _ in
+            started.append("waits")
+        }
+        turns.leaving()
+        turns.leaving()
+        XCTAssertEqual(started, ["waits"])
+    }
+
+    // MARK: Contacts
+
+    func testEveryoneJoinsThePeoplePickedAndLeavesWithoutThem() {
+        func person(_ id: String, phone: Bool = true, relation: String? = nil) -> PhonePerson {
+            var person = PhonePerson(id: id, name: id, relation: relation)
+            if phone { person.phones = [.init(number: "1", label: nil)] }
+            return person
+        }
+        let picked = [person("relative", relation: "relative"), person("other")]
+        let all = (0..<300).map { person("c\($0)", phone: $0 >= 150) } + [person("other")]
+        let shared = QuietEveryone.merged(all, into: picked, added: [])
+        XCTAssertEqual(shared.people.count, PhonePerson.maximum)
+        XCTAssertEqual(Array(shared.people.prefix(2)), picked)
+        // The host's limit cuts the emptier cards.
+        XCTAssertEqual(shared.people.filter { !$0.phones.isEmpty }.count, 152)
+        XCTAssertFalse(shared.added.contains("other"))
+        XCTAssertEqual(QuietEveryone.withoutAdded(shared.people, added: shared.added), picked)
+        // Deleted from Contacts, then gone here too.
+        XCTAssertEqual(QuietEveryone.merged([person("c200")], into: shared.people, added: shared.added).people.map(\.id),
+                       ["relative", "other", "c200"])
     }
 
     // MARK: Activity

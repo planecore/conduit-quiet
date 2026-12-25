@@ -3,7 +3,7 @@ import SwiftUI
 /// Quiet's look for the transcript's leaf rows. Upstream decides which row
 /// each message is and keeps its cards; these draw the plain ones.
 
-private enum QuietBubbleMetrics {
+enum QuietBubbleMetrics {
     static let horizontalPadding: CGFloat = 18
     static let verticalPadding: CGFloat = 14
     /// The transcript sets its rows 18 pt in; Quiet's bubbles sit at 16.
@@ -183,9 +183,10 @@ struct QuietWorkingRow: View {
     }
 }
 
-/// A turn's work, folded: "Worked for 12s".
+/// A turn's work, folded: "Worked for 12s · 3 tools".
 struct QuietWorkedLabel: View {
     let seconds: TimeInterval?
+    let toolCount: Int
     let isLive: Bool
     let isExpanded: Bool
 
@@ -200,9 +201,13 @@ struct QuietWorkedLabel: View {
             : AppLocalization.string("Worked for \(time)", table: .chat)
     }
 
+    private var words: String {
+        toolCount == 0 ? title : title + " · " + AppLocalization.string("\(toolCount) tools")
+    }
+
     var body: some View {
         HStack(spacing: 6) {
-            Text(verbatim: title).monospacedDigit()
+            Text(verbatim: words).monospacedDigit()
             Image(systemName: "chevron.forward")
                 .font(.caption.weight(.semibold))
                 .rotationEffect(.degrees(isExpanded ? 90 : 0))
@@ -290,7 +295,7 @@ struct QuietUserWords: View {
 // MARK: - Around a bubble
 
 /// Copy, Reply, React and Share, on a long press.
-private struct QuietMessageMenu: ViewModifier {
+struct QuietMessageMenu: ViewModifier {
     let message: ChatMessage
 
     @Environment(\.chatRowState) private var rowState
@@ -367,10 +372,13 @@ private struct QuietReactionChip: ViewModifier {
 /// What the system or a command said: small, centered, no card.
 struct QuietSystemLine: View {
     let text: String
+    var gatewayResolver: GatewayMediaDataURLResolver?
 
     var body: some View {
         // Faded, not colored: upstream caches its Markdown by its own colors.
-        MarkdownText(source: text)
+        MarkdownText(source: text, gatewayMediaDataURL: gatewayResolver.map { resolver in
+            { path in await resolver.dataURL(for: path) }
+        })
             .opacity(0.6)
             .environment(\.chatTextSize, ChatTextAppearance(size: .smaller, style: .standard))
             .frame(maxWidth: .infinity, alignment: .leading)

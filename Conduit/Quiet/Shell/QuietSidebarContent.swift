@@ -17,7 +17,17 @@ struct QuietSidebarContent: Equatable {
         let isOpen: Bool
     }
 
+    /// An agent to talk to, when Hermes has more than one.
+    struct Agent: Identifiable, Equatable {
+        /// The name Hermes knows it by.
+        let id: String
+        let title: String
+        let isCurrent: Bool
+        let isUnread: Bool
+    }
+
     var agentName = ""
+    var agents: [Agent] = []
     var mainChatIsOpen = false
     var mainChatIsUnread = false
     var channels: [Channel] = []
@@ -26,10 +36,10 @@ struct QuietSidebarContent: Equatable {
     var isLoading = false
 
     var hasUnread: Bool {
-        mainChatIsUnread || channels.contains(where: \.isUnread) || sideChats.contains(where: \.isUnread)
+        mainChatIsUnread || sideChats.contains(where: \.isUnread) || agents.contains { $0.isUnread && !$0.isCurrent }
     }
 
-    /// Hermes' chat platforms, which the sidebar calls channels.
+    /// Hermes' chat platforms, which Settings lists as channels.
     static let channelSources: [SessionSource] = [.discord, .telegram] + SessionSource.gatewayPlatforms
 
     /// Rows nobody opened as a chat: scheduled runs, background jobs.
