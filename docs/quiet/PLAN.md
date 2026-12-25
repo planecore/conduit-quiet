@@ -293,3 +293,29 @@ once for dark. The page's own icon stands beside the name and in the sidebar. Ev
   and passed alone. The five `GuestAccessTests` that had expired are fixed by upstream's own update.
 - **A clean merge isn't proof.** The script also compares the `QUIET` marks before and after, and the tests still have
   to run.
+
+## 13. After the first days on a phone
+
+These replace what the sections above say where they differ.
+
+- **The drawer** has a small model of its own (`QuietDrawer`), so opening it redraws only the sidebar and the card. The
+  tab bar and the buttons stay in place beside it, faint and out of reach, as in Muse.
+- **Pages reach the top edge.** The card's corners had been cut from the window's insets, 24 pt too low.
+- **Chat text is 17 pt**, the system's own size, until another is picked. It was 19.
+- **An agent's picture** always has a plain background, light or dark with the app, for pictures with none.
+- **Face ID or Touch ID** isn't asked for unless it's turned on in Settings. That also takes the cover away from the
+  app switcher.
+- **Vibration** only as the agent starts to type its answer.
+- **Ideas** are one list for all the agents. Starting one that names another agent moves to that agent.
+- **MCP servers** are one list for all the agents, with a switch for each and one for all (`Conduit/Quiet/Servers/`).
+  Skills, tools and plugins open upstream's page, for the agent in use.
+- **The browser's password** is asked once in the app and kept in the Keychain.
+- **The browser is cropped to its window**, wherever it is on the server's screen and whatever that screen's size.
+- **The browser's page takes the screen's shape**, also as it folds or turns, with a small plugin on the host
+  (`host/quiet_browser`). Its last picture, out of focus, covers the change. noVNC's toolbar is gone.
+- **The browser's buttons float** over the page and go after a few seconds; a tap anywhere brings them back. While in
+  control that tap also reaches the page, so a button that has just appeared doesn't take presses for a moment. With
+  VoiceOver or Switch Control they stay. A Duo keeps the clock and the way out in the strip at its side.
+- **Activity** opens from the agent's picture only; the chat's toolbar has no button for it.
+- **The keyboard opens by itself** on a text field, and has a button for the pages that can't tell.
+- **Release builds compile file by file.** `PERFORMANCE.md` has the times.

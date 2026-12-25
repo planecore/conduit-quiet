@@ -12,7 +12,14 @@ Each page is one ordinary Hermes scheduled job, created only when you tap Genera
 | Feed | `Quiet Feed` | `0 7 * * *` | `local` |
 | Ideas | `Quiet Ideas` | `0 8 * * *` | `local` |
 
-- Created, edited and run through upstream's own scheduled-job calls. The job is found by its name.
+- Created, edited and run through the dashboard's own routes (`/api/cron/jobs`, `/pause`, `/trigger`), as upstream
+  does. The job is found by its name.
+- The Feed's job belongs to the agent in use. **Ideas has one job for all the agents**, in Hermes' first profile or
+  whichever already has one. Its prompt lists the agents, and each idea can name the one to do it. Extra `Quiet Ideas`
+  jobs from when each agent had its own are paused, not deleted.
+- `/trigger` can hold its answer until the run is over, so Quiet looks for the run meanwhile and takes a timeout as
+  started. Only a refusal is shown.
+- Their finished runs don't notify: Quiet turns that off once for each job, where the plugin offers the choice.
 - Runs are read from `GET /api/cron/jobs/<id>/runs?limit=7`, then each run's saved transcript.
 - What you asked for, liked, turned down and accepted is kept in the job's prompt, so it follows you to another
   device and the next run reads it.
@@ -23,7 +30,8 @@ The prompt asks for one fenced JSON block as the whole answer:
 
     Feed:  {"items": [{"emoji": "🎾", "title": "…", "body": "Markdown", "why": "…",
                        "card": {"title": "…", "rows": [{"label": "…", "text": "…"}]}}]}
-    Ideas: {"items": [{"emoji": "🎁", "title": "…", "body": "…", "theme": "Home", "start": "…"}]}
+    Ideas: {"items": [{"emoji": "🎁", "title": "…", "body": "…", "theme": "Home", "start": "…",
+                       "agent": "profile"}]}
 
 `title` is required; the rest may be missing. `Conduit/Quiet/Feed/QuietDigest.swift` is the exact shape, and
 `QuietDigestReader` skips anything it can't read rather than guessing.
@@ -37,7 +45,10 @@ Read only. Quiet never calls a route that changes anything.
 | Route | Use |
 | --- | --- |
 | `GET <site>/_api/list` | Library's Apps, with the `CF_Authorization` cookie |
-| Each row's own `url`, on the same host only | A space, in a web view |
+| Each row's own `url`, at the address you typed | A space, in a web view |
+
+The site names its public address in every `url`, so one reached another way, such as `tailscale serve`, has each page
+opened at the address you typed instead. There the tailnet is the sign-in. Checked over a tailnet on 2026-12-25.
 
 Signed out is a redirect to Cloudflare Access, which Quiet does not follow; it offers its own sign-in sheet. The
 cookie is read from the site's own web storage in the app, with a copy in the Keychain. The address is typed in under
@@ -63,11 +74,49 @@ Once, on the server:
    `tailscale serve`. Never publish the port itself: whoever opens it drives the browser.
 3. Enter the address in Settings, Agent's browser.
 
+A viewer with a password asks for it once, in the app. The password is typed into noVNC's own form, kept in this
+device's Keychain once it was right, and given by itself from then on, so the live view in the chat works too. VNC
+itself reads only the first 8 characters. Settings, Agent's browser, forgets it.
+
+**Only the browser's window shows.** The stream is always the server's whole screen, `VNC_RESOLUTION`, black around the
+window. Quiet reads the screen's size and the window's edges from the picture itself twice a second, and places the web
+view so that only the window is in sight. noVNC still maps the touches. Nothing assumes 1920×1080. A window that
+reaches further shows at once; a smaller one after 3 seconds, and never while you're in control unless Quiet asked for
+it.
+
+**The page takes the screen's shape** with the small plugin in `host/quiet_browser`. Camofox can resize a page
+(`POST /tabs/<id>/viewport`, from 1.19), but its control API has no sign-in and must stay on the server, so the app
+never calls it. The plugin adds two routes behind Hermes' own sign-in, both for the tabs of the chat they name:
+
+| Route | |
+| --- | --- |
+| `POST /api/plugins/quiet_browser/viewport` | `session_ids`, `width`, `height`. Quiet asks when the page opens and once a turn or a fold has settled, then sees from the picture how much of the window is toolbar, and asks again if needed, three times at most. When two devices show the same browser, one gives in after two rounds. The size stays after the page is closed |
+| `POST /api/plugins/quiet_browser/typing` | Whether a text field is selected: yes, no, or unknown (a field in another site's frame). Asked after a tap or Return while in control, to open or close the keyboard. It never says what is in the field |
+
+`VNC_RESOLUTION` can stay as it is: a window is never asked to be larger than the server's screen. Without the plugin
+the whole window shows, and the keyboard opens with its button. Hermes installs plugins from a git repository only, so
+"Fit to screen" shows once `QuietBrowserPlugin.source` names one; until then copy the folder to the profile's
+`plugins/` and turn it on with `hermes plugins enable quiet_browser`.
+
+noVNC's own toolbar is hidden. Keys go to its hidden text field, one at a time.
+
 Hermes does not pause while someone is in control; Camofox has no lock to take. Hermes' `vnc_url` is not used: it is
 an address on the host, which a phone can't open.
 
-Read in noVNC 1.3 and 1.6, Camofox and Hermes' Camofox plugin on 2026-12-25. Checked against a stand-in page with
-noVNC's names, not against a real Camofox.
+Read in noVNC 1.3 and 1.6, Camofox and Hermes' Camofox plugin on 2026-12-25. The password was checked with noVNC 1.6's
+real page over a stand-in VNC server, and that a real one asks for a password; never signed in to a real Camofox. The
+plugin has its own tests against a stand-in Camofox, and has not run in a real Hermes.
+
+## MCP servers
+
+One list for all the agents, over the calls upstream's Connectors tab makes for one profile at a time:
+`GET /api/mcp/servers`, `/api/mcp/catalog`, `PUT /api/mcp/servers/<name>/enabled`, `POST .../test`, `DELETE`,
+`/api/mcp/catalog/install`, and `mcp.servers.add`, `set_api_key` and `oauth.*` on the gateway.
+
+Hermes keeps servers, keys and sign-ins for each profile apart. "All agents" is therefore the same change made for each,
+and one that fails is named while the others go on. An agent that doesn't have a server gets a copy of the entry as
+another agent's config has it. Keys the entry only names (`${GITHUB_TOKEN}`) are asked for, and each agent signs in to
+OAuth servers for itself.
 
 ## Would be better with a change
 
@@ -78,5 +127,5 @@ Nothing here is needed, and nothing in the app pretends it exists.
 | A like on an Inbox report | Reports have no ♡ |
 | Goals from the agent's own list, nested, each with a status line | Scheduled jobs and workstreams; a workstream's checklist is its steps; the line is written from the last and next run |
 | "Done" for a repeating job | Ticking one pauses it |
-| More than 200 people in the phone's contacts (`MAX_CONTACTS` in the plugin's `phone_store.py`) | "Everyone" sends 200, the people picked first and then the fullest cards |
+| More than 200 people in the phone's contacts (`MAX_CONTACTS` in the plugin's `phone_store.py`) | "Everyone" sends 200: the people picked, then anyone your last messages named, then the fullest cards. Someone named in a message is swapped in before it is sent. The agent can't look up the rest by itself |
 | A Live Activity for a long work, or for a long message from the computer only | Works have none; messages from the computer are off, since the relay starts one for each |

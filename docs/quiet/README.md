@@ -32,8 +32,8 @@ Then build and install it:
     xcrun devicectl device install app --device <UDID> <folder>/Build/Products/Release-iphoneos/Conduit.app
 
 The first build registers the bundle ids, App Groups and the phone with your team. It fails with "PLA Update available"
-until you accept Apple's latest agreement at developer.apple.com/account. A clean Release build takes about 15 minutes;
-use the same folder again and it's shorter.
+until you accept Apple's latest agreement at developer.apple.com/account. A clean Release build takes about 6 minutes on
+an M3 Pro; use the same folder again and it's shorter.
 
 ## Bring in upstream's updates
 
@@ -73,4 +73,6 @@ More arguments choose what it shows:
 | `-QUIET_UI_TEST_STEPS` | Folded steps, reviews, a work and its result, a second agent |
 | `-QUIET_UI_TEST_WORKING`, `-QUIET_UI_TEST_QUESTION` | A reply under way; a question with choices |
 | `-QUIET_UI_TEST_BROWSER`, `-QUIET_UI_TEST_BRIDGES` | The browser card; a host that serves every bridge |
+| `-QUIET_UI_TEST_DRAWER 1` | Opens and closes the sidebar by itself and logs how late its frames were |
+| `-QUIET_UI_TEST_PICTURE` | The agent with a see-through picture |
 | `-QUIET_UI_TEST_EMPTY` | The pages before there is anything in them |

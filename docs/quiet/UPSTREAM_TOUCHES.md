@@ -39,8 +39,16 @@ List them again after a merge:
 | --- | --- |
 | `Conduit/Services/AppState.swift` | `quietJobsFailed`; the device's light or dark look until one is picked |
 | `Conduit/Services/AppState+ScheduledJobs.swift` | A failed read of scheduled jobs shows in the activity sheet, not the composer |
+| `Conduit/Services/AppState+SendMessage.swift` | A contact the message names is shared before it goes, where the host had no room for everyone |
+| `Conduit/Services/AppState+ResponseHaptics.swift`, `Haptics.swift` | Vibrates only as the reply's first words arrive: not for tools, thinking, errors or the end |
 | `Conduit/Services/AppState+FarChatSettings.swift` | Work folds to one row; a message sent mid-reply steers |
 | `Conduit/CarPlay/AppStateRuntimeRegistry.swift` | Sample chats for simulator checks, DEBUG builds only |
+
+## Sign-in
+
+| File | Change |
+| --- | --- |
+| `Conduit/Views/Login/LoginFlowModel.swift` | Face ID or Touch ID for opening the app starts off; Settings turns it on |
 
 ## Lock Screen
 
