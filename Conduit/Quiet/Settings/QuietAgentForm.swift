@@ -16,7 +16,7 @@ struct QuietAgentForm: View {
         Form {
             Section {
                 VStack(spacing: 14) {
-                    QuietAgentFace(identity: appState.quietAgentIdentity, diameter: 96).clipShape(Circle())
+                    QuietAgentFace(identity: appState.quietAgentIdentity, diameter: 96)
                     PhotosPicker("Change picture", selection: $picked, matching: .images)
                         .buttonStyle(.borderless)
                 }

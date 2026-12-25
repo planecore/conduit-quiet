@@ -24,7 +24,6 @@ struct QuietAvatarHeader: View {
             Button(action: showActivity) {
                 VStack(spacing: 0) {
                     QuietAgentFace(identity: identity, diameter: Self.diameter)
-                        .clipShape(Circle())
                         .zIndex(1)
                     // The line shares the name's glass: on its own it would
                     // run into the messages scrolling under it.
@@ -70,7 +69,13 @@ struct QuietAgentPicture: View {
     let diameter: CGFloat
 
     @Environment(\.displayScale) private var displayScale
+    @Environment(\.colorScheme) private var colorScheme
     @State private var picture: UIImage?
+
+    private struct Look: Equatable {
+        let identity: ConversationAgentIdentity?
+        let isDark: Bool
+    }
 
     var body: some View {
         Group {
@@ -80,10 +85,10 @@ struct QuietAgentPicture: View {
                 Image(systemName: "message")
             }
         }
-        .onChange(of: identity, initial: true) {
+        .onChange(of: Look(identity: identity, isDark: colorScheme == .dark), initial: true) {
             guard let identity else { return picture = nil }
             let renderer = ImageRenderer(
-                content: QuietAgentFace(identity: identity, diameter: diameter).clipShape(Circle())
+                content: QuietAgentFace(identity: identity, diameter: diameter).environment(\.colorScheme, colorScheme)
             )
             renderer.scale = displayScale
             picture = renderer.uiImage
@@ -91,28 +96,36 @@ struct QuietAgentPicture: View {
     }
 }
 
+/// The agent's face in a circle. A picture can be see-through, so a quiet
+/// grey stands behind it.
 struct QuietAgentFace: View {
     let identity: ConversationAgentIdentity
     let diameter: CGFloat
 
     var body: some View {
-        if let bot = identity.botFace {
-            BotAvatarView(
-                name: bot.name,
-                label: identity.name,
-                colorString: bot.colorString,
-                image: bot.image,
-                size: diameter,
-                face: bot.starterFace.map(StarterFaces.face),
-                round: true
-            )
-        } else {
-            ProfileAvatarView(
-                profile: identity.profile,
-                displayName: identity.name,
-                url: identity.photoURL,
-                size: diameter
-            )
+        Group {
+            if let bot = identity.botFace {
+                BotAvatarView(
+                    name: bot.name,
+                    label: identity.name,
+                    colorString: bot.colorString,
+                    image: bot.image,
+                    size: diameter,
+                    face: bot.starterFace.map(StarterFaces.face),
+                    round: true
+                )
+            } else {
+                ProfileAvatarView(
+                    profile: identity.profile,
+                    displayName: identity.name,
+                    url: identity.photoURL,
+                    // Its outline is a rounded square's: left outside the circle.
+                    size: diameter + 2
+                )
+                .frame(width: diameter, height: diameter)
+            }
         }
+        .background(QuietTheme.faceBackground)
+        .clipShape(Circle())
     }
 }

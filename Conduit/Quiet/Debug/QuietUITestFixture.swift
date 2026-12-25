@@ -32,6 +32,10 @@ enum QuietUITestFixture {
     /// Ends the main chat on a turn that used the browser.
     static let browserArgument = "-QUIET_UI_TEST_BROWSER"
 
+    /// Gives the agent a see-through picture.
+    static let pictureArgument = "-QUIET_UI_TEST_PICTURE"
+
+    private static var hasPicture: Bool { ProcessInfo.processInfo.arguments.contains(pictureArgument) }
     private static var browses: Bool { ProcessInfo.processInfo.arguments.contains(browserArgument) }
     private static var asks: Bool { ProcessInfo.processInfo.arguments.contains(questionArgument) }
     private static var showsSteps: Bool { ProcessInfo.processInfo.arguments.contains("-QUIET_UI_TEST_STEPS") }
@@ -109,7 +113,10 @@ enum QuietUITestFixture {
             plugin.asksToUpdate = false
             appState.notifierPlugin = plugin
         }
-        Task { await appState.refreshBotRoster() }
+        Task {
+            await appState.refreshBotRoster()
+            if hasPicture { appState.botAvatarImages[profile] = picture }
+        }
         return appState
     }
 
@@ -117,10 +124,22 @@ enum QuietUITestFixture {
 
     // MARK: Samples
 
+    private static var picture: UIImage {
+        UIGraphicsImageRenderer(size: CGSize(width: 240, height: 240)).image { _ in
+            UIColor(white: 0.12, alpha: 1).setFill()
+            for (x, y) in [(120, 65), (120, 175), (65, 120), (175, 120)] {
+                UIBezierPath(ovalIn: CGRect(x: x - 45, y: y - 45, width: 90, height: 90)).fill()
+            }
+            UIColor.systemYellow.setFill()
+            UIBezierPath(ovalIn: CGRect(x: 85, y: 85, width: 70, height: 70)).fill()
+        }
+    }
+
     private static let rosterResult: AnyCodable = .object(["profiles": .array([.object([
         "name": .string(profile),
         "display_name": .string("Juniper"),
         "is_default": .bool(true),
+        "has_avatar": .bool(hasPicture),
         "canonical_session": .object(["id": .string(mainChat)]),
     ])] + (showsSteps ? [.object([
         "name": .string("research"), "display_name": .string("Atlas"),
