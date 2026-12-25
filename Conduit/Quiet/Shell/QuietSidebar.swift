@@ -202,7 +202,8 @@ struct QuietSidebar: View {
             .lineLimit(1)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 24)
-            .padding(.top, 4)
+            // An iPad's clock stands right above the name.
+            .padding(.top, UIDevice.current.userInterfaceIdiom == .pad ? 16 : 4)
             .padding(.bottom, 18)
             .background { QuietScrollFade(edge: .top) }
             .accessibilityAddTraits(.isHeader)

@@ -8,6 +8,10 @@ struct QuietChannelPage: View {
     @EnvironmentObject private var appState: AppState
     @Environment(\.quietUsesNavigationTitles) private var usesNavigationTitles
 
+    private let rowInsets = EdgeInsets(
+        top: 6, leading: QuietTheme.pageMargin, bottom: 6, trailing: QuietTheme.pageMargin
+    )
+
     private var chats: [SessionSummary] {
         appState.chatListRows.sessions.filter { !$0.isArchived && appState.sessionCategory(for: $0) == source }
     }
@@ -20,6 +24,7 @@ struct QuietChannelPage: View {
                     .padding(.top, 24)
                     .listRowSeparator(.hidden)
                     .listRowBackground(Color.clear)
+                    .listRowInsets(rowInsets)
                     .accessibilityAddTraits(.isHeader)
             }
             ForEach(chats) { chat in
@@ -46,10 +51,10 @@ struct QuietChannelPage: View {
                 .buttonStyle(.plain)
                 .listRowSeparatorTint(QuietTheme.separator)
                 .listRowBackground(Color.clear)
+                .listRowInsets(rowInsets)
             }
         }
         .listStyle(.plain)
-        .contentMargins(.horizontal, usesNavigationTitles ? 0 : 8, for: .scrollContent)
         .foregroundStyle(QuietTheme.textPrimary)
         .scrollContentBackground(.hidden)
         .quietNavigationTitle(Text(verbatim: source.label))
