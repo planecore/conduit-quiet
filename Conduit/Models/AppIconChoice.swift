@@ -38,7 +38,7 @@ enum AppIconChoice: String, CaseIterable, Identifiable {
         switch self {
         case .dark: return "AppIconPreview"
         case .light: return "AppIconLightPreview"
-        case .mark: return "AppIconMarkPreview"
+        case .mark: return "QuietAppIconPreview" // QUIET: the mark in blue
         }
     }
 }
