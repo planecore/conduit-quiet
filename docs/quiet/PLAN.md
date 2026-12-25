@@ -210,3 +210,16 @@ First frame is Apple's own launch signpost, from launch request to first frame. 
 - Both leave out `LiquidOrb.metal`, because this Mac lacks the Metal Toolchain. The first build failed on it.
 - I haven't run upstream's tests yet. I'll run them before the first Phase 1 change, to have a baseline.
 
+
+## 9. Decided during Phase 1
+
+These replace what sections 2 to 7 say where they differ.
+
+- **Regular iPhone:** the system's bottom tab bar and top toolbar buttons, no side rail.
+- **Duo:** the reference's layout in both poses. The buttons under the clock and the tab capsule are the system's own toolbar items and `TabView`, which iOS stands in the strip. The drawer and the sidebar's frame are Quiet's; the list inside is a system `List`.
+- **The Duo's `TabView` always spans the window** and its pages make room for the sidebar. iOS drops the tab bar from the strip when the tab view changes width.
+- **Pages without a tab** (Library, Connectors, channels, spaces) hide the tab capsule on a Duo, as the reference does. This differs from the brief.
+- **iPad:** the open layout with Quiet's own rail.
+- **Upstream's orange is Quiet's blue** while Quiet is on, warnings included. Chart and avatar palettes keep theirs, and the full UI keeps its own accent.
+- **Approvals** offer Allow (once) and Don't allow. Wider permissions stay in the full UI.
+- The screenshots in `docs/quiet/screens/` show sample chats from a debug-only launch argument, not real data.
