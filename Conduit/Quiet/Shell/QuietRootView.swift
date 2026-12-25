@@ -615,8 +615,7 @@ struct QuietRootView: View {
                     trail.clear()
                     open(.chat)
                     appState.quietSwitchAgent(to: agent)
-                },
-                createSpace: { begin(String(localized: "Build me a page I can open here. It should show ")) }
+                }
             ),
             spaces: spaces
         )

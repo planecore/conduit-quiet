@@ -22,7 +22,6 @@ struct QuietSidebar: View {
         /// With this agent, or the current one.
         var compose: (String?) -> Void
         var switchAgent: (String) -> Void
-        var createSpace: () -> Void
     }
 
     @EnvironmentObject private var appState: AppState
@@ -57,9 +56,6 @@ struct QuietSidebar: View {
                 }
                 row(isSelected: destination == .connectors) { actions.open(.connectors) } label: {
                     rowLabel(Text("Connectors"), symbol: "powerplug.portrait")
-                }
-                row(isSelected: false, action: actions.createSpace) {
-                    rowLabel(Text("Create a space"), symbol: "plus.square", isQuiet: true)
                 }
                 if !content.sideChats.isEmpty {
                     divider
@@ -155,7 +151,7 @@ struct QuietSidebar: View {
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
-    private func rowLabel(_ title: Text, symbol: String, isUnread: Bool = false, isQuiet: Bool = false) -> some View {
+    private func rowLabel(_ title: Text, symbol: String, isUnread: Bool = false) -> some View {
         HStack(spacing: 14) {
             Image(systemName: symbol)
                 .symbolVariant(.none)
@@ -166,7 +162,7 @@ struct QuietSidebar: View {
             Spacer(minLength: 0)
             if isUnread { unreadDot }
         }
-        .foregroundStyle(isQuiet ? QuietTheme.textSecondary : QuietTheme.textPrimary)
+        .foregroundStyle(QuietTheme.textPrimary)
     }
 
     private func spaceLabel(_ space: QuietSpace) -> some View {

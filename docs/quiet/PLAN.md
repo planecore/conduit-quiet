@@ -236,7 +236,7 @@ notifier plugin, so both can be updated freely. `HOST_CONTRACT.md` has the route
   and Inbox reports still join the Feed, and Pulse suggestions join Ideas.
 - **Likes and "Not interested"** are kept in the job's prompt. Inbox reports still have no like (gap 2).
 - **Goals** nests a workstream's checklist. The two jobs behind Feed and Ideas are left out of it.
-- **Spaces** are a list on this device. "Create a space" opens a side chat with the request started.
+- **Spaces** are a list on this device: pages pinned from the Library.
 - **Artifacts site**: the page list was read signed in on 2026-12-25.
 
 Upstream tests that fail without any change of ours: five in `GuestAccessTests` use a fixed date and started failing
