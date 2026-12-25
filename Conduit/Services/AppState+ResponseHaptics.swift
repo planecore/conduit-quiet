@@ -120,6 +120,8 @@ extension AppState {
         _ effects: [ResponseHapticState.Effect]
     ) {
         for effect in effects {
+            // QUIET: felt only as the agent starts to type its answer.
+            if QuietPreference.isOn, effect != .responseStarted, effect != .cancelPattern { continue }
             if responseProgressIsCovered, effect == .responseStarted || effect == .toolStarted { continue }
             switch effect {
             case .responseStarted:

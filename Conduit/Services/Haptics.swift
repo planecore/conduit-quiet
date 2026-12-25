@@ -139,8 +139,9 @@ enum ResponseHapticPolicy {
         switch event {
         case .messageStart, .reasoningDelta, .clarify, .clarifyExpire, .approval, .inputPrompt:
             return .activity(playsStart: false)
-        case .messageDelta:
-            return .activity(playsStart: true)
+        case .messageDelta(_, let text):
+            // QUIET: not for the blank text some models send before they think.
+            return .activity(playsStart: !QuietPreference.isOn || text.contains { !$0.isWhitespace })
         case .toolStart(_, let name, _, _):
             return name.lowercased() == "clarify" ? nil : .tool
         case .delegateAgent(_, let activity):
