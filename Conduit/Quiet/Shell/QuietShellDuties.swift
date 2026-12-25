@@ -15,6 +15,7 @@ struct QuietShellDuties: ViewModifier {
         content
             .background { HermesInboxReader() }
             .modifier(QuietPreferenceSync())
+            .onAppear(perform: watchTurns)
             // `showSidebar` is upstream's word for "the chat is covered":
             // live rows stop redrawing and nothing in it counts as read.
             .onChange(of: chatIsVisible, initial: true) { _, visible in
@@ -77,5 +78,12 @@ struct QuietShellDuties: ViewModifier {
                 appState.showSidebar = false
                 appState.chatShownBesideList = false
             }
+    }
+
+    private func watchTurns() {
+        QuietLongTurns.shared.hasEnded = { [weak appState] ids in
+            guard let appState else { return false }
+            return !appState.turnState.isRunning && ids.contains(where: appState.eventBelongsToActiveSession)
+        }
     }
 }

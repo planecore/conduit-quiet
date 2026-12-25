@@ -24,6 +24,9 @@ final class QuietLongTurns {
     }
 
     private var turns: [Turn] = []
+    /// Whether the chat on screen is one of these and has nothing running: a
+    /// reply that ended while the app was away sent no event to say so.
+    var hasEnded: (Set<String>) -> Bool = { _ in false }
 
     nonisolated static func isWorthShowing(_ state: State, age: TimeInterval) -> Bool {
         guard !state.turnPhase.isFinished else { return false }
@@ -47,16 +50,20 @@ final class QuietLongTurns {
     }
 
     /// Hermes' own list of what runs: a turn missing from it has ended.
-    func reconcile(liveSessionIDs: Set<String>, profile: String, dashboardID: String?) {
-        turns.removeAll {
-            $0.profile == profile && $0.dashboardID == dashboardID && $0.sessionIDs.isDisjoint(with: liveSessionIDs)
-                && Date().timeIntervalSince($0.startedAt) > LiveTurnActivities.registryGrace
+    /// True when one is missing that is too new to tell, so the list has to
+    /// be read again.
+    func reconcile(liveSessionIDs: Set<String>, profile: String, dashboardID: String?) -> Bool {
+        func isMissing(_ turn: Turn) -> Bool {
+            turn.profile == profile && turn.dashboardID == dashboardID && turn.sessionIDs.isDisjoint(with: liveSessionIDs)
         }
+        turns.removeAll { isMissing($0) && Date().timeIntervalSince($0.startedAt) > LiveTurnActivities.registryGrace }
+        return turns.contains(where: isMissing)
     }
 
     /// The person is leaving the app. Turns not worth a place stay held, in
     /// case they come back and leave again.
     func leaving() {
+        turns.removeAll { hasEnded($0.sessionIDs) }
         let shown = turns.filter { Self.isWorthShowing($0.state, age: Date().timeIntervalSince($0.startedAt)) }
         turns.removeAll { turn in shown.contains { $0.sessionIDs == turn.sessionIDs } }
         for turn in shown { turn.start(turn.startedAt, turn.state) }

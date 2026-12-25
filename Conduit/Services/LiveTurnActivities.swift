@@ -564,12 +564,12 @@ final class LiveTurnActivities {
     /// settle it.
     @discardableResult
     func reconcile(liveSessionIDs: Set<String>, profile: String, dashboardID: String?, namedOnly: Bool = false, now: Date = Date()) -> Bool {
-        if !namedOnly { // QUIET
-            QuietLongTurns.shared.reconcile(liveSessionIDs: liveSessionIDs, profile: profile, dashboardID: dashboardID)
-        }
-        guard !running.isEmpty else { return false }
+        // QUIET: the turns that have no activity yet settle by it too.
+        let heldNeedsAnother = !namedOnly
+            && QuietLongTurns.shared.reconcile(liveSessionIDs: liveSessionIDs, profile: profile, dashboardID: dashboardID)
+        guard !running.isEmpty else { return heldNeedsAnother }
         var over: [String] = []
-        var confirmationNeeded = false
+        var confirmationNeeded = heldNeedsAnother
         for (id, entry) in running {
             let verdict = LiveTurnProgress.registryVerdict(
                 attributes: entry.activity.attributes,

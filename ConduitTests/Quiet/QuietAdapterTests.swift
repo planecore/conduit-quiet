@@ -191,6 +191,15 @@ final class QuietAdapterTests: XCTestCase {
         turns.leaving()
         turns.leaving()
         XCTAssertEqual(started, ["waits"])
+
+        // Ended while the app was away, with no event to say so.
+        turns.hold(["ended"], profile: nil, dashboardID: nil, events: [.toolStart(sessionId: "ended", toolName: "clarify", toolInput: nil)]) { _, _ in
+            started.append("ended")
+        }
+        XCTAssertFalse(turns.reconcile(liveSessionIDs: [], profile: "another", dashboardID: nil))
+        turns.hasEnded = { $0.contains("ended") }
+        turns.leaving()
+        XCTAssertEqual(started, ["waits"])
     }
 
     // MARK: Contacts
