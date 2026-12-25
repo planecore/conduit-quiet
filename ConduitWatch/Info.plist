@@ -22,7 +22,8 @@
 	<array>
 		<dict>
 			<key>CFBundleURLName</key>
-			<string>com.milim.relay.watchkitapp</string>
+			<!-- QUIET: follows the bundle id -->
+			<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
 				<string>conduitwatch</string>
@@ -43,6 +44,7 @@
 	<key>WKApplication</key>
 	<true/>
 	<key>WKCompanionAppBundleIdentifier</key>
-	<string>com.milim.relay</string>
+	<!-- QUIET: follows the bundle id; upstream's when project.yml is used alone -->
+	<string>$(QUIET_COMPANION_BUNDLE_ID:default=com.milim.relay)</string>
 </dict>
 </plist>

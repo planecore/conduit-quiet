@@ -1,0 +1,63 @@
+# Conduit Quiet's project: upstream's project.yml, unchanged, with this
+# fork's identity over it. The values live in Config/Quiet.xcconfig.
+#
+#   xcodegen generate --spec project.quiet.yml
+#
+# Target settings beat an xcconfig, so each target's bundle id is named here
+# and points at the xcconfig's variables.
+include:
+  - path: project.yml
+configFiles:
+  Debug: Config/Quiet.xcconfig
+  Release: Config/Quiet.xcconfig
+settings:
+  base:
+    DEVELOPMENT_TEAM: $(QUIET_TEAM)
+    CODE_SIGN_STYLE: Automatic
+    CODE_SIGN_IDENTITY: Apple Development
+    CONDUIT_DEFAULT_RELAY_URL: $(QUIET_RELAY_URL)
+targets:
+  Conduit:
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(QUIET_BUNDLE_ID)
+        CODE_SIGN_IDENTITY: Apple Development
+        CODE_SIGN_ENTITLEMENTS: Config/Entitlements/Conduit.entitlements
+        PROVISIONING_PROFILE_SPECIFIER: ""
+  ConduitNotificationService:
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(QUIET_BUNDLE_ID).NotificationService
+        CODE_SIGN_IDENTITY: Apple Development
+        CODE_SIGN_ENTITLEMENTS: Config/Entitlements/ConduitNotificationService.entitlements
+        PROVISIONING_PROFILE_SPECIFIER: ""
+  ConduitLocationPush:
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(QUIET_BUNDLE_ID).LocationPush
+        CODE_SIGN_IDENTITY: Apple Development
+        CODE_SIGN_ENTITLEMENTS: Config/Entitlements/ConduitLocationPush.entitlements
+        PROVISIONING_PROFILE_SPECIFIER: ""
+  ConduitWidgets:
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(QUIET_BUNDLE_ID).widgets
+        CODE_SIGN_IDENTITY: Apple Development
+        CODE_SIGN_ENTITLEMENTS: Config/Entitlements/ConduitWidgets.entitlements
+        PROVISIONING_PROFILE_SPECIFIER: ""
+  ConduitShareExtension:
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(QUIET_BUNDLE_ID).ShareExtension
+        CODE_SIGN_IDENTITY: Apple Development
+        CODE_SIGN_ENTITLEMENTS: Config/Entitlements/ConduitShareExtension.entitlements
+        PROVISIONING_PROFILE_SPECIFIER: ""
+  ConduitWatch:
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(QUIET_BUNDLE_ID).watchkitapp
+        QUIET_COMPANION_BUNDLE_ID: $(QUIET_BUNDLE_ID)
+  ConduitWatchWidgets:
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(QUIET_BUNDLE_ID).watchkitapp.widgets

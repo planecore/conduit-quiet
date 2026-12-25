@@ -1,0 +1,17 @@
+// Your identity for Conduit Quiet. Fill these in, then run:
+//   xcodegen generate --spec project.quiet.yml
+//
+// Every target's bundle id and App Group is derived from QUIET_BUNDLE_ID.
+// Register these with Apple for your team:
+//   App Groups  group.<QUIET_BUNDLE_ID>.notifications, group.<QUIET_BUNDLE_ID>.launcher
+//
+// No secrets belong in this file: it is committed.
+
+QUIET_BUNDLE_ID = com.matan.quiet
+QUIET_TEAM =
+
+// The push relay the app uses when Settings is blank. An xcconfig reads "//"
+// as a comment, so put $() between the slashes:
+//   QUIET_RELAY_URL = https:/$()/push.example.com
+// Empty means upstream's relay, which can't send to this bundle id.
+QUIET_RELAY_URL =
