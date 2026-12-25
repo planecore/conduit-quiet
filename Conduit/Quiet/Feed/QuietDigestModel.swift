@@ -15,6 +15,8 @@ final class QuietDigestModel: ObservableObject {
     /// A run asked for here hasn't come back yet.
     @Published private(set) var isWriting = false
     @Published var saveFailed = false
+    /// The list is kept, but Hermes wouldn't write it now.
+    @Published var runFailed = false
 
     private var source: QuietDigestSource?
     private var scope: String?
@@ -90,24 +92,37 @@ final class QuietDigestModel: ObservableObject {
     }
 
     /// Keeps what was asked for, starting the list if need be, and has a new
-    /// one written now. False when Hermes couldn't be asked.
+    /// one written now. False when it couldn't be kept.
     func write(request: String?) async -> Bool {
         guard let source, let scope else { return false }
         do {
             var next = try await source.brief(kind) ?? QuietDigestBrief()
             if let request { next.request = request }
             try await source.save(next, kind)
-            let before = Set(try await source.runs(kind).map(\.id))
-            try await source.generate(kind)
+            let before = Set(((try? await source.runs(kind)) ?? runs).map(\.id))
             guard scope == self.scope else { return true }
             brief = next
             phase = .ready
             isWriting = true
             writing?.cancel()
+            // Hermes can hold its answer until the run is over, so the run is
+            // looked for meanwhile, and only a refusal ends that.
             writing = Task { await waitForRun(besides: before) }
+            Task { await askForRun(source, scope: scope) }
             return true
         } catch {
             return false
+        }
+    }
+
+    private func askForRun(_ source: QuietDigestSource, scope: String) async {
+        do {
+            try await source.generate(kind)
+        } catch {
+            guard scope == self.scope, isWriting else { return }
+            writing?.cancel()
+            isWriting = false
+            runFailed = true
         }
     }
 

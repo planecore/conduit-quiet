@@ -46,6 +46,9 @@ struct QuietFeedPage: View {
         }
         .refreshable { await model.load(appState) }
         .task(id: appState.quietPageKey) { await model.load(appState) }
+        .alert("Couldn't start right now", isPresented: $digest.runFailed) {} message: {
+            Text("What you asked for is kept, and will be written by itself in the morning.")
+        }
         .alert("Couldn't save that", isPresented: $digest.saveFailed) {} message: {
             Text("Check your connection and try again.")
         }

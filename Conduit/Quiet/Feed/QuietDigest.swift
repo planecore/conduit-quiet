@@ -26,7 +26,18 @@ enum QuietDigestKind: String, CaseIterable, Sendable {
         }
     }
 
+    /// One list for all the agents, in place of one for each.
+    var isShared: Bool { self == .ideas }
+
     static func of(_ job: CronJob) -> QuietDigestKind? { allCases.first { $0.jobName == job.name } }
+}
+
+/// An agent the shared list is written for.
+struct QuietTeammate: Equatable, Identifiable {
+    /// Its Hermes profile.
+    let id: String
+    let name: String
+    let role: String
 }
 
 /// What the job's prompt holds of the person's.
@@ -71,14 +82,26 @@ struct QuietDigestBrief: Equatable {
 
     // MARK: In the prompt
 
+    private static let teamHeader = "## The agents"
+    private static let teamWords = """
+    The person has several agents, listed below by id. These ideas are for all of them together, not only for you: \
+    where your tools let you read the others' memories and recent chats, do. Give each idea an "agent", the id of the \
+    one that should do it, and write it as that agent would.
+    """
     private static let requestOpen = "<<<REQUEST"
     private static let requestClose = "REQUEST>>>"
     private static let likedHeader = "## They liked"
     private static let declinedHeader = "## They were not interested in"
     private static let acceptedHeader = "## They already took up"
 
-    func prompt(for kind: QuietDigestKind) -> String {
+    func prompt(for kind: QuietDigestKind, team: [QuietTeammate] = []) -> String {
         var parts = [kind.instructions]
+        if kind.isShared, team.count > 1 {
+            parts.append(([Self.teamWords, Self.teamHeader] + team.map { mate in
+                let role = Self.line(mate.role)
+                return "- \(mate.id): \(Self.line(mate.name))" + (role.isEmpty ? "" : ", \(role)")
+            }).joined(separator: "\n"))
+        }
         let asked = request.trimmingCharacters(in: .whitespacesAndNewlines)
         if !asked.isEmpty {
             parts.append("What they asked for, in their words:\n\(Self.requestOpen)\n\(asked)\n\(Self.requestClose)")
@@ -162,6 +185,8 @@ struct QuietDigestItem: Codable, Equatable, Identifiable, Sendable {
     var theme: String?
     /// The message that starts an idea.
     var start: String?
+    /// Who would do it, by profile, on a list for several agents.
+    var agent: String?
     var card: Card?
     var date: Date
 }
@@ -220,7 +245,7 @@ enum QuietDigestReader {
         return QuietDigestItem(
             id: id, emoji: text("emoji", in: raw), title: title, body: text("body", in: raw) ?? "",
             why: text("why", in: raw), theme: text("theme", in: raw), start: text("start", in: raw),
-            card: card, date: date
+            agent: text("agent", in: raw), card: card, date: date
         )
     }
 }

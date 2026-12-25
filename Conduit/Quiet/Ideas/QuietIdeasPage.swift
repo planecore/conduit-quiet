@@ -22,7 +22,9 @@ struct QuietIdeasPage: View {
     var body: some View {
         let sections = QuietIdea.sections(runs: digest.runs, cards: model.cards, brief: digest.brief)
         QuietPageList(title: "Ideas") {
-            Text("I'm always thinking about new ways to help you. I'll surface my favorite ideas here.")
+            Text(appState.quietTeam.count > 1
+                 ? "We're always thinking about new ways to help you. Our favorite ideas show up here."
+                 : "I'm always thinking about new ways to help you. I'll surface my favorite ideas here.")
                 .font(.body)
                 .foregroundStyle(QuietTheme.textSecondary)
                 .quietRow(top: 2, bottom: 20)
@@ -78,6 +80,16 @@ struct QuietIdeasPage: View {
         .alert("Couldn't do that", isPresented: failure) {} message: {
             Text("Check your connection and try again.")
         }
+        .alert("Couldn't start right now", isPresented: $digest.runFailed) {} message: {
+            Text("It's set up, and will think of some by itself in the morning.")
+        }
+    }
+
+    /// Named only where there is more than one.
+    private func agentName(_ idea: QuietIdea) -> String? {
+        let team = appState.quietTeam
+        guard team.count > 1, let agent = idea.agent else { return nil }
+        return team.first { AppState.profilesMatch($0.id, agent) }?.name
     }
 
     private var failure: Binding<Bool> {
@@ -98,6 +110,12 @@ struct QuietIdeasPage: View {
                             .foregroundStyle(QuietTheme.textSecondary)
                             .lineLimit(4)
                             .quietNaturalSide(of: idea.body)
+                    }
+                    if let agent = agentName(idea) {
+                        Text(verbatim: agent)
+                            .font(.footnote)
+                            .foregroundStyle(QuietTheme.textSecondary)
+                            .quietNaturalSide(of: idea.title)
                     }
                 }
                 .padding(.vertical, 16)

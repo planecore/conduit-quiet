@@ -14,6 +14,8 @@ struct QuietIdea: Identifiable, Equatable {
     let title: String
     let body: String
     let theme: String
+    /// Who would do it, by profile; nil for the agent in use.
+    let agent: String?
 
     init(_ item: QuietDigestItem) {
         id = "digest|\(item.id)"
@@ -22,6 +24,7 @@ struct QuietIdea: Identifiable, Equatable {
         title = item.title
         body = String(QuietFeedItem.words(item.body).characters)
         theme = item.theme ?? String(localized: "For you")
+        agent = item.agent
     }
 
     init?(_ card: PulseCard) {
@@ -32,6 +35,7 @@ struct QuietIdea: Identifiable, Equatable {
         title = proposal.line
         body = card.news.isEmpty ? card.why : String(card.formattedNews.characters)
         theme = String(localized: "Ready to add")
+        agent = nil
     }
 
     struct Section: Identifiable, Equatable {
@@ -79,7 +83,7 @@ final class QuietIdeasModel: ObservableObject {
     private var scope: String?
 
     func load(_ appState: AppState) async {
-        let scope = appState.quietScope
+        let scope = appState.quietTeamScope
         if self.scope != scope {
             self.scope = scope
             cards = []
@@ -95,14 +99,14 @@ final class QuietIdeasModel: ObservableObject {
     private func loadCards(_ appState: AppState, scope: String) async {
         guard appState.showsPulseScreen, appState.pulseSuggests, appState.isConnected,
               let page = try? await appState.pulseClient.feed(proposals: true, looks: appState.pulseLooks),
-              scope == self.scope, scope == appState.quietScope else { return }
+              scope == self.scope, scope == appState.quietTeamScope else { return }
         cards = page.cards.filter(\.isProposal)
     }
 
     func start(_ idea: QuietIdea, in appState: AppState, showChat: () -> Void) async {
         switch idea.origin {
         case .digest(let item):
-            guard await appState.quietStartChat(idea.startMessage, sends: true, showChat: showChat) else { return }
+            guard await appState.quietStartChat(idea.startMessage, sends: true, with: idea.agent, showChat: showChat) else { return }
             digest.change { $0.accept(item.title) }
         case .proposal(let card, let proposal):
             await settle(card, in: appState) { try await $0.addProposal(proposal.id) }
