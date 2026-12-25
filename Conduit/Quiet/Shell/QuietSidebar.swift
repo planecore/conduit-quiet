@@ -128,6 +128,8 @@ struct QuietSidebar: View {
         Button(role: .destructive) { actions.delete(chat.id) } label: {
             Label("Delete", systemImage: "trash")
         }
+        // The sidebar's own tint would take the place of the system's red.
+        .tint(.red)
     }
 
     private func row(

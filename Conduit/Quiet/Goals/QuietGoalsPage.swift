@@ -284,7 +284,7 @@ struct QuietGoalActions: View {
                    systemImage: isBackground ? "checkmark.square" : "gearshape") {
                 appState.quietMove(job, toBackground: !isBackground)
             }
-            Button("Delete", systemImage: "trash", role: .destructive, action: delete)
+            Button("Delete", systemImage: "trash", role: .destructive, action: delete).tint(.red)
         case .work(let item):
             if !item.sessionID.isEmpty { Button("Open chat", systemImage: "bubble", action: openChat) }
             if goal.canTick {
