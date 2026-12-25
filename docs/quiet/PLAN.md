@@ -289,5 +289,7 @@ once for dark. The page's own icon stands beside the name and in the sidebar. Ev
 - **The working dots** are moved by Core Animation. The system's symbol effect took 12% of a core while the agent works.
 - **Updates from upstream:** `scripts/quiet-sync-upstream.sh`, run for real on 2026-12-25 against `4fef532b`. Its 13
   commits merged with no conflict and built.
+- **Tests after that merge:** 12,852 of 12,855 passed and 2 were skipped. One voice memory test failed in the full run
+  and passed alone. The five `GuestAccessTests` that had expired are fixed by upstream's own update.
 - **A clean merge isn't proof.** The script also compares the `QUIET` marks before and after, and the tests still have
   to run.
