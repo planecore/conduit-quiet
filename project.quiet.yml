@@ -22,7 +22,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(QUIET_BUNDLE_ID)
         CODE_SIGN_IDENTITY: Apple Development
-        CODE_SIGN_ENTITLEMENTS: Config/Entitlements/Conduit.entitlements
+        CODE_SIGN_ENTITLEMENTS: $(QUIET_ENTITLEMENTS)/Conduit.entitlements
         PROVISIONING_PROFILE_SPECIFIER: ""
   ConduitNotificationService:
     settings:
@@ -36,7 +36,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(QUIET_BUNDLE_ID).LocationPush
         CODE_SIGN_IDENTITY: Apple Development
-        CODE_SIGN_ENTITLEMENTS: Config/Entitlements/ConduitLocationPush.entitlements
+        CODE_SIGN_ENTITLEMENTS: $(QUIET_ENTITLEMENTS)/ConduitLocationPush.entitlements
         PROVISIONING_PROFILE_SPECIFIER: ""
   ConduitWidgets:
     settings:
@@ -56,6 +56,7 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(QUIET_BUNDLE_ID).watchkitapp
+        CODE_SIGN_ENTITLEMENTS: Config/Entitlements/ConduitWatch.entitlements
         QUIET_COMPANION_BUNDLE_ID: $(QUIET_BUNDLE_ID)
   ConduitWatchWidgets:
     settings:

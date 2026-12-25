@@ -10,6 +10,20 @@
 QUIET_BUNDLE_ID = com.matan.quiet
 QUIET_TEAM =
 
+// Apple gives the Location Push entitlement on request, and signing fails
+// without it. NO signs the app without it: your agent then can't ask where
+// this iPhone is while the app is closed, and everything else works.
+// YES once Apple has approved it for QUIET_BUNDLE_ID.
+QUIET_LOCATION_PUSH = NO
+QUIET_ENTITLEMENTS_YES = Config/Entitlements
+QUIET_ENTITLEMENTS_NO = Config/Entitlements/NoLocationPush
+QUIET_ENTITLEMENTS = $(QUIET_ENTITLEMENTS_$(QUIET_LOCATION_PUSH))
+
+// Which of Apple's push servers this build's tokens belong to. A build Xcode
+// puts on your phone uses development; one from TestFlight, production. Your
+// relay has to send to the same one.
+QUIET_PUSH_ENVIRONMENT = development
+
 // The push relay the app uses when Settings is blank. An xcconfig reads "//"
 // as a comment, so put $() between the slashes:
 //   QUIET_RELAY_URL = https:/$()/push.example.com
