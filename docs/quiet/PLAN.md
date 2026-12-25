@@ -1,0 +1,212 @@
+# Conduit Quiet: plan
+
+Phase 0 result, including `ADDENDUM-1.md`. Based on upstream `462c1612`, on branch `quiet/main`. No upstream file has been changed.
+
+## 1. Approach
+
+Quiet replaces the layer inside upstream's `MainView`, not the app's entry point.
+
+`ConduitApp` → `RootView` (sign-in, Face ID, link sheets) → `MainView` (voice sheets, banners, model picker) → **`QuietRootView`** or `V2Shell`
+
+Switching there keeps sign-in, the privacy lock, all live-voice sheets, "Hermes needs you" polling and upstream Settings working without copying them. The phone bridges start in `ConduitAppDelegate`, so the switch doesn't touch them.
+
+### Chat: host upstream's `ChatView`, replace what it draws
+
+`ChatView.swift` is 6,783 lines. Much of it is behavior we need: scroll restoration, saved copies while connecting, reconciling with other devices, revealing a waiting question. Rebuilding that would be the largest risk in the project.
+
+So Quiet keeps `ChatView` and hooks three points:
+
+| Hook | Quiet result |
+|---|---|
+| `ChatView.transcriptRow` | `QuietMessageRow`: plain bubbles, no toolbars, system long-press menu |
+| `ChatView.bottomBar` | Composer only; none of upstream's docks |
+| `ComposerBar.composerContent` | `+`, field, mic, send/stop. Drafts, attachments, paste and dictation stay upstream's |
+
+"Worked for 12s" already exists upstream as an option (`foldsProgressNotes`). It is saved on the host and would change your other devices, so Quiet applies it on this phone only.
+
+### Shell
+
+- A custom `HStack`, not `NavigationSplitView`: the split view can't host the rail inside the Duo's status strip.
+- Strip geometry comes from upstream's `V2StatusStrip`, and the fold from `WindowFold`. Nothing is hard-coded.
+- One `ChatView` instance stays mounted across folds, so scroll position and state survive.
+
+### Look: `QuietTheme`
+
+- The ten tokens from the addendum become asset catalog colors with light and dark values, under `Conduit/Quiet/`. Quiet views use nothing else.
+- One flat `background` everywhere. Upstream draws its glow, gradient and wallpaper through one view, `ConduitBackdrop`, used in 39 places including sign-in and live calls. One branch there makes all of them flat in Quiet.
+- Glass only on the rail buttons, tab capsule, composer, drawer bottom bar and name pill. The feed prompt is a solid `surfaceAgentBubble` capsule, because the addendum overrides the glass one in the brief.
+- Upstream views reused inside Quiet (approval cards, links, code) read their accent from the SwiftUI environment. Quiet sets it to `accent` at its root, so they follow without touching the saved `app.accent`.
+- Settings > Advanced gets the flat background too, but keeps upstream's rows and controls.
+- Each phase samples simulator screenshots against the tokens, starting with an exact `#FCFCFC` background.
+
+No Quiet views exist yet, so there is nothing to migrate.
+
+### Synced preferences
+
+Quiet reads and writes the same keys through the same plugin route, using upstream's `AppState+SyncedPreferences` unchanged.
+
+- **Sync is off by default upstream**, so a fresh install would not pick up your preferences. On the first Quiet sign-in, if the host already has a set, Quiet turns sync on and takes the host's copy. It never uploads over it.
+- Voice, dictation and read-aloud values are used by the code Quiet keeps, so they apply as they are.
+- `app.tabs`, `app.main_button_new_chat`, `app.chat_font_style` and `app.accent` still sync to the phone, but Quiet neither shows nor writes them. A unit test will check this.
+
+## 2. Feature inventory
+
+"Advanced" means reachable through Settings > Advanced, either in upstream Settings or by switching to the full Conduit UI.
+
+| Upstream feature | In Quiet |
+|---|---|
+| Bot Chat of the active profile | **Keep**: Chat |
+| Chat streaming, steering, stop, reactions, reply | **Keep**: Chat |
+| Approvals, questions, password and connection requests | **Keep**: inline in Chat, and in the activity sheet |
+| Session list, pin, delete | **Keep**: Side chats |
+| Session search | **Keep**: Search |
+| Gateway chats (WhatsApp, Telegram…) | **Keep**: Channels |
+| Live voice, all providers | **Keep**: phone button; provider in Settings > Voice |
+| Dictation and voice messages | **Keep**: composer mic |
+| Pulse | **Keep**: Feed; suggestions in Ideas |
+| Inbox feeds | **Keep**: Feed |
+| Scheduled jobs | **Keep**: Goals; full editor is Advanced |
+| Bot workstreams | **Keep**: Goals and the activity sheet |
+| Live Pages | **Keep**: Library > Pages, Spaces |
+| Conduit Artifacts, saved files | **Keep**: Library > Files |
+| Markdown, code, math, tables, cards, `::preview` | **Keep**: Chat, with less chrome |
+| Calendar, Health, location, Focus, contacts, photos, Shortcuts, share sheet | **Keep**: Settings > Connections |
+| Notifications, Live Activity, widgets | **Keep** as upstream |
+| Watch, CarPlay | **Keep** as upstream |
+| Sign-in, saved dashboards, Face ID | **Keep** sign-in as upstream; management is Advanced |
+| Bot name and picture | **Keep**: Settings |
+| Model picker, providers, helper models, memory | Advanced |
+| Skills, tools, plugins, hosted apps | Advanced |
+| Pulse schedule and sources | Advanced |
+| Appearance, app icon, glow, text style | Advanced; affects only the full Conduit UI |
+| Sync across devices | **Keep**: on from first sign-in |
+| Wake phrase, speech servers | Advanced |
+| Combined dashboards, profiles | Advanced |
+| Diagnostics, connection timeline | Advanced |
+| Bots Home, bot directory and categories | Hidden |
+| Group rooms, linked rooms, guests | Hidden |
+| Kanban, Studio, Code, Places | Hidden |
+| Projects, categories, archive, starred, filters | Hidden |
+| Folder browser, workspace files, shared browser, Bot Screen | Hidden |
+| Context ring, cost, tokens per second, plan limits | Hidden |
+| Slash command suggestions, predictions | Hidden |
+| Queue, plan, background-work and computer-control docks | Hidden |
+| Diff and review sheets | Hidden; the inline card stays |
+
+Two hidden items affect safety. The computer-control dock holds a **Stop** button, and a restart can leave a queued message that only the queue dock shows. Quiet puts both in the activity sheet when they apply.
+
+## 3. Data sources
+
+All paths are under `Conduit/`.
+
+| Quiet surface | Source | Status |
+|---|---|---|
+| Main chat | `AppState+OpenChat`: `openBotChat`, `openBotChatFromHome` | Confirmed |
+| Avatar and name | `AppState+BotMode`: `shownBotRoster`, `botAvatarImage(for:)` | Confirmed |
+| Send, steer, stop | `sendMessage`, `steer`, `cancelCurrent` | Confirmed |
+| Status line | `isBusy`, `BotWorkStore`, `NeedsYouStore`, `CronJob.nextRunAt` | Confirmed; text generated on the phone |
+| Approvals and questions | `NeedsYouStore`, `openNeedsYou`, `respondToApproval`, `respondToClarify` | Confirmed |
+| Side chats | `loadSessions`, `openListedSession`, `startNewChat`, `deleteSession`, `runChatListPolling` | Confirmed |
+| Channels | `SessionSource.gatewayPlatforms`, `sessionCategory(for:)`, `ChatReadState` | Confirmed |
+| Voice | `openVoiceConversation(PendingVoiceIntent)` | Confirmed |
+| Feed: Pulse | `refreshPulseFeed`, `PulseClient.feed/rate/markSeen/dismiss` | Confirmed |
+| Feed: reports | `refreshFeeds`, `FeedsClient.reports/mark` | Confirmed; no like (gap 2) |
+| Feed: Discuss | `askHermes(about:)` for reports, a seeded new chat for Pulse | Confirmed |
+| Feed: ⓘ | `PulseCard.why`, `looked`; feed name for reports | Confirmed |
+| Feed prompt | `PulseState.note`, `PulseClient.update(["note":])`, `sendReport()` | **Exists**, up to 1,500 characters. Drives Pulse only (gap 3) |
+| Ideas | `PulseProposal`, `doPulseCard`, `rate(card:up:reason:)` | **Partial**: calendar and reminder suggestions only (gap 1) |
+| Goals: jobs | `loadCronJobs`, `loadCronRuns(for:)`, `performCronAction`, `deleteCronJob` | Confirmed |
+| Goals: workstreams | `refreshBotWork(profile:)`, `actOnWorkstream` | Confirmed |
+| Library > Apps | Artifacts site `GET /_api/list` | Signed out, it returns 302 to Cloudflare Access as described. Signed in: not tested |
+| Library > Pages | `PagesClient.list/meta/html` | Confirmed |
+| Library > Files | `ArtifactsClient.page`, `ArtifactPins` | Confirmed |
+| Spaces | Ordered `{kind, id}` list on the phone | New, local |
+| Search | `SessionContentSearchModel` | Confirmed |
+| Connections | Existing settings pages for each bridge | Confirmed |
+| Synced preferences | `syncedPreferenceSlots`, `hostHasSyncedPreferences()`, `setSyncedPreferencesEnabled(_:start:)` | Confirmed |
+
+"Confirmed" means found and read in the code. None of it has been run against a live Hermes host yet.
+
+**Artifacts sign-in:** use the `WKWebView` sheet. `ASWebAuthenticationSession` keeps its cookies where the app can't read them, so it can't hand over `CF_Authorization`.
+
+## 4. Upstream files to touch
+
+| File | Change | Why |
+|---|---|---|
+| `Views/RootView.swift` | One branch in `sidebarLayoutContent` | The Quiet switch |
+| `Views/ChatView.swift` | Two branches | Rows and bottom bar |
+| `Views/Components/ComposerBar.swift` | One branch and its Quiet layout | Its state is private to the file |
+| `Services/AppState+FarChatSettings.swift` | One line in `chatDisplayPreferences` | Local "Worked for" folding |
+| `Shared/NotificationE2E.swift`, `Shared/Notifications/NotificationAvatarFiles.swift`, `Shared/Widgets/WidgetSnapshotStore.swift`, `Shared/Widgets/PulseWidgetFeed.swift` | One constant each | App Group ids are hard-coded |
+| `Theme.swift` | One branch in `ConduitBackdrop` | No gradient on any screen |
+| `ConduitWatch/Info.plist` | Two values | Watch pairing ids are hard-coded |
+
+That is ten files. Every edit gets a `// QUIET:` mark (an XML comment in the plist) and a row in `UPSTREAM_TOUCHES.md`.
+
+### Identity: no change to `project.yml`
+
+`project.yml` sets each bundle id on its target, and target settings override an xcconfig. Referencing `Quiet.xcconfig` from there would have no effect unless all seven ids were edited too.
+
+Instead, a new `project.quiet.yml` includes upstream's spec and overrides it, taking values from `Config/Quiet.xcconfig`. I checked that XcodeGen 2.49.1 merges an override like this for the team and the app's bundle id. The command becomes:
+
+`xcodegen generate --spec project.quiet.yml`
+
+Quiet also gets its own entitlement files under `Config/`, so upstream's stay untouched. App Group ids are derived from the bundle id (`group.<bundle id>.notifications` and `.launcher`), which gives upstream's current values for upstream's id.
+
+
+## 5. Host gaps
+
+These go into `HOST_CONTRACT.md` with routes and JSON shapes. Until the host has them, Quiet shows less rather than inventing data.
+
+| # | Gap | Until then |
+|---|---|---|
+| 1 | Ideas as a list with themes, and accept / more like this / not interested | Shows Pulse suggestions; otherwise "Not available yet" |
+| 2 | Like on an Inbox report | No ♡ on reports |
+| 3 | A feed prompt that also drives Inbox feeds | The card edits the Pulse note |
+| 4 | Goals from a list the agent keeps, with nesting and "done" | Only jobs and workstreams, flat |
+| 5 | A one-line goal status written by the agent | Generated from next run, last result or state |
+| 6 | An `emoji` field on feed items, ideas and goals | First emoji in the title, else an SF Symbol |
+
+## 6. Performance
+
+### Background work
+
+Most hidden features poll only while their screen is mounted, so Quiet avoids that work by not showing them.
+
+| Work | Interval | In Quiet |
+|---|---|---|
+| Bots Home live status | 10 s | Never mounted |
+| Kanban board and task | 8 s, 4 s | Never mounted |
+| Room invites and room reads | 3–30 s | Never mounted |
+| Computer control, live work and task docks | 4–15 s | Not mounted; the activity sheet reads while open |
+| Reply speed reader | per reply | Not mounted |
+| Chat list | 4–120 s | Only while the sidebar or drawer shows |
+| Open chat sync | 5 s check | Keep |
+| Needs you | 20 s | Keep: approvals depend on it |
+| Inbox reader | 60–300 s | Keep: Feed depends on it |
+| Other combined dashboards | on connect | Runs only if you combined dashboards; left alone |
+
+`::preview` web views and rows are already lazy, because the transcript is a `UICollectionView`. I'll measure streaming before changing anything there.
+
+### Baseline
+
+Upstream, unmodified, on the iPhone Duo simulator (iOS 27.3), signed out:
+
+| Measure | Result |
+|---|---|
+| Launch to first frame, Release | 1.78 s median (12 launches in two batches, 1.76–2.50 s) |
+| Same, Apple's Settings app | 1.92 s median (3 launches) |
+| Memory on the sign-in screen, Release | 43 MB |
+| CPU while idle on the sign-in screen | 0.54 s over 15 s, about 4% of a core |
+| App size, Release simulator build | 355 MB, of which the main binary is 263 MB |
+
+First frame is Apple's own launch signpost, from launch request to first frame. Settings takes as long as Conduit, so 1.8 s is about the simulator's floor, not Conduit's cost.
+
+**Not measured:** anything after sign-in, which is where the app would feel heavy: time to a ready chat, memory with a long chat, background CPU and streaming. That needs a host. Upstream already records launch to chat ready in its connection timeline, so the same numbers can be compared before and after.
+
+### Build
+
+- Debug and Release both build for the simulator with `xcodegen generate` and `xcodebuild`, with signing off.
+- Both leave out `LiquidOrb.metal`, because this Mac lacks the Metal Toolchain. The first build failed on it.
+- I haven't run upstream's tests yet. I'll run them before the first Phase 1 change, to have a baseline.
+
