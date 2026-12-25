@@ -174,22 +174,28 @@ struct QuietRootView: View {
 
     private func columns(_ layout: QuietLayout, window: GeometryProxy) -> some View {
         let showsSidebar = layout.isOpen && !sidebarIsHidden
-        return HStack(spacing: 0) {
+        let sidebarWidth = showsSidebar ? layout.sidebarWidth : 0
+        return ZStack(alignment: .leading) {
+            // The same view in every pose, so folding keeps the chat,
+            // its draft and its scroll position.
+            Group {
+                if layout.isDuo {
+                    duoTabs(leading: sidebarWidth)
+                } else {
+                    page.padding(.leading, sidebarWidth)
+                }
+            }
+            .safeAreaPadding(.trailing, layout.railInset)
+            .modifier(shellContext(layout, window: window, leadingInset: showsSidebar ? 0 : window.safeAreaInsets.leading))
             if showsSidebar {
                 sidebar(isShown: true)
                     .frame(width: layout.sidebarWidth)
+                    .background(QuietTheme.background.ignoresSafeArea())
                     .overlay(alignment: .trailing) {
                         QuietTheme.separator.frame(width: 1).ignoresSafeArea()
                     }
                     .transition(.move(edge: .leading).combined(with: .opacity))
             }
-            // The same view in every pose, so folding keeps the chat,
-            // its draft and its scroll position.
-            Group {
-                if layout.isDuo { duoTabs } else { page }
-            }
-            .safeAreaPadding(.trailing, layout.railInset)
-            .modifier(shellContext(layout, window: window, leadingInset: showsSidebar ? 0 : window.safeAreaInsets.leading))
         }
     }
 
@@ -211,8 +217,10 @@ struct QuietRootView: View {
 
     /// The pages under the system's tab bar, which iOS stands in the strip.
     /// A tab view keeps the chat mounted, so folding and changing tabs keep
-    /// its draft and its scroll position.
-    private var duoTabs: some View {
+    /// its draft and its scroll position. It always spans the window, with the
+    /// pages making room for the sidebar: iOS drops the tab bar from the strip
+    /// when the tab view changes width.
+    private func duoTabs(leading: CGFloat) -> some View {
         TabView(selection: tabSelection) {
             ForEach(QuietTab.allCases) { tab in
                 Tab(value: tab) {
@@ -232,6 +240,7 @@ struct QuietRootView: View {
                         // it was opened from, without the tab bar.
                         if covers { otherPage(destination) }
                     }
+                    .padding(.leading, leading)
                     .background(QuietTheme.background.ignoresSafeArea())
                     // The drawer lists the same tabs.
                     .toolbarVisibility(covers || drawerIsOpen ? .hidden : .automatic, for: .tabBar)
