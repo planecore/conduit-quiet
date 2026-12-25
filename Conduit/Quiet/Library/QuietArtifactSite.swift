@@ -25,7 +25,9 @@ enum QuietArtifactSite {
     }
 
     static func url(_ typed: String) -> URL? {
-        guard let parts = URLComponents(string: typed.trimmingCharacters(in: .whitespacesAndNewlines)),
+        let typed = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+        // "artifacts.example.com" alone is an address too.
+        guard let parts = URLComponents(string: typed.contains("://") ? typed : "https://\(typed)"),
               parts.scheme?.lowercased() == "https", let host = parts.host, !host.isEmpty else { return nil }
         var clean = URLComponents()
         clean.scheme = "https"
@@ -47,14 +49,14 @@ enum QuietArtifactSite {
         host == "cloudflareaccess.com" || host.hasSuffix(".cloudflareaccess.com")
     }
 
-    /// Newest first. Rows it can't read are left out; only pages on the site
-    /// itself are kept.
+    /// Newest first. Rows it can't read are left out. The site names itself in
+    /// its links, so one reached by another address, such as Tailscale's, is
+    /// opened there too.
     static func decode(_ data: Data, base: URL) throws -> [QuietSiteApp] {
         guard let rows = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else { throw Failure.unreadable }
         return rows.compactMap { row -> QuietSiteApp? in
             guard let name = row["name"] as? String, !name.isEmpty,
-                  let url = (row["url"] as? String).flatMap({ URL(string: $0, relativeTo: base)?.absoluteURL }),
-                  url.scheme == "https", url.host?.lowercased() == base.host else { return nil }
+                  let url = (row["url"] as? String).flatMap({ page($0, on: base) }) else { return nil }
             let title = (row["title"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             return QuietSiteApp(
                 name: name, title: title.isEmpty ? name : title, detail: row["description"] as? String ?? "",
@@ -63,6 +65,17 @@ enum QuietArtifactSite {
             )
         }
         .sorted { ($0.updated ?? .distantPast) > ($1.updated ?? .distantPast) }
+    }
+
+    /// A page the site lists, at the address the site was reached by.
+    static func page(_ listed: String, on base: URL) -> URL? {
+        guard let url = URL(string: listed, relativeTo: base)?.absoluteURL, url.scheme == "https",
+              var parts = URLComponents(url: url, resolvingAgainstBaseURL: true) else { return nil }
+        parts.host = base.host
+        parts.port = base.port
+        parts.user = nil
+        parts.password = nil
+        return parts.url
     }
 
     /// The site writes its times without a zone: they are Jerusalem's.
@@ -112,12 +125,7 @@ enum QuietArtifactSite {
 /// Cloudflare Access's sign-in, on this device only.
 enum QuietAccessCookie {
     static let name = "CF_Authorization"
-    private static let service = "com.matan.quiet.artifacts"
-
-    private static func query(_ host: String) -> [String: Any] {
-        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
-         kSecAttrAccount as String: host]
-    }
+    private static let kept = QuietSecrets(service: "com.matan.quiet.artifacts")
 
     /// The newest sign-in: the web pages renew theirs by themselves, and it
     /// is there even when the Keychain couldn't be written.
@@ -125,23 +133,9 @@ enum QuietAccessCookie {
         value(in: await QuietArtifactSite.webStore.httpCookieStore.allCookies(), host: host) ?? load(host: host)
     }
 
-    static func load(host: String) -> String? {
-        var query = query(host)
-        query[kSecReturnData as String] = true
-        var found: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &found) == errSecSuccess, let data = found as? Data else { return nil }
-        return String(data: data, encoding: .utf8)
-    }
-
-    static func save(_ value: String, host: String) {
-        SecItemDelete(query(host) as CFDictionary)
-        var item = query(host)
-        item[kSecValueData as String] = Data(value.utf8)
-        item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-        SecItemAdd(item as CFDictionary, nil)
-    }
-
-    static func delete(host: String) { SecItemDelete(query(host) as CFDictionary) }
+    static func load(host: String) -> String? { kept[host] }
+    static func save(_ value: String, host: String) { kept[host] = value }
+    static func delete(host: String) { kept[host] = nil }
 
     /// The site's own cookie among the web view's, not the sign-in page's.
     static func value(in cookies: [HTTPCookie], host: String, now: Date = Date()) -> String? {

@@ -29,29 +29,32 @@ struct QuietLibraryPage: View {
     @State private var showsSite = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            if !usesNavigationTitles {
-                HStack {
-                    Text("Library").font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
-                    Spacer(minLength: 0)
-                }
-                .padding(.top, 24)
-                .padding(.horizontal, QuietTheme.pageMargin)
-            }
-            Picker("Show", selection: $part) {
-                ForEach(Part.allCases) { Text($0.title).tag($0) }
-            }
-            .pickerStyle(.segmented)
-            .padding(.horizontal, QuietTheme.pageMargin)
-            .padding(.vertical, 12)
+        Group {
             switch part {
             case .apps: appsList
             case .pages: pagesList
             case .files: files
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .modifier(QuietTopBar {
+            VStack(alignment: .leading, spacing: 0) {
+                if !usesNavigationTitles {
+                    Text("Library").font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.top, 24)
+                }
+                Picker("Show", selection: $part) {
+                    ForEach(Part.allCases) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                // The system's is see-through, and covers scroll under it.
+                .background(QuietTheme.background, in: Capsule())
+                .padding(.vertical, 12)
+            }
+            .padding(.horizontal, QuietTheme.pageMargin)
+        })
         .foregroundStyle(QuietTheme.textPrimary)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .quietNavigationTitle(Text("Library"))
         .readableChatColumn()
         .sheet(isPresented: $apps.asksSignIn) {
