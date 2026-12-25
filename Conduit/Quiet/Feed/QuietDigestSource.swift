@@ -16,18 +16,27 @@ protocol QuietDigestSource: AnyObject {
     func generate(_ kind: QuietDigestKind) async throws
 }
 
-/// The lists as Hermes scheduled jobs. The Feed's belongs to the agent in
-/// use. Ideas' is one job for all the agents: it lives with whichever has it,
-/// or with Hermes' own first agent.
+/// The lists as Hermes scheduled jobs, each one job for all the agents. It
+/// lives with Hermes' own first agent: on a host with several, only that one
+/// may read the others' chats.
 @MainActor
 final class QuietJobDigestSource: QuietDigestSource {
     private unowned let appState: AppState
     /// How far back a list goes.
-    private static let runLimit = 7
+    private nonisolated static let runLimit = 7
     /// Jobs whose prompt was brought up to date since the app opened.
     private static var refreshed: Set<String> = []
 
-    init(appState: AppState) { self.appState = appState }
+    typealias Request = @MainActor (_ path: String, _ method: String, _ body: [String: Any]?) async throws -> [String: Any]
+    /// Stands in for Hermes in tests.
+    private let hermes: Request?
+    private let defaults: UserDefaults
+
+    init(appState: AppState, defaults: UserDefaults = .standard, hermes: Request? = nil) {
+        self.appState = appState
+        self.defaults = defaults
+        self.hermes = hermes
+    }
 
     private struct Place {
         let profile: String
@@ -43,10 +52,9 @@ final class QuietJobDigestSource: QuietDigestSource {
 
     private func send(_ path: String, _ profile: String, method: String = "GET", body: [String: Any]? = nil,
                       timeout: Int = 20_000) async throws -> [String: Any] {
-        try await bridge().requestJSON(
-            path: DashboardPath.withExplicitProfile("/api/cron/jobs" + path, profile: profile),
-            method: method, body: body, timeoutMilliseconds: timeout
-        )
+        let path = DashboardPath.withExplicitProfile("/api/cron/jobs" + path, profile: profile)
+        if let hermes { return try await hermes(path, method, body) }
+        return try await bridge().requestJSON(path: path, method: method, body: body, timeoutMilliseconds: timeout)
     }
 
     private static func path(_ job: CronJob) -> String {
@@ -55,7 +63,9 @@ final class QuietJobDigestSource: QuietDigestSource {
 
     // MARK: Where the job lives
 
-    private var homeKey: String { "quiet.ideas.home.\(appState.activeDashboardID?.uuidString ?? "none")" }
+    private func homeKey(_ kind: QuietDigestKind) -> String {
+        "quiet.digests.home.\(kind.rawValue).\(appState.activeDashboardID?.uuidString ?? "none")"
+    }
 
     private func jobs(_ kind: QuietDigestKind, in profile: String) async throws -> CronJob? {
         let answer = try await send("", profile)
@@ -65,19 +75,28 @@ final class QuietJobDigestSource: QuietDigestSource {
         .first { QuietDigestKind.of($0) == kind }
     }
 
+    /// One search at a time for each list: two could each make a job.
+    private static var searches: [String: Task<Place, Error>] = [:]
+
     private func place(_ kind: QuietDigestKind) async throws -> Place {
-        guard kind.isShared else {
-            let profile = appState.activeProfile
-            return try await Place(profile: profile, job: jobs(kind, in: profile))
-        }
-        let defaults = UserDefaults.standard, key = homeKey
+        let key = homeKey(kind)
+        if let running = Self.searches[key] { return try await running.value }
+        let search = Task { try await find(kind) }
+        Self.searches[key] = search
+        defer { Self.searches[key] = nil }
+        return try await search.value
+    }
+
+    private func find(_ kind: QuietDigestKind) async throws -> Place {
+        // Who the list is for goes into its prompt.
+        await appState.quietWaitForAgents()
+        let key = homeKey(kind)
         if let home = defaults.string(forKey: key), let job = try? await jobs(kind, in: home) {
             return Place(profile: home, job: job)
         }
-        await appState.quietWaitForAgents()
-        let profiles = Self.searchOrder(appState.quietTeam.map(\.id), first: appState.quietFirstAgent)
+        let first = appState.quietFirstAgent
         var found: [Place] = [], refusal: Error?
-        for profile in profiles {
+        for profile in Self.searchOrder(appState.quietTeam.map(\.id), first: first) {
             do {
                 if let job = try await jobs(kind, in: profile) { found.append(Place(profile: profile, job: job)) }
             } catch {
@@ -85,18 +104,44 @@ final class QuietJobDigestSource: QuietDigestSource {
             }
         }
         // One that couldn't be read may have it: a second is never made.
-        guard let home = found.first else {
-            if let refusal { throw refusal }
-            return Place(profile: profiles[0], job: nil)
+        if found.isEmpty, let refusal { throw refusal }
+        let running = found.filter { $0.job?.enabled == true }
+        let home: Place
+        switch running.count {
+        // All paused, by the person: they stay so.
+        case 0: home = found.first ?? Place(profile: first, job: nil)
+        case 1 where running[0].profile == first: home = running[0]
+        default: home = try await gather(kind, running, in: first, over: found.first { $0.profile == first }?.job)
         }
-        guard key == homeKey else { throw DashboardTicketBridgeError.notReady }
-        defaults.set(home.profile, forKey: key)
-        // From when each agent had its own. Paused, so nothing is lost.
-        for extra in found.dropFirst() {
-            guard let job = extra.job, job.enabled else { continue }
-            _ = try? await send(Self.path(job) + "/pause", extra.profile, method: "POST", body: ["profile": extra.profile])
-        }
+        guard key == homeKey(kind) else { throw DashboardTicketBridgeError.notReady }
+        // With one unread, the others are looked through again next time.
+        if home.job != nil, refusal == nil { defaults.set(home.profile, forKey: key) }
         return home
+    }
+
+    /// From when each agent had a list of its own: one job with all they
+    /// held, and what they wrote. The others are paused, so nothing is lost.
+    private func gather(_ kind: QuietDigestKind, _ running: [Place], in first: String, over job: CronJob?) async throws -> Place {
+        let brief = QuietDigestBrief.merged(running.map { QuietDigestBrief(prompt: $0.job?.prompt ?? "") })
+        var written: [QuietDigestRun] = []
+        for place in running { written += (try? await read(kind, place, kept: [])) ?? [] }
+        if let job {
+            try await write(brief, kind, over: job, in: first)
+            if !job.enabled { try await act("resume", on: job, in: first) }
+        } else {
+            try await make(brief, kind, in: first)
+        }
+        guard let made = try await jobs(kind, in: first) else { throw DashboardTicketBridgeError.notReady }
+        for extra in running where extra.profile != first {
+            if let job = extra.job { try await act("pause", on: job, in: extra.profile) }
+        }
+        let store = store(kind)
+        store.keep(Self.newest(store.runs(kind) + written), kind)
+        return Place(profile: first, job: made)
+    }
+
+    private func act(_ action: String, on job: CronJob, in profile: String) async throws {
+        _ = try await send(Self.path(job) + "/" + action, profile, method: "POST", body: ["profile": profile])
     }
 
     nonisolated static func searchOrder(_ profiles: [String], first: String) -> [String] {
@@ -110,28 +155,35 @@ final class QuietJobDigestSource: QuietDigestSource {
         guard let job = place.job else { return nil }
         let brief = QuietDigestBrief(prompt: job.prompt ?? "")
         await silence(job, in: place.profile)
-        // Written by an older version, or for other agents.
-        if Self.refreshed.insert(job.id).inserted { try? await write(brief, kind, over: job, in: place.profile) }
+        // Written by an older version, or for other agents. Not before Hermes
+        // has said who they are.
+        if !appState.quietTeam.isEmpty, Self.refreshed.insert(job.id).inserted {
+            try? await write(brief, kind, over: job, in: place.profile)
+        }
         return brief
     }
 
     func save(_ brief: QuietDigestBrief, _ kind: QuietDigestKind) async throws {
         let place = try await place(kind)
         if let job = place.job { return try await write(brief, kind, over: job, in: place.profile) }
+        try await make(brief, kind, in: place.profile)
+        defaults.set(place.profile, forKey: homeKey(kind))
+    }
+
+    private func make(_ brief: QuietDigestBrief, _ kind: QuietDigestKind, in profile: String) async throws {
         do {
-            _ = try await send("", place.profile, method: "POST", body: [
+            _ = try await send("", profile, method: "POST", body: [
                 "name": kind.jobName, "prompt": brief.prompt(for: kind, team: appState.quietTeam),
                 "schedule": kind.schedule, "deliver": "local",
             ])
         } catch {
             // Its answer can be lost on the way with the job made.
-            guard DashboardTicketBridgeError.isTransient(error), try await jobs(kind, in: place.profile) != nil else {
+            guard DashboardTicketBridgeError.isTransient(error), try await jobs(kind, in: profile) != nil else {
                 throw error
             }
         }
-        if kind.isShared { UserDefaults.standard.set(place.profile, forKey: homeKey) }
         // Before its first run, which would notify.
-        if let made = try? await jobs(kind, in: place.profile) { await silence(made, in: place.profile) }
+        if let made = try? await jobs(kind, in: profile) { await silence(made, in: profile) }
     }
 
     private func write(_ brief: QuietDigestBrief, _ kind: QuietDigestKind, over job: CronJob,
@@ -155,8 +207,8 @@ final class QuietJobDigestSource: QuietDigestSource {
     /// The list says what is new; its runs don't need to notify too. Asked
     /// once for each job, so turning it back on in Hermes' jobs stays.
     private func silence(_ job: CronJob, in profile: String) async {
-        let key = "quiet.digests.silenced", defaults = UserDefaults.standard
-        let id = "\(homeKey)|\(profile)|\(job.id)"
+        let key = "quiet.digests.silenced"
+        let id = "quiet.ideas.home.\(appState.activeDashboardID?.uuidString ?? "none")|\(profile)|\(job.id)"
         var done = defaults.stringArray(forKey: key) ?? []
         guard appState.supportsCronNotifications, !done.contains(id),
               (try? await appState.cronNotificationsClient.setNotify(false, jobID: job.id, profile: profile)) != nil
@@ -168,34 +220,51 @@ final class QuietJobDigestSource: QuietDigestSource {
 
     // MARK: Runs
 
-    private func store(_ kind: QuietDigestKind) -> QuietRunStore {
-        QuietRunStore(scope: kind.isShared ? appState.quietTeamScope : appState.quietScope)
-    }
+    private func store(_ kind: QuietDigestKind) -> QuietRunStore { QuietRunStore(scope: appState.quietTeamScope) }
 
     func keptRuns(_ kind: QuietDigestKind) -> [QuietDigestRun] { store(kind).runs(kind) }
 
     func runs(_ kind: QuietDigestKind) async throws -> [QuietDigestRun] {
         let place = try await place(kind)
+        guard place.job != nil else { return [] }
+        let store = store(kind), kept = store.runs(kind)
+        // What is kept stays until newer ones take its place: it may be from
+        // a job that was gathered into this one.
+        let runs = Self.newest(try await read(kind, place, kept: kept) + kept)
+        store.keep(runs, kind)
+        return runs
+    }
+
+    nonisolated static func newest(_ runs: [QuietDigestRun]) -> [QuietDigestRun] {
+        var seen = Set<String>()
+        return Array(runs.filter { seen.insert($0.id).inserted }.sorted { $0.date > $1.date }.prefix(runLimit))
+    }
+
+    private func read(_ kind: QuietDigestKind, _ place: Place, kept: [QuietDigestRun]) async throws -> [QuietDigestRun] {
         guard let job = place.job else { return [] }
-        let bridge = try bridge(), store = store(kind)
         let listed = QuietRunRow.rows(in: try await send(Self.path(job) + "/runs?limit=\(Self.runLimit)", place.profile))
-        let kept = Dictionary(store.runs(kind).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        var runs: [QuietDigestRun] = []
+        let known = Dictionary(kept.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        var runs: [QuietDigestRun] = [], refusal: Error?
         for row in listed {
             // A finished run never changes, so its chat is read once.
-            if let known = kept[row.id] {
+            if let known = known[row.id] {
                 runs.append(known)
                 continue
             }
-            guard case .hydrated(let transcript) = await appState.persistedTranscriptOutcome(
-                sessionId: row.id, profile: place.profile, using: bridge
-            ), let answer = transcript.messages.last(where: \.isAssistantReply)?.content else { continue }
-            if let items = QuietDigestReader.items(in: answer, run: row.id, date: row.date) {
-                runs.append(QuietDigestRun(id: row.id, date: row.date, items: items))
+            let transcript: PersistedSessionTranscript
+            switch await appState.persistedTranscriptOutcome(sessionId: row.id, profile: place.profile, using: appState.dashboardTicketBridge) {
+            case .hydrated(let read): transcript = read
+            case .failed(let error):
+                refusal = error
+                continue
+            default: continue
             }
+            guard let answer = transcript.messages.last(where: \.isAssistantReply)?.content,
+                  let items = QuietDigestReader.items(in: answer, run: row.id, date: row.date) else { continue }
+            runs.append(QuietDigestRun(id: row.id, date: row.date, items: items))
         }
-        runs.sort { $0.date > $1.date }
-        store.keep(runs, kind)
+        // Nothing to read and nothing read aren't the same.
+        if runs.isEmpty, kept.isEmpty, let refusal { throw refusal }
         return runs
     }
 }

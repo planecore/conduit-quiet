@@ -136,6 +136,9 @@ private struct QuietFeedRow: View {
                     .contentShape(Rectangle())
                     .onTapGesture { isExpanded.toggle() }
             }
+            if item.image != nil || item.page != nil {
+                QuietFeedPicture(image: item.image, page: item.page).id(item.id)
+            }
             card
             footer
         }
@@ -339,7 +342,7 @@ struct QuietFeedPromptEditor: View {
     private func generate() {
         isSending = true
         Task {
-            model.follow(appState.quietDigestSource, scope: appState.quietScope)
+            model.follow(appState.quietDigestSource, scope: appState.quietTeamScope)
             let asked = await model.write(request: trimmed)
             isSending = false
             if asked { dismiss() } else { failed = true }

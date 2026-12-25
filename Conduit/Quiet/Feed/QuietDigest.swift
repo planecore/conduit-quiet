@@ -6,7 +6,7 @@ import Foundation
 /// scheduled job whose prompt asks for a JSON list, and Quiet reads the
 /// answers from the job's runs. What the person asked for, liked and turned
 /// down is kept in the job's prompt, so the next run knows it and every
-/// device sees the same.
+/// device sees the same. Each is one list for all the agents.
 enum QuietDigestKind: String, CaseIterable, Sendable {
     case feed, ideas
 
@@ -26,13 +26,10 @@ enum QuietDigestKind: String, CaseIterable, Sendable {
         }
     }
 
-    /// One list for all the agents, in place of one for each.
-    var isShared: Bool { self == .ideas }
-
     static func of(_ job: CronJob) -> QuietDigestKind? { allCases.first { $0.jobName == job.name } }
 }
 
-/// An agent the shared list is written for.
+/// An agent the lists are written for.
 struct QuietTeammate: Equatable, Identifiable {
     /// Its Hermes profile.
     let id: String
@@ -47,6 +44,9 @@ struct QuietDigestBrief: Equatable {
     var liked: [String] = []
     var declined: [String] = []
     var accepted: [String] = []
+    /// The agents as the prompt last listed them, kept for when Hermes' own
+    /// list isn't there to write a new one from.
+    private var team: [String] = []
 
     static let requestLimit = 1_500
     static let remembered = 30
@@ -83,11 +83,21 @@ struct QuietDigestBrief: Equatable {
     // MARK: In the prompt
 
     private static let teamHeader = "## The agents"
-    private static let teamWords = """
-    The person has several agents, listed below by id. These ideas are for all of them together, not only for you: \
-    where your tools let you read the others' memories and recent chats, do. Give each idea an "agent", the id of the \
-    one that should do it, and write it as that agent would.
-    """
+    private static func teamWords(for kind: QuietDigestKind) -> String {
+        let all = """
+        The person has several agents, listed below by id. This is for all of them together, not only for you. \
+        Before you write, look at what the person did lately with each of the others: where you have session_search, \
+        call it with "profile" set to that agent's id.
+        """
+        return switch kind {
+        case .feed: all
+        case .ideas:
+            all + """
+             Spread the ideas over the agents they suit. Give each idea an "agent", the id of the one that should do it, \
+            and write it as that agent would.
+            """
+        }
+    }
     private static let requestOpen = "<<<REQUEST"
     private static let requestClose = "REQUEST>>>"
     private static let likedHeader = "## They liked"
@@ -96,11 +106,12 @@ struct QuietDigestBrief: Equatable {
 
     func prompt(for kind: QuietDigestKind, team: [QuietTeammate] = []) -> String {
         var parts = [kind.instructions]
-        if kind.isShared, team.count > 1 {
-            parts.append(([Self.teamWords, Self.teamHeader] + team.map { mate in
-                let role = Self.line(mate.role)
-                return "- \(mate.id): \(Self.line(mate.name))" + (role.isEmpty ? "" : ", \(role)")
-            }).joined(separator: "\n"))
+        let listed = team.isEmpty ? self.team : team.map { mate in
+            let role = Self.line(mate.role)
+            return "\(mate.id): \(Self.line(mate.name))" + (role.isEmpty ? "" : ", \(role)")
+        }
+        if listed.count > 1 {
+            parts.append(([Self.teamWords(for: kind), Self.teamHeader] + listed.map { "- \($0)" }).joined(separator: "\n"))
         }
         let asked = request.trimmingCharacters(in: .whitespacesAndNewlines)
         if !asked.isEmpty {
@@ -130,6 +141,28 @@ struct QuietDigestBrief: Equatable {
         liked = titles(Self.likedHeader)
         declined = titles(Self.declinedHeader)
         accepted = titles(Self.acceptedHeader)
+        team = titles(Self.teamHeader)
+    }
+
+    /// One brief of several agents' own, the first one's words first. A
+    /// request nobody changed adds nothing to one somebody wrote.
+    static func merged(_ briefs: [QuietDigestBrief]) -> QuietDigestBrief {
+        guard var all = briefs.first else { return QuietDigestBrief() }
+        var requests: [String] = []
+        for brief in briefs {
+            let words = brief.request.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !words.isEmpty, !requests.contains(words) { requests.append(words) }
+        }
+        let own = requests.filter { $0 != defaultFeedRequest }
+        all.request = String((own.isEmpty ? requests : own).joined(separator: "\n\n").prefix(requestLimit))
+        func titles(_ list: KeyPath<QuietDigestBrief, [String]>) -> [String] {
+            var seen = Set<String>()
+            return Array(briefs.flatMap { $0[keyPath: list] }.filter { seen.insert($0).inserted }.prefix(remembered))
+        }
+        all.declined = titles(\.declined)
+        all.accepted = titles(\.accepted)
+        all.liked = titles(\.liked).filter { !all.declined.contains($0) }
+        return all
     }
 }
 
@@ -146,9 +179,13 @@ extension QuietDigestKind {
             ```json
             {"items": [{"emoji": "🎾", "title": "One short sentence", "body": "Two or three sentences. Markdown links are fine.", \
             "why": "One sentence on why they are seeing this", \
+            "image": "https://… the address of a picture", \
             "card": {"title": "Optional: a short timeline or list", "rows": [{"label": "Jan 13", "text": "What happens"}]}}]}
             ```
             Leave "card" out unless a few dates or facts read better as a list.
+            Give "image" whenever you can: the picture the page you read shows for itself (its og:image), or a photo on it, \
+            as a full https address you saw there. Never guess an address, and never use a logo or an icon. \
+            When there is none, leave it out and link the page in "body".
             """
         case .ideas:
             """
@@ -188,6 +225,8 @@ struct QuietDigestItem: Codable, Equatable, Identifiable, Sendable {
     /// Who would do it, by profile, on a list for several agents.
     var agent: String?
     var card: Card?
+    /// A picture on the web that goes with it.
+    var image: URL?
     var date: Date
 }
 
@@ -245,7 +284,8 @@ enum QuietDigestReader {
         return QuietDigestItem(
             id: id, emoji: text("emoji", in: raw), title: title, body: text("body", in: raw) ?? "",
             why: text("why", in: raw), theme: text("theme", in: raw), start: text("start", in: raw),
-            agent: text("agent", in: raw), card: card, date: date
+            agent: text("agent", in: raw), card: card,
+            image: text("image", in: raw).flatMap(QuietPictures.address), date: date
         )
     }
 }

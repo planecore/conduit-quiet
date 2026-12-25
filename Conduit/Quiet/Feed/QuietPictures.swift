@@ -1,0 +1,202 @@
+import SwiftUI
+
+/// Pictures from the web for the Feed: the one an item came with, else the
+/// one the page it links shows for itself.
+@MainActor
+enum QuietPictures {
+    /// What is known of an item's picture before anything is asked.
+    enum Known {
+        case picture(UIImage), none, unknown
+    }
+
+    /// Only https on the open web: an item's words come from wherever the
+    /// agent read, and mustn't have the phone call its own network.
+    nonisolated static func address(_ text: String) -> URL? {
+        guard let url = URL(string: text), url.scheme?.lowercased() == "https", url.user == nil,
+              let host = url.host()?.lowercased(), host.contains("."), !host.contains(":"),
+              host.split(separator: ".").last?.allSatisfy(\.isNumber) == false,
+              ![".local", ".internal", ".lan", ".home.arpa", ".ts.net"].contains(where: host.hasSuffix) else { return nil }
+        return url
+    }
+
+    static let maxPixelSize: CGFloat = 1_400
+    /// Anything smaller is an icon.
+    static let smallest: CGFloat = 240
+    private static let pictureLimit = 12 * 1024 * 1024
+    private static let pageLimit = 768 * 1024
+
+    /// Which picture each page showed for itself; nil for none.
+    private static var ofPages: [URL: URL?] = [:]
+    private static var refused: Set<URL> = []
+    private static var kept: [URL: UIImage] = [:]
+
+    /// Its own cookies and nothing of the dashboard's.
+    private static let session: URLSession = {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.httpShouldSetCookies = false
+        configuration.timeoutIntervalForRequest = 15
+        configuration.timeoutIntervalForResource = 40
+        return URLSession(configuration: configuration, delegate: QuietPictureRedirects(), delegateQueue: nil)
+    }()
+
+    static func known(image: URL?, page: URL?) -> Known {
+        var isSure = true
+        for url in [image, page.flatMap { ofPages[$0] ?? nil }].compactMap({ $0 }) {
+            if let picture = kept[url] ?? BoundedRemoteImage.cachedImage(url, maxPixelSize: maxPixelSize) {
+                return .picture(picture)
+            }
+            if !refused.contains(url) { isSure = false }
+        }
+        if let page, ofPages[page] == nil { isSure = false }
+        return isSure ? .none : .unknown
+    }
+
+    static func picture(image: URL?, page: URL?) async -> UIImage? {
+        if let image, let picture = await load(image) { return picture }
+        guard let page, !Task.isCancelled else { return nil }
+        if ofPages[page] == nil {
+            switch await fetch(page, limit: pageLimit, isPage: true) {
+            case .read(let data, let url): ofPages[page] = .some(shown(in: String(decoding: data, as: UTF8.self), at: url))
+            case .nothing: ofPages[page] = .some(nil)
+            case .unanswered: return nil
+            }
+        }
+        guard let own = ofPages[page] ?? nil, own != image else { return nil }
+        return await load(own)
+    }
+
+    private static func load(_ url: URL) async -> UIImage? {
+        if let picture = kept[url] { return picture }
+        guard !refused.contains(url) else { return nil }
+        let answer = await fetch(url, limit: pictureLimit, isPage: false)
+        // Asked again another time.
+        if case .unanswered = answer { return nil }
+        let outcome = await BoundedRemoteImage.load(url, maxPixelSize: maxPixelSize) { _ in
+            if case .read(let data, _) = answer { .downloaded(data, URLResponse()) } else { .failed }
+        }
+        if case .image(let picture) = outcome,
+           max(picture.size.width, picture.size.height) * picture.scale >= smallest { return picture }
+        refused.insert(url)
+        return nil
+    }
+
+    private enum Answer {
+        case read(Data, URL)
+        case nothing
+        /// No connection, or let go of.
+        case unanswered
+    }
+
+    /// A page is read only as far as its head.
+    private nonisolated static func fetch(_ url: URL, limit: Int, isPage: Bool) async -> Answer {
+        var request = URLRequest(url: url)
+        request.setValue(isPage ? "text/html" : "image/*", forHTTPHeaderField: "Accept")
+        guard let (bytes, response) = try? await session.bytes(for: request) else { return .unanswered }
+        defer { bytes.task.cancel() }
+        guard (response as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) == true,
+              isPage || response.expectedContentLength <= Int64(limit) else { return .nothing }
+        let end = Array("</head".utf8)
+        var data = [UInt8]()
+        do {
+            for try await byte in bytes {
+                data.append(byte)
+                if data.count >= limit {
+                    guard isPage else { return .nothing }
+                    break
+                }
+                if isPage, byte == end.last, data.suffix(end.count).elementsEqual(end) { break }
+            }
+        } catch {
+            return .unanswered
+        }
+        return data.isEmpty ? .nothing : .read(Data(data), response.url ?? url)
+    }
+
+    /// The picture a page names for links to it.
+    nonisolated static func shown(in html: String, at page: URL) -> URL? {
+        var found: [String: String] = [:]
+        for tag in html.matches(of: /<meta\s[^>]*>/.ignoresCase()) {
+            var values: [String: String] = [:]
+            for pair in tag.output.matches(of: /([a-zA-Z:_-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/) {
+                values[pair.output.1.lowercased()] = String(pair.output.2 ?? pair.output.3 ?? "")
+            }
+            guard let name = (values["property"] ?? values["name"])?.lowercased(), found[name] == nil,
+                  let content = values["content"]?.trimmingCharacters(in: .whitespacesAndNewlines), !content.isEmpty
+            else { continue }
+            found[name] = content.replacingOccurrences(of: "&amp;", with: "&")
+        }
+        for name in ["og:image:secure_url", "og:image", "og:image:url", "twitter:image", "twitter:image:src"] {
+            guard let content = found[name], let url = URL(string: content, relativeTo: page)?.absoluteURL,
+                  var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { continue }
+            if parts.scheme == "http" { parts.scheme = "https" }
+            if let address = parts.string.flatMap(address) { return address }
+        }
+        return nil
+    }
+
+    #if DEBUG
+    static func keep(_ picture: UIImage, for url: URL) { kept[url] = picture }
+    #endif
+}
+
+/// A page may send the phone on, but only to where it could have gone itself.
+private final class QuietPictureRedirects: NSObject, URLSessionTaskDelegate {
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest) async -> URLRequest? {
+        request.url.flatMap { QuietPictures.address($0.absoluteString) } == nil ? nil : request
+    }
+}
+
+/// An item's picture, as wide as its words. Its room is kept while it loads
+/// and given up when there is none.
+struct QuietFeedPicture: View {
+    let image: URL?
+    let page: URL?
+
+    @State private var loaded: UIImage?
+    @State private var isDone = false
+    @Environment(\.openURL) private var openURL
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let known = QuietPictures.known(image: image, page: page)
+        let picture: UIImage? = if case .picture(let kept) = known { kept } else { loaded }
+        let isMissing = if case .none = known { true } else { isDone }
+        // Something is always there, for the task to belong to.
+        VStack(spacing: 0) {
+            if let picture {
+                if let page {
+                    Button { openURL(page) } label: { frame(picture) }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(Text("Open page"))
+                } else {
+                    frame(picture).accessibilityHidden(true)
+                }
+            } else if !isMissing {
+                frame(nil).accessibilityHidden(true)
+            }
+        }
+        .task {
+            guard case .unknown = known else { return }
+            let picture = await QuietPictures.picture(image: image, page: page)
+            guard !Task.isCancelled else { return }
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) {
+                loaded = picture
+                isDone = true
+            }
+        }
+    }
+
+    private func frame(_ picture: UIImage?) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+        return QuietTheme.agentBubble
+            .aspectRatio(16 / 10, contentMode: .fit)
+            .overlay { if let picture { Image(uiImage: picture).resizable().scaledToFill() } }
+            .clipShape(shape)
+            .overlay { shape.strokeBorder(QuietTheme.separator, lineWidth: 1) }
+            .contentShape(shape)
+            // As tall as its width says, whatever else the item has.
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.vertical, 6)
+    }
+}

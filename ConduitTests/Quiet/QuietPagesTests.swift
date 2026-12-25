@@ -152,16 +152,16 @@ final class QuietPagesTests: XCTestCase {
         XCTAssertNotNil(model.brief)
     }
 
-    func testIdeasAreForAllTheAgentsAndTheFeedIsNot() throws {
+    func testIdeasAreForAllTheAgentsAndNameOne() throws {
         let team = [QuietTeammate(id: "default", name: "Ada", role: "Home\nand family"),
                     QuietTeammate(id: "work", name: "Bo", role: "")]
         var brief = QuietDigestBrief()
         brief.decline("Stocks")
         let prompt = brief.prompt(for: .ideas, team: team)
         XCTAssertTrue(prompt.contains("- default: Ada, Home and family\n- work: Bo"))
-        XCTAssertEqual(QuietDigestBrief(prompt: prompt), brief, "the agents aren't taken for titles")
+        XCTAssertEqual(QuietDigestBrief(prompt: prompt).declined, ["Stocks"])
+        XCTAssertEqual(QuietDigestBrief(prompt: prompt).liked, [], "the agents aren't taken for titles")
         XCTAssertEqual(brief.prompt(for: .ideas, team: [team[0]]), brief.prompt(for: .ideas), "one agent needs no list")
-        XCTAssertEqual(brief.prompt(for: .feed, team: team), brief.prompt(for: .feed))
         let items = try XCTUnwrap(QuietDigestReader.items(in: #"{"items":[{"title":"A","agent":"work"}]}"#, run: "r", date: now))
         XCTAssertEqual(QuietIdea(items[0]).agent, "work")
         XCTAssertEqual(QuietJobDigestSource.searchOrder(["work", "default"], first: "default"), ["default", "work"])
@@ -178,6 +178,151 @@ final class QuietPagesTests: XCTestCase {
         let raw: [String: Any] = ["id": id, "feed": "f", "feed_name": "Backups", "title": "✅ Done",
                                   "at": ISO8601DateFormatter().string(from: date)]
         return FeedReportRow(source: FeedSource(profile: "default"), report: try XCTUnwrap(FeedReport(raw)))
+    }
+
+    func testTheFeedToldForAllTheAgentsAsksForNoAgentPerItem() {
+        let team = [QuietTeammate(id: "default", name: "Ada", role: ""), QuietTeammate(id: "work", name: "Bo", role: "")]
+        let prompt = QuietDigestBrief(request: "First").prompt(for: .feed, team: team)
+        XCTAssertTrue(prompt.contains("- work: Bo"))
+        XCTAssertFalse(prompt.contains("Give each idea"))
+        // Before Hermes has said who its agents are, those it was for stay.
+        XCTAssertEqual(QuietDigestBrief(prompt: prompt).prompt(for: .feed), prompt)
+    }
+
+    func testListsFromWhenEachAgentHadItsOwnBecomeOne() {
+        var first = QuietDigestBrief(request: QuietDigestBrief.defaultFeedRequest), second = QuietDigestBrief(request: "First")
+        first.like("A")
+        first.decline("B")
+        second.like("B")
+        second.like("C")
+        let all = QuietDigestBrief.merged([first, second])
+        XCTAssertEqual(all.request, "First", "the words nobody chose give way")
+        XCTAssertEqual(all.liked, ["A", "C"])
+        XCTAssertEqual(all.declined, ["B"])
+        second.request = "Second"
+        first.request = "First"
+        XCTAssertEqual(QuietDigestBrief.merged([first, second, first]).request, "First\n\nSecond")
+
+        func run(_ id: String, _ age: TimeInterval) -> QuietDigestRun { QuietDigestRun(id: id, date: now - age, items: []) }
+        let runs = QuietJobDigestSource.newest([run("b", 20), run("a", 10), run("b", 20)] + (0..<9).map { run("\($0)", 100) })
+        XCTAssertEqual(runs.prefix(2).map(\.id), ["a", "b"])
+        XCTAssertEqual(runs.count, 7)
+    }
+
+    /// Hermes with a job list for each agent, as its dashboard answers.
+    @MainActor
+    private final class Hermes {
+        var jobs: [String: [[String: Any]]] = [:]
+        var changes: [String] = []
+
+        func answer(_ path: String, _ method: String, _ body: [String: Any]?) async throws -> [String: Any] {
+            // Others get their turn, as they would over a network.
+            await Task.yield()
+            let url = try XCTUnwrap(URLComponents(string: path))
+            let agent = try XCTUnwrap(url.queryItems?.first { $0.name == "profile" }?.value)
+            let steps = url.path.split(separator: "/").dropFirst(3).map(String.init)
+            if method != "GET" { changes.append(([method, agent] + steps).joined(separator: " ")) }
+            guard let id = steps.first else {
+                if method == "POST" {
+                    jobs[agent, default: []].append((body ?? [:]).merging([
+                        "id": "made-\(agent)", "enabled": true, "schedule": ["kind": "cron", "expr": body?["schedule"]],
+                    ]) { $1 })
+                }
+                return ["_array": jobs[agent] ?? []]
+            }
+            if steps.last == "runs" { return ["runs": [["id": "run-\(id)", "started_at": id == "old" ? 100 : 200]]] }
+            guard let index = jobs[agent]?.firstIndex(where: { $0["id"] as? String == id }) else { throw URLError(.badServerResponse) }
+            switch steps.last {
+            case "pause": jobs[agent]?[index]["enabled"] = false
+            case "resume": jobs[agent]?[index]["enabled"] = true
+            default: jobs[agent]?[index].merge(body?["updates"] as? [String: Any] ?? [:]) { $1 }
+            }
+            return [:]
+        }
+    }
+
+    @MainActor
+    private func host(_ agents: [String]) -> AppState {
+        let operations = ChatResumeLifecycleOperations(
+            loadCatalog: { _, _ in [] }, openSession: { _, _, _ in throw HermesError.notConnected },
+            persistedTranscript: { id, _, _ in
+                .payload(["messages": [["id": 1, "role": "assistant", "content": #"{"items":[{"title":"\#(id)"}]}"#]]])
+            },
+            refreshContext: { _, _ in }, loadBotRoster: {}
+        )
+        let appState = AppState(defaults: makeScratchDefaults("QuietDigests"), loadSavedConnection: false,
+                                chatResumeLifecycleOperations: operations)
+        appState.botModePhase = .available
+        appState.botRoster = agents.map { name in
+            var bot = BotProfile(name: name, botTitle: nil, displayName: name.capitalized, profileDescription: "", model: nil,
+                                 provider: nil, hasAvatar: false, isPinned: false, isHiddenByMeta: false,
+                                 appearanceColor: nil, canonicalSession: nil, lastActive: nil)
+            bot.isDefault = name == "home"
+            return bot
+        }
+        return appState
+    }
+
+    @MainActor
+    func testEachAgentsOwnFeedBecomesOneForAllOfThem() async throws {
+        let hermes = Hermes(), appState = host(["work", "home"])
+        QuietRunStore(scope: appState.quietTeamScope).keep([], .feed)
+        var brief = QuietDigestBrief(request: "First")
+        brief.like("Third")
+        hermes.jobs["work"] = [["id": "old", "name": "Quiet Feed", "enabled": true, "prompt": brief.prompt(for: .feed)]]
+        let source = QuietJobDigestSource(appState: appState, defaults: makeScratchDefaults("QuietDigestHome"), hermes: hermes.answer)
+
+        // The page can ask twice at once.
+        async let one = source.brief(.feed)
+        async let other = source.brief(.feed)
+        let read = try await [one, other]
+        XCTAssertEqual(read.map { $0?.request }, ["First", "First"])
+        XCTAssertEqual(read[0]?.liked, ["Third"])
+        XCTAssertEqual(hermes.changes, ["POST home", "POST work old pause"], "one job made, the old one only paused")
+        let prompt = try XCTUnwrap(hermes.jobs["home"]?.first?["prompt"] as? String)
+        XCTAssertTrue(prompt.contains("- home: Home") && prompt.contains("- work: Work"))
+
+        let runs = try await source.runs(.feed)
+        XCTAssertEqual(runs.flatMap(\.items).map(\.title), ["run-made-home", "run-old"], "what was written before stays")
+        XCTAssertEqual(source.keptRuns(.feed), runs)
+        QuietRunStore(scope: appState.quietTeamScope).keep([], .feed)
+    }
+
+    @MainActor
+    func testAListThePersonPausedStaysPaused() async throws {
+        let hermes = Hermes(), appState = host(["home", "work"])
+        hermes.jobs["work"] = [["id": "old", "name": "Quiet Ideas", "enabled": false, "prompt": ""]]
+        let source = QuietJobDigestSource(appState: appState, defaults: makeScratchDefaults("QuietDigestHome"), hermes: hermes.answer)
+        _ = try await source.brief(.ideas)
+        XCTAssertFalse(hermes.changes.contains { $0.contains("resume") || $0.contains("pause") || $0 == "POST home" })
+        XCTAssertNil(hermes.jobs["home"])
+        withExtendedLifetime(appState) {}
+    }
+
+    // MARK: Pictures
+
+    func testAnItemsPictureIsOnTheOpenWeb() throws {
+        XCTAssertNotNil(QuietPictures.address("https://news.example.com/a.jpg"))
+        for closed in ["http://example.com/a.jpg", "https://192.168.1.4/a.jpg", "https://localhost/a.jpg", "https://[::1]/a.jpg",
+                       "https://box.example.ts.net/a.jpg", "https://me@example.com/a.jpg", "file:///a.jpg", "a.jpg", ""] {
+            XCTAssertNil(QuietPictures.address(closed), closed)
+        }
+        let answer = #"{"items":[{"title":"A","image":"https://example.com/a.jpg"},{"title":"B","image":"a.jpg"},"#
+            + #"{"title":"C","body":"[In](https://10.0.0.1/x) and [out](https://example.com/c)"}]}"#
+        let items = try XCTUnwrap(QuietDigestReader.items(in: answer, run: "r", date: now)).map(QuietFeedItem.init)
+        XCTAssertEqual(items.map(\.image?.absoluteString), ["https://example.com/a.jpg", nil, nil])
+        XCTAssertEqual(items[2].page?.absoluteString, "https://example.com/c")
+    }
+
+    func testAPageNamesItsPicture() throws {
+        let page = try XCTUnwrap(URL(string: "https://example.com/news/1"))
+        func shown(_ html: String) -> String? { QuietPictures.shown(in: html, at: page)?.absoluteString }
+        XCTAssertEqual(shown(#"<head><META content="/a.jpg?x=1&amp;y=2" property="og:image"/>"#), "https://example.com/a.jpg?x=1&y=2")
+        XCTAssertEqual(shown("<meta name='twitter:image' content='http://cdn.example.com/b.png'>"), "https://cdn.example.com/b.png")
+        XCTAssertEqual(shown(#"<meta property="og:image:width" content="9"><meta property="og:image" content="https://example.com/c">"#),
+                       "https://example.com/c")
+        XCTAssertNil(shown(#"<meta property="og:title" content="A"><img src="/d.png">"#))
+        XCTAssertNil(shown(#"<meta property="og:image" content="https://127.0.0.1/e.png">"#))
     }
 
     func testTheFeedIsNewestFirstAndKeepsTheOrderOfWhatWasWrittenTogether() {
@@ -248,6 +393,32 @@ final class QuietPagesTests: XCTestCase {
     private func work(_ ref: String, _ status: String, _ more: [String: Any] = [:]) -> BotWorkItem {
         BotWorkItem(row: ["ref": ref, "kind": "workstream", "status": status, "title": ref, "manage": ["resolve"]]
             .merging(more) { $1 })!
+    }
+
+    func testUpkeepStaysOutOfGoalsUnlessThePersonSaysSo() {
+        func upkeep(_ expr: String? = nil, every minutes: Int? = nil, shown: String? = nil, noAgent: Bool? = nil) -> Bool {
+            var job = self.job(next: 1, last: nil)
+            job.schedule = expr != nil || minutes != nil ? CronSchedule(expr: expr, minutes: minutes) : nil
+            job.scheduleDisplay = shown
+            job.noAgent = noAgent
+            return QuietBackgroundJob.holds(job, moved: [:])
+        }
+        for often in ["*/5 * * * *", "* * * * *", "0,30 9-17 * * 1-5", "5/10 * * * *", "0-20/10 * * * *"] {
+            XCTAssertTrue(upkeep(often), often)
+        }
+        for seldom in ["0 8 * * *", "0 * * * *", "15 */2 * * *", "a b c d e", "@daily"] { XCTAssertFalse(upkeep(seldom), seldom) }
+        XCTAssertTrue(upkeep(every: 15))
+        XCTAssertFalse(upkeep(every: 60))
+        XCTAssertTrue(upkeep(shown: "every 5m"))
+        XCTAssertFalse(upkeep(shown: "every 2 months"))
+        XCTAssertFalse(upkeep())
+        XCTAssertTrue(upkeep("0 3 * * *", noAgent: true), "a script the agent has no part in")
+
+        let job = self.job(next: 1, last: nil)
+        XCTAssertTrue(QuietBackgroundJob.holds(job, moved: ["j": true]))
+        var often = job
+        often.schedule = CronSchedule(expr: "*/5 * * * *")
+        XCTAssertFalse(QuietBackgroundJob.holds(often, moved: ["j": false]))
     }
 
     func testGoalsPutWhatGoesOnFirstAndLeaveQuietsOwnJobsOut() {

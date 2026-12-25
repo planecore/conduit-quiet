@@ -13,6 +13,8 @@ enum QuietUITestFixture {
     static let argument = "-QUIET_UI_TEST_CHATS"
     /// Leaves the main chat's turn open, for the status line and Stop.
     static let workingArgument = "-QUIET_UI_TEST_WORKING"
+    /// Ends that turn a while later.
+    static let endsArgument = "-QUIET_UI_TEST_ENDS"
 
     private static let profile = "default"
     private static let mainChat = "quiet-ui-test-main"
@@ -112,6 +114,12 @@ enum QuietUITestFixture {
             ))
             plugin.asksToUpdate = false
             appState.notifierPlugin = plugin
+        }
+        if ProcessInfo.processInfo.arguments.contains(endsArgument) {
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(25))
+                appState.turnState = .idle
+            }
         }
         Task {
             await appState.refreshBotRoster()

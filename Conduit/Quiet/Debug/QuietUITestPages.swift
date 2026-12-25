@@ -1,5 +1,5 @@
 #if DEBUG
-import Foundation
+import UIKit
 
 /// Samples for the pages beside the chat, under the same switch as
 /// QuietUITestFixture's chats.
@@ -56,6 +56,8 @@ extension QuietUITestFixture {
             job("j2", "Check if a kiln slot frees up", next: 2, last: -4),
             job("j3", "Sunday studio numbers", next: 70, last: -98, error: "timeout"),
             job("j4", "Remind me to oil the bike", next: nil, last: -200, isOn: false),
+            job("j5", "kiln-temperature", next: 0.05, last: -0.05, every: "*/5 * * * *"),
+            job("j6", "shop-stock", next: 0.1, last: -0.1, every: "*/10 * * * *"),
         ]
         let rows: [[String: Any]] = [
             ["ref": "w1", "kind": "workstream", "status": "running", "title": "Get Nora's wedding bowls out on time",
@@ -72,14 +74,14 @@ extension QuietUITestFixture {
     }
 
     private static func job(_ id: String, _ name: String, next: Double?, last: Double, isOn: Bool = true,
-                            error: String? = nil) -> CronJob {
+                            error: String? = nil, every: String = "0 8 * * *") -> CronJob {
         func time(_ hours: Double) -> String {
             ISO8601DateFormatter().string(from: Date(timeIntervalSinceNow: hours * 3_600))
         }
         return CronJob(
             enabled: isOn, id: id, lastError: error, lastRunAt: time(last), name: name, nextRunAt: next.map(time),
             prompt: "Look it up and tell me only when something changed.",
-            schedule: CronSchedule(expr: "0 8 * * *", kind: "cron")
+            schedule: CronSchedule(expr: every, kind: "cron")
         )
     }
 }
@@ -93,6 +95,7 @@ private final class QuietSampleDigests: QuietDigestSource {
     nonisolated init(isEmpty: Bool) {
         guard !isEmpty else { return }
         MainActor.assumeIsolated {
+            QuietPictures.keep(Self.picture, for: URL(string: "https://example.com/picture.jpg")!)
             briefs = [.feed: QuietDigestBrief(request: QuietDigestBrief.defaultFeedRequest), .ideas: QuietDigestBrief()]
             written = [.feed: [Self.run("f1", hours: 1, Self.feed), Self.run("f2", hours: 25, Self.older)],
                        .ideas: [Self.run("i1", hours: 3, Self.ideas)]]
@@ -116,12 +119,26 @@ private final class QuietSampleDigests: QuietDigestSource {
         return QuietDigestRun(id: id, date: date, items: QuietDigestReader.items(in: answer, run: id, date: date) ?? [])
     }
 
+    /// Stands in for a picture from the web.
+    private static var picture: UIImage {
+        UIGraphicsImageRenderer(size: CGSize(width: 1_200, height: 800)).image { page in
+            UIColor(red: 0.16, green: 0.45, blue: 0.68, alpha: 1).setFill()
+            page.fill(CGRect(x: 0, y: 0, width: 1_200, height: 800))
+            UIColor(red: 0.10, green: 0.33, blue: 0.55, alpha: 1).setFill()
+            page.fill(CGRect(x: 0, y: 0, width: 1_200, height: 260))
+            UIColor.white.setStroke()
+            let circle = UIBezierPath(ovalIn: CGRect(x: 450, y: 250, width: 300, height: 300))
+            circle.lineWidth = 10
+            circle.stroke()
+        }
+    }
+
     private static let feed = """
     ```json
     {"items": [
      {"emoji": "🌌", "title": "The northern lights might reach Edinburgh tonight",
       "body": "The forecast is strongest around 23:00, and the sky to the north should be clear. Here is [where to look](https://example.com/link) without leaving the city.",
-      "why": "You asked about this last week.",
+      "why": "You missed them twice, and were sad about it both times.", "image": "https://example.com/picture.jpg",
       "card": {"title": "If you go", "rows": [{"label": "When", "text": "From about 22:30"}, {"label": "Where", "text": "Anywhere dark, facing north"}, {"label": "Bring", "text": "The big flask"}]}},
      {"emoji": "🏺", "title": "Why glaze crawls, by someone who gave up on it twice", "body": "It's nearly always dust or oil on the bisque. A wipe with a damp sponge first, and nothing thicker than cream.", "why": "Your celadon crawled again on Tuesday."}
     ]}

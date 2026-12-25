@@ -18,6 +18,9 @@ struct QuietFeedItem: Identifiable, Equatable {
     let why: String?
     let source: String
     let date: Date
+    /// A picture its writer gave it, and the page to take one from otherwise.
+    var image: URL?
+    var page: URL?
 
     var plainBody: String { String(body.characters) }
 
@@ -33,6 +36,8 @@ struct QuietFeedItem: Identifiable, Equatable {
         why = item.why
         source = String(localized: "Written for your feed")
         date = item.date
+        image = item.image
+        page = Self.page(in: body)
     }
 
     /// Nil for a card that is done, waits for the brief, or asks for an
@@ -49,6 +54,7 @@ struct QuietFeedItem: Identifiable, Equatable {
         why = card.why.isEmpty ? nil : card.why
         source = card.chatTitle.isEmpty ? String(localized: "Noticed for you") : card.chatTitle
         date = card.updatedAt ?? card.createdAt ?? .distantPast
+        page = Self.page(in: body)
     }
 
     init(_ row: FeedReportRow) {
@@ -76,6 +82,11 @@ struct QuietFeedItem: Identifiable, Equatable {
         parts.joined().enumerated()
             .sorted { $0.element.date == $1.element.date ? $0.offset < $1.offset : $0.element.date > $1.element.date }
             .map(\.element)
+    }
+
+    /// The first page on the open web it links.
+    private static func page(in body: AttributedString) -> URL? {
+        body.runs.lazy.compactMap { $0.link.flatMap { QuietPictures.address($0.absoluteString) } }.first
     }
 
     static func words(_ markdown: String) -> AttributedString {
@@ -120,7 +131,7 @@ final class QuietFeedModel: ObservableObject {
     private var scope: String?
 
     func load(_ appState: AppState) async {
-        let scope = appState.quietScope
+        let scope = appState.quietTeamScope
         if self.scope != scope {
             self.scope = scope
             cards = []
@@ -147,7 +158,7 @@ final class QuietFeedModel: ObservableObject {
         guard appState.showsPulseScreen, appState.isConnected else { return }
         guard let page = try? await appState.pulseClient.feed(
             proposals: appState.pulseSuggests, looks: appState.pulseLooks
-        ), scope == self.scope, scope == appState.quietScope else { return }
+        ), scope == self.scope, scope == appState.quietTeamScope else { return }
         appState.applyPulseFeed(page)
         cards = page.cards
         // Seen here is seen there.
