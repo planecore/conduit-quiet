@@ -46,6 +46,10 @@ struct QuietConnectionsForm: View {
     @State private var isWorking = false
     @State private var failure: String?
     @AppStorage(QuietBrowserAddress.key) private var browserAddress = ""
+    /// The margins count from the window's edges, not the safe area's.
+    @State private var sideInsets = EdgeInsets()
+    @AppStorage(QuietEveryone.key) private var sharesEveryone = false
+    @AppStorage(QuietEveryone.totalKey) private var contactTotal = 0
     @AppStorage(QuietArtifactSite.addressKey) private var siteAddress = QuietArtifactSite.defaultAddress
 
     var body: some View {
@@ -66,6 +70,9 @@ struct QuietConnectionsForm: View {
             locationSection
             webSection
         }
+        .contentMargins(.leading, QuietTheme.pageMargin + sideInsets.leading, for: .scrollContent)
+        .contentMargins(.trailing, QuietTheme.pageMargin + sideInsets.trailing, for: .scrollContent)
+        .onGeometryChange(for: EdgeInsets.self) { $0.safeAreaInsets } action: { sideInsets = $0 }
         .scrollContentBackground(.hidden)
         .background(QuietTheme.background)
         .disabled(isWorking)
@@ -75,6 +82,7 @@ struct QuietConnectionsForm: View {
             appState.activateLocationSharing()
             location.refreshAuthorization()
             location.clearExpiredPause()
+            await appState.quietRefreshEveryone()
         }
         .sheet(item: $ask, onDismiss: turnOnAgreed) { consent($0) }
         .alert(Text(verbatim: failure ?? ""), isPresented: Binding(
@@ -113,6 +121,7 @@ struct QuietConnectionsForm: View {
                     set: { set(share, $0) }
                 ))
                 .disabled(!share.isOn(in: choices) && !isServed(share.capability))
+                if share == .contacts, share.isOn(in: phone.preferences) { people }
             }
             // Off, upstream's page shows a draft with switches already on.
             if phone.preferences.isOn { more("Details", .phone) }
@@ -126,6 +135,41 @@ struct QuietConnectionsForm: View {
                 Text("Goes only to your Hermes. Your agent asks before it changes anything, unless you choose otherwise.")
             }
         }
+    }
+
+    /// Who of the contacts goes: those picked in "Details", or everyone.
+    private var people: some View {
+        Picker(selection: Binding(
+            get: { sharesEveryone },
+            set: { everyone in
+                Haptics.selection()
+                run { try await appState.quietShareEveryone(everyone) } describe: { _ in
+                    String(localized: "Allow all contacts for this app in iOS Settings, then try again.")
+                }
+            }
+        )) {
+            Text("People I pick").tag(false)
+            Text("Everyone").tag(true)
+        } label: {
+            Label {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Who").foregroundStyle(QuietTheme.textPrimary)
+                    Text(verbatim: peopleCount).font(.footnote).foregroundStyle(QuietTheme.textSecondary)
+                }
+            } icon: {
+                Image(systemName: "person.2").foregroundStyle(QuietTheme.textPrimary)
+            }
+        }
+        .pickerStyle(.menu)
+        .tint(QuietTheme.textSecondary)
+    }
+
+    private var peopleCount: String {
+        let count = phone.people.count
+        guard sharesEveryone, contactTotal > PhonePerson.maximum else {
+            return count == 0 ? String(localized: "Add people in Details") : String(localized: "\(count) people")
+        }
+        return String(localized: "\(count) of \(contactTotal). Your Hermes keeps \(PhonePerson.maximum), so the fullest cards go first.")
     }
 
     private var healthSection: some View {

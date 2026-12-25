@@ -894,7 +894,11 @@ struct PhoneSharingConsentSheet: View {
                     Label("Your agent reads it when you ask, or when a task you set up needs it. Whatever it reads goes to the AI model provider your Hermes uses, under that provider's terms. If your Hermes is hosted by someone else, such as Hermes Cloud, they can read it too.", systemImage: "sparkles")
                     Label("Events can include other people's names. Notes, attendees and email addresses stay on this iPhone unless you turn them on.", systemImage: "person.2")
                     Label("Hermes can only ask for calendar changes. You approve each one unless you choose to let new items in without asking, and changes or deletions always ask.", systemImage: "hand.raised")
+                    if QuietPreference.isOn { // QUIET: everyone can be shared too
+                        Label("Alarms and timers Hermes sets ring even in Silent mode or a Focus. People are shared only if you choose them, one by one or everyone.", systemImage: "alarm")
+                    } else {
                     Label("Alarms and timers Hermes sets ring even in Silent mode or a Focus. People are shared only if you pick them.", systemImage: "alarm")
+                    }
                     Label("You can turn sharing off at any time in Settings > Calendar & phone and delete what was sent from the host.", systemImage: "calendar.badge.minus")
                 }
                 .scaledFont(.subheadline)
@@ -915,6 +919,7 @@ struct PhoneSharingConsentSheet: View {
                 }
                 .padding(.horizontal, 20)
                 .padding(.bottom, 12)
+                .padding(.top, 12).background(Color(uiColor: .systemBackground)) // QUIET: the words scroll under it
             }
         }
         .presentationDetents([.large])

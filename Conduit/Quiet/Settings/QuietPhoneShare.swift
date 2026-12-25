@@ -23,10 +23,9 @@ enum QuietPhoneShare: String, CaseIterable, Identifiable {
     /// What isn't clear from the name.
     var detail: String? {
         switch self {
-        case .contacts: String(localized: "Only the people you pick")
         case .photos: String(localized: "Asks before each photo")
         case .shortcuts: String(localized: "Only the ones you add")
-        case .calendar, .reminders, .focus, .status, .alarms: nil
+        case .calendar, .reminders, .focus, .status, .alarms, .contacts: nil
         }
     }
 
