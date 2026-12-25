@@ -572,7 +572,7 @@ struct ChatView: View {
     private var chatTextSize: ChatTextAppearance {
         // QUIET: SF Pro whatever font the full UI is set to.
         if QuietPreference.isOn {
-            return ChatTextAppearance(size: QuietChatDisplay.textSize(saved: chatTextSizeRaw), style: .standard)
+            return ChatTextAppearance(size: ChatTypography.resolve(rawValue: chatTextSizeRaw), style: .standard)
                 .widened(steps: chatWidthTextSteps, in: columnText)
         }
         return ChatTextAppearance(
