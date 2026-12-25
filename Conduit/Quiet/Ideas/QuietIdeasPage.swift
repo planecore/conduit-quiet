@@ -1,0 +1,245 @@
+import SwiftUI
+
+/// What the agent could do next, under the themes it gave them.
+struct QuietIdeasPage: View {
+    @ObservedObject var model: QuietIdeasModel
+    @ObservedObject private var digest: QuietDigestModel
+    let showChat: () -> Void
+
+    @EnvironmentObject private var appState: AppState
+    @State private var opened: QuietIdea?
+    @State private var isStarting = false
+    @State private var startFailed = false
+    /// Said once, after More like this: nothing on the page changes.
+    @State private var showsNoted = false
+
+    init(model: QuietIdeasModel, showChat: @escaping () -> Void) {
+        self.model = model
+        digest = model.digest
+        self.showChat = showChat
+    }
+
+    var body: some View {
+        let sections = QuietIdea.sections(runs: digest.runs, cards: model.cards, brief: digest.brief)
+        QuietPageList(title: "Ideas") {
+            Text("I'm always thinking about new ways to help you. I'll surface my favorite ideas here.")
+                .font(.body)
+                .foregroundStyle(QuietTheme.textSecondary)
+                .quietRow(top: 2, bottom: 20)
+            if digest.isWriting {
+                Text("Thinking of some. This can take a few minutes.")
+                    .font(.subheadline)
+                    .foregroundStyle(QuietTheme.textSecondary)
+                    .quietRow(bottom: 16)
+            }
+            if sections.isEmpty { empty.quietRow(top: 8) }
+            ForEach(sections) { section in
+                VStack(alignment: .leading, spacing: 0) {
+                    QuietHairline()
+                    Text(verbatim: section.title)
+                        .font(.title2.bold())
+                        .quietNaturalSide(of: section.title)
+                        .padding(.top, 20)
+                        .padding(.bottom, 4)
+                        .accessibilityAddTraits(.isHeader)
+                }
+                .quietRow()
+                ForEach(section.ideas) { idea in
+                    row(idea, isLast: idea == section.ideas.last).quietRow()
+                }
+            }
+        }
+        .refreshable { await model.load(appState) }
+        .task(id: appState.quietPageKey) { await model.load(appState) }
+        .sheet(item: $opened) { idea in
+            QuietIdeaDetail(idea: idea) { choice in
+                opened = nil
+                choose(choice, idea)
+            }
+        }
+        .overlay(alignment: .bottom) {
+            if showsNoted {
+                Text("Noted. I'll look for more like it.")
+                    .font(.subheadline)
+                    .padding(.horizontal, 18)
+                    .frame(minHeight: 44)
+                    .quietGlass(in: Capsule(), interactive: false)
+                    .padding(.bottom, 16)
+                    .transition(.opacity)
+            }
+        }
+        .animation(QuietTheme.motion, value: showsNoted)
+        .task(id: showsNoted) {
+            guard showsNoted else { return }
+            AccessibilityNotification.Announcement(String(localized: "Noted. I'll look for more like it.")).post()
+            try? await Task.sleep(for: .seconds(2.5))
+            showsNoted = false
+        }
+        .alert("Couldn't do that", isPresented: failure) {} message: {
+            Text("Check your connection and try again.")
+        }
+    }
+
+    private var failure: Binding<Bool> {
+        Binding(
+            get: { digest.saveFailed || model.actionFailed || startFailed },
+            set: { if !$0 { digest.saveFailed = false; model.actionFailed = false; startFailed = false } }
+        )
+    }
+
+    private func row(_ idea: QuietIdea, isLast: Bool) -> some View {
+        VStack(spacing: 0) {
+            Button { opened = idea } label: {
+                QuietItemLayout(emoji: idea.emoji, symbol: "calendar.badge.plus") {
+                    Text(verbatim: idea.title).font(.headline).quietNaturalSide(of: idea.title)
+                    if !idea.body.isEmpty {
+                        Text(verbatim: idea.body)
+                            .font(.body)
+                            .foregroundStyle(QuietTheme.textSecondary)
+                            .lineLimit(4)
+                            .quietNaturalSide(of: idea.body)
+                    }
+                }
+                .padding(.vertical, 16)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .contextMenu {
+                ForEach(QuietIdeaChoice.offered(for: idea)) { choice in
+                    Button { choose(choice, idea) } label: { Label(choice.title, systemImage: choice.symbol) }
+                }
+            }
+            if !isLast { QuietHairline() }
+        }
+    }
+
+    @ViewBuilder
+    private var empty: some View {
+        if digest.phase == .failed {
+            ContentUnavailableView {
+                Label("Couldn't get my ideas", systemImage: "wifi.exclamationmark")
+            } actions: {
+                Button("Try again") { Task { await model.load(appState) } }
+            }
+        } else if model.hasLoaded, !digest.isWriting {
+            ContentUnavailableView {
+                Label("No ideas yet", systemImage: "lightbulb")
+            } description: {
+                if digest.brief == nil {
+                    Text("I can think of some every morning. That adds a daily scheduled job to your Hermes, called \(QuietDigestKind.ideas.jobName), which uses your model.")
+                } else {
+                    Text("I'll have some for you in the morning.")
+                }
+            } actions: {
+                if digest.brief == nil {
+                    Button("Start thinking", action: begin).disabled(isStarting)
+                }
+            }
+        }
+    }
+
+    private func begin() {
+        isStarting = true
+        Task {
+            startFailed = await !digest.write(request: nil)
+            isStarting = false
+        }
+    }
+
+    private func choose(_ choice: QuietIdeaChoice, _ idea: QuietIdea) {
+        switch choice {
+        case .start: Task { await model.start(idea, in: appState, showChat: showChat) }
+        case .more:
+            model.moreLike(idea)
+            showsNoted = true
+        case .decline: Task { await model.decline(idea, in: appState) }
+        }
+    }
+}
+
+enum QuietIdeaChoice: String, Identifiable, CaseIterable {
+    case start, more, decline
+
+    var id: String { rawValue }
+
+    var title: LocalizedStringKey {
+        switch self {
+        case .start: "Let's do it"
+        case .more: "More like this"
+        case .decline: "Not interested"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .start: "checkmark"
+        case .more: "hand.thumbsup"
+        case .decline: "hand.thumbsdown"
+        }
+    }
+
+    static func offered(for idea: QuietIdea) -> [QuietIdeaChoice] {
+        idea.canLearn ? allCases : [.start, .decline]
+    }
+}
+
+private struct QuietIdeaDetail: View {
+    let idea: QuietIdea
+    let choose: (QuietIdeaChoice) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var height: CGFloat?
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    if let emoji = idea.emoji {
+                        Text(verbatim: emoji).font(.system(size: 52)).accessibilityHidden(true)
+                    }
+                    Text(verbatim: idea.title).font(.title2.bold()).quietNaturalSide(of: idea.title)
+                    Text(verbatim: idea.body)
+                        .foregroundStyle(QuietTheme.textSecondary)
+                        .quietNaturalSide(of: idea.body)
+                    VStack(spacing: 10) {
+                        ForEach(QuietIdeaChoice.offered(for: idea)) { choice in
+                            button(choice)
+                        }
+                    }
+                    .padding(.vertical, 10)
+                }
+                .padding(.horizontal, QuietTheme.pageMargin)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .onScrollGeometryChange(for: CGFloat.self) { geometry in
+                geometry.contentSize.height + geometry.contentInsets.top
+            } action: { _, fitting in
+                height = fitting
+            }
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } }
+            }
+        }
+        .foregroundStyle(QuietTheme.textPrimary)
+        // As tall as the idea, so its choices are never below the fold.
+        .presentationBackground(QuietTheme.background)
+        .presentationDetents(height.map { [.height($0)] } ?? [.medium])
+        .presentationDragIndicator(.visible)
+    }
+
+    @ViewBuilder
+    private func button(_ choice: QuietIdeaChoice) -> some View {
+        let label = Button { choose(choice) } label: {
+            Text(choice.title)
+                .foregroundStyle(choice == .start ? .white : QuietTheme.textPrimary)
+                .frame(maxWidth: .infinity)
+        }
+        .controlSize(.large)
+        .buttonBorderShape(.capsule)
+        if choice == .start {
+            label.buttonStyle(.borderedProminent).tint(QuietTheme.accent)
+        } else {
+            label.buttonStyle(.bordered).tint(QuietTheme.textSecondary)
+        }
+    }
+}

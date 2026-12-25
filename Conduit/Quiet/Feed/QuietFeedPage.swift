@@ -1,0 +1,345 @@
+import SwiftUI
+
+/// What the agent found, wrote and noticed for the person, newest first.
+struct QuietFeedPage: View {
+    @ObservedObject var model: QuietFeedModel
+    @ObservedObject private var digest: QuietDigestModel
+    let editPrompt: () -> Void
+    let showChat: () -> Void
+
+    @EnvironmentObject private var appState: AppState
+
+    init(model: QuietFeedModel, editPrompt: @escaping () -> Void, showChat: @escaping () -> Void) {
+        self.model = model
+        digest = model.digest
+        self.editPrompt = editPrompt
+        self.showChat = showChat
+    }
+
+    var body: some View {
+        let items = model.items()
+        QuietPageList(title: "Feed") {
+            QuietFeedPrompt(request: digest.brief?.request, edit: editPrompt)
+                .quietRow(top: 4, bottom: 18)
+            if digest.isWriting {
+                Text("Writing new items. This can take a few minutes.")
+                    .font(.subheadline)
+                    .foregroundStyle(QuietTheme.textSecondary)
+                    .quietRow(bottom: 16)
+            }
+            if items.isEmpty {
+                empty.quietRow(top: 24)
+            }
+            ForEach(items) { item in
+                VStack(spacing: 0) {
+                    QuietHairline()
+                    QuietFeedRow(
+                        item: item,
+                        isLiked: model.isLiked(item),
+                        like: { model.toggleLike(item, in: appState) },
+                        discuss: { discuss(item) }
+                    )
+                    .padding(.vertical, 18)
+                }
+                .quietRow()
+            }
+        }
+        .refreshable { await model.load(appState) }
+        .task(id: appState.quietPageKey) { await model.load(appState) }
+        .alert("Couldn't save that", isPresented: $digest.saveFailed) {} message: {
+            Text("Check your connection and try again.")
+        }
+    }
+
+    @ViewBuilder
+    private var empty: some View {
+        if digest.phase == .failed {
+            ContentUnavailableView {
+                Label("Couldn't get your feed", systemImage: "wifi.exclamationmark")
+            } actions: {
+                Button("Try again") { Task { await model.load(appState) } }
+            }
+        } else if model.hasLoaded, !digest.isWriting {
+            ContentUnavailableView {
+                Label("Nothing here yet", systemImage: "newspaper")
+            } description: {
+                Text("Tell me what you care about, and I'll write you something every morning.")
+            } actions: {
+                if digest.brief == nil { Button("Set up my feed", action: editPrompt) }
+            }
+        }
+    }
+
+    private func discuss(_ item: QuietFeedItem) {
+        Task {
+            if case .report(let row) = item.origin {
+                if await appState.askHermes(about: row) { showChat() }
+            } else {
+                await appState.quietStartChat(item.discussPrompt, showChat: showChat)
+            }
+        }
+    }
+}
+
+/// The feed prompt on one line; tapping it opens the editor.
+private struct QuietFeedPrompt: View {
+    let request: String?
+    let edit: () -> Void
+
+    var body: some View {
+        let words = request.map { $0.split(whereSeparator: \.isNewline).joined(separator: " ") } ?? ""
+        Button(action: edit) {
+            Group {
+                if words.isEmpty { Text("What should your feed be about?") } else { Text(verbatim: words) }
+            }
+            .font(.body)
+            .foregroundStyle(QuietTheme.textSecondary)
+            .lineLimit(1)
+            .quietNaturalSide(of: words)
+            .padding(.horizontal, 18)
+            .frame(minHeight: 48)
+            .background(QuietTheme.background, in: Capsule())
+            .overlay { Capsule().strokeBorder(QuietTheme.separator, lineWidth: 1) }
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text("Feed prompt"))
+        .accessibilityValue(Text(verbatim: words))
+        .accessibilityHint(Text("Opens it to change"))
+    }
+}
+
+private struct QuietFeedRow: View {
+    let item: QuietFeedItem
+    let isLiked: Bool?
+    let like: () -> Void
+    let discuss: () -> Void
+
+    @State private var isExpanded = false
+    @State private var showsSource = false
+
+    var body: some View {
+        QuietItemLayout(emoji: item.emoji, symbol: item.symbol) {
+            Text(verbatim: item.title)
+                .font(.headline)
+                .quietNaturalSide(of: item.title)
+                .accessibilityAddTraits(.isHeader)
+            if !item.body.characters.isEmpty {
+                Text(item.body)
+                    .font(.body)
+                    .tint(QuietTheme.accent)
+                    .lineLimit(isExpanded ? nil : 8)
+                    .quietNaturalSide(of: item.plainBody)
+                    .contentShape(Rectangle())
+                    .onTapGesture { isExpanded.toggle() }
+            }
+            card
+            footer
+        }
+    }
+
+    @ViewBuilder
+    private var card: some View {
+        switch item.origin {
+        case .digest(let written):
+            if let card = written.card { QuietWarmCard(card: card).padding(.top, 6) }
+        case .pulse(let card):
+            if let look = card.look, look.drawsBody {
+                PulseLookBody(look: look)
+                    .padding(16)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(QuietTheme.warmCard, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .padding(.top, 6)
+            }
+        case .report: EmptyView()
+        }
+    }
+
+    private var footer: some View {
+        HStack(spacing: 18) {
+            if let isLiked {
+                Button {
+                    Haptics.selection()
+                    like()
+                } label: {
+                    Image(systemName: isLiked ? "heart.fill" : "heart")
+                        .foregroundStyle(isLiked ? QuietTheme.accent : QuietTheme.textPrimary)
+                        .frame(minHeight: 36)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel(Text("Like"))
+                .accessibilityAddTraits(isLiked ? .isSelected : [])
+            }
+            Button(action: discuss) {
+                HStack(spacing: 6) {
+                    Image(systemName: "bubble")
+                    Text("Discuss").font(.subheadline.weight(.medium))
+                }
+                .frame(minHeight: 36)
+                .contentShape(Rectangle())
+            }
+            Spacer(minLength: 0)
+            Text(verbatim: QuietRelativeTime.text(item.date))
+                .font(.footnote)
+                .foregroundStyle(QuietTheme.textSecondary)
+            Button { showsSource = true } label: {
+                Image(systemName: "info.circle")
+                    .foregroundStyle(QuietTheme.textSecondary)
+                    .frame(minWidth: 28, minHeight: 36)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel(Text("Why you're seeing this"))
+            .popover(isPresented: $showsSource) {
+                VStack(alignment: .leading, spacing: 6) {
+                    if let why = item.why { Text(verbatim: why).font(.subheadline) }
+                    Text(verbatim: item.source).font(.footnote).foregroundStyle(QuietTheme.textSecondary)
+                    Text(item.date, format: .dateTime.day().month().hour().minute())
+                        .font(.footnote)
+                        .foregroundStyle(QuietTheme.textSecondary)
+                }
+                .padding(16)
+                .frame(maxWidth: 280, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .presentationCompactAdaptation(.popover)
+            }
+        }
+        .buttonStyle(.borderless)
+        .foregroundStyle(QuietTheme.textPrimary)
+        .lineLimit(1)
+    }
+}
+
+/// "1 hr", "3 days".
+enum QuietRelativeTime {
+    static func text(_ date: Date, now: Date = Date()) -> String {
+        let past = max(0, now.timeIntervalSince(date))
+        if past < 60 { return String(localized: "Now") }
+        let unit: Duration.UnitsFormatStyle.Unit = past < 3_600 ? .minutes : past < 86_400 ? .hours
+            : past < 604_800 ? .days : .weeks
+        return Duration.seconds(past).formatted(
+            .units(allowed: [unit], width: .abbreviated, fractionalPart: .hide(rounded: .down))
+        )
+    }
+}
+
+/// A few dates or facts on the feed's only colored surface. Rows with a date
+/// or label each are a timeline.
+private struct QuietWarmCard: View {
+    let card: QuietDigestItem.Card
+
+    private static let dot: CGFloat = 8
+    private let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+    private var isTimeline: Bool { card.rows.count > 1 && card.rows.allSatisfy { !$0.label.isEmpty } }
+    private var isRightToLeft: Bool { QuietTextDirection.isRightToLeft(card.rows.first?.text ?? card.title) == true }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if !card.title.isEmpty {
+                Text(verbatim: card.title).font(.headline).quietNaturalSide(of: card.title)
+            }
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(Array(card.rows.enumerated()), id: \.offset) { index, row in
+                    let isLast = index == card.rows.count - 1
+                    HStack(alignment: .top, spacing: 10) {
+                        if isTimeline { marker(isLast: isLast) }
+                        text(row).padding(.bottom, isLast ? 0 : 12)
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+            }
+        }
+        .padding(16)
+        .background(QuietTheme.warmCard)
+        .overlay(alignment: .top) { QuietTheme.accent.frame(height: 3).accessibilityHidden(true) }
+        .clipShape(shape)
+        // The dots stand on the side the text starts from.
+        .environment(\.layoutDirection, isRightToLeft ? .rightToLeft : .leftToRight)
+    }
+
+    private func marker(isLast: Bool) -> some View {
+        Circle()
+            .fill(QuietTheme.accent)
+            .frame(width: Self.dot, height: Self.dot)
+            .padding(.top, 5)
+            .frame(maxHeight: .infinity, alignment: .top)
+            .background(alignment: .top) {
+                if !isLast { QuietTheme.accent.opacity(0.25).frame(width: 1).padding(.top, 9).padding(.bottom, -9) }
+            }
+    }
+
+    private func text(_ row: QuietDigestItem.Card.Row) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            if !row.label.isEmpty {
+                Text(verbatim: row.label)
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(QuietTheme.textSecondary)
+                    .quietNaturalSide(of: row.text)
+            }
+            Text(verbatim: row.text).font(.subheadline).quietNaturalSide(of: row.text)
+        }
+    }
+}
+
+/// Edit, then Generate.
+struct QuietFeedPromptEditor: View {
+    @ObservedObject var model: QuietDigestModel
+
+    @EnvironmentObject private var appState: AppState
+    @Environment(\.dismiss) private var dismiss
+    @State private var words = ""
+    @State private var isSending = false
+    @State private var failed = false
+    @FocusState private var isFocused: Bool
+
+    private var trimmed: String { words.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("What should your feed be about?", text: $words, axis: .vertical)
+                        .lineLimit(6...14)
+                        .focused($isFocused)
+                        .onChange(of: words) { _, next in
+                            if next.count > QuietDigestBrief.requestLimit {
+                                words = String(next.prefix(QuietDigestBrief.requestLimit))
+                            }
+                        }
+                } footer: {
+                    Text("I write new items every morning. This runs as a daily scheduled job on your Hermes, called \(QuietDigestKind.feed.jobName), and uses your model.")
+                }
+            }
+            .navigationTitle("Your feed")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    if isSending {
+                        ProgressView()
+                    } else {
+                        Button("Generate", action: generate).disabled(trimmed.isEmpty)
+                    }
+                }
+            }
+        }
+        .interactiveDismissDisabled(isSending)
+        .presentationDetents([.medium, .large])
+        .onAppear {
+            words = model.brief.map(\.request).flatMap { $0.isEmpty ? nil : $0 } ?? QuietDigestBrief.defaultFeedRequest
+            isFocused = true
+        }
+        .alert("Couldn't ask for a new feed", isPresented: $failed) {} message: {
+            Text("Check your connection and try again.")
+        }
+    }
+
+    private func generate() {
+        isSending = true
+        Task {
+            model.follow(appState.quietDigestSource, scope: appState.quietScope)
+            let asked = await model.write(request: trimmed)
+            isSending = false
+            if asked { dismiss() } else { failed = true }
+        }
+    }
+}

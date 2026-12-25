@@ -107,7 +107,7 @@ struct QuietActivity: Equatable {
 
     static func next(_ jobs: [CronJob], after moment: Date) -> [Row] {
         jobs.compactMap { job -> (Date, CronJob)? in
-            guard job.isActive, let raw = job.nextRunAt, let date = CronScheduleText.parseDate(raw),
+            guard job.isActive, QuietDigestKind.of(job) == nil, let raw = job.nextRunAt, let date = CronScheduleText.parseDate(raw),
                   date > moment else { return nil }
             return (date, job)
         }

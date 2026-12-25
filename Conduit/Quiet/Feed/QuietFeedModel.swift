@@ -1,0 +1,209 @@
+import SwiftUI
+
+/// One item of the Feed, whoever wrote it.
+struct QuietFeedItem: Identifiable, Equatable {
+    enum Origin: Equatable {
+        case digest(QuietDigestItem)
+        case pulse(PulseCard)
+        case report(FeedReportRow)
+    }
+
+    let id: String
+    let origin: Origin
+    let emoji: String?
+    /// Stands where the emoji would for one that has none.
+    let symbol: String
+    let title: String
+    let body: AttributedString
+    let why: String?
+    let source: String
+    let date: Date
+
+    var plainBody: String { String(body.characters) }
+
+    // MARK: Adapters
+
+    init(_ item: QuietDigestItem) {
+        id = "digest|\(item.id)"
+        origin = .digest(item)
+        emoji = item.emoji
+        symbol = "sparkles"
+        title = item.title
+        body = Self.words(item.body)
+        why = item.why
+        source = String(localized: "Written for your feed")
+        date = item.date
+    }
+
+    /// Nil for a card that is done, waits for the brief, or asks for an
+    /// answer (Ideas has those).
+    init?(_ card: PulseCard) {
+        guard !card.isCleared, !card.isHeld, !card.isProposal else { return nil }
+        let (emoji, title) = QuietEmoji.leading(of: card.title.isEmpty ? card.heading : card.title)
+        id = "pulse|\(card.id)"
+        origin = .pulse(card)
+        self.emoji = emoji
+        symbol = card.isNoticed ? "eye" : "bell"
+        self.title = title
+        body = card.formattedNews
+        why = card.why.isEmpty ? nil : card.why
+        source = card.chatTitle.isEmpty ? String(localized: "Noticed for you") : card.chatTitle
+        date = card.updatedAt ?? card.createdAt ?? .distantPast
+    }
+
+    init(_ row: FeedReportRow) {
+        let (emoji, title) = QuietEmoji.leading(of: row.report.title)
+        id = "report|\(row.id)"
+        origin = .report(row)
+        self.emoji = emoji
+        symbol = row.report.severity == .info ? "tray" : "exclamationmark.triangle"
+        self.title = title
+        var words = Self.words(row.report.body)
+        for link in row.report.links {
+            if !words.characters.isEmpty { words += AttributedString("\n") }
+            var text = AttributedString(link.title)
+            text.link = link.url
+            words += text
+        }
+        body = words
+        why = nil
+        source = row.report.feedName
+        date = row.report.at
+    }
+
+    /// Newest first; what was written together keeps its order.
+    static func merged(_ parts: [[QuietFeedItem]]) -> [QuietFeedItem] {
+        parts.joined().enumerated()
+            .sorted { $0.element.date == $1.element.date ? $0.offset < $1.offset : $0.element.date > $1.element.date }
+            .map(\.element)
+    }
+
+    static func words(_ markdown: String) -> AttributedString {
+        (try? AttributedString(
+            markdown: markdown.trimmingCharacters(in: .whitespacesAndNewlines),
+            options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)
+        )) ?? AttributedString(markdown)
+    }
+
+    /// What Discuss puts in the composer.
+    var discussPrompt: String {
+        let body = plainBody.trimmingCharacters(in: .whitespacesAndNewlines)
+        return [String(localized: "About this from my feed:"), body.isEmpty ? title : "\(title)\n\(body.prefix(2_000))", ""]
+            .joined(separator: "\n\n")
+    }
+}
+
+/// An emoji a title starts with, apart from its words.
+enum QuietEmoji {
+    static func leading(of title: String) -> (emoji: String?, rest: String) {
+        guard let first = title.first, isEmoji(first) else { return (nil, title) }
+        let rest = title.dropFirst().trimmingCharacters(in: .whitespaces)
+        return rest.isEmpty ? (nil, title) : (String(first), rest)
+    }
+
+    static func first(in title: String) -> String? { title.first(where: isEmoji).map(String.init) }
+
+    static func isEmoji(_ character: Character) -> Bool {
+        guard let scalar = character.unicodeScalars.first else { return false }
+        return scalar.properties.isEmojiPresentation
+            || (scalar.properties.isEmoji && character.unicodeScalars.contains { $0.value == 0xFE0F })
+    }
+}
+
+/// What Pulse noticed and the Inbox's reports, beside the agent's own items.
+@MainActor
+final class QuietFeedModel: ObservableObject {
+    let digest = QuietDigestModel(kind: .feed)
+    @Published private(set) var cards: [PulseCard] = []
+    @Published private(set) var reports: [FeedReportRow] = []
+    @Published private(set) var hasLoaded = false
+    private var scope: String?
+
+    func load(_ appState: AppState) async {
+        let scope = appState.quietScope
+        if self.scope != scope {
+            self.scope = scope
+            cards = []
+            reports = []
+            hasLoaded = false
+        }
+        digest.follow(appState.quietDigestSource, scope: scope)
+        async let written: Void = digest.load()
+        async let noticed: Void = loadCards(appState, scope: scope)
+        async let sent: Void = loadReports(appState, scope: scope)
+        _ = await (written, noticed, sent)
+        if scope == self.scope, !Task.isCancelled { hasLoaded = true }
+    }
+
+    func items() -> [QuietFeedItem] {
+        QuietFeedItem.merged([
+            digest.runs.flatMap(\.items).map(QuietFeedItem.init),
+            cards.compactMap(QuietFeedItem.init),
+            reports.map(QuietFeedItem.init),
+        ])
+    }
+
+    private func loadCards(_ appState: AppState, scope: String) async {
+        guard appState.showsPulseScreen, appState.isConnected else { return }
+        guard let page = try? await appState.pulseClient.feed(
+            proposals: appState.pulseSuggests, looks: appState.pulseLooks
+        ), scope == self.scope, scope == appState.quietScope else { return }
+        appState.applyPulseFeed(page)
+        cards = page.cards
+        // Seen here is seen there.
+        try? await appState.pulseClient.markSeen(nil)
+    }
+
+    private func loadReports(_ appState: AppState, scope: String) async {
+        guard appState.isConnected else { return }
+        var read: [FeedReportRow] = []
+        for source in appState.feedSources where source.dashboardID == nil {
+            guard let page = try? await appState.feedsClient(for: source).reports(feed: nil) else { continue }
+            guard scope == self.scope else { return }
+            read += page.reports.map { FeedReportRow(source: source, report: $0, dashboard: appState.activeDashboardID) }
+            let unread = page.reports.filter { !$0.read }.map(\.id)
+            if !unread.isEmpty { try? await appState.feedsClient(for: source).mark(unread, read: true) }
+        }
+        guard scope == self.scope else { return }
+        reports = read
+    }
+
+    /// Liked, not liked, or nil for one nobody can like.
+    func isLiked(_ item: QuietFeedItem) -> Bool? {
+        switch item.origin {
+        case .digest(let written): digest.brief?.isLiked(written.title) ?? false
+        case .pulse(let card): card.isRatable ? card.rating == "up" : nil
+        case .report: nil
+        }
+    }
+
+    func toggleLike(_ item: QuietFeedItem, in appState: AppState) {
+        switch item.origin {
+        case .digest(let written):
+            let title = written.title
+            if digest.brief?.isLiked(title) == true {
+                digest.change { $0.unlike(title) }
+            } else {
+                digest.change { $0.like(title) }
+            }
+        case .pulse(let card):
+            // Pulse can't take a rating back.
+            guard card.rating != "up", let index = cards.firstIndex(where: { $0.id == card.id }) else { return }
+            let before = cards[index].rating, client = appState.pulseClient
+            cards[index].rating = "up"
+            Task {
+                do { _ = try await client.rate(card: card.id, up: true) } catch {
+                    if let index = cards.firstIndex(where: { $0.id == card.id }) { cards[index].rating = before }
+                }
+            }
+        case .report: break
+        }
+    }
+
+    #if DEBUG
+    func showSamples(cards: [PulseCard], reports: [FeedReportRow]) {
+        self.cards = cards
+        self.reports = reports
+    }
+    #endif
+}
