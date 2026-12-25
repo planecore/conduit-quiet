@@ -21,14 +21,16 @@ struct QuietAvatarHeader: View {
                 VStack(spacing: 0) {
                     face(identity)
                         .clipShape(Circle())
+                        .zIndex(1)
                     Text(verbatim: identity.name)
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(QuietTheme.textPrimary)
                         .lineLimit(1)
                         .padding(.horizontal, 14)
-                        .padding(.vertical, 6)
+                        .padding(.top, 16)
+                        .padding(.bottom, 7)
                         .quietGlass(in: Capsule(), interactive: false)
-                        .padding(.top, -14)
+                        .padding(.top, -10)
                     if let line {
                         Text(verbatim: line)
                             .font(.footnote)

@@ -1,0 +1,154 @@
+#if DEBUG
+import Foundation
+
+/// Sample chats for looking at the Quiet shell on a simulator with no Hermes
+/// host. DEBUG only, and only with `CONDUIT_UITEST=1` and
+/// `-QUIET_UI_TEST_CHATS` (with upstream's
+/// `-CONDUIT_UI_TEST_CONNECTED_DASHBOARD <url>`, which keeps the transport
+/// inert): the shipped app has none of it. It follows
+/// upstream's own VoiceMessageUITestFixture. Nothing leaves the simulator;
+/// the transport is AppState's test seam.
+@MainActor
+enum QuietUITestFixture {
+    static let argument = "-QUIET_UI_TEST_CHATS"
+    /// Leaves the main chat's turn open, for the status line and Stop.
+    static let workingArgument = "-QUIET_UI_TEST_WORKING"
+
+    private static let profile = "default"
+    private static let mainChat = "quiet-ui-test-main"
+    private static let dashboardID = UUID(uuidString: "5C1E6E0B-7E3A-4B53-9C3C-9A1E70000001")!
+
+    static var isEnabled: Bool {
+        ProcessInfo.processInfo.environment["CONDUIT_UITEST"] == "1"
+            && ProcessInfo.processInfo.arguments.contains(argument)
+    }
+
+    private static var isWorking: Bool { ProcessInfo.processInfo.arguments.contains(workingArgument) }
+
+    static func createAppStateIfEnabled() -> AppState? {
+        guard isEnabled else { return nil }
+        let suite = "QuietUITestFixture"
+        guard let defaults = UserDefaults(suiteName: suite) else { return nil }
+        defaults.removePersistentDomain(forName: suite)
+        defaults.set(profile, forKey: "conduit.activeProfile")
+        defaults.set([profile], forKey: "conduit.knownProfiles.v1")
+
+        let sessions = sideChats
+        let transcripts = [mainChat: mainMessages]
+        var operations = ChatResumeLifecycleOperations(
+            loadCatalog: { _, _ in sessions },
+            openSessionWithProfile: { _, id, _, _ in
+                let messages = transcripts[id] ?? [
+                    message("\(id)-1", .user, "Can you help me with this?"),
+                    message("\(id)-2", .assistant, "Of course. Tell me what you have so far."),
+                ]
+                return SessionResumeResult(
+                    sessionId: id,
+                    storedSessionId: id,
+                    messages: messages,
+                    snapshot: SessionRuntimeSnapshot(object: ["running": .bool(isWorking && id == mainChat)])
+                )
+            },
+            refreshContext: { _, _ in },
+            verifyTransportHealth: { _ in },
+            probeActiveSessions: { _ in [] }
+        )
+        operations.botRoster = { _ in
+            guard let roster = BotRosterDecoder.decode(rosterResult) else { throw CancellationError() }
+            return roster
+        }
+        operations.findBotChat = { _, _ in
+            [BotChatLookupRow(id: mainChat, title: BotMode.canonicalChatTitle)]
+        }
+        let owner = Box()
+        operations.sendPrompt = { _, _, _ in
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(1))
+                owner.appState?.turnState = .idle
+            }
+            return .accepted
+        }
+
+        let dashboard = SavedDashboard(
+            id: dashboardID, label: "Quiet UI Test", normalizedURL: "https://quiet-ui-test.invalid"
+        )
+        let appState = AppState(
+            defaults: defaults,
+            loadSavedConnection: true,
+            dashboardRegistry: SavedDashboardRegistry(activeDashboardID: dashboardID, dashboards: [dashboard]),
+            clearSessionPresentationCache: {},
+            sessionCatalogLoader: { _ in sessions },
+            chatResumeLifecycleOperations: operations,
+            sessionPresentationCache: SessionPresentationCache(defaults: defaults)
+        )
+        guard let connection = appState.connection else { return nil }
+        appState.client = HermesClient(connection: connection, profile: profile)
+        appState.profiles = [profile]
+        appState.sessions = sessions
+        appState.isConnected = true
+        owner.appState = appState
+        Task { await appState.refreshBotRoster() }
+        return appState
+    }
+
+    private final class Box { weak var appState: AppState? }
+
+    // MARK: Samples
+
+    private static let rosterResult: AnyCodable = .object(["profiles": .array([.object([
+        "name": .string(profile),
+        "display_name": .string("Juniper"),
+        "is_default": .bool(true),
+        "canonical_session": .object(["id": .string(mainChat)]),
+    ])])])
+
+    private static let sideChats: [SessionSummary] = [
+        session("quiet-side-1", "Orkney in May, by ferry", pinned: true),
+        session("quiet-side-2", "Why does the celadon keep crawling?"),
+        session("quiet-side-3", "The Bach prelude, bar 12", unread: true),
+        session("quiet-side-4", "Is a second kiln a terrible idea or a great one?"),
+        session("quiet-side-5", "Names for the studio van"),
+        session("quiet-telegram-1", "Telegram", source: .telegram, unread: true),
+        session("quiet-whatsapp-1", "WhatsApp", source: .whatsapp),
+    ]
+
+    private static func session(_ id: String, _ title: String, source: SessionSource = .chat,
+                                pinned: Bool = false, unread: Bool = false) -> SessionSummary {
+        SessionSummary(
+            id: id, storedSessionId: id, alternateIds: [], title: title, model: "Hermes", updatedLabel: "",
+            lastActivityAt: Date().timeIntervalSince1970 - 3_600, profile: profile, source: source,
+            isActive: false, isArchived: false, isUnread: unread, isPinned: pinned, lineageRootId: nil
+        )
+    }
+
+    private static func message(_ id: String, _ role: MessageRole, _ text: String,
+                                reactions: [MessageReaction] = [], rowId: Int? = nil,
+                                tool: ToolActivity? = nil) -> ChatMessage {
+        ChatMessage(id: id, role: role, content: text, timestamp: "1", tool: tool, rowId: rowId, reactions: reactions)
+    }
+
+    private static var mainMessages: [ChatMessage] {
+        [
+            message("m1", .user, "Morning! What's on today?", rowId: 1),
+            message("m2", .tool, "", rowId: 2, tool: ToolActivity(
+                id: "t1", name: "calendar", input: "{\"day\":\"today\"}", output: "2 events", status: .complete, duration: 4
+            )),
+            message("m3", .tool, "", rowId: 3, tool: ToolActivity(
+                id: "t2", name: "web_search", input: "{\"query\":\"weather\"}", output: "Dry until 16:00, 9°", status: .complete, duration: 8
+            )),
+            message("m4", .assistant, """
+            Morning. The kiln is still at 140°, so no peeking before ten. After that:
+
+            - **11:00** Cello with Maud. You wanted to ask about bar 12
+            - **15:30** Bisque firing: eleven bowls and that one suspicious vase
+
+            It stays dry until four, so take the bike. Shall I nudge Theo about the glaze order?
+            """, reactions: [MessageReaction(emoji: "❤️", author: MessageReaction.userAuthor)], rowId: 4),
+            message("m5", .user, "Yes please. And no more seafoam", rowId: 5),
+            message("m6", .assistant, "Told him. He says seafoam is a state of mind, but he's leaving it off the order.", rowId: 6),
+            message("m7", .user, "Remind me to get cat food on the way home", rowId: 7),
+            message("m8", .assistant, "Will do, at six, when you pass the shop. The salmon one. Biscuit still hasn't forgiven us for the turkey.", rowId: 8),
+        ]
+    }
+}
+#endif

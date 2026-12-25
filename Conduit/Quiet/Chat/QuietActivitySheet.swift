@@ -4,7 +4,6 @@ import SwiftUI
 struct QuietActivitySheet: View {
     @EnvironmentObject private var appState: AppState
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         let activity = appState.quietActivity
@@ -18,7 +17,7 @@ struct QuietActivitySheet: View {
                 if !activity.done.isEmpty {
                     section("Done") { ForEach(activity.done) { row($0) } }
                 }
-                quietDocks
+                waitingMessages
             }
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
@@ -84,18 +83,11 @@ struct QuietActivitySheet: View {
         }
     }
 
-    /// Two things that must stay in reach though Quiet has no docks: taking
-    /// a computer back, and messages still waiting their turn. Each draws
-    /// nothing while it has nothing to show.
+    /// Messages still waiting their turn stay in reach though Quiet has no
+    /// queue of its own. Nothing is drawn while none waits.
     @ViewBuilder
-    private var quietDocks: some View {
+    private var waitingMessages: some View {
         VStack(spacing: 0) {
-            ChatPcControlDock(
-                appState: appState,
-                openChatID: appState.activeSessionId,
-                isBusy: appState.isBusy,
-                isShowing: scenePhase == .active
-            )
             AuthorityQueueDock(
                 store: appState.authorityQueue,
                 appState: appState,

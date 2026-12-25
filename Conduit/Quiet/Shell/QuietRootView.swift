@@ -53,6 +53,7 @@ struct QuietRootView: View {
                     .toolbar(layout.strip == nil ? .hidden : .visible, for: .navigationBar)
                     .toolbar { stripButtons(layout) }
             }
+            .tint(QuietTheme.textPrimary)
             .overlay(alignment: .topTrailing) {
                 if layout.strip == nil {
                     railButtons(layout)
@@ -60,7 +61,12 @@ struct QuietRootView: View {
                         .padding(.trailing, layout.railTrailing)
                 }
             }
-            .overlay(alignment: .bottomTrailing) { tabRail(layout, proxy: proxy) }
+            // Against the screen itself: the strip is outside the safe area.
+            .overlay {
+                Color.clear
+                    .overlay(alignment: .bottomTrailing) { tabRail(layout, proxy: proxy) }
+                    .ignoresSafeArea()
+            }
             .onChange(of: layout.isOpen) { _, isOpen in
                 if isOpen { closeDrawer() }
             }
@@ -121,6 +127,7 @@ struct QuietRootView: View {
                 // its draft and its scroll position.
                 page
                     .safeAreaPadding(.trailing, layout.railInset)
+                    .environment(\.quietComposerFoot, QuietComposerMetrics.composerFoot(safeArea: window.safeAreaInsets.bottom))
                     .environment(\.windowSideInsets, WindowSideInsets(
                         leading: showsSidebar ? 0 : window.safeAreaInsets.leading,
                         trailing: window.safeAreaInsets.trailing + layout.railInset
@@ -242,9 +249,8 @@ struct QuietRootView: View {
             if tab == .chat { openMainChat() } else { open(QuietDestination(tab)) }
         }
         // Down to the composer's foot, past the home indicator's margin.
-        .padding(.bottom, QuietComposerMetrics.bottomMargin(safeArea: proxy.safeAreaInsets.bottom))
+        .padding(.bottom, QuietComposerMetrics.railFoot(safeArea: proxy.safeAreaInsets.bottom))
         .padding(.trailing, layout.railTrailing)
-        .ignoresSafeArea()
     }
 
     // MARK: Drawer

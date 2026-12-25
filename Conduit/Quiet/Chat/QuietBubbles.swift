@@ -1,0 +1,363 @@
+import SwiftUI
+
+/// Quiet's look for the transcript's leaf rows. Upstream decides which row
+/// each message is and keeps its cards; these draw the plain ones.
+
+private enum QuietBubbleMetrics {
+    static let horizontalPadding: CGFloat = 18
+    static let verticalPadding: CGFloat = 14
+    /// The transcript sets its rows 18 pt in; Quiet's bubbles sit at 16.
+    static let rowInset = QuietTheme.chatMargin - 18
+    /// What an agent's bubble leaves free beside it.
+    static let agentTrailingGap: CGFloat = 20
+    static let userLeadingGap: CGFloat = 48
+    static let chipOverlap: CGFloat = 14
+}
+
+// MARK: - Agent
+
+struct QuietAgentMessage: View {
+    let message: ChatMessage
+    /// The words to draw when they differ from the message's own (its work
+    /// names linked). Copy and Share keep the message's.
+    let shownContent: String?
+    let gatewayResolver: GatewayMediaDataURLResolver?
+
+    @Environment(\.chatRowState) private var rowState
+    @Environment(\.sizeCategory) private var sizeCategory
+    @Environment(\.chatTextSize) private var chatTextSize
+
+    var body: some View {
+        HStack(spacing: 0) {
+            if let failure = message.turnFailure {
+                TurnFailureCard(message: message, failure: failure)
+            } else {
+                QuietAgentWords(
+                    message: message,
+                    source: shownContent ?? message.content,
+                    gatewayResolver: gatewayResolver,
+                    boards: message.role == .assistant ? rowState.placedBoards(in: message.id) : [],
+                    sizeCategory: sizeCategory,
+                    chatTextSize: chatTextSize
+                )
+                .equatable()
+                .modifier(QuietMessageMenu(message: message))
+                .modifier(QuietReactionChip(message: message))
+            }
+            Spacer(minLength: QuietBubbleMetrics.agentTrailingGap)
+        }
+        .padding(.horizontal, QuietBubbleMetrics.rowInset)
+    }
+}
+
+private struct QuietAgentWords: View, Equatable {
+    let message: ChatMessage
+    let source: String
+    let gatewayResolver: GatewayMediaDataURLResolver?
+    let boards: [String]
+    let sizeCategory: ContentSizeCategory
+    let chatTextSize: ChatTextAppearance
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.message == rhs.message && lhs.source == rhs.source && lhs.gatewayResolver === rhs.gatewayResolver
+            && lhs.boards == rhs.boards && lhs.sizeCategory == rhs.sizeCategory && lhs.chatTextSize == rhs.chatTextSize
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            if boards.isEmpty {
+                if let closing = QuietClosingQuestion.split(source) {
+                    words(closing.body)
+                    QuietTheme.separator.frame(height: 1)
+                    words(closing.question)
+                } else if !source.isEmpty {
+                    words(source)
+                }
+            } else {
+                let pieces = TranscriptDirectives.pieces(in: source, placing: boards)
+                ForEach(Array(pieces.enumerated()), id: \.offset) { _, piece in
+                    switch piece {
+                    case .text(let text): words(text)
+                    case .board(let id): PlacedBoardView(id: id, reply: message.id)
+                    }
+                }
+            }
+            if let code = message.code { ChatCodeBlock(source: code) }
+        }
+        .modifier(QuietAgentBubble())
+        // A page in a reply is a picture of itself: a tap opens it whole.
+        .environment(\.inlinePreviewInteractionEnabled, false)
+    }
+
+    private func words(_ source: String) -> some View {
+        HugsIdealWidth {
+            MarkdownText(
+                source: source,
+                gatewayMediaDataURL: gatewayResolver.map { resolver in
+                    { path in await resolver.dataURL(for: path) }
+                }
+            )
+        }
+    }
+}
+
+struct QuietAgentBubble: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .padding(.horizontal, QuietBubbleMetrics.horizontalPadding)
+            .padding(.vertical, QuietBubbleMetrics.verticalPadding)
+            .background(
+                QuietTheme.agentBubble,
+                in: RoundedRectangle(cornerRadius: QuietTheme.bubbleRadius, style: .continuous)
+            )
+    }
+}
+
+/// The reply while it is written, in the bubble it settles into.
+struct QuietStreamingMessage: View {
+    let text: String
+    let active: Bool
+    let gatewayMediaDataURL: (String) async -> String?
+
+    var body: some View {
+        HStack(spacing: 0) {
+            StreamingText(text: text, active: active, gatewayMediaDataURL: gatewayMediaDataURL)
+                .modifier(QuietAgentBubble())
+            Spacer(minLength: QuietBubbleMetrics.agentTrailingGap)
+        }
+        .padding(.horizontal, QuietBubbleMetrics.rowInset)
+    }
+}
+
+/// The agent is at work and has said nothing yet.
+struct QuietWorkingRow: View {
+    /// What it is doing, for VoiceOver.
+    let phrase: String
+    /// The reply is going to another device: said, since none comes here.
+    let isElsewhere: Bool
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Group {
+                if isElsewhere {
+                    Text(verbatim: phrase).foregroundStyle(QuietTheme.textSecondary)
+                } else {
+                    Image(systemName: "ellipsis")
+                        .font(.title2.weight(.bold))
+                        .symbolEffect(.variableColor.iterative, options: .repeating, isActive: !reduceMotion)
+                        .foregroundStyle(QuietTheme.textSecondary)
+                        .frame(minHeight: 24)
+                }
+            }
+            .modifier(QuietAgentBubble())
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, QuietBubbleMetrics.rowInset)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: phrase))
+    }
+}
+
+/// A turn's work, folded: "Worked for 12s".
+struct QuietWorkedLabel: View {
+    let seconds: TimeInterval?
+    let isLive: Bool
+    let isExpanded: Bool
+
+    private var time: String? { ChatStepTiming.text(seconds) }
+
+    private var title: String {
+        guard let time else {
+            return isLive ? AppLocalization.string("Working…") : AppLocalization.string("Worked", table: .chat)
+        }
+        return isLive
+            ? AppLocalization.string("Working for \(time)", table: .chat)
+            : AppLocalization.string("Worked for \(time)", table: .chat)
+    }
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text(verbatim: title).monospacedDigit()
+            Image(systemName: "chevron.forward")
+                .font(.caption.weight(.semibold))
+                .rotationEffect(.degrees(isExpanded ? 90 : 0))
+                .accessibilityHidden(true)
+            Spacer(minLength: 0)
+        }
+        .font(.subheadline)
+        .foregroundStyle(QuietTheme.textSecondary)
+        .padding(.horizontal, QuietBubbleMetrics.horizontalPadding + QuietBubbleMetrics.rowInset)
+        .frame(minHeight: 28)
+        .contentShape(Rectangle())
+    }
+}
+
+// MARK: - Person
+
+struct QuietUserMessage: View {
+    let message: ChatMessage
+    let gatewayResolver: GatewayMediaDataURLResolver?
+    /// Who wrote it, when it came through a channel from someone else.
+    var inboundAuthor: String?
+
+    @Environment(\.sizeCategory) private var sizeCategory
+    @Environment(\.chatTextSize) private var chatTextSize
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Spacer(minLength: QuietBubbleMetrics.userLeadingGap)
+            VStack(alignment: .trailing, spacing: 4) {
+                if let inboundAuthor { InboundDMAuthorLabel(name: inboundAuthor) }
+                UserMessageContent(
+                    message: message,
+                    gatewayResolver: gatewayResolver,
+                    sizeCategory: sizeCategory,
+                    chatTextSize: chatTextSize
+                )
+                .equatable()
+                .modifier(QuietMessageMenu(message: message))
+                .modifier(QuietReactionChip(message: message))
+            }
+        }
+        .padding(.horizontal, QuietBubbleMetrics.rowInset)
+    }
+}
+
+/// The bubble of a sent message: its quotes, words, recording and files.
+struct QuietUserWords: View {
+    let message: ChatMessage
+    let gatewayResolver: GatewayMediaDataURLResolver?
+
+    var body: some View {
+        let parts = QuotedPartsEnvelope.parse(message.content)
+        let reply = parts == nil ? ReplyQuoteEnvelope.parse(message.content) : nil
+        let text = parts?.message ?? reply?.message ?? message.content
+        let voice = VoiceMessage.parse(text)
+        let words = voice?.transcript ?? text
+        VStack(alignment: .leading, spacing: 10) {
+            if let parts {
+                QuotedPartsCards(parts: parts.parts, quotedIn: message.id)
+            } else if let reply {
+                ReplyReferenceQuoteCard(quote: reply.quote, quotedIn: message.id)
+            }
+            if voice != nil { files }
+            if words.contains(where: { !$0.isWhitespace }) {
+                HugsIdealWidth {
+                    MarkdownText(source: words)
+                }
+            }
+            if voice == nil { files }
+        }
+        .padding(.horizontal, QuietBubbleMetrics.horizontalPadding)
+        .padding(.vertical, QuietBubbleMetrics.verticalPadding)
+        .background(
+            QuietTheme.userBubble,
+            in: RoundedRectangle(cornerRadius: QuietTheme.bubbleRadius, style: .continuous)
+        )
+        .background { if SentBubbleMark.isLocal(message.id) { SentBubbleMark() } }
+    }
+
+    private var files: some View {
+        UserAttachmentPreviews(message: message, gatewayResolver: gatewayResolver, onAccent: false)
+    }
+}
+
+// MARK: - Around a bubble
+
+/// Copy, Reply, React and Share, on a long press.
+private struct QuietMessageMenu: ViewModifier {
+    let message: ChatMessage
+
+    @Environment(\.chatRowState) private var rowState
+    @Environment(\.chatRowActions) private var rowActions
+
+    private var text: String {
+        message.role == .user ? UserMessageCopyButton.copyText(for: message) : message.content
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .contentShape(
+                .contextMenuPreview,
+                RoundedRectangle(cornerRadius: QuietTheme.bubbleRadius, style: .continuous)
+            )
+            .contextMenu {
+                if let appState = rowActions?.appState {
+                    if message.role != .user, rowState.canReact(to: message) {
+                        ControlGroup {
+                            ForEach(MessageReaction.tapbacks.prefix(4), id: \.self) { emoji in
+                                Button(emoji) { Task { await appState.react(to: message.id, with: emoji) } }
+                            }
+                        }
+                        .controlGroupStyle(.palette)
+                    }
+                    Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = text }
+                    Button("Reply", systemImage: "arrowshape.turn.up.left") {
+                        if message.role == .user {
+                            appState.quoteOwnMessageIntoComposer(message)
+                        } else {
+                            appState.replyInComposer(to: message)
+                        }
+                    }
+                    .disabled(!rowState.canQuoteIntoComposer)
+                    ShareLink(item: text)
+                }
+            }
+    }
+}
+
+/// The reactions, over the bubble's lower edge.
+private struct QuietReactionChip: ViewModifier {
+    let message: ChatMessage
+
+    @Environment(\.chatRowState) private var rowState
+
+    func body(content: Content) -> some View {
+        content
+            .overlay(alignment: .bottomTrailing) {
+                if !message.reactions.isEmpty {
+                    HStack(spacing: 2) {
+                        ForEach(MessageReactionChips.groups(for: message.reactions), id: \.emoji) { group in
+                            Text(verbatim: group.count > 1 ? "\(group.emoji) \(group.count)" : group.emoji)
+                        }
+                    }
+                    .font(.subheadline)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 5)
+                    .background(QuietTheme.agentBubble, in: Capsule())
+                    .padding(2)
+                    .background(QuietTheme.background, in: Capsule())
+                    .offset(x: -10, y: QuietBubbleMetrics.chipOverlap)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityLabel(Text("Reactions"))
+                    .accessibilityValue(Text(verbatim: message.reactions.map(\.emoji).joined(separator: " ")))
+                }
+            }
+            .padding(.bottom, message.reactions.isEmpty ? 0 : QuietBubbleMetrics.chipOverlap)
+    }
+}
+
+// MARK: - The rest
+
+/// What the system or a command said: small, centered, no card.
+struct QuietSystemLine: View {
+    let text: String
+
+    var body: some View {
+        // Faded, not colored: upstream caches its Markdown by its own colors.
+        MarkdownText(source: text)
+            .opacity(0.6)
+            .environment(\.chatTextSize, ChatTextAppearance(size: .smaller, style: .standard))
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, QuietBubbleMetrics.horizontalPadding + QuietBubbleMetrics.rowInset)
+    }
+}
+
+struct QuietEmptyChat: View {
+    var body: some View {
+        ContentUnavailableView("What's on your mind?", systemImage: "bubble.left")
+            .foregroundStyle(QuietTheme.textSecondary)
+    }
+}

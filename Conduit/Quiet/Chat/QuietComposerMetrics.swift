@@ -1,12 +1,62 @@
-import CoreGraphics
+import SwiftUI
 
 enum QuietComposerMetrics {
     /// The composer's foot and the tab rail's stand this far above the
     /// screen's edge: into the home indicator's margin, as the system's own
     /// floating bars do.
     static let edgeMargin: CGFloat = 24
+    /// Over the keyboard.
+    static let keyboardMargin: CGFloat = 8
 
-    static func bottomMargin(safeArea: CGFloat) -> CGFloat {
-        safeArea > 0 ? edgeMargin : 12
+    /// More than any home indicator: the keyboard is up.
+    private static let keyboardMinimum: CGFloat = 100
+
+    static func railFoot(safeArea: CGFloat) -> CGFloat {
+        safeArea > 0 ? edgeMargin : QuietLayout.railMargin
+    }
+
+    /// The composer's padding under it, from the safe area it stands on.
+    static func composerFoot(safeArea: CGFloat) -> CGFloat {
+        safeArea > keyboardMinimum ? keyboardMargin : railFoot(safeArea: safeArea) - safeArea
+    }
+}
+
+private struct QuietComposerFootKey: EnvironmentKey {
+    static let defaultValue: CGFloat = 10
+}
+
+extension EnvironmentValues {
+    var quietComposerFoot: CGFloat {
+        get { self[QuietComposerFootKey.self] }
+        set { self[QuietComposerFootKey.self] = newValue }
+    }
+}
+
+/// The composer's body: glass in Quiet, upstream's solid card otherwise.
+struct QuietComposerChrome: ViewModifier {
+    let foundation: Color
+    let stroke: Color
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: QuietPreference.isOn ? 24 : 30, style: .continuous)
+        if QuietPreference.isOn {
+            content.quietGlass(in: shape, interactive: false)
+        } else {
+            content
+                .background(foundation, in: shape)
+                .overlay { shape.strokeBorder(stroke, lineWidth: 1) }
+        }
+    }
+}
+
+extension View {
+    /// A composer control's face: plain on Quiet's one glass capsule.
+    @ViewBuilder
+    func quietPlainOrGlass(cornerRadius: CGFloat, tint: Color) -> some View {
+        if QuietPreference.isOn {
+            self
+        } else {
+            conduitGlassControl(cornerRadius: cornerRadius, tint: tint, interactive: false)
+        }
     }
 }

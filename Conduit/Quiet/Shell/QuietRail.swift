@@ -70,7 +70,7 @@ struct QuietTabRail: View {
                 } label: {
                     Image(systemName: tab.symbol)
                         .font(.system(size: 20))
-                        .symbolVariant(selected == tab ? .fill : .none)
+                        .symbolVariant(.none)
                         .foregroundStyle(QuietTheme.textPrimary)
                         .frame(width: 48, height: 60)
                         .background {
