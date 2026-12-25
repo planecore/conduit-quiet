@@ -8,7 +8,7 @@
 // No secrets belong in this file: it is committed.
 
 QUIET_BUNDLE_ID = com.matan.quiet
-QUIET_TEAM =
+QUIET_TEAM = K9889966NJ
 
 // Apple gives the Location Push entitlement on request, and signing fails
 // without it. NO signs the app without it: your agent then can't ask where

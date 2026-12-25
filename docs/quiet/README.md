@@ -24,6 +24,17 @@ Before a build for a phone, fill in `Config/Quiet.xcconfig`:
 - `QUIET_RELAY_URL`: your own push relay. Apple delivers through upstream's relay only to upstream's app.
 - `QUIET_LOCATION_PUSH`: `YES` once Apple has approved Location Push for the team. Signing fails before that.
 
+Then build and install it:
+
+    xcodebuild build -allowProvisioningUpdates -allowProvisioningDeviceRegistration \
+      -project Conduit.xcodeproj -scheme Conduit -configuration Release \
+      -destination 'platform=iOS,id=<UDID>' -derivedDataPath <folder>
+    xcrun devicectl device install app --device <UDID> <folder>/Build/Products/Release-iphoneos/Conduit.app
+
+The first build registers the bundle ids, App Groups and the phone with your team. It fails with "PLA Update available"
+until you accept Apple's latest agreement at developer.apple.com/account. A clean Release build takes about 15 minutes;
+use the same folder again and it's shorter.
+
 ## Bring in upstream's updates
 
     scripts/quiet-sync-upstream.sh --check   # what a merge would do; changes nothing
