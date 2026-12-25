@@ -50,8 +50,8 @@ struct QuietBrowserCard: View {
     @AppStorage(QuietBrowserAddress.key) private var address = ""
 
     static let maxWidth: CGFloat = 372
-    /// The size Camofox gives its screen when it can be watched.
-    static let shape: CGFloat = 1920 / 1080
+    /// How tall for its width the card's picture may be.
+    static let tallest: CGFloat = 1
 
     /// One view watches the stream at a time.
     private var browserIsOpen: Bool { opensBrowser?.wrappedValue ?? false }
@@ -118,9 +118,10 @@ struct QuietBrowserCard: View {
                 .frame(maxHeight: hasPicture ? nil : 0)
             }
             if !isStreaming, let picture {
-                Image(uiImage: picture)
-                    .resizable()
-                    .aspectRatio(contentMode: .fit)
+                Color.clear
+                    .aspectRatio(max(picture.size.width / max(1, picture.size.height), Self.tallest), contentMode: .fit)
+                    .overlay(alignment: .top) { Image(uiImage: picture).resizable().scaledToFill() }
+                    .clipped()
             }
         }
         .clipShape(shape)
@@ -204,8 +205,15 @@ private struct QuietLiveBrowser: View {
     }
 
     var body: some View {
-        QuietBrowserScreen(viewer: viewer)
-            .aspectRatio(QuietBrowserCard.shape, contentMode: .fit)
+        Color.clear
+            // A window as tall as a phone shows its top.
+            .aspectRatio(max(viewer.window.shape, QuietBrowserCard.tallest), contentMode: .fit)
+            .overlay(alignment: .top) {
+                GeometryReader { proxy in
+                    QuietBrowserWindowView(viewer: viewer, window: viewer.window, width: proxy.size.width)
+                }
+            }
+            .clipped()
             .allowsHitTesting(false)
             .onAppear { viewer.open() }
             .onDisappear {

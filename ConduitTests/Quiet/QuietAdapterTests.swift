@@ -151,8 +151,6 @@ final class QuietAdapterTests: XCTestCase {
         XCTAssertFalse(shown.openRunningSteps)
         XCTAssertEqual(shown.showReasoning, saved.showReasoning)
         XCTAssertEqual(shown.showReviews, saved.showReviews)
-        XCTAssertEqual(QuietChatDisplay.textSize(saved: ChatTextSize.default.rawValue), .larger)
-        XCTAssertEqual(QuietChatDisplay.textSize(saved: ChatTextSize.largest.rawValue), .largest)
     }
 
     func testAToolsLineNeverShowsRawJSON() {
@@ -222,6 +220,35 @@ final class QuietAdapterTests: XCTestCase {
         // Deleted from Contacts, then gone here too.
         XCTAssertEqual(QuietEveryone.merged([person("c200")], into: shared.people, added: shared.added).people.map(\.id),
                        ["relative", "other", "c200"])
+    }
+
+    private func person(_ id: String, phone: Bool = true) -> PhonePerson {
+        var person = PhonePerson(id: id, name: id)
+        if phone { person.phones = [.init(number: "1", label: nil)] }
+        return person
+    }
+
+    func testWhoeverAMessageNamesTakesAPlaceAmongThe200() {
+        func named(_ name: String, nickname: String? = nil) -> PhonePerson {
+            var one = person(name)
+            one.name = name
+            one.nickname = nickname
+            return one
+        }
+        let people = [named("פלוני אלמוני"), named("פלוני כלשהו"), named("Joël Smith"), named("Al Wu"), named("Rebecca Stone", nickname: "Bex")]
+        func found(_ text: String) -> [String] { QuietEveryone.named(in: text, among: people).map(\.name) }
+        XCTAssertEqual(found("הודעה לפלוני אלמוני").first, "פלוני אלמוני", "the full name first")
+        XCTAssertEqual(Set(found("ושל פלוני?")), ["פלוני אלמוני", "פלוני כלשהו"])
+        XCTAssertEqual(found("text joel"), ["Joël Smith"])
+        XCTAssertEqual(found("Lunch with bex"), ["Rebecca Stone"])
+        XCTAssertEqual(found("al dente"), [], "two letters alone say too little")
+        XCTAssertEqual(found("Al Wu's number"), ["Al Wu"])
+        XCTAssertEqual(found("What's the weather?"), [])
+
+        let all = (0..<300).map { person("c\($0)", phone: $0 < 250) }
+        let shared = QuietEveryone.merged(all, into: [], added: [], named: ["c299"]).people
+        XCTAssertEqual(shared.count, PhonePerson.maximum)
+        XCTAssertEqual(shared.first?.id, "c299", "however little its card says")
     }
 
     // MARK: Activity

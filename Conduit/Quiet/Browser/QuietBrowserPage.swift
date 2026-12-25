@@ -1,31 +1,59 @@
 import SwiftUI
 
 /// The agent's browser over everything: watch it, take over for a sign-in or
-/// a CAPTCHA, and hand it back. The page takes nearly all the room: where it
-/// is wider than the screen it fills the height and moves sideways.
+/// a CAPTCHA, and hand it back. The page itself takes the screen's shape, so
+/// it fills it; where the host can't do that, all of it shows. The buttons
+/// float over it and go by themselves until the next tap.
 struct QuietBrowserPage: View {
     let agentName: String
     @StateObject private var viewer: QuietBrowserViewer
     @State private var showsSignIn = false
-    /// Filling the screen or the whole page; nil until chosen, by the shape.
-    @State private var fills: Bool?
-    /// Which part of a wider page shows, from its left edge to its right.
-    @State private var position: CGFloat = 0.5
-    @State private var dragStart: CGFloat?
+    @State private var showsNote = false
+    @State private var isTyping = false
+    /// Opened with its button: the page's word doesn't close it.
+    @State private var typesByHand = false
+    /// How far down the page the field being typed in is.
+    @State private var typingAt: CGFloat = 0.5
+    @State private var asksToInstall = false
+    @State private var isInstalling = false
+    @State private var installError: String?
+    /// The room without the keyboard, which may cover the page and not reshape it.
+    @State private var full = CGSize.zero
+    /// A Duo has a strip at its side for the clock and the way out, which
+    /// stay. Elsewhere the page has all of the room and they float.
+    @State private var hasStrip = false
+    @State private var showsControls = true
+    /// Not at once: the tap that brings them may go on where one appears.
+    @State private var takesPresses = true
+    /// Counts what keeps the buttons a little longer.
+    @State private var stirred = 0
 
     @EnvironmentObject private var appState: AppState
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityVoiceOverEnabled) private var hasVoiceOver
+    @Environment(\.accessibilitySwitchControlEnabled) private var hasSwitchControl
 
-    init(base: URL, agentName: String) {
+    init(base: URL, agentName: String, sizer: QuietBrowserSizer) {
         self.agentName = agentName
-        _viewer = StateObject(wrappedValue: QuietBrowserViewer(base: base))
+        _viewer = StateObject(wrappedValue: QuietBrowserViewer(base: base, sizer: sizer))
     }
 
     var body: some View {
         NavigationStack {
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background {
+                    Color.clear
+                        .onGeometryChange(for: CGSize.self) { $0.size } action: { full = $0 }
+                        .ignoresSafeArea(.keyboard)
+                }
+                .ignoresSafeArea(.container, edges: showsPage && hasStrip ? .top : [])
+                .background {
+                    Color.clear.onGeometryChange(for: Bool.self) { proxy in
+                        V2StatusStrip(insets: proxy.safeAreaInsets, isPhone: UIDevice.current.userInterfaceIdiom == .phone) != nil
+                    } action: { hasStrip = $0 }
+                }
                 .background(QuietTheme.background.ignoresSafeArea())
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
@@ -33,8 +61,12 @@ struct QuietBrowserPage: View {
                         Button("Close", systemImage: "xmark") { dismiss() }
                     }
                 }
+                .toolbarBackgroundVisibility(.hidden, for: .navigationBar)
+                // The page has the bar's room, and its own way out.
+                .toolbarVisibility(showsPage && !hasStrip ? .hidden : .automatic, for: .navigationBar)
         }
         .tint(QuietTheme.textPrimary)
+        .persistentSystemOverlays(showsPage ? .hidden : .automatic)
         .turnsWithPhone()
         .onAppear {
             // The chat under it isn't being read meanwhile.
@@ -46,8 +78,37 @@ struct QuietBrowserPage: View {
             appState.botScreenSheetsOpen = max(0, appState.botScreenSheetsOpen - 1)
             if appState.botScreenSheetsOpen == 0 { appState.clearShownChatNotifications() }
         }
+        // Once a turn, a fold or a new window has settled, one request.
+        .task(id: fitting) { if fitting.isLive { await viewer.fit(fitting.room) } }
+        .onChange(of: fitting.room) { viewer.roomChanges() }
+        .onChange(of: viewer.fieldIsSelected) { _, isSelected in
+            if isSelected { type(true) } else if !typesByHand { type(false) }
+        }
+        .task(id: viewer.hasControl) {
+            if !viewer.hasControl { type(false) }
+            withAnimation { showsNote = viewer.hasControl }
+            guard viewer.hasControl, (try? await Task.sleep(for: .seconds(5))) != nil else { return }
+            withAnimation { showsNote = false }
+        }
+        .onChange(of: viewer.taps) { stir() }
+        .onChange(of: viewer.hasControl) { stir() }
+        .task(id: Hiding(stirred: stirred, isAllowed: mayHide)) {
+            guard mayHide, (try? await Task.sleep(for: .seconds(4))) != nil else { return }
+            withAnimation(.easeOut(duration: 0.25)) { showsControls = false }
+        }
         .onChange(of: scenePhase) { _, phase in
             if phase == .background { Task { await viewer.takeControl(false) } }
+        }
+        .alert("Fit pages to your screen?", isPresented: $asksToInstall) {
+            Button("Cancel", role: .cancel) {}
+            Button("Install") { install() }
+        } message: {
+            Text("This installs a small Hermes plugin on your host. It gives your agent's browser pages the size of your screen, and opens the keyboard when you tap a text field.")
+        }
+        .alert("Couldn't install it", isPresented: Binding(get: { installError != nil }, set: { if !$0 { installError = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(verbatim: installError ?? "")
         }
         .sheet(isPresented: $showsSignIn) {
             QuietSiteSignIn(base: viewer.base, title: "Sign in to your browser") { _ in
@@ -82,140 +143,292 @@ struct QuietBrowserPage: View {
             } actions: {
                 Button("Try again") { viewer.open() }
             }
-        case .connecting, .live, .locked:
-            GeometryReader { proxy in
-                let fills = fills ?? (proxy.size.height > proxy.size.width)
-                VStack(spacing: 10) {
-                    screen(fills: fills)
-                    controls(fills: fills)
-                }
-                .padding(.horizontal, 8)
-                .padding(.bottom, 8)
+        case .locked:
+            QuietBrowserPassword(isRefused: viewer.refusedPassword, unlock: viewer.unlock)
+        case .connecting, .live:
+            VStack(spacing: 8) {
+                screen
+                    // In control the page has the taps, and tells of them.
+                    .background { tapCatcher }
+                    .overlay { if !viewer.hasControl { tapCatcher } }
+                    .overlay(alignment: .topLeading) {
+                        if !hasStrip { small("xmark", "Close") { dismiss() }.modifier(floats).padding(16) }
+                    }
+                    .overlay(alignment: .bottom) {
+                        VStack(spacing: 12) {
+                            if showsNote { note }
+                            if !isTyping { controls.modifier(floats) }
+                        }
+                        .padding(12)
+                    }
+                // Over the keyboard they have a row of their own.
+                if isTyping { controls.padding(.bottom, 4) }
             }
+            .padding(margin)
         }
     }
 
-    private func screen(fills: Bool) -> some View {
-        GeometryReader { proxy in
-            let room = proxy.size
-            let page = pageSize(in: room, fills: fills)
-            let hidden = max(0, page.width - room.width)
-            let isInput = viewer.hasControl || viewer.phase == .locked
-            let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
-            VStack(spacing: 4) {
-                QuietBrowserScreen(viewer: viewer)
-                    .frame(width: page.width, height: page.height)
-                    .allowsHitTesting(isInput)
-                    .offset(x: hidden / 2 - hidden * position)
-                    .opacity(viewer.phase == .connecting ? 0 : 1)
-                    .frame(width: min(page.width, room.width), height: page.height)
-                    .background(QuietTheme.agentBubble)
-                    .clipShape(shape)
-                    .contentShape(shape)
-                    .overlay {
-                        shape.strokeBorder(viewer.hasControl ? QuietTheme.accent : QuietTheme.separator,
-                                           lineWidth: viewer.hasControl ? 3 : 1)
-                            .allowsHitTesting(false)
-                    }
-                    .overlay { if viewer.phase == .connecting { ProgressView() } }
-                    // Watching, a finger moves the page; in control it is the page's.
-                    .gesture(watching(hidden: hidden, fills: fills), including: isInput ? .subviews : .all)
-                    .accessibilityLabel(Text("What the browser shows"))
-                if hidden > 1 { mover(width: room.width, shown: room.width / page.width) }
+    private var showsPage: Bool { viewer.phase == .live || viewer.phase == .connecting }
+
+    // MARK: Buttons that come and go
+
+    private struct Hiding: Equatable {
+        let stirred: Int
+        let isAllowed: Bool
+    }
+
+    private var mayHide: Bool {
+        viewer.phase == .live && !hasVoiceOver && !hasSwitchControl && !asksToInstall && !isInstalling
+    }
+
+    private var floats: QuietFloats { QuietFloats(isShown: showsControls || !mayHide, takesPresses: takesPresses) }
+
+    private var tapCatcher: some View {
+        Color.clear
+            .contentShape(Rectangle())
+            .onTapGesture {
+                if showsControls, mayHide, !viewer.hasControl {
+                    withAnimation(.easeOut(duration: 0.25)) { showsControls = false }
+                } else {
+                    stir()
+                }
             }
-            .frame(width: room.width, height: room.height)
-            .onChange(of: hidden * position, initial: true) { _, left in viewer.keepBar(at: left) }
-            .onChange(of: viewer.hasControl) { viewer.keepBar(at: hidden * position) }
+            .accessibilityHidden(true)
+    }
+
+    /// Brings the buttons, or keeps them.
+    private func stir() {
+        stirred += 1
+        guard !showsControls else { return }
+        takesPresses = false
+        withAnimation(.easeOut(duration: 0.2)) { showsControls = true }
+        Task {
+            try? await Task.sleep(for: .milliseconds(350))
+            takesPresses = true
+        }
+    }
+
+    private var screen: some View {
+        GeometryReader { proxy in
+            // As large as without the keyboard, which covers a part of it.
+            let room = fitting.room.height > 0 ? fitting.room : proxy.size
+            let window = QuietBrowserFit.whole(viewer.window.shape, in: room)
+            // Changing shape, it has the new one from the start.
+            let page = viewer.isSettling ? room : window
+            let height = min(page.height, proxy.size.height)
+            let shape = RoundedRectangle(cornerRadius: hasStrip ? 40 : 24, style: .continuous)
+            QuietBrowserWindowView(viewer: viewer, window: viewer.window, width: window.width)
+                .allowsHitTesting(viewer.hasControl && !viewer.isSettling)
+                .opacity(viewer.phase == .connecting || viewer.isSettling ? 0 : 1)
+                .offset(y: min(0, max(height - page.height, height / 2 - page.height * typingAt)))
+                .frame(width: page.width, height: height, alignment: .top)
+                .background { if viewer.isSettling || viewer.phase == .connecting { cover } }
+                .background(QuietTheme.agentBubble)
+                .clipShape(shape)
+                .contentShape(shape)
+                .animation(.easeOut(duration: 0.25), value: viewer.isSettling)
+                .overlay {
+                    shape.strokeBorder(viewer.hasControl ? QuietTheme.accent : QuietTheme.separator,
+                                       lineWidth: viewer.hasControl ? 3 : 1)
+                        .allowsHitTesting(false)
+                }
+                .overlay { if viewer.phase == .connecting || viewer.isSettling && viewer.cover == nil { ProgressView() } }
+                .accessibilityLabel(Text("What the browser shows"))
+                .frame(width: proxy.size.width, height: proxy.size.height)
+                .background { QuietBrowserKeys(isTyping: isTyping, press: viewer.press).frame(width: 1, height: 1) }
         }
         .environment(\.layoutDirection, .leftToRight)
     }
 
-    private func pageSize(in room: CGSize, fills: Bool) -> CGSize {
-        if viewer.phase == .locked { return room }
-        let whole = min(room.width, room.height * QuietBrowserCard.shape)
-        let width = fills ? max(whole, (room.height - Self.moverHeight - 4) * QuietBrowserCard.shape) : whole
-        return CGSize(width: width, height: width / QuietBrowserCard.shape)
+    /// The last picture, out of focus, in whatever shape is coming.
+    @ViewBuilder
+    private var cover: some View {
+        if let picture = viewer.cover {
+            Color.clear
+                .overlay { Image(uiImage: picture).resizable().scaledToFill() }
+                .clipped()
+                .blur(radius: 14)
+                .accessibilityHidden(true)
+        }
     }
 
-    private func watching(hidden: CGFloat, fills: Bool) -> some Gesture {
-        DragGesture(minimumDistance: 5)
-            .onChanged { move(by: -$0.translation.width, of: hidden) }
-            .onEnded { _ in dragStart = nil }
-            .simultaneously(with: MagnifyGesture().onEnded { show(fills: $0.magnification > 1) })
-            .simultaneously(with: TapGesture(count: 2).onEnded { show(fills: !fills) })
+    private func type(_ on: Bool, byHand: Bool = false) {
+        Task {
+            if on, !isTyping { typingAt = await viewer.lastTouch() ?? 0.5 }
+            typesByHand = on && byHand
+            withAnimation(.snappy) { isTyping = on }
+        }
     }
 
-    private func move(by distance: CGFloat, of hidden: CGFloat) {
-        guard hidden > 1 else { return }
-        let start = dragStart ?? position
-        dragStart = start
-        position = min(1, max(0, start + distance / hidden))
+    /// Over the page, so taking over doesn't change its room. It goes by itself.
+    private var note: some View {
+        // Hermes has no hold on this browser to take from it.
+        Text("You're in control. \(agentName) isn't paused, so ask it to wait if it's working.")
+            .font(.footnote)
+            .foregroundStyle(QuietTheme.textPrimary)
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+            .background(QuietTheme.background, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .allowsHitTesting(false)
+            .transition(.opacity)
     }
 
-    private func show(fills next: Bool) {
-        withAnimation(.snappy) { fills = next }
+    /// The page's room at a time when it may be asked for another shape.
+    private struct Fitting: Equatable {
+        let room: CGSize
+        let window: QuietBrowserWindow
+        let isLive: Bool
+        let lacksPlugin: Bool
     }
 
-    private static let moverHeight: CGFloat = 24
-
-    /// Moves a page wider than the screen, in control too.
-    private func mover(width: CGFloat, shown: CGFloat) -> some View {
-        let thumb = max(44, width * shown)
-        let track = width - thumb
-        return Capsule()
-            .fill(QuietTheme.textSecondary.opacity(0.5))
-            .frame(width: thumb, height: 5)
-            .offset(x: track * position)
-            .frame(width: width, height: Self.moverHeight, alignment: .leading)
-            .contentShape(Rectangle())
-            .gesture(
-                DragGesture(minimumDistance: 1)
-                    .onChanged { move(by: $0.translation.width, of: track) }
-                    .onEnded { _ in dragStart = nil }
-            )
-            .accessibilityElement()
-            .accessibilityLabel(Text("Move the page"))
-            .accessibilityValue(Text(Double(position), format: .percent.precision(.fractionLength(0))))
-            .accessibilityAdjustableAction { direction in
-                position = min(1, max(0, position + (direction == .increment ? 0.25 : -0.25)))
-            }
+    private var fitting: Fitting {
+        Fitting(
+            room: CGSize(width: full.width - 2 * margin, height: full.height - 2 * margin),
+            window: viewer.window, isLive: viewer.phase == .live,
+            lacksPlugin: viewer.lacksPlugin
+        )
     }
 
-    private func controls(fills: Bool) -> some View {
-        VStack(spacing: 8) {
+    /// Next to a Duo's round corners it stands off a little, and rounds with them.
+    private var margin: CGFloat { hasStrip ? 10 : 4 }
+
+    private var controls: some View {
+        HStack(spacing: 8) {
             if viewer.hasControl {
-                // Hermes has no hold on this browser to take from it.
-                Text("You're in control. \(agentName) isn't paused, so ask it to wait if it's working.")
-                    .font(.footnote)
-                    .foregroundStyle(QuietTheme.textSecondary)
-                    .multilineTextAlignment(.center)
-            }
-            HStack(spacing: 8) {
-                Button { show(fills: !fills) } label: {
-                    Image(systemName: fills ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
-                        .font(.body.weight(.medium))
-                        .foregroundStyle(QuietTheme.textPrimary)
-                        .frame(width: 48, height: 48)
-                        .background(QuietTheme.agentBubble, in: Circle())
-                        .contentShape(Circle())
+                small(isTyping ? "keyboard.chevron.compact.down" : "keyboard", isTyping ? "Hide keyboard" : "Keyboard") {
+                    type(!isTyping, byHand: true)
                 }
-                .accessibilityLabel(Text(fills ? "Show the whole page" : "Fill the screen"))
-                Button {
-                    Haptics.light()
-                    Task { await viewer.takeControl(!viewer.hasControl) }
-                } label: {
-                    Text(viewer.hasControl ? "Hand back" : "Take over")
+                if isTyping {
+                    small("arrow.right.to.line", "Tab") { viewer.press(["Tab"]) }
+                    PasteButton(payloadType: String.self) { viewer.press(QuietBrowserKeys.keys($0.first ?? "")) }
+                        .labelStyle(.iconOnly)
+                        .buttonBorderShape(.circle)
+                        .controlSize(.large)
+                        .tint(QuietTheme.accent)
+                }
+            } else if viewer.lacksPlugin || isInstalling {
+                small("arrow.up.left.and.arrow.down.right", "Fit to screen") { asksToInstall = true }
+                    .opacity(isInstalling ? 0 : 1)
+                    .overlay { if isInstalling { ProgressView() } }
+                    .disabled(isInstalling)
+            }
+            control
+        }
+        .frame(maxWidth: 480)
+        .animation(.snappy, value: viewer.hasControl)
+    }
+
+    private func small(_ symbol: String, _ label: LocalizedStringKey, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.body.weight(.medium))
+                .foregroundStyle(QuietTheme.textPrimary)
+                .frame(width: 48, height: 48)
+                .background(QuietTheme.agentBubble, in: Circle())
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text(label))
+    }
+
+    private func install() {
+        isInstalling = true
+        Task {
+            do { try await viewer.installPlugin() } catch { installError = error.localizedDescription }
+            isInstalling = false
+        }
+    }
+
+    private var control: some View {
+        Button {
+            Haptics.light()
+            Task { await viewer.takeControl(!viewer.hasControl) }
+        } label: {
+            Text(viewer.hasControl ? "Hand back" : "Take over")
+                .font(.body.weight(.semibold))
+                .foregroundStyle(viewer.hasControl ? QuietTheme.textPrimary : QuietTheme.background)
+                .padding(.horizontal, 28)
+                .frame(maxWidth: isTyping ? .infinity : nil, minHeight: 48)
+                .background(viewer.hasControl ? QuietTheme.agentBubble : QuietTheme.textPrimary, in: Capsule())
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .disabled(viewer.phase != .live)
+        .opacity(viewer.phase == .live ? 1 : 0.4)
+    }
+}
+
+/// A button over the page, while it is wanted.
+private struct QuietFloats: ViewModifier {
+    let isShown: Bool
+    let takesPresses: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .shadow(color: .black.opacity(0.2), radius: 10, y: 3)
+            .opacity(isShown ? 1 : 0)
+            .allowsHitTesting(isShown && takesPresses)
+            .accessibilityHidden(!isShown)
+    }
+}
+
+/// The viewer's password, asked once and kept on this device.
+private struct QuietBrowserPassword: View {
+    let isRefused: Bool
+    let unlock: (String) -> Void
+
+    @State private var password = ""
+    @FocusState private var isFocused: Bool
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 12) {
+                Image(systemName: "lock")
+                    .font(.largeTitle)
+                    .foregroundStyle(QuietTheme.textSecondary)
+                    .accessibilityHidden(true)
+                Text("The browser has a password")
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(QuietTheme.textPrimary)
+                    .accessibilityAddTraits(.isHeader)
+                Text(isRefused ? "That password didn't work. Try again."
+                     : "It's the one you set for the viewer on your host. It stays on this device.")
+                    .font(.subheadline)
+                    .foregroundStyle(isRefused ? QuietTheme.negative : QuietTheme.textSecondary)
+                    .padding(.bottom, 8)
+                SecureField("Password", text: $password)
+                    .textContentType(.password)
+                    .submitLabel(.go)
+                    .focused($isFocused)
+                    .onSubmit(send)
+                    .padding(.horizontal, 20)
+                    .frame(minHeight: 48)
+                    .background(QuietTheme.agentBubble, in: Capsule())
+                Button(action: send) {
+                    Text("Open browser")
                         .font(.body.weight(.semibold))
-                        .foregroundStyle(viewer.hasControl ? QuietTheme.textPrimary : QuietTheme.background)
+                        .foregroundStyle(QuietTheme.background)
                         .frame(maxWidth: .infinity, minHeight: 48)
-                        .background(viewer.hasControl ? QuietTheme.agentBubble : QuietTheme.textPrimary, in: Capsule())
+                        .background(QuietTheme.textPrimary, in: Capsule())
                         .contentShape(Capsule())
                 }
-                .disabled(viewer.phase != .live)
-                .opacity(viewer.phase == .live ? 1 : 0.4)
+                .buttonStyle(.plain)
+                .disabled(password.isEmpty)
+                .opacity(password.isEmpty ? 0.4 : 1)
             }
-            .buttonStyle(.plain)
-            .frame(maxWidth: 480)
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: 320)
+            .padding(24)
+            .frame(maxWidth: .infinity)
         }
+        .scrollBounceBehavior(.basedOnSize)
+        .defaultScrollAnchor(.center, for: .alignment)
+        .onAppear { isFocused = true }
+    }
+
+    private func send() {
+        guard !password.isEmpty else { return }
+        unlock(password)
     }
 }

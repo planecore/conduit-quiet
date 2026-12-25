@@ -69,6 +69,7 @@ final class QuietPagesTests: XCTestCase {
         var saves: [QuietDigestBrief] = []
         var generated = 0
         var fails = false
+        var refusesRuns = false
         var list: [QuietDigestRun] = []
         struct Refused: Error {}
 
@@ -82,6 +83,7 @@ final class QuietPagesTests: XCTestCase {
         }
         func generate(_ kind: QuietDigestKind) async throws {
             generated += 1
+            if refusesRuns { throw Refused() }
             list = [QuietDigestRun(id: "new", date: Date(), items: [])]
         }
     }
@@ -129,9 +131,40 @@ final class QuietPagesTests: XCTestCase {
         let asked = await model.write(request: "First")
         XCTAssertTrue(asked)
         XCTAssertEqual(source.saves.map(\.request), ["First"])
-        XCTAssertEqual(source.generated, 1)
         await settle { !model.isWriting }
+        XCTAssertEqual(source.generated, 1)
         XCTAssertEqual(model.runs.map(\.id), ["new"])
+    }
+
+    /// Only what couldn't be kept is an error: a run Hermes won't start now
+    /// leaves the list in place.
+    @MainActor
+    func testARunThatIsRefusedLeavesTheListKept() async {
+        let source = Source(), model = QuietDigestModel(kind: .ideas)
+        model.pollEvery = .seconds(60)
+        source.refusesRuns = true
+        model.follow(source, scope: "a")
+        let kept = await model.write(request: nil)
+        XCTAssertTrue(kept)
+        await settle { model.runFailed }
+        XCTAssertTrue(model.runFailed)
+        XCTAssertFalse(model.isWriting)
+        XCTAssertNotNil(model.brief)
+    }
+
+    func testIdeasAreForAllTheAgentsAndTheFeedIsNot() throws {
+        let team = [QuietTeammate(id: "default", name: "Ada", role: "Home\nand family"),
+                    QuietTeammate(id: "work", name: "Bo", role: "")]
+        var brief = QuietDigestBrief()
+        brief.decline("Stocks")
+        let prompt = brief.prompt(for: .ideas, team: team)
+        XCTAssertTrue(prompt.contains("- default: Ada, Home and family\n- work: Bo"))
+        XCTAssertEqual(QuietDigestBrief(prompt: prompt), brief, "the agents aren't taken for titles")
+        XCTAssertEqual(brief.prompt(for: .ideas, team: [team[0]]), brief.prompt(for: .ideas), "one agent needs no list")
+        XCTAssertEqual(brief.prompt(for: .feed, team: team), brief.prompt(for: .feed))
+        let items = try XCTUnwrap(QuietDigestReader.items(in: #"{"items":[{"title":"A","agent":"work"}]}"#, run: "r", date: now))
+        XCTAssertEqual(QuietIdea(items[0]).agent, "work")
+        XCTAssertEqual(QuietJobDigestSource.searchOrder(["work", "default"], first: "default"), ["default", "work"])
     }
 
     // MARK: Feed
@@ -245,7 +278,7 @@ final class QuietPagesTests: XCTestCase {
         let data = Data("""
         [{"name":"a","title":"A","description":"d","public":true,"url":"/a","updated":"2026-07-01T10:00:00","shared_with":["x@example.com"]},
          {"name":"b","title":"","url":"https://artifacts.example.com/b","updated":"2026-07-02T10:00:00.123456"},
-         {"name":"c","url":"https://elsewhere.example/c"}, {"title":"no name"}]
+         {"name":"c","url":"http://artifacts.example.com/c"}, {"title":"no name"}]
         """.utf8)
         let apps = try QuietArtifactSite.decode(data, base: base)
         XCTAssertEqual(apps.map(\.name), ["b", "a"])
@@ -254,6 +287,185 @@ final class QuietPagesTests: XCTestCase {
         // Summer time there is three hours ahead.
         XCTAssertEqual(apps[1].updated, ISO8601DateFormatter().date(from: "2026-07-01T07:00:00Z"))
         XCTAssertThrowsError(try QuietArtifactSite.decode(Data("<html>".utf8), base: base))
+    }
+
+    /// The site names its own address in every link, whichever one it was
+    /// reached by.
+    func testAppsOpenAtTheAddressTheSiteWasReachedBy() throws {
+        let data = Data(#"[{"name":"a","url":"https://artifacts.example.com/me/a/?v=1"}]"#.utf8)
+        let tailnet = try XCTUnwrap(QuietArtifactSite.url("host.tailnet.example:8443"))
+        XCTAssertEqual(try QuietArtifactSite.decode(data, base: tailnet).map(\.url.absoluteString),
+                       ["https://host.tailnet.example:8443/me/a/?v=1"])
+    }
+
+    func testTheBrowsersWindowIsPlacedAtTheOrigin() throws {
+        let window = try XCTUnwrap(QuietBrowserWindow([1920, 1080, 100, 50, 1100, 850]))
+        XCTAssertEqual(window.frame, CGRect(x: 100, y: 50, width: 1000, height: 800))
+        // 1000 of its pixels in 500 points: half, with the window's corner at the origin.
+        XCTAssertEqual(window.placed(width: 500), CGRect(x: -50, y: -25, width: 960, height: 540))
+        // A black screen, and a lone speck, show all of it.
+        XCTAssertEqual(QuietBrowserWindow([1600, 1600, -1, -1, 0, 0])?.frame, CGRect(x: 0, y: 0, width: 1600, height: 1600))
+        XCTAssertEqual(QuietBrowserWindow([1600, 1600, 5, 5, 25, 25])?.shape, 1)
+        XCTAssertNil(QuietBrowserWindow([]))
+    }
+
+    func testTheBrowsersWindowGrowsAtOnceAndShrinksOnceItLasts() throws {
+        let large = try XCTUnwrap(QuietBrowserWindow([1920, 1080, 0, 0, 1280, 800]))
+        let small = try XCTUnwrap(QuietBrowserWindow([1920, 1080, 0, 0, 1280, 300]))
+        let blank = try XCTUnwrap(QuietBrowserWindow([1920, 1080, -1, -1, 0, 0]))
+        var finder = QuietBrowserWindowFinder()
+        // Connected before anything is drawn: the first window shows at once.
+        finder.see(blank, isHeld: false)
+        XCTAssertEqual(finder.window, blank)
+        finder.see(small, isHeld: false)
+        XCTAssertEqual(finder.window, small)
+        // A black moment later isn't a window.
+        finder.see(blank, isHeld: false)
+        XCTAssertEqual(finder.window, small)
+        finder.see(large, isHeld: true)
+        XCTAssertEqual(finder.window, large)
+        for _ in 1..<QuietBrowserWindowFinder.looksNeeded { finder.see(small, isHeld: false) }
+        XCTAssertEqual(finder.window, large)
+        // A moment of the large one starts the wait again.
+        finder.see(large, isHeld: false)
+        for _ in 0..<20 { finder.see(small, isHeld: true) }
+        XCTAssertEqual(finder.window, large, "not under a finger")
+        finder.see(small, isHeld: false)
+        XCTAssertEqual(finder.window, small)
+        // Turned on its side: narrower, and taller.
+        let turned = try XCTUnwrap(QuietBrowserWindow([1920, 1080, 0, 0, 393, 900]))
+        finder.see(turned, isHeld: false)
+        XCTAssertEqual(finder.window, turned)
+        // Another screen, after connecting again.
+        let other = try XCTUnwrap(QuietBrowserWindow([1600, 1600, 0, 0, 393, 900]))
+        finder.see(other, isHeld: true)
+        XCTAssertEqual(finder.window, other)
+    }
+
+    private func browserWindow(_ width: Double, _ height: Double, screen: Double = 1080) -> QuietBrowserWindow {
+        QuietBrowserWindow(screen: CGSize(width: 1920, height: screen), frame: CGRect(x: 0, y: 0, width: width, height: height))
+    }
+
+    func testTheBrowsersPageTakesTheScreensShape() {
+        var fit = QuietBrowserFit()
+        let tall = CGSize(width: 390, height: 700)
+        XCTAssertNil(fit.page(for: tall, window: .unknown), "nothing drawn yet")
+        XCTAssertEqual(fit.page(for: tall, window: browserWindow(1280, 765)), CGSize(width: 390, height: 615))
+        // Its toolbar is taller than thought: once more, and then it fits.
+        XCTAssertEqual(fit.page(for: tall, window: browserWindow(390, 710)), CGSize(width: 390, height: 605))
+        XCTAssertNil(fit.page(for: tall, window: browserWindow(390, 700)))
+        // Turned, with what it learned.
+        XCTAssertEqual(fit.page(for: CGSize(width: 700, height: 390), window: browserWindow(390, 700)), CGSize(width: 700, height: 295))
+        XCTAssertNil(fit.page(for: CGSize(width: 700, height: 390), window: browserWindow(700, 390)))
+        // The agent opened another tab, at its own size.
+        XCTAssertNotNil(fit.page(for: CGSize(width: 700, height: 390), window: browserWindow(1280, 765)))
+    }
+
+    func testAPhoneOnItsSideGetsAPageHighEnoughToRead() {
+        var fit = QuietBrowserFit()
+        let low = CGSize(width: 734, height: 238)
+        let page = fit.page(for: low, window: browserWindow(1280, 765))
+        XCTAssertEqual(page, CGSize(width: 1002, height: 240))
+        XCTAssertNil(fit.page(for: low, window: browserWindow(1002, 325)))
+    }
+
+    func testTwoPhonesDontPullTheSameBrowserBackAndForth() {
+        var fit = QuietBrowserFit()
+        let mine = CGSize(width: 390, height: 700), start = Date.now
+        var asked = 0
+        for second in 0..<20 {
+            let fits = second % 2 == 1
+            let window = fits ? browserWindow(390, 700) : browserWindow(800, 600)
+            if fit.page(for: mine, window: window, at: start + Double(second)) != nil { asked += 1 }
+        }
+        XCTAssertEqual(asked, 2)
+        // Turning the phone is its owner's word again.
+        XCTAssertNotNil(fit.page(for: CGSize(width: 700, height: 390), window: browserWindow(800, 600), at: start + 21))
+    }
+
+    func testABrowserThatWontGoNarrowerKeepsTheShape() {
+        var fit = QuietBrowserFit()
+        let tall = CGSize(width: 390, height: 780)
+        XCTAssertEqual(fit.page(for: tall, window: browserWindow(1280, 765)), CGSize(width: 390, height: 695))
+        XCTAssertEqual(fit.page(for: tall, window: browserWindow(450, 780)), CGSize(width: 450, height: 815))
+        XCTAssertNil(fit.page(for: tall, window: browserWindow(450, 900)))
+        // A window that never follows is let be.
+        var stuck = QuietBrowserFit()
+        let asked = (0..<10).compactMap { _ in stuck.page(for: tall, window: browserWindow(1280, 765)) }
+        XCTAssertEqual(asked.count, QuietBrowserFit.mostTries)
+        // Never larger than the server's screen.
+        var small = QuietBrowserFit()
+        XCTAssertEqual(small.page(for: CGSize(width: 800, height: 1200), window: browserWindow(1280, 565, screen: 600)),
+                       CGSize(width: 400, height: 515))
+    }
+
+    @MainActor
+    func testTheBrowsersPageSizeGoesToTheHostsPlugin() async {
+        final class Host: DashboardJSONRequester {
+            var status = 200
+            var answer: [String: Any] = ["ok": true]
+            var asked: [(path: String, body: [String: Any]?)] = []
+            func requestJSON(path: String, method: String, body: [String: Any]?, timeoutMilliseconds: Int,
+                             maxResponseBytes: Int) async throws -> [String: Any] {
+                asked.append((path, body))
+                if status != 200 { throw DashboardTicketBridgeError.http(status: status, detail: "") }
+                return answer
+            }
+        }
+        let host = Host()
+        let sizer = QuietBrowserSizer(chats: ["one", "two"], profile: "work", requester: host)
+        let page = CGSize(width: 390, height: 615)
+        let changed = await sizer.send(page)
+        XCTAssertEqual(changed, .changed)
+        XCTAssertEqual(host.asked.first?.path, "/api/plugins/quiet_browser/viewport?profile=work")
+        XCTAssertEqual(host.asked.first?.body as NSDictionary?, ["session_ids": ["one", "two"], "width": 390, "height": 615])
+        host.answer = ["typing": true]
+        let typing = await sizer.isTyping()
+        XCTAssertEqual(typing, true)
+        XCTAssertEqual(host.asked.last?.path, "/api/plugins/quiet_browser/typing?profile=work")
+        host.answer = ["typing": NSNull()]
+        let unknown = await sizer.isTyping()
+        XCTAssertNil(unknown)
+        for (status, answer) in [(404, QuietBrowserSizer.Answer.missing), (501, .unsupported), (409, .notNow), (502, .notNow)] {
+            host.status = status
+            let got = await sizer.send(page)
+            XCTAssertEqual(got, answer, "\(status)")
+        }
+    }
+
+    @MainActor
+    func testTheBrowsersPluginIsOnlyTurnedOnWhereItIsThere() async throws {
+        var asked: [String] = []
+        var rows: [[String: Any]] = [["name": "quiet_browser"]]
+        let plugin = QuietBrowserPlugin { action, _ in
+            asked.append(action)
+            return action == "list" ? ["plugins": rows] : ["ok": true]
+        }
+        try await plugin.install()
+        XCTAssertEqual(asked, ["list", "toggle"])
+        rows = []
+        asked = []
+        UserDefaults.standard.set("example/plugins#quiet_browser", forKey: "quiet.browser.plugin")
+        defer { UserDefaults.standard.removeObject(forKey: "quiet.browser.plugin") }
+        try await plugin.install()
+        XCTAssertEqual(asked, ["list", "install"])
+    }
+
+    func testWhatIsTypedGoesKeyByKey() {
+        XCTAssertEqual(QuietBrowserKeys.keys("aA\tש\n"), ["a", "A", "Tab", "ש", "Enter"])
+    }
+
+    func testTheBrowsersPasswordIsKeptForItsOwnAddressOnly() throws {
+        let base = try XCTUnwrap(QuietBrowserAddress.url("https://browser.example.com:9443"))
+        let other = try XCTUnwrap(QuietBrowserAddress.url("https://browser.example.com"))
+        defer { QuietBrowserAddress.keep(password: nil, for: base) }
+        QuietBrowserAddress.keep(password: "one", for: base)
+        try XCTSkipIf(QuietBrowserAddress.password(base) == nil, "an unsigned build has no Keychain")
+        QuietBrowserAddress.keep(password: "two", for: base)
+        XCTAssertEqual(QuietBrowserAddress.password(base), "two")
+        XCTAssertNil(QuietBrowserAddress.password(other))
+        QuietBrowserAddress.keep(password: nil, for: base)
+        XCTAssertNil(QuietBrowserAddress.password(base))
     }
 
     func testCloudflaresRedirectAndRefusalsMeanSignedOut() {
@@ -328,7 +540,7 @@ final class QuietPagesTests: XCTestCase {
     func testTheSitesAddressMustBeHTTPS() {
         XCTAssertEqual(QuietArtifactSite.url(" https://A.example.com/path?q=1 ")?.absoluteString, "https://a.example.com")
         XCTAssertNil(QuietArtifactSite.url("http://a.example.com"))
-        XCTAssertNil(QuietArtifactSite.url("a.example.com"))
+        XCTAssertEqual(QuietArtifactSite.url("a.example.com")?.absoluteString, "https://a.example.com")
     }
 
     @MainActor

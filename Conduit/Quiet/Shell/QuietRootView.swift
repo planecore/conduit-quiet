@@ -139,7 +139,8 @@ struct QuietRootView: View {
         .environment(\.quietBrowserIsOpen, $browserIsOpen)
         .fullScreenCover(isPresented: $browserIsOpen) {
             if let base = QuietBrowserAddress.base() {
-                QuietBrowserPage(base: base, agentName: model.sidebar.agentName)
+                let sizer = QuietSampleSizer.sizer(base) ?? appState.quietBrowserSizer
+                QuietBrowserPage(base: base, agentName: model.sidebar.agentName, sizer: sizer)
             }
         }
         .confirmationDialog(

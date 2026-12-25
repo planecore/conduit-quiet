@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Upstream's own page for one connection, with everything about it.
 enum QuietConnectionDetail: String, Identifiable, Hashable {
-    case phone, health, location, shortcutInbox
+    case phone, health, location, shortcutInbox, servers, skills
     var id: String { rawValue }
 }
 
@@ -46,6 +46,7 @@ struct QuietConnectionsForm: View {
     @State private var isWorking = false
     @State private var failure: String?
     @AppStorage(QuietBrowserAddress.key) private var browserAddress = ""
+    @State private var forgotPassword = false
     /// The margins count from the window's edges, not the safe area's.
     @State private var sideInsets = EdgeInsets()
     @AppStorage(QuietEveryone.key) private var sharesEveryone = false
@@ -65,6 +66,7 @@ struct QuietConnectionsForm: View {
                 }
                 .listSectionSpacing(.compact)
             }
+            agentsSection
             phoneSection
             healthSection
             locationSection
@@ -109,6 +111,19 @@ struct QuietConnectionsForm: View {
     private var choices: PhoneSyncPreferences { pending ?? phone.preferences }
 
     private func isServed(_ capability: String) -> Bool { appState.notifierPlugin.reports(capability) }
+
+    private var agentsSection: some View {
+        Section {
+            more("MCP servers", .servers)
+            more("Skills, tools and plugins", .skills)
+        } header: {
+            Text("Your agents")
+        } footer: {
+            if appState.quietTeam.count > 1 {
+                Text("MCP servers are for all your agents or the ones you choose. The rest is \(appState.quietAgentName)'s own.")
+            }
+        }
+    }
 
     private var phoneSection: some View {
         Section {
@@ -169,7 +184,7 @@ struct QuietConnectionsForm: View {
         guard sharesEveryone, contactTotal > PhonePerson.maximum else {
             return count == 0 ? String(localized: "Add people in Details") : String(localized: "\(count) people")
         }
-        return String(localized: "\(count) of \(contactTotal). Your Hermes keeps \(PhonePerson.maximum), so the fullest cards go first.")
+        return String(localized: "\(count) of \(contactTotal). Your Hermes keeps \(PhonePerson.maximum): the fullest cards, and anyone your messages name.")
     }
 
     private var healthSection: some View {
@@ -228,6 +243,13 @@ struct QuietConnectionsForm: View {
             }
             Section {
                 address($browserAddress)
+                if let base = QuietBrowserAddress.url(browserAddress), !forgotPassword,
+                   QuietBrowserAddress.password(base) != nil {
+                    Button("Forget its password", role: .destructive) {
+                        QuietBrowserAddress.keep(password: nil, for: base)
+                        forgotPassword = true
+                    }
+                }
             } header: {
                 Text("Agent's browser")
             } footer: {
@@ -398,6 +420,8 @@ struct QuietConnectionDetailPage: View {
             case .location:
                 LocationSettingsPage(controller: .shared, engine: LocationSharingController.shared.engine)
             case .shortcutInbox: ShortcutInboxSettingsPage()
+            case .servers: QuietServersPage()
+            case .skills: CapabilitiesView()
             }
         }
         .readableSettingsColumn()
