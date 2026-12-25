@@ -111,7 +111,7 @@ enum QuietArtifactSite {
     )
 }
 
-/// Cloudflare Access's sign-in, kept in the Keychain on this device.
+/// Cloudflare Access's sign-in, on this device only.
 enum QuietAccessCookie {
     static let name = "CF_Authorization"
     private static let service = "com.matan.quiet.artifacts"
@@ -119,6 +119,12 @@ enum QuietAccessCookie {
     private static func query(_ host: String) -> [String: Any] {
         [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
          kSecAttrAccount as String: host]
+    }
+
+    /// The newest sign-in: the web pages renew theirs by themselves, and it
+    /// is there even when the Keychain couldn't be written.
+    @MainActor static func current(host: String) async -> String? {
+        value(in: await QuietArtifactSite.webStore.httpCookieStore.allCookies(), host: host) ?? load(host: host)
     }
 
     static func load(host: String) -> String? {
@@ -189,7 +195,7 @@ final class QuietAppsModel: ObservableObject {
         }
         let host = base.host ?? ""
         do {
-            let read = try await QuietArtifactSite.list(base: now, cookie: QuietAccessCookie.load(host: host))
+            let read = try await QuietArtifactSite.list(base: now, cookie: QuietAccessCookie.current(host: host))
             guard now == base else { return }
             apps = read
             phase = .ready

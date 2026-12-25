@@ -273,6 +273,22 @@ final class QuietPagesTests: XCTestCase {
         XCTAssertEqual(QuietAccessCookie.value(in: [cookie("team.cloudflareaccess.com", "team"), cookie(host, "mine")], host: host), "mine")
     }
 
+    /// The Keychain refuses writes in an unsigned build; the sign-in the web
+    /// view keeps is enough.
+    @MainActor
+    func testTheWebViewsSignInIsUsedWithoutTheKeychain() async throws {
+        let host = "artifacts.quiet.test"
+        let store = QuietArtifactSite.webStore.httpCookieStore
+        let cookie = try XCTUnwrap(HTTPCookie(properties: [
+            .name: QuietAccessCookie.name, .value: "kept", .domain: host, .path: "/", .secure: "TRUE",
+            .expires: Date().addingTimeInterval(600)
+        ]))
+        await store.setCookie(cookie)
+        let found = await QuietAccessCookie.current(host: host)
+        await store.deleteCookie(cookie)
+        XCTAssertEqual(found, "kept")
+    }
+
     func testTheSitesAddressMustBeHTTPS() {
         XCTAssertEqual(QuietArtifactSite.url(" https://A.example.com/path?q=1 ")?.absoluteString, "https://a.example.com")
         XCTAssertNil(QuietArtifactSite.url("http://a.example.com"))

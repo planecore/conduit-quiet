@@ -87,7 +87,7 @@ struct QuietLibraryPage: View {
         .overlay {
             if apps.apps.isEmpty {
                 switch apps.phase {
-                case .loading: EmptyView()
+                case .loading: ProgressView()
                 case .ready: ContentUnavailableView("No apps yet", systemImage: "globe")
                 case .signedOut, .failed:
                     ContentUnavailableView {
