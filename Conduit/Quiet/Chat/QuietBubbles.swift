@@ -361,3 +361,30 @@ struct QuietEmptyChat: View {
             .foregroundStyle(QuietTheme.textSecondary)
     }
 }
+
+/// Something to allow or not, asked in the chat. Once answered, only what
+/// was decided stays.
+struct QuietApprovalMessage: View {
+    let message: ChatMessage
+
+    var body: some View {
+        if let approval = QuietActivity.approval(message) {
+            HStack(spacing: 0) {
+                QuietApprovalRow(approval: approval)
+                    .modifier(QuietAgentBubble())
+                Spacer(minLength: QuietBubbleMetrics.agentTrailingGap)
+            }
+            .padding(.horizontal, QuietBubbleMetrics.rowInset)
+        } else if let answered = message.approval {
+            QuietSystemLine(text: Self.outcome(answered))
+        }
+    }
+
+    static func outcome(_ approval: ApprovalActivity) -> String {
+        switch approval.status {
+        case .approved: String(localized: "You allowed this")
+        case .rejected: String(localized: "You didn't allow this")
+        default: String(localized: "This wasn't answered in time")
+        }
+    }
+}

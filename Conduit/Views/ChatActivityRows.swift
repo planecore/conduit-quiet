@@ -1353,9 +1353,7 @@ private struct ChatStepGroupHeader: View {
             if QuietPreference.isOn {
                 TimelineView(.periodic(from: .now, by: isLive ? 1 : 3_600)) { context in
                     QuietWorkedLabel(
-                        seconds: group.worked == nil && !isLive
-                            ? ChatStepTiming.span(of: counted ?? members)
-                            : ChatStepTiming.workedSpan(of: group, isLive: isLive, now: context.date),
+                        seconds: ChatStepTiming.workedSpan(of: group, isLive: isLive, now: context.date),
                         isLive: isLive,
                         isExpanded: expanded
                     )

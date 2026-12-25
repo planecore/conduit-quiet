@@ -736,7 +736,7 @@ enum MarkdownSelectionFormatter {
                 bodyFont: bodyFont,
                 textColor: textColor,
                 linkColor: linkColor,
-                markerColor: usesAccentSurface ? .white : UIColor(Color.conduitAccent),
+                markerColor: usesAccentSurface ? .white : UIColor(QuietPreference.isOn ? .primary : Color.conduitAccent), // QUIET
                 chatTextSize: chatTextSize
             )
 
@@ -750,7 +750,7 @@ enum MarkdownSelectionFormatter {
                 bodyFont: bodyFont,
                 textColor: textColor,
                 linkColor: linkColor,
-                markerColor: usesAccentSurface ? .white : UIColor(Color.conduitAccent),
+                markerColor: usesAccentSurface ? .white : UIColor(QuietPreference.isOn ? .primary : Color.conduitAccent), // QUIET
                 chatTextSize: chatTextSize
             )
 
@@ -1632,7 +1632,7 @@ private struct MarkdownList: View {
                     } else {
                         Text(ordered ? "\(start + index)." : "•")
                             .font(.system(size: markerFont.pointSize, weight: .semibold, design: chatTextSize.style.fontDesign))
-                            .foregroundStyle(usesAccentSurface ? Color.white.opacity(0.92) : Color.conduitAccent)
+                            .foregroundStyle(usesAccentSurface ? Color.white.opacity(0.92) : QuietPreference.isOn ? .primary : Color.conduitAccent) // QUIET
                             .frame(width: ChatTypography.dimension(ordered ? 24 : 12, appearance: chatTextSize), alignment: .trailing)
                             .frame(minHeight: markerFont.lineHeight)
                     }

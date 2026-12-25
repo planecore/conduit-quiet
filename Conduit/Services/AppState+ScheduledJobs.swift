@@ -73,6 +73,7 @@ extension AppState {
         }
         shownBot.cronJobsRead = (owner, token, task)
         cronJobsLoading = true
+        if quietJobsFailed { quietJobsFailed = false } // QUIET
         await task.value
     }
 
@@ -108,6 +109,8 @@ extension AppState {
             guard profile == activeProfile, generation == shownBot.cronJobsGeneration,
                   dashboardTicketBridge === startedBridge, client === startedClient,
                   shownBot.cronJobsRead?.token == token else { return }
+            // QUIET: the activity sheet says so itself, not the composer.
+            if QuietPreference.isOn { quietJobsFailed = true; return }
             errorMessage = AppLocalization.string("Could not load scheduled jobs: \(UserFacingError.message(for: error))")
         }
     }

@@ -121,13 +121,15 @@ struct QuietRootView: View {
                 if showsSidebar {
                     sidebar(isShown: true)
                         .frame(width: layout.sidebarWidth)
+                        .overlay(alignment: .trailing) {
+                            QuietTheme.separator.frame(width: 1).ignoresSafeArea()
+                        }
                         .transition(.move(edge: .leading).combined(with: .opacity))
                 }
                 // The same view in every pose, so folding keeps the chat,
                 // its draft and its scroll position.
                 page
                     .safeAreaPadding(.trailing, layout.railInset)
-                    .environment(\.quietComposerFoot, QuietComposerMetrics.composerFoot(safeArea: window.safeAreaInsets.bottom))
                     .environment(\.windowSideInsets, WindowSideInsets(
                         leading: showsSidebar ? 0 : window.safeAreaInsets.leading,
                         trailing: window.safeAreaInsets.trailing + layout.railInset
@@ -139,10 +141,23 @@ struct QuietRootView: View {
                     )))
             }
             .background { cardBackground(progress: progress) }
-            .overlay { dim(progress: progress, layout: layout) }
+            .overlay { dim(progress: progress) }
+            // The slide moves only the drawing: touches would still land
+            // where the page was, over the drawer's list.
+            .allowsHitTesting(!drawerIsOpen)
             .accessibilityHidden(drawerIsOpen)
             .modifier(QuietSlide(x: offset * (layoutDirection == .rightToLeft ? -1 : 1)).ignoredByLayout())
+            if drawerIsOpen, !layout.isOpen {
+                Color.clear
+                    .contentShape(Rectangle())
+                    .onTapGesture { setDrawer(open: false) }
+                    .gesture(closeDrag(width: layout.drawerWidth))
+                    .padding(.leading, layout.drawerWidth)
+                    .ignoresSafeArea(edges: [.vertical, .trailing])
+                    .accessibilityHidden(true)
+            }
         }
+        .environment(\.quietComposerFoot, QuietComposerMetrics.composerFoot(safeArea: window.safeAreaInsets.bottom))
         .gesture(QuietEdgePan(
             isRightToLeft: layoutDirection == .rightToLeft,
             isEnabled: !layout.isOpen && !drawerIsOpen,
@@ -165,14 +180,12 @@ struct QuietRootView: View {
     }
 
     @ViewBuilder
-    private func dim(progress: CGFloat, layout: QuietLayout) -> some View {
+    private func dim(progress: CGFloat) -> some View {
         if progress > 0 {
             UnevenRoundedRectangle(topLeadingRadius: 28, bottomLeadingRadius: 28, style: .continuous)
                 .fill(.black.opacity((colorScheme == .dark ? 0.45 : 0.25) * min(1, progress)))
                 .ignoresSafeArea()
-                .contentShape(Rectangle())
-                .onTapGesture { setDrawer(open: false) }
-                .gesture(closeDrag(width: layout.drawerWidth))
+                .allowsHitTesting(false)
                 .accessibilityHidden(true)
         }
     }
@@ -251,6 +264,10 @@ struct QuietRootView: View {
         // Down to the composer's foot, past the home indicator's margin.
         .padding(.bottom, QuietComposerMetrics.railFoot(safeArea: proxy.safeAreaInsets.bottom))
         .padding(.trailing, layout.railTrailing)
+        // The drawer lists the same tabs.
+        .opacity(drawerIsOpen ? 0 : 1)
+        .allowsHitTesting(!drawerIsOpen)
+        .accessibilityHidden(drawerIsOpen)
     }
 
     // MARK: Drawer

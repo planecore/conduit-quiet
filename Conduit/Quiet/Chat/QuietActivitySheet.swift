@@ -24,7 +24,11 @@ struct QuietActivitySheet: View {
             .background(QuietTheme.background)
             .overlay {
                 if activity.isEmpty {
-                    ContentUnavailableView("Nothing going on", systemImage: "checklist")
+                    if appState.quietJobsFailed {
+                        ContentUnavailableView("Couldn't check what's going on", systemImage: "wifi.exclamationmark")
+                    } else {
+                        ContentUnavailableView("Nothing going on", systemImage: "checklist")
+                    }
                 }
             }
             .navigationTitle("Activity")
@@ -49,7 +53,7 @@ struct QuietActivitySheet: View {
     private func needsYou(_ activity: QuietActivity) -> some View {
         if !activity.approvals.isEmpty || !activity.waits.isEmpty {
             section("Needs you") {
-                ForEach(activity.approvals) { QuietApprovalRow(approval: $0) }
+                ForEach(activity.approvals) { QuietApprovalRow(approval: $0).padding(.vertical, 6) }
                 ForEach(activity.waits) { wait in
                     Button {
                         dismiss()
@@ -172,16 +176,22 @@ struct QuietApprovalRow: View {
             }
             HStack(spacing: 10) {
                 if approval.canAllow {
-                    Button("Allow") { answer(allow: true) }.buttonStyle(.borderedProminent)
+                    Button { answer(allow: true) } label: { Text("Allow").foregroundStyle(.white) }
+                        .buttonStyle(.borderedProminent)
                 }
                 if approval.canDeny {
                     Button("Don't allow") { answer(allow: false) }.buttonStyle(.bordered)
                 }
                 if isSending || approval.isSending { ProgressView().controlSize(.small) }
             }
+            .tint(QuietTheme.accent)
             .disabled(isSending || approval.isSending)
+            if let error = approval.error, !error.isEmpty {
+                Text(verbatim: error)
+                    .font(.footnote)
+                    .foregroundStyle(QuietTheme.textSecondary)
+            }
         }
-        .padding(.vertical, 6)
     }
 
     private func answer(allow: Bool) {

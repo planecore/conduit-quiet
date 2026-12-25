@@ -2011,6 +2011,8 @@ final class AppState: ObservableObject {
 
     // MARK: - UI state (AppState+Pulse.swift, AppState+UIState.swift)
 
+    /// QUIET: the last read of the scheduled jobs failed.
+    @Published var quietJobsFailed = false
     @Published var themePreference: ThemePreference {
         didSet {
             defaults.set(themePreference.rawValue, forKey: themePreferenceKey)
@@ -4539,7 +4541,7 @@ final class AppState: ObservableObject {
         appIconChoice = AppIconChoice(alternateIconName: UIApplication.shared.alternateIconName)
         themePreference = ThemePreference(
             rawValue: defaults.string(forKey: themePreferenceKey) ?? ""
-        ) ?? .dark
+        ) ?? (QuietPreference.isOn ? .system : .dark) // QUIET: the device's look until one is picked
         adoptLegacyProfilePreferences(into: initialRegistry.dashboards.first?.id)
         modelVisibility = scopedModelVisibility(dashboardID: initialDashboardID)
         modelQuickPicks = storedModelQuickPicks()[Self.dashboardPreferenceBucket(initialDashboardID)] ?? ModelQuickPicks()

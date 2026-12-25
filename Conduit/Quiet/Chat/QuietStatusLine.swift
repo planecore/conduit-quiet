@@ -28,8 +28,10 @@ enum QuietStatusLine: Equatable {
 extension AppState {
     var quietStatusLine: QuietStatusLine {
         let work = chatBotWork.snapshot(chatBotChatProfile ?? activeProfile)
+        let approvals = QuietActivity.approvals(messages: messages, work: work?.items ?? [])
+        let waits = QuietActivity.waits(quietWaits, beside: approvals, openChat: activeSessionId)
         return .resolve(
-            waiting: quietWaits.count,
+            waiting: approvals.count + waits.count,
             chatIsBusy: chatOnScreenIsBusy,
             workstreams: work?.workingCount ?? 0
         )

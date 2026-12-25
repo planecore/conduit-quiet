@@ -34,7 +34,7 @@ enum QuietUITestFixture {
         defaults.set([profile], forKey: "conduit.knownProfiles.v1")
 
         let sessions = sideChats
-        let transcripts = [mainChat: mainMessages]
+        let transcripts = [mainChat: isWorking ? mainMessages + [approval] : mainMessages]
         var operations = ChatResumeLifecycleOperations(
             loadCatalog: { _, _ in sessions },
             openSessionWithProfile: { _, id, _, _ in
@@ -124,7 +124,22 @@ enum QuietUITestFixture {
     private static func message(_ id: String, _ role: MessageRole, _ text: String,
                                 reactions: [MessageReaction] = [], rowId: Int? = nil,
                                 tool: ToolActivity? = nil) -> ChatMessage {
-        ChatMessage(id: id, role: role, content: text, timestamp: "1", tool: tool, rowId: rowId, reactions: reactions)
+        ChatMessage(
+            id: id, role: role, content: text,
+            timestamp: String(Date().timeIntervalSince1970 - 600 + Double(rowId ?? 0) * 4),
+            tool: tool, rowId: rowId, reactions: reactions
+        )
+    }
+
+    /// A question waiting for Allow or Don't allow.
+    private static var approval: ChatMessage {
+        var row = message("m9", .approval, "", rowId: 9)
+        row.approval = ApprovalActivity(
+            sessionId: mainChat, requestId: "quiet-approval", command: "rm -r ~/studio/photos/blurry",
+            description: "Delete 38 blurry photos of the same bowl", choices: ["once", "deny"],
+            allowPermanent: false, smartDenied: false, status: .pending
+        )
+        return row
     }
 
     private static var mainMessages: [ChatMessage] {

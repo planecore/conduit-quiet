@@ -16,6 +16,8 @@ struct QuietActivity: Equatable {
         let canAllow: Bool
         let canDeny: Bool
         let isSending: Bool
+        /// Why the last answer didn't go through.
+        var error: String?
         let source: Source
     }
 
@@ -43,21 +45,25 @@ struct QuietActivity: Equatable {
 
     // MARK: Adapters
 
+    /// The question a row in the chat still asks; nil once it is answered.
+    static func approval(_ message: ChatMessage) -> Approval? {
+        guard let shown = message.approval,
+              [.pending, .submitting, .error].contains(shown.status) else { return nil }
+        let choices = shown.choices ?? ["once", "deny"]
+        return Approval(
+            id: shown.requestId ?? message.id,
+            title: ApprovalDisplayText.revealingHidden(HermesApprovalText.description(shown.description)),
+            command: ApprovalDisplayText.revealingHidden(HermesApprovalText.command(shown.command)),
+            canAllow: choices.contains("once"),
+            canDeny: choices.contains("deny"),
+            isSending: shown.status == .submitting,
+            error: shown.error,
+            source: .message(id: message.id, shown: shown)
+        )
+    }
+
     static func approvals(messages: [ChatMessage], work: [BotWorkItem]) -> [Approval] {
-        let inChat = messages.compactMap { message -> Approval? in
-            guard let shown = message.approval,
-                  [.pending, .submitting, .error].contains(shown.status) else { return nil }
-            let choices = shown.choices ?? ["once", "deny"]
-            return Approval(
-                id: shown.requestId ?? message.id,
-                title: ApprovalDisplayText.revealingHidden(HermesApprovalText.description(shown.description)),
-                command: ApprovalDisplayText.revealingHidden(HermesApprovalText.command(shown.command)),
-                canAllow: choices.contains("once"),
-                canDeny: choices.contains("deny"),
-                isSending: shown.status == .submitting,
-                source: .message(id: message.id, shown: shown)
-            )
-        }
+        let inChat = messages.compactMap(approval)
         let listed = Set(inChat.map(\.id))
         let inWork = work.compactMap { item -> Approval? in
             guard let asked = item.approval, !item.isClosed, !listed.contains(asked.requestID) else { return nil }
@@ -113,7 +119,7 @@ struct QuietActivity: Equatable {
     private static func row(_ item: BotWorkItem) -> Row {
         Row(
             id: item.ref,
-            title: item.title.isEmpty ? item.goal : item.title,
+            title: item.shownTitle,
             detail: item.doing ?? item.statusText,
             chatID: item.sessionID.isEmpty ? nil : item.sessionID
         )
@@ -124,6 +130,7 @@ extension AppState {
     var quietActivity: QuietActivity {
         let work = chatBotWork.snapshot(chatBotChatProfile ?? activeProfile)?.items ?? []
         let approvals = QuietActivity.approvals(messages: messages, work: work)
+        // The same waits the status line counts.
         return QuietActivity(
             approvals: approvals,
             waits: QuietActivity.waits(quietWaits, beside: approvals, openChat: activeSessionId),

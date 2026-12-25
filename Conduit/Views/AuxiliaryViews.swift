@@ -4062,6 +4062,7 @@ private struct AppearanceSettingsDetail: View {
     let theme: ThemePreference
     let saveTheme: (ThemePreference) -> Void
     @AppStorage("conduit.ipadPersistentSidebar") private var iPadPersistentSidebar = false
+    @AppStorage(QuietPreference.key) private var quietEnabled = QuietPreference.defaultValue // QUIET: the way back
     @AppStorage(V2ShellPreference.key) private var usesV2 = V2ShellPreference.defaultValue
     @AppStorage(V2MainButtonPreference.key) private var mainButtonNewChat = V2MainButtonPreference.defaultValue
     @ObservedObject private var tabLayout = V2TabLayoutStore.shared
@@ -4081,6 +4082,12 @@ private struct AppearanceSettingsDetail: View {
     private var isPad: Bool { UIDevice.current.userInterfaceIdiom == .pad }
     var body: some View {
         SettingsDetailContainer {
+            // QUIET: the way back from the full Conduit UI.
+            if !quietEnabled {
+                ConduitSettingsSection(title: String(localized: "Quiet"), symbol: "leaf", tint: .conduitAccent) {
+                    Toggle("Use the quiet interface", isOn: $quietEnabled)
+                }
+            }
             ConduitSettingsSection(title: AppLocalization.string("Theme"), symbol: "circle.lefthalf.filled", tint: .conduitAccent) {
                 Text("Choose how Conduit appears across this device.").scaledFont(.footnote).foregroundStyle(.secondary)
                 Picker("Theme", selection: Binding(get: { selected }, set: {

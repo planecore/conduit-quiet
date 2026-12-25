@@ -17,16 +17,30 @@ struct QuietChatPage: View {
                 GroupChatView().id(appState.activeRoomSurface?.room.roomID)
             } else {
                 ChatView()
-                    .safeAreaInset(edge: .top, spacing: 0) {
+                    .modifier(QuietTopBar {
                         QuietAvatarHeader(header: header, showActivity: showActivity)
                             .padding(.top, 4)
                             .padding(.bottom, 8)
                             .frame(maxWidth: .infinity)
-                    }
+                    })
             }
         }
         .environment(\.v2ComposerRests, true)
         .readableChatColumn()
         .refreshesBotWork(profile: appState.activeProfile)
+    }
+}
+
+/// A bar the content scrolls under. From iOS 26 the system blurs and fades
+/// what passes beneath it.
+private struct QuietTopBar<Bar: View>: ViewModifier {
+    @ViewBuilder let bar: () -> Bar
+
+    func body(content: Content) -> some View {
+        if #available(iOS 26, *) {
+            content.safeAreaBar(edge: .top, spacing: 0, content: bar)
+        } else {
+            content.safeAreaInset(edge: .top, spacing: 0, content: bar)
+        }
     }
 }

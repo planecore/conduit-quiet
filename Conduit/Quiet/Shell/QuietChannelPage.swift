@@ -46,6 +46,7 @@ struct QuietChannelPage: View {
             }
         }
         .listStyle(.plain)
+        .contentMargins(.horizontal, 8, for: .scrollContent)
         .foregroundStyle(QuietTheme.textPrimary)
         .scrollContentBackground(.hidden)
         .overlay {

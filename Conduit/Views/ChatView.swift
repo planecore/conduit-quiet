@@ -1878,7 +1878,9 @@ struct MessageBubble: View, Equatable {
             } else {
                 switch message.role {
                 case .clarify: ClarifyCard(message: message)
-                case .approval: ApprovalCard(message: message)
+                case .approval:
+                    if QuietPreference.isOn { QuietApprovalMessage(message: message) } // QUIET
+                    else { ApprovalCard(message: message) }
                 case .inputPrompt: InputPromptCard(message: message)
                 default: ConnectionCard(message: message)
                 }
@@ -6820,9 +6822,14 @@ extension View {
     /// faint fill in its tint with a hairline, like the settings cards. Not
     /// glass: glass redraws what is behind it on every frame the content
     /// under it moves, so each glass card cost a redraw per frame of scroll.
+    @ViewBuilder
     func chatCard(cornerRadius: CGFloat, tint: Color = .clear) -> some View {
-        background(tint, in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-            .settingsCard(cornerRadius: cornerRadius)
+        if QuietPreference.isOn { // QUIET: one flat fill, no hairline
+            background(QuietTheme.agentBubble, in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+        } else {
+            background(tint, in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+                .settingsCard(cornerRadius: cornerRadius)
+        }
     }
 }
 

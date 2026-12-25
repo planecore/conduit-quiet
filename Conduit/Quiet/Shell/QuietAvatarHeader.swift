@@ -22,23 +22,25 @@ struct QuietAvatarHeader: View {
                     face(identity)
                         .clipShape(Circle())
                         .zIndex(1)
-                    Text(verbatim: identity.name)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(QuietTheme.textPrimary)
-                        .lineLimit(1)
-                        .padding(.horizontal, 14)
-                        .padding(.top, 16)
-                        .padding(.bottom, 7)
-                        .quietGlass(in: Capsule(), interactive: false)
-                        .padding(.top, -10)
-                    if let line {
-                        Text(verbatim: line)
-                            .font(.footnote)
-                            .foregroundStyle(QuietTheme.textSecondary)
-                            .lineLimit(1)
-                            .padding(.top, 6)
-                            .transition(.opacity)
+                    // The line shares the name's glass: on its own it would
+                    // run into the messages scrolling under it.
+                    VStack(spacing: 1) {
+                        Text(verbatim: identity.name)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(QuietTheme.textPrimary)
+                        if let line {
+                            Text(verbatim: line)
+                                .font(.footnote)
+                                .foregroundStyle(QuietTheme.textSecondary)
+                                .transition(.opacity)
+                        }
                     }
+                    .lineLimit(1)
+                    .padding(.horizontal, 14)
+                    .padding(.top, 16)
+                    .padding(.bottom, 7)
+                    .quietGlass(in: RoundedRectangle(cornerRadius: 20, style: .continuous), interactive: false)
+                    .padding(.top, -10)
                 }
                 .frame(maxWidth: 260)
                 .contentShape(Rectangle())

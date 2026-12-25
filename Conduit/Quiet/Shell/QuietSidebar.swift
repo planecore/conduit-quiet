@@ -20,6 +20,8 @@ struct QuietSidebar: View {
     }
 
     @EnvironmentObject private var appState: AppState
+    /// The bottom bar stands on the composer's line.
+    @Environment(\.quietComposerFoot) private var foot
 
     var body: some View {
         List {
@@ -39,7 +41,7 @@ struct QuietSidebar: View {
                     rowLabel(Text("Library"), symbol: "books.vertical")
                 }
                 row(isSelected: destination == .connectors) { actions.open(.connectors) } label: {
-                    rowLabel(Text("Connectors"), symbol: "powerplug")
+                    rowLabel(Text("Connectors"), symbol: "powerplug.portrait")
                 }
                 row(isSelected: destination == .newSpace) { actions.open(.newSpace) } label: {
                     rowLabel(Text("Create a space"), symbol: "plus.square", isQuiet: true)
@@ -210,13 +212,12 @@ struct QuietSidebar: View {
         HStack(spacing: 10) {
             barButton("Settings", symbol: "gearshape", action: actions.settings)
             Button(action: actions.search) {
-                HStack(spacing: 8) {
-                    Image(systemName: "magnifyingglass")
-                    Text("Search").lineLimit(1)
-                }
-                .font(.body)
-                .foregroundStyle(QuietTheme.textPrimary)
-                .frame(maxWidth: .infinity, minHeight: QuietTheme.controlDiameter)
+                Text("Search")
+                    .lineLimit(1)
+                    .font(.body)
+                    .foregroundStyle(QuietTheme.textSecondary)
+                    .padding(.horizontal, 18)
+                    .frame(maxWidth: .infinity, minHeight: QuietTheme.controlDiameter, alignment: .leading)
                 .contentShape(Capsule())
             }
             .buttonStyle(.plain)
@@ -224,9 +225,9 @@ struct QuietSidebar: View {
             barButton("New side chat", symbol: "square.and.pencil", action: actions.compose)
         }
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-        .padding(.horizontal, 16)
+        .padding(.horizontal, 20)
         .padding(.top, 20)
-        .padding(.bottom, 4)
+        .padding(.bottom, foot)
         .background { QuietScrollFade(edge: .bottom) }
     }
 
