@@ -23,6 +23,11 @@ extension AppState {
     /// The display settings the chat on screen draws with: a far chat's own
     /// dashboard's profile's, else this dashboard's.
     var chatDisplayPreferences: ProfileDisplayPreferences {
+        // QUIET: one folded "Worked for" row a turn, on this phone only.
+        QuietPreference.isOn ? QuietChatDisplay.applied(to: savedChatDisplayPreferences) : savedChatDisplayPreferences
+    }
+
+    private var savedChatDisplayPreferences: ProfileDisplayPreferences {
         guard let farChat else { return displayPreferences }
         if let settings = farChatSettings, settings.owner == farChat { return settings.display }
         return keptFarChatSettings(for: farChat).display

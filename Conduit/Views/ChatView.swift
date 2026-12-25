@@ -564,7 +564,12 @@ struct ChatView: View {
     @Environment(\.columnText) private var columnText
 
     private var chatTextSize: ChatTextAppearance {
-        ChatTextAppearance(
+        // QUIET: SF Pro whatever font the full UI is set to.
+        if QuietPreference.isOn {
+            return ChatTextAppearance(size: QuietChatDisplay.textSize(saved: chatTextSizeRaw), style: .standard)
+                .widened(steps: chatWidthTextSteps, in: columnText)
+        }
+        return ChatTextAppearance(
             size: chatTextSizeOverride ?? ChatTypography.resolve(rawValue: chatTextSizeRaw),
             style: chatTextSizeOverride == nil ? ChatTypography.resolveStyle(rawValue: chatFontStyleRaw) : .standard
         )

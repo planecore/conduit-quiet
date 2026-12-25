@@ -483,7 +483,10 @@ struct MainView: View {
     @State private var draggedSidebarWidth: CGFloat?
     /// Conduit V2's tab shell (V2Shell.swift). Off brings back the drawer
     /// shell, the fallback while V2 is on its branch.
-    @AppStorage(V2ShellPreference.key) private var useV2Shell = V2ShellPreference.defaultValue
+    @AppStorage(V2ShellPreference.key) private var savedUseV2Shell = V2ShellPreference.defaultValue
+    // QUIET: Quiet stands where V2 does, so the drawer shell's handlers stay off.
+    @AppStorage(QuietPreference.key) private var quietEnabled = QuietPreference.defaultValue
+    private var useV2Shell: Bool { quietEnabled || savedUseV2Shell }
     /// The tab whose chat this window showed, which iOS keeps for a launch
     /// after it ended Conduit in the background (V2ReopenedConversation).
     @SceneStorage(V2ReopenedConversation.sceneStorageKey) private var conversationOnLeave = ""
@@ -941,7 +944,10 @@ struct MainView: View {
     /// column beside the chat.
     @ViewBuilder
     private var sidebarLayoutContent: some View {
-        if useV2Shell {
+        if quietEnabled {
+            // QUIET: the calm shell in place of upstream's.
+            QuietRootView()
+        } else if useV2Shell {
             // V2 opens on its first tab (Bots, until the user reorders the
             // tabs, issue 2084), or on the chat iOS closed it on in the
             // background (#1559); a chat a

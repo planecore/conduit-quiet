@@ -590,7 +590,10 @@ struct ConduitBackdrop: View {
         // Only the two drifting circles live inside the timeline; the base
         // colour and bottom shade never change between ticks.
         ZStack {
-            if let picked = appliedBackground {
+            if QuietPreference.isOn {
+                // QUIET: one flat color everywhere, no glow or picked background.
+                QuietTheme.background
+            } else if let picked = appliedBackground {
                 ConduitBackgroundFill(background: picked, mode: colorScheme == .dark ? .dark : .light, image: backgrounds.image(picked.picture.v))
             } else {
                 glowBackdrop
@@ -601,7 +604,7 @@ struct ConduitBackdrop: View {
         // it redraws it.
         .drawingGroup(opaque: true)
         .animation(.easeInOut(duration: 0.6), value: glowTint)
-        .onChange(of: shouldAnimate && appliedBackground == nil, initial: true) { _, isAnimating in
+        .onChange(of: shouldAnimate && appliedBackground == nil && !QuietPreference.isOn, initial: true) /* QUIET: nothing drifts */ { _, isAnimating in
             motionClock.setAnimating(isAnimating, at: ProcessInfo.processInfo.systemUptime)
         }
         .ignoresSafeArea()

@@ -439,7 +439,10 @@ struct ConduitApp: App {
     @ObservedObject private var pendingVoiceIntents = PendingVoiceIntentStore.shared
     @ObservedObject private var appLanguage = AppLanguageStore.shared
     /// The accent picked in Settings > Appearance (#697).
-    @AppStorage(ConduitAccent.storageKey) private var accentChoice = ConduitAccent.defaultValue
+    @AppStorage(ConduitAccent.storageKey) private var savedAccentChoice = ConduitAccent.defaultValue
+    // QUIET: Quiet has one accent of its own; the saved pick stays for the full UI.
+    @AppStorage(QuietPreference.key) private var quietEnabled = QuietPreference.defaultValue
+    private var accentChoice: ConduitAccent { quietEnabled ? QuietTheme.conduitAccent : savedAccentChoice }
     /// A chat another app asked to open (`conduit://session/<id>`), held
     /// until Hermes is connected: a cold launch opens it once connecting
     /// finishes instead of failing against an empty session list.
