@@ -146,6 +146,7 @@ struct QuietSiteSignIn: View {
     var body: some View {
         NavigationStack {
             QuietSiteWebView(url: base, reloads: reloads, isSignIn: true, onSignedIn: signedIn, onFailed: { failed = $0 })
+                .ignoresSafeArea(edges: .bottom)
                 .overlay {
                     if failed {
                         ContentUnavailableView {
