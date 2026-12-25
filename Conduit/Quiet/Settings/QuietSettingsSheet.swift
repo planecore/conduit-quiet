@@ -7,10 +7,25 @@ struct QuietSettingsSheet: View {
     @Environment(\.dismiss) private var dismiss
     @AppStorage(QuietPreference.key) private var quietEnabled = QuietPreference.defaultValue
     @State private var showsEverySetting = false
+    @AppStorage(QuietArtifactSite.addressKey) private var siteAddress = QuietArtifactSite.defaultAddress
 
     var body: some View {
         NavigationStack {
             Form {
+                Section {
+                    TextField("Address", text: $siteAddress)
+                        .keyboardType(.URL)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                } header: {
+                    Text("Artifacts site")
+                } footer: {
+                    if QuietArtifactSite.url(siteAddress) == nil {
+                        Text("Needs an address that starts with https.")
+                    } else {
+                        Text("Where the Library's apps come from.")
+                    }
+                }
                 Section("Advanced") {
                     Button {
                         showsEverySetting = true

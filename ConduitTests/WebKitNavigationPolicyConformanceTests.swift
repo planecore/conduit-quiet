@@ -23,6 +23,7 @@ final class WebKitNavigationPolicyConformanceTests: XCTestCase {
         ("SafeMarkupWebView.Coordinator", SafeMarkupWebView.Coordinator.self),
         ("RemoteImageWebView.Coordinator", RemoteImageWebView.Coordinator.self),
         ("SVGLogoRenderer", SVGLogoRenderer.self),
+        ("QuietSiteWebView.Coordinator", QuietSiteWebView.Coordinator.self), // QUIET: the artifacts site
     ]
 
     func testTheSelectorIsWebKitsPolicyRequirement() {

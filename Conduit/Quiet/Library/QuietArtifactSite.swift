@@ -1,0 +1,219 @@
+import Foundation
+import Security
+import WebKit
+
+/// One page on the person's artifacts site, as its list gives it.
+struct QuietSiteApp: Codable, Identifiable, Equatable {
+    let name: String
+    let title: String
+    let detail: String
+    let isPublic: Bool
+    let url: URL
+    let updated: Date?
+
+    var id: String { name }
+}
+
+/// The artifacts site: `GET /_api/list` behind Cloudflare Access. Read only;
+/// everything else stays in the site's own dashboard.
+enum QuietArtifactSite {
+    static let addressKey = "quiet.artifacts.address"
+    static let defaultAddress = "https://artifacts.example.com"
+
+    /// The site's address from Settings; anything but https falls back.
+    static func base(_ defaults: UserDefaults = .standard) -> URL {
+        let saved = defaults.string(forKey: addressKey).flatMap(url)
+        return saved ?? URL(string: defaultAddress)!
+    }
+
+    static func url(_ typed: String) -> URL? {
+        guard let parts = URLComponents(string: typed.trimmingCharacters(in: .whitespacesAndNewlines)),
+              parts.scheme?.lowercased() == "https", let host = parts.host, !host.isEmpty else { return nil }
+        var clean = URLComponents()
+        clean.scheme = "https"
+        clean.host = host.lowercased()
+        clean.port = parts.port
+        return clean.url
+    }
+
+    enum Failure: Error, Equatable { case signedOut, unreadable }
+
+    /// A redirect to Cloudflare's sign-in, or a refusal.
+    static func isSignedOut(status: Int, location: String?) -> Bool {
+        if status == 401 || status == 403 { return true }
+        guard (300..<400).contains(status), let host = location.flatMap(URL.init(string:))?.host else { return false }
+        return isSignIn(host: host)
+    }
+
+    static func isSignIn(host: String) -> Bool {
+        host == "cloudflareaccess.com" || host.hasSuffix(".cloudflareaccess.com")
+    }
+
+    /// Newest first. Rows it can't read are left out; only pages on the site
+    /// itself are kept.
+    static func decode(_ data: Data, base: URL) throws -> [QuietSiteApp] {
+        guard let rows = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else { throw Failure.unreadable }
+        return rows.compactMap { row -> QuietSiteApp? in
+            guard let name = row["name"] as? String, !name.isEmpty,
+                  let url = (row["url"] as? String).flatMap({ URL(string: $0, relativeTo: base)?.absoluteURL }),
+                  url.scheme == "https", url.host?.lowercased() == base.host else { return nil }
+            let title = (row["title"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            return QuietSiteApp(
+                name: name, title: title.isEmpty ? name : title, detail: row["description"] as? String ?? "",
+                isPublic: row["public"] as? Bool ?? false, url: url,
+                updated: (row["updated"] as? String).flatMap(date)
+            )
+        }
+        .sorted { ($0.updated ?? .distantPast) > ($1.updated ?? .distantPast) }
+    }
+
+    /// The site writes its times without a zone: they are Jerusalem's.
+    static func date(_ raw: String) -> Date? {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(identifier: "Asia/Jerusalem")
+        // Fractions of a second don't matter here.
+        let whole = raw.replacing(/\.\d+/, with: "")
+        for format in ["yyyy-MM-dd'T'HH:mm:ss", "yyyy-MM-dd'T'HH:mm:ssXXXXX", "yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd'T'HH:mm"] {
+            formatter.dateFormat = format
+            if let date = formatter.date(from: whole) { return date }
+        }
+        return nil
+    }
+
+    static func list(base: URL, cookie: String?) async throws -> [QuietSiteApp] {
+        var request = URLRequest(url: base.appending(path: "_api/list"), timeoutInterval: 20)
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.httpShouldHandleCookies = false
+        if let cookie { request.setValue("\(QuietAccessCookie.name)=\(cookie)", forHTTPHeaderField: "Cookie") }
+        let session = URLSession(configuration: .ephemeral)
+        defer { session.finishTasksAndInvalidate() }
+        let (data, response) = try await session.data(for: request, delegate: NoRedirects())
+        guard let response = response as? HTTPURLResponse else { throw Failure.unreadable }
+        if isSignedOut(status: response.statusCode, location: response.value(forHTTPHeaderField: "Location")) {
+            throw Failure.signedOut
+        }
+        guard response.statusCode == 200 else { throw Failure.unreadable }
+        return try decode(data, base: base)
+    }
+
+    /// Cloudflare answers a signed-out request with a redirect; following it
+    /// would only fetch its sign-in page, and carry the cookie there.
+    private final class NoRedirects: NSObject, URLSessionTaskDelegate {
+        func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                        newRequest request: URLRequest) async -> URLRequest? { nil }
+    }
+
+    /// The site's own web storage, shared by the sign-in and every page of
+    /// it, and by nothing else.
+    @MainActor static let webStore = WKWebsiteDataStore(
+        forIdentifier: UUID(uuidString: "8F0B6C1E-52C3-4B0C-9D7A-51A7E3C0A1F2")!
+    )
+}
+
+/// Cloudflare Access's sign-in, kept in the Keychain on this device.
+enum QuietAccessCookie {
+    static let name = "CF_Authorization"
+    private static let service = "com.matan.quiet.artifacts"
+
+    private static func query(_ host: String) -> [String: Any] {
+        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
+         kSecAttrAccount as String: host]
+    }
+
+    static func load(host: String) -> String? {
+        var query = query(host)
+        query[kSecReturnData as String] = true
+        var found: CFTypeRef?
+        guard SecItemCopyMatching(query as CFDictionary, &found) == errSecSuccess, let data = found as? Data else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+
+    static func save(_ value: String, host: String) {
+        SecItemDelete(query(host) as CFDictionary)
+        var item = query(host)
+        item[kSecValueData as String] = Data(value.utf8)
+        item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        SecItemAdd(item as CFDictionary, nil)
+    }
+
+    static func delete(host: String) { SecItemDelete(query(host) as CFDictionary) }
+
+    /// The site's own cookie among the web view's, not the sign-in page's.
+    static func value(in cookies: [HTTPCookie], host: String, now: Date = Date()) -> String? {
+        cookies.first {
+            $0.name == name && !$0.value.isEmpty && ($0.expiresDate.map { $0 > now } ?? true)
+                && ($0.domain == host || $0.domain == ".\(host)")
+        }?.value
+    }
+}
+
+/// The Apps list: what was kept shows at once, then what the site has.
+@MainActor
+final class QuietAppsModel: ObservableObject {
+    enum Phase: Equatable { case loading, ready, signedOut, failed }
+
+    @Published private(set) var apps: [QuietSiteApp] = []
+    @Published private(set) var phase = Phase.loading
+    @Published var asksSignIn = false
+    private(set) var base = QuietArtifactSite.base()
+    /// The sheet comes up by itself once a launch; after that the button asks.
+    private var hasAsked = false
+
+    private static var file: URL { URL.cachesDirectory.appending(path: "Quiet/apps.json") }
+    private struct Kept: Codable { let base: URL; let apps: [QuietSiteApp] }
+
+    init() { readKept() }
+
+    private func readKept() {
+        guard let data = try? Data(contentsOf: Self.file), let kept = try? JSONDecoder().decode(Kept.self, from: data),
+              kept.base == base else { return }
+        apps = kept.apps
+    }
+
+    func load() async {
+        #if DEBUG
+        if let samples = QuietUITestFixture.siteApps {
+            apps = samples
+            phase = .ready
+            return
+        }
+        #endif
+        let now = QuietArtifactSite.base()
+        if now != base {
+            base = now
+            apps = []
+            phase = .loading
+            hasAsked = false
+            readKept()
+        }
+        let host = base.host ?? ""
+        do {
+            let read = try await QuietArtifactSite.list(base: now, cookie: QuietAccessCookie.load(host: host))
+            guard now == base else { return }
+            apps = read
+            phase = .ready
+            try? FileManager.default.createDirectory(
+                at: Self.file.deletingLastPathComponent(), withIntermediateDirectories: true
+            )
+            try? JSONEncoder().encode(Kept(base: now, apps: read))
+                .write(to: Self.file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        } catch QuietArtifactSite.Failure.signedOut {
+            guard now == base else { return }
+            phase = .signedOut
+            if !hasAsked {
+                hasAsked = true
+                asksSignIn = true
+            }
+        } catch {
+            guard now == base, !Task.isCancelled else { return }
+            phase = .failed
+        }
+    }
+
+    func signedIn(_ cookie: String) async {
+        QuietAccessCookie.save(cookie, host: base.host ?? "")
+        asksSignIn = false
+        await load()
+    }
+}
