@@ -15,7 +15,11 @@ struct QuietLayout: Equatable {
     let usesTabBar: Bool
     /// A Duo: iOS stands the toolbar buttons and the tab bar in its strip.
     let isDuo: Bool
+    /// An open Duo held upright: iOS has no strip there, and stands the
+    /// buttons in a bar at the top and the tabs at the foot.
+    let isUpright: Bool
 
+    static let uprightMinimumWidth: CGFloat = 600
     static let openMinimumWidth: CGFloat = 700
     static let openMinimumHeight: CGFloat = 500
     static let railMargin: CGFloat = 12
@@ -27,7 +31,9 @@ struct QuietLayout: Equatable {
         width = size.width + insets.leading + insets.trailing
         let height = size.height + insets.top + insets.bottom
         isOpen = width >= Self.openMinimumWidth && height >= Self.openMinimumHeight
-        isDuo = strip != nil || (isPhone && isFoldable)
+        // No other phone is this wide upright, so a launch there is known too.
+        isUpright = isPhone && strip == nil && !isOpen && width >= Self.uprightMinimumWidth && height > width
+        isDuo = strip != nil || isUpright || (isPhone && isFoldable)
         usesTabBar = isPhone && !isDuo && !isOpen
     }
 
@@ -44,6 +50,27 @@ struct QuietLayout: Equatable {
     var drawerWidth: CGFloat { min(360, (width * 0.65).rounded()) }
 
     var sidebarWidth: CGFloat { min(340, (width * 0.30).rounded()) }
+}
+
+/// The page as a card over the drawer: out to the screen's edges, which a
+/// plain clip would stop short of.
+struct QuietCardShape: Shape {
+    var radius: CGFloat
+    let insets: EdgeInsets
+
+    var animatableData: CGFloat {
+        get { radius }
+        set { radius = newValue }
+    }
+
+    func path(in rect: CGRect) -> Path {
+        // Mirrored with the layout, so leading is always the left here.
+        let out = CGRect(
+            x: rect.minX - insets.leading, y: rect.minY - insets.top,
+            width: rect.width + insets.leading + insets.trailing, height: rect.height + insets.top + insets.bottom
+        )
+        return UnevenRoundedRectangle(topLeadingRadius: radius, bottomLeadingRadius: radius, style: .continuous).path(in: out)
+    }
 }
 
 /// Moves the content aside for the drawer without laying it out again: a

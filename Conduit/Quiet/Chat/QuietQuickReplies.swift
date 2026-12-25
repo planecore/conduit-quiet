@@ -64,6 +64,10 @@ struct QuietSuggestedReplies: View {
 
     @AppStorage(Predictive.repliesKey) private var isOn = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.v2Shell) private var shell
+    /// Upstream takes the replies away while the chat is covered. Beside the
+    /// open drawer the page still shows: they stay, so it doesn't jump.
+    @State private var held: [String] = []
 
     static func shown(_ store: PredictiveStore, for messageID: String, isOn: Bool) -> [String] {
         guard isOn, store.isEmpty, store.isShowing, !store.isFolded, store.screen?.messageID == messageID else {
@@ -74,7 +78,8 @@ struct QuietSuggestedReplies: View {
     }
 
     var body: some View {
-        let replies = Self.shown(store, for: messageID, isOn: isOn)
+        let current = Self.shown(store, for: messageID, isOn: isOn)
+        let replies = current.isEmpty && !shell.isTabActive ? held : current
         Group {
             if !replies.isEmpty {
                 QuietQuickReplies(
@@ -89,6 +94,9 @@ struct QuietSuggestedReplies: View {
             }
         }
         .animation(QuietTheme.motion(reduceMotion: reduceMotion), value: replies)
+        .onChange(of: current, initial: true) { _, now in
+            if !now.isEmpty || shell.isTabActive { held = now }
+        }
     }
 
     private func ask(_ action: PredictiveComposerRequest.Action, _ text: String) {

@@ -6,9 +6,9 @@ import SwiftUI
 struct QuietChatPage: View {
     let header: QuietShellModel.Header
     let showActivity: () -> Void
-    /// A navigation bar stands above the chat: the face moves up between its
-    /// buttons.
-    var isUnderNavigationBar = false
+    /// The room above the face. Under a navigation bar it moves up between
+    /// the bar's buttons.
+    var lift: CGFloat = 4
 
     @EnvironmentObject private var appState: AppState
 
@@ -22,7 +22,7 @@ struct QuietChatPage: View {
                 ChatView()
                     .modifier(QuietTopBar {
                         QuietAvatarHeader(header: header, showActivity: showActivity)
-                            .padding(.top, isUnderNavigationBar ? QuietAvatarHeader.navigationBarLift : 4)
+                            .padding(.top, lift)
                             .padding(.bottom, 8)
                             .frame(maxWidth: .infinity)
                     })

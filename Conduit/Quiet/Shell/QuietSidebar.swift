@@ -6,6 +6,8 @@ struct QuietSidebar: View {
     let destination: QuietDestination
     /// The sidebar is on screen: its list keeps itself current only then.
     let isShown: Bool
+    /// Moves the name up into an empty navigation bar.
+    var lift: CGFloat = 0
     let actions: Actions
     @ObservedObject var spaces: QuietSpaces
 
@@ -223,7 +225,7 @@ struct QuietSidebar: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 24)
             // An iPad's clock stands right above the name.
-            .padding(.top, UIDevice.current.userInterfaceIdiom == .pad ? 16 : 4)
+            .padding(.top, UIDevice.current.userInterfaceIdiom == .pad ? 16 : 4 + lift)
             .padding(.bottom, 18)
             .background { QuietScrollFade(edge: .top) }
             .accessibilityAddTraits(.isHeader)

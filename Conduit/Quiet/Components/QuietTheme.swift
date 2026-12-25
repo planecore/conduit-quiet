@@ -24,6 +24,8 @@ enum QuietTheme {
 
     static let bubbleRadius: CGFloat = 26
     static let coverRadius: CGFloat = 22
+    /// The page's corners beside the open drawer, close to the screen's own.
+    static let cardRadius: CGFloat = 54
     /// Bubbles and the composer sit this far in from the content's edges.
     static let chatMargin: CGFloat = 16
     static let pageMargin: CGFloat = 20

@@ -13,6 +13,8 @@ struct QuietAvatarHeader: View {
     private static let diameter: CGFloat = 68
     /// Moves the face up between a navigation bar's buttons.
     static let navigationBarLift: CGFloat = -50
+    /// The same, on an open Duo held upright.
+    static let uprightLift: CGFloat = -56
 
     /// What is going on, else which side chat this is.
     private var line: String? { header.status.text ?? header.chatTitle }

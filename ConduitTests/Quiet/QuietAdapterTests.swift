@@ -95,6 +95,16 @@ final class QuietAdapterTests: XCTestCase {
             "a Duo keeps its shell while its strip is away"
         )
 
+        let bars = EdgeInsets(top: 98, leading: 0, bottom: 34, trailing: 0)
+        let upright = QuietLayout(size: CGSize(width: 669, height: 819), insets: bars, isPhone: true)
+        XCTAssertTrue(upright.isDuo && !upright.usesTabBar, "also when the app starts there")
+        XCTAssertTrue(upright.isUpright, "an open Duo held upright has its buttons at the top")
+        XCTAssertFalse(upright.isOpen)
+        XCTAssertFalse(cover.isUpright)
+        XCTAssertFalse(
+            QuietLayout(size: CGSize(width: 466, height: 644), insets: EdgeInsets(), isPhone: true, isFoldable: true).isUpright
+        )
+
         let sideways = QuietLayout(size: CGSize(width: 750, height: 382),
                                    insets: EdgeInsets(top: 0, leading: 62, bottom: 20, trailing: 62), isPhone: true)
         XCTAssertFalse(sideways.isOpen, "a phone on its side is too short for three columns")
