@@ -115,6 +115,11 @@ struct QuietBrowserPage: View {
         } message: {
             Text(verbatim: installError ?? "")
         }
+        .alert("Restart Hermes to finish", isPresented: $viewer.needsRestart) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("The plugin is installed. Pages will fit your screen once Hermes has restarted.")
+        }
         .sheet(isPresented: $showsSignIn) {
             QuietSiteSignIn(base: viewer.base, title: "Sign in to your browser") { _ in
                 showsSignIn = false

@@ -6,13 +6,13 @@ import Foundation
 struct QuietBrowserPlugin {
     static let name = "quiet_browser"
 
-    /// Where Hermes clones it from, as `owner/repository#folder`. Nil until
-    /// it is published: Hermes installs from a git repository only.
-    static var source: String? {
+    /// Where Hermes clones it from, as `owner/repository`: it installs from a
+    /// git repository only. A copy of host/quiet_browser.
+    static var source: String {
         #if DEBUG
         if let sample = UserDefaults.standard.string(forKey: "quiet.browser.plugin") { return sample }
         #endif
-        return nil
+        return "planecore/quiet_browser"
     }
 
     /// `plugins.manage` for the agent's profile.
@@ -23,8 +23,8 @@ struct QuietBrowserPlugin {
         let rows = try await manage("list", [:])["plugins"] as? [[String: Any]] ?? []
         if rows.contains(where: { $0["name"] as? String == Self.name }) {
             _ = try await manage("toggle", ["name": Self.name, "enable": true])
-        } else if let source = Self.source {
-            _ = try await manage("install", ["identifier": source, "enable": true])
+        } else {
+            _ = try await manage("install", ["identifier": Self.source, "enable": true])
         }
     }
 }

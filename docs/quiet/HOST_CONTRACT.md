@@ -95,8 +95,8 @@ never calls it. The plugin adds two routes behind Hermes' own sign-in, both for 
 
 `VNC_RESOLUTION` can stay as it is: a window is never asked to be larger than the server's screen. Without the plugin
 the whole window shows, and the keyboard opens with its button. Hermes installs plugins from a git repository only, so
-"Fit to screen" shows once `QuietBrowserPlugin.source` names one; until then copy the folder to the profile's
-`plugins/` and turn it on with `hermes plugins enable quiet_browser`.
+the folder has a public copy, `planecore/quiet_browser`, and "Fit to screen" installs that one. A change to the folder
+has to be pushed there too. An older Hermes takes a new plugin's routes in at its next start only, and the app says so.
 
 noVNC's own toolbar is hidden. Keys go to its hidden text field, one at a time.
 

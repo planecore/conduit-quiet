@@ -437,18 +437,19 @@ final class QuietPagesTests: XCTestCase {
     func testTheBrowsersPluginIsOnlyTurnedOnWhereItIsThere() async throws {
         var asked: [String] = []
         var rows: [[String: Any]] = [["name": "quiet_browser"]]
-        let plugin = QuietBrowserPlugin { action, _ in
+        var source: String?
+        let plugin = QuietBrowserPlugin { action, params in
             asked.append(action)
+            if action == "install" { source = params["identifier"] as? String }
             return action == "list" ? ["plugins": rows] : ["ok": true]
         }
         try await plugin.install()
         XCTAssertEqual(asked, ["list", "toggle"])
         rows = []
         asked = []
-        UserDefaults.standard.set("example/plugins#quiet_browser", forKey: "quiet.browser.plugin")
-        defer { UserDefaults.standard.removeObject(forKey: "quiet.browser.plugin") }
         try await plugin.install()
         XCTAssertEqual(asked, ["list", "install"])
+        XCTAssertEqual(source, QuietBrowserPlugin.source)
     }
 
     func testWhatIsTypedGoesKeyByKey() {

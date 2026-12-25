@@ -15,16 +15,17 @@ or an address through the plugin.
 
 ## Install
 
-On the Hermes host, copy this folder into `~/.hermes/plugins/`, then:
+In the app, open the agent's browser and tap "Fit to screen". Or on the Hermes
+host:
 
-    hermes plugins enable quiet_browser
+    hermes plugins install planecore/quiet_browser --enable
 
-and restart Hermes. In a profile with a plugins folder of its own, do the same
-there. It reads `CAMOFOX_URL` and the rest of Camofox's settings from where
+Hermes keeps plugins per profile, so do it in each one that has its own.
+It reads `CAMOFOX_URL` and the rest of Camofox's settings from where
 Hermes already keeps them. Camofox needs v1.19 or later.
 
 ## Test
 
-    python3 -m unittest discover -s host/quiet_browser/tests
+    python3 -m unittest discover -s tests
 
 (needs `fastapi` and `httpx`)

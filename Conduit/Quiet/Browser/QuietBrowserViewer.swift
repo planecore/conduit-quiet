@@ -77,6 +77,9 @@ final class QuietBrowserViewer: NSObject, ObservableObject, WKNavigationDelegate
     private var cannotResize = false
     /// The host can't fit the page yet, and could.
     @Published private(set) var lacksPlugin = false
+    /// It was installed just now, and Hermes still doesn't answer for it.
+    @Published var needsRestart = false
+    private var hasInstalled = false
     /// Until then the window may shrink at once: it was asked to.
     private var expectsChange = Date.distantPast
 
@@ -276,6 +279,7 @@ final class QuietBrowserViewer: NSObject, ObservableObject, WKNavigationDelegate
     /// Puts the host's plugin in place, then the page may be fitted again.
     func installPlugin() async throws {
         try await sizer?.plugin?.install()
+        hasInstalled = true
         cannotResize = false
         lacksPlugin = false
     }
@@ -335,7 +339,9 @@ final class QuietBrowserViewer: NSObject, ObservableObject, WKNavigationDelegate
             if window == before { settle() }
         case .missing:
             cannotResize = true
-            lacksPlugin = QuietBrowserPlugin.source != nil && sizer.plugin != nil
+            // An older Hermes takes a new plugin's routes in at its start only.
+            needsRestart = hasInstalled
+            lacksPlugin = !hasInstalled && sizer.plugin != nil
             settle()
         case .unsupported:
             cannotResize = true
