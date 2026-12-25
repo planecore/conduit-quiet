@@ -21,7 +21,7 @@ struct QuietAvatarHeader: View {
         if let identity = header.identity {
             Button(action: showActivity) {
                 VStack(spacing: 0) {
-                    face(identity)
+                    QuietAgentFace(identity: identity, diameter: Self.diameter)
                         .clipShape(Circle())
                         .zIndex(1)
                     // The line shares the name's glass: on its own it would
@@ -60,16 +60,47 @@ struct QuietAvatarHeader: View {
             }
         }
     }
+}
 
-    @ViewBuilder
-    private func face(_ identity: ConversationAgentIdentity) -> some View {
+/// The face as a plain picture: iOS stands only those in a Duo's strip.
+struct QuietAgentPicture: View {
+    let identity: ConversationAgentIdentity?
+    let diameter: CGFloat
+
+    @Environment(\.displayScale) private var displayScale
+    @State private var picture: UIImage?
+
+    var body: some View {
+        Group {
+            if let picture {
+                Image(uiImage: picture).renderingMode(.original)
+            } else {
+                Image(systemName: "message")
+            }
+        }
+        .onChange(of: identity, initial: true) {
+            guard let identity else { return picture = nil }
+            let renderer = ImageRenderer(
+                content: QuietAgentFace(identity: identity, diameter: diameter).clipShape(Circle())
+            )
+            renderer.scale = displayScale
+            picture = renderer.uiImage
+        }
+    }
+}
+
+struct QuietAgentFace: View {
+    let identity: ConversationAgentIdentity
+    let diameter: CGFloat
+
+    var body: some View {
         if let bot = identity.botFace {
             BotAvatarView(
                 name: bot.name,
                 label: identity.name,
                 colorString: bot.colorString,
                 image: bot.image,
-                size: Self.diameter,
+                size: diameter,
                 face: bot.starterFace.map(StarterFaces.face),
                 round: true
             )
@@ -78,7 +109,7 @@ struct QuietAvatarHeader: View {
                 profile: identity.profile,
                 displayName: identity.name,
                 url: identity.photoURL,
-                size: Self.diameter
+                size: diameter
             )
         }
     }

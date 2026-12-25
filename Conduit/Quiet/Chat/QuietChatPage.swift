@@ -41,7 +41,8 @@ struct QuietTopBar<Bar: View>: ViewModifier {
 
     func body(content: Content) -> some View {
         if #available(iOS 26, *) {
-            content.safeAreaBar(edge: .top, spacing: 0, content: bar)
+            content.scrollEdgeEffectStyle(.soft, for: .top)
+                .safeAreaBar(edge: .top, spacing: 0, content: bar)
         } else {
             content.safeAreaInset(edge: .top, spacing: 0, content: bar)
         }
