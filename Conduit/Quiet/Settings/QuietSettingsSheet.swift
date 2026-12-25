@@ -30,7 +30,7 @@ struct QuietSettingsSheet: View {
                 Section {
                     row { path.append(Page.agent) } label: {
                         HStack(spacing: 14) {
-                            QuietAgentFace(identity: appState.quietAgentIdentity, diameter: 52).clipShape(Circle())
+                            QuietAgentFace(identity: appState.quietAgentIdentity, diameter: 52)
                                 .accessibilityHidden(true)
                             Text(verbatim: appState.quietAgentName).font(.title3.weight(.semibold))
                         }
@@ -49,6 +49,7 @@ struct QuietSettingsSheet: View {
                         }
                     }
                 }
+                QuietLockSection()
                 Section("Advanced") {
                     row { upstream = .everything } label: { Text("All settings") }
                     Toggle("Use full Conduit UI", isOn: Binding(

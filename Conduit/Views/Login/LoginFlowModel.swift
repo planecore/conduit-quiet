@@ -380,7 +380,7 @@ final class LoginFlowModel {
         biometrics = BiometricAuth.status
         if !biometricsLoaded {
             biometricsLoaded = true
-            useBiometrics = biometrics.isAvailable && saveSignIn
+            useBiometrics = biometrics.isAvailable && saveSignIn && !QuietPreference.isOn // QUIET: off until asked for
         } else if !biometrics.isAvailable {
             useBiometrics = false
         }
