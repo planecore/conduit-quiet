@@ -281,3 +281,13 @@ once for dark. The page's own icon stands beside the name and in the sidebar. Ev
   leaving a long task in its first seconds shows none; the notification at its end still comes. Works run in the
   plugin and never had one.
 - **The icon** is upstream's Conduit mark in blue, `#0058EA` to `#0082FE`.
+
+## 12. Decided during Phase 4
+
+- **Performance:** `PERFORMANCE.md` has the numbers. Launch is as fast as upstream's, not faster; the saving is at rest.
+  Hidden features start only from screens Quiet doesn't show, so no upstream service had to be gated.
+- **The working dots** are moved by Core Animation. The system's symbol effect took 12% of a core while the agent works.
+- **Updates from upstream:** `scripts/quiet-sync-upstream.sh`, run for real on 2026-12-25 against `4fef532b`. Its 13
+  commits merged with no conflict and built.
+- **A clean merge isn't proof.** The script also compares the `QUIET` marks before and after, and the tests still have
+  to run.
