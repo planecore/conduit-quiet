@@ -80,7 +80,8 @@ struct QuietSidebar: View {
         .safeAreaInset(edge: .bottom, spacing: 0) { bottomBar }
         .background(QuietTheme.background)
         .task(id: isShown) {
-            guard isShown else { return }
+            // Not while it is still sliding in.
+            guard isShown, (try? await Task.sleep(for: .milliseconds(450))) != nil else { return }
             await appState.runChatListPolling()
         }
     }

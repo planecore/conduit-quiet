@@ -20,12 +20,13 @@ struct QuietSidebarGlyph: View {
 
 struct QuietSidebarButton: View {
     let isUnread: Bool
-    let isShown: Bool
+    /// Asked here, so only the button draws again.
+    let isShown: () -> Bool
     let action: () -> Void
 
     var body: some View {
         Button(action: action) { QuietSidebarGlyph(isUnread: isUnread) }
-            .accessibilityLabel(isShown ? Text("Hide sidebar") : Text("Show sidebar"))
+            .accessibilityLabel(isShown() ? Text("Hide sidebar") : Text("Show sidebar"))
             .accessibilityValue(isUnread ? Text("Unread messages") : Text(verbatim: ""))
     }
 }

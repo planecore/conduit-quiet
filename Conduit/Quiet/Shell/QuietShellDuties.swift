@@ -50,7 +50,7 @@ struct QuietShellDuties: ViewModifier {
                 if !presented { appState.clearShownChatNotifications() }
             }
             .onChange(of: appState.activeRoomSurface?.room.roomID) { _, room in
-                if room != nil, !chatIsVisible, !appState.isVoiceCallScreenPresented { showChat() }
+                if room != nil, !appState.isVoiceCallScreenPresented { showChat() }
             }
             .onChange(of: appState.settingsLinkRequest) { _, link in
                 guard let link else { return }

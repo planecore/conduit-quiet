@@ -10,9 +10,8 @@ struct QuietRootView: View {
     @State private var destination = QuietDestination.chat
     /// The tab a page without one of its own opens over (regular iPhone).
     @State private var lastTab = QuietTab.chat
-    @State private var drawerIsOpen = false
-    /// How far the drawer is out while a finger moves it.
-    @State private var drawerDrag: CGFloat?
+    /// Held, not read here: this view would draw everything again for it.
+    @State private var drawer = QuietDrawer()
     @State private var sheet: Sheet?
     @State private var chatPendingDeletion: SessionSummary?
     /// The launch has settled on a chat, or the person picked something.
@@ -27,7 +26,6 @@ struct QuietRootView: View {
     @State private var showsAllGoals = false
     @SceneStorage("quiet.sidebarIsHidden") private var sidebarIsHidden = false
 
-    @Environment(\.layoutDirection) private var layoutDirection
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -48,8 +46,9 @@ struct QuietRootView: View {
 
     private var motion: Animation { QuietTheme.motion(reduceMotion: reduceMotion) }
 
-    /// Nothing covers the open chat.
-    private var chatIsVisible: Bool { destination == .chat && !drawerIsOpen }
+    /// Nothing covers the open chat. The drawer only moves it aside: a part
+    /// of it stays in sight, and telling the app otherwise draws all of it.
+    private var chatIsVisible: Bool { destination == .chat }
 
     var body: some View {
         GeometryReader { proxy in
@@ -95,7 +94,7 @@ struct QuietRootView: View {
                 if hasStrip { isFoldable = true }
             }
             .onChange(of: layout.isOpen) { _, isOpen in
-                if isOpen { closeDrawer() }
+                if isOpen { drawer.close() }
             }
         }
         .onChange(of: destination) { _, next in
@@ -113,7 +112,14 @@ struct QuietRootView: View {
             landOnMainChat()
         }
         .onAppear { model.follow(appState) }
-        .onChange(of: appState.activeSessionId) { _, id in trail.chatChanged(to: id) }
+        #if DEBUG
+        .task { await QuietDrawerMeter.shared.run { setDrawer(open: !drawer.isOpen) } }
+        #endif
+        .onChange(of: appState.activeSessionId) { _, id in
+            trail.chatChanged(to: id)
+            // A chat opened from outside, such as a notification.
+            if drawer.isOpen { setDrawer(open: false) }
+        }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
             Task { await appState.quietRefreshEveryone() }
         }
@@ -158,55 +164,31 @@ struct QuietRootView: View {
         window: GeometryProxy,
         @ViewBuilder content: () -> some View
     ) -> some View {
-        let offset = layout.isOpen ? 0 : drawerDrag ?? (drawerIsOpen ? layout.drawerWidth : 0)
-        let progress = layout.isOpen ? 0 : offset / layout.drawerWidth
-        let radius = QuietTheme.cardRadius * min(1, progress * 4)
         let foot = layout.usesTabBar || layout.isUpright
             ? QuietComposerMetrics.tabBarMargin
             : QuietComposerMetrics.composerFoot(safeArea: window.safeAreaInsets.bottom)
-        return ZStack(alignment: .leading) {
-            if !layout.isOpen {
+        return QuietDrawerStack(
+            drawer: drawer, width: layout.drawerWidth, isOff: layout.isOpen, motion: motion,
+            sidebar: { isShown in
                 // Up beside the clock: the bar's buttons are the page's.
-                sidebar(isShown: drawerIsOut, lift: layout.isUpright ? QuietAvatarHeader.navigationBarLift : 0)
-                    .frame(width: layout.drawerWidth)
-                    .allowsHitTesting(drawerIsOpen)
-                    .accessibilityHidden(!drawerIsOpen)
-            }
-            content()
-            .overlay(alignment: .topLeading) {
+                sidebar(isShown: isShown, lift: layout.isUpright ? QuietAvatarHeader.navigationBarLift : 0)
+            },
+            content: content().overlay(alignment: .topLeading) {
                 // Its toolbar can't slide: this one leaves with the page.
-                if layout.isUpright, drawerIsOut {
+                if layout.isUpright, drawer.isOut {
                     QuietRailCircle { sidebarButton(layout) }
                         .buttonStyle(.plain)
                         .padding(.leading, 20)
                         .offset(y: QuietAvatarHeader.uprightLift - 2)
                 }
             }
-            // Every page paints its own background, corners included.
-            .clipShape(QuietCardShape(radius: radius, insets: window.safeAreaInsets))
-            .background { cardBackground(radius: radius, progress: progress) }
-            .overlay { dim(radius: radius, progress: progress) }
-            // The slide moves only the drawing: touches would still land
-            // where the page was, over the drawer's list.
-            .allowsHitTesting(!drawerIsOpen)
-            .accessibilityHidden(drawerIsOpen)
-            .modifier(QuietSlide(x: offset * (layoutDirection == .rightToLeft ? -1 : 1)).ignoredByLayout())
-            if drawerIsOpen, !layout.isOpen {
-                Color.clear
-                    .contentShape(Rectangle())
-                    .onTapGesture { setDrawer(open: false) }
-                    .gesture(closeDrag(width: layout.drawerWidth))
-                    .padding(.leading, layout.drawerWidth)
-                    .ignoresSafeArea(edges: [.vertical, .trailing])
-                    .accessibilityHidden(true)
-            }
-        }
+        )
         .environment(\.quietComposerFoot, foot)
-        .gesture(QuietEdgePan(
-            isRightToLeft: layoutDirection == .rightToLeft,
+        .modifier(QuietDrawerSwipe(
+            drawer: drawer, width: layout.drawerWidth,
             // A page pushed on a tab leaves by the same swipe.
-            isEnabled: !layout.isOpen && !drawerIsOpen && !(layout.usesTabBar && destination.tab == nil),
-            onChange: { edgePan($0, width: layout.drawerWidth) }
+            isEnabled: !layout.isOpen && !(layout.usesTabBar && destination.tab == nil),
+            motion: motion
         ))
         .animation(motion, value: sidebarIsHidden)
     }
@@ -284,8 +266,7 @@ struct QuietRootView: View {
                     }
                     .padding(.leading, leading)
                     .background(QuietTheme.background.ignoresSafeArea())
-                    // The drawer lists the same tabs.
-                    .toolbarVisibility(covers || (drawerIsOpen && !isUpright) ? .hidden : .automatic, for: .tabBar)
+                    .toolbarVisibility(covers ? .hidden : .automatic, for: .tabBar)
                 } label: {
                     tabLabel(tab)
                 }
@@ -420,26 +401,6 @@ struct QuietRootView: View {
         )
     }
 
-    /// The moved content reads as a sheet lying over the drawer: opaque,
-    /// rounded and with the shell's only shadow.
-    private func cardBackground(radius: CGFloat, progress: CGFloat) -> some View {
-        UnevenRoundedRectangle(topLeadingRadius: radius, bottomLeadingRadius: radius, style: .continuous)
-            .fill(QuietTheme.background)
-            .shadow(color: .black.opacity(progress > 0 ? 0.12 : 0), radius: 18, x: -4)
-            .ignoresSafeArea()
-    }
-
-    @ViewBuilder
-    private func dim(radius: CGFloat, progress: CGFloat) -> some View {
-        if progress > 0 {
-            UnevenRoundedRectangle(topLeadingRadius: radius, bottomLeadingRadius: radius, style: .continuous)
-                .fill(QuietTheme.background.opacity(0.5 * min(1, progress)))
-                .ignoresSafeArea()
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-        }
-    }
-
     @ViewBuilder
     private var page: some View {
         ZStack {
@@ -521,7 +482,7 @@ struct QuietRootView: View {
     /// itself, in both poses.
     @ToolbarContentBuilder
     private func stripButtons(_ layout: QuietLayout) -> some ToolbarContent {
-        if layout.isDuo, !(layout.isUpright && drawerIsOut) {
+        if layout.isDuo, !(layout.isUpright && drawer.isOut) {
             ToolbarItem(placement: layout.isUpright ? .topBarLeading : .topBarTrailing) { sidebarButton(layout) }
             if #available(iOS 26, *) { ToolbarSpacer(.fixed, placement: .topBarTrailing) }
             if destination == .chat {
@@ -529,16 +490,22 @@ struct QuietRootView: View {
                     ToolbarItem(placement: .topBarTrailing) { backButton }
                     if #available(iOS 26, *) { ToolbarSpacer(.fixed, placement: .topBarTrailing) }
                 }
-                ToolbarItem(placement: .topBarTrailing) { QuietActivityButton { sheet = .activity } }
+                ToolbarItem(placement: .topBarTrailing) {
+                    QuietActivityButton { sheet = .activity }.modifier(QuietDimsBesideDrawer(drawer: drawer))
+                }
                 if #available(iOS 26, *) { ToolbarSpacer(.fixed, placement: .topBarTrailing) }
                 ToolbarItem(placement: .topBarTrailing) {
-                    V2VoiceButton(context: .conversation, style: .toolbar)
+                    V2VoiceButton(context: .conversation, style: .toolbar).modifier(QuietDimsBesideDrawer(drawer: drawer))
                 }
             } else if destination.hasContextButton {
-                ToolbarItem(placement: .topBarTrailing) { contextButton(destination) }
+                ToolbarItem(placement: .topBarTrailing) {
+                    contextButton(destination).modifier(QuietDimsBesideDrawer(drawer: drawer))
+                }
                 if destination.isSpace {
                     if #available(iOS 26, *) { ToolbarSpacer(.fixed, placement: .topBarTrailing) }
-                    ToolbarItem(placement: .topBarTrailing) { agentButton(diameter: 32) }
+                    ToolbarItem(placement: .topBarTrailing) {
+                        agentButton(diameter: 32).modifier(QuietDimsBesideDrawer(drawer: drawer))
+                    }
                 }
             }
         }
@@ -562,12 +529,12 @@ struct QuietRootView: View {
     private func sidebarButton(_ layout: QuietLayout) -> some View {
         QuietSidebarButton(
             isUnread: model.sidebar.hasUnread,
-            isShown: layout.isOpen ? !sidebarIsHidden : drawerIsOpen
+            isShown: { layout.isOpen ? !sidebarIsHidden : drawer.isOpen }
         ) {
             if layout.isOpen {
                 sidebarIsHidden.toggle()
             } else {
-                setDrawer(open: !drawerIsOpen)
+                setDrawer(open: !drawer.isOpen)
             }
         }
     }
@@ -577,55 +544,20 @@ struct QuietRootView: View {
         // Down to the composer's foot, past the home indicator's margin.
         .padding(.bottom, QuietComposerMetrics.railFoot(safeArea: proxy.safeAreaInsets.bottom))
         .padding(.trailing, layout.railTrailing)
-        // The drawer lists the same tabs.
-        .opacity(drawerIsOpen ? 0 : 1)
-        .allowsHitTesting(!drawerIsOpen)
-        .accessibilityHidden(drawerIsOpen)
+        .modifier(QuietDimsBesideDrawer(drawer: drawer))
     }
 
     // MARK: Drawer
 
-    private var drawerIsOut: Bool { drawerIsOpen || drawerDrag != nil }
-
-    private func setDrawer(open: Bool) {
-        withAnimation(motion) {
-            drawerIsOpen = open
-            drawerDrag = nil
-        }
-    }
-
-    private func closeDrawer() {
-        drawerIsOpen = false
-        drawerDrag = nil
-    }
-
-    private func edgePan(_ phase: QuietEdgePan.Phase, width: CGFloat) {
-        switch phase {
-        case .moved(let distance): drawerDrag = min(width, max(0, distance))
-        case .ended(let distance, let velocity):
-            setDrawer(open: velocity > 300 || (velocity > -300 && distance > width / 2))
-        }
-    }
-
-    private func closeDrag(width: CGFloat) -> some Gesture {
-        let sign: CGFloat = layoutDirection == .rightToLeft ? -1 : 1
-        return DragGesture(minimumDistance: 10)
-            .onChanged { drawerDrag = min(width, max(0, width + $0.translation.width * sign)) }
-            .onEnded { value in
-                setDrawer(open: width + value.predictedEndTranslation.width * sign > width / 2)
-            }
-    }
+    private func setDrawer(open: Bool) { drawer.set(open: open, motion) }
 
     // MARK: Going places
 
     private func open(_ next: QuietDestination) {
         hasLanded = true
         if next != .chat { trail.clear() }
-        withAnimation(motion) {
-            destination = next
-            drawerIsOpen = false
-            drawerDrag = nil
-        }
+        withAnimation(motion) { destination = next }
+        if drawer.isOut { setDrawer(open: false) }
     }
 
     private func showChat() { open(.chat) }

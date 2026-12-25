@@ -1,0 +1,151 @@
+import SwiftUI
+
+/// Where the drawer stands. Only the views that move with it read it, so
+/// opening it leaves the chat, the tabs and the toolbars undrawn.
+@MainActor @Observable
+final class QuietDrawer {
+    private(set) var isOpen = false
+    /// How far it is out while a finger moves it.
+    private(set) var drag: CGFloat?
+    /// Any part of it shows, the way in and out included.
+    private(set) var isOut = false
+
+    func set(open: Bool, _ animation: Animation) {
+        if open, !isOut { isOut = true }
+        withAnimation(animation) {
+            isOpen = open
+            drag = nil
+        } completion: { [self] in
+            if !isOpen, drag == nil, isOut { isOut = false }
+        }
+    }
+
+    func move(to distance: CGFloat) {
+        if !isOut { isOut = true }
+        drag = distance
+    }
+
+    /// At once, where the layout has no drawer.
+    func close() {
+        if isOpen { isOpen = false }
+        if drag != nil { drag = nil }
+        if isOut { isOut = false }
+    }
+}
+
+/// The sidebar in its drawer, and the page as a card that slides off it.
+struct QuietDrawerStack<Sidebar: View, Content: View>: View {
+    let drawer: QuietDrawer
+    let width: CGFloat
+    /// The sidebar has a column of its own instead.
+    let isOff: Bool
+    let motion: Animation
+    let sidebar: (_ isShown: Bool) -> Sidebar
+    let content: Content
+
+    @Environment(\.layoutDirection) private var layoutDirection
+    /// Measured on the page itself: a bar around it changes them.
+    @State private var insets = EdgeInsets()
+
+    private var offset: CGFloat { isOff ? 0 : drawer.drag ?? (drawer.isOpen ? width : 0) }
+    private var sign: CGFloat { layoutDirection == .rightToLeft ? -1 : 1 }
+
+    var body: some View {
+        let isOut = drawer.isOut && !isOff
+        // One radius all the way: the screen's own corners hide it at rest.
+        let radius = isOut ? QuietTheme.cardRadius : 0
+        ZStack(alignment: .leading) {
+            if !isOff {
+                sidebar(isOut)
+                    .frame(width: width)
+                    .allowsHitTesting(drawer.isOpen)
+                    .accessibilityHidden(!drawer.isOpen)
+                    // The list's rows answer VoiceOver by themselves, even
+                    // under the card, so at rest it waits off the screen.
+                    .offset(x: isOut ? 0 : -2_000 * sign)
+            }
+            content
+                .onGeometryChange(for: EdgeInsets.self) { $0.safeAreaInsets } action: { insets = $0 }
+                // Every page paints its own background, corners included.
+                .clipShape(QuietCardShape(radius: radius, insets: insets))
+                .background {
+                    card(radius)
+                        .fill(QuietTheme.background)
+                        .shadow(color: .black.opacity(isOut ? 0.12 : 0), radius: 18, x: -4)
+                        .ignoresSafeArea()
+                }
+                .overlay {
+                    if isOut {
+                        card(radius)
+                            .fill(QuietTheme.background)
+                            .opacity(0.5 * min(1, offset / width))
+                            .ignoresSafeArea()
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                    }
+                }
+                // The slide moves only the drawing: touches would still land
+                // where the page was, over the drawer's list.
+                .allowsHitTesting(!drawer.isOpen)
+                .accessibilityHidden(drawer.isOpen)
+                .modifier(QuietSlide(x: offset * sign).ignoredByLayout())
+            if drawer.isOpen, !isOff {
+                Color.clear
+                    .contentShape(Rectangle())
+                    .onTapGesture { drawer.set(open: false, motion) }
+                    .gesture(closeDrag)
+                    .padding(.leading, width)
+                    .ignoresSafeArea(edges: [.vertical, .trailing])
+                    .accessibilityHidden(true)
+            }
+        }
+        // Behind the card's round corners too.
+        .background(QuietTheme.background.ignoresSafeArea())
+    }
+
+    private func card(_ radius: CGFloat) -> UnevenRoundedRectangle {
+        UnevenRoundedRectangle(topLeadingRadius: radius, bottomLeadingRadius: radius, style: .continuous)
+    }
+
+    private var closeDrag: some Gesture {
+        DragGesture(minimumDistance: 10)
+            .onChanged { drawer.move(to: min(width, max(0, width + $0.translation.width * sign))) }
+            .onEnded { value in
+                drawer.set(open: width + value.predictedEndTranslation.width * sign > width / 2, motion)
+            }
+    }
+}
+
+/// The swipe from the edge that opens the drawer.
+struct QuietDrawerSwipe: ViewModifier {
+    let drawer: QuietDrawer
+    let width: CGFloat
+    let isEnabled: Bool
+    let motion: Animation
+
+    @Environment(\.layoutDirection) private var layoutDirection
+
+    func body(content: Content) -> some View {
+        content.gesture(QuietEdgePan(
+            isRightToLeft: layoutDirection == .rightToLeft,
+            isEnabled: isEnabled && !drawer.isOpen
+        ) { phase in
+            switch phase {
+            case .moved(let distance): drawer.move(to: min(width, max(0, distance)))
+            case .ended(let distance, let velocity):
+                drawer.set(open: velocity > 300 || (velocity > -300 && distance > width / 2), motion)
+            }
+        })
+    }
+}
+
+/// Stays in sight beside the open drawer, faint and out of reach.
+struct QuietDimsBesideDrawer: ViewModifier {
+    let drawer: QuietDrawer
+
+    func body(content: Content) -> some View {
+        content
+            .disabled(drawer.isOpen)
+            .opacity(drawer.isOpen ? 0.5 : 1)
+    }
+}
