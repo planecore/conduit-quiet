@@ -40,7 +40,7 @@ struct ChatStepStyle: Equatable {
 
     /// The transcript's gap between rows (ChatView's stack spacing). The
     /// rows of one run of steps close it to read as one card.
-    static let transcriptRowSpacing: CGFloat = 18
+    static var transcriptRowSpacing: CGFloat { QuietPreference.isOn ? 12 : 18 } // QUIET
 
     static let cardCornerRadius: CGFloat = 22
 
@@ -505,7 +505,16 @@ struct ChatWorkingLine: View {
         }
     }
 
-    var body: some View {
+    // QUIET: three dots; the words are under the agent's face
+    @ViewBuilder var body: some View {
+        if QuietPreference.isOn {
+            QuietWorkingRow(phrase: phrase, isElsewhere: repliesElsewhere)
+        } else {
+            upstreamBody
+        }
+    }
+
+    @ViewBuilder private var upstreamBody: some View {
         // The bot's identity inside a Bot Chat, else the workspace profile's.
         let identity = rowState.agentIdentity
         let largeText = dynamicTypeSize.isAccessibilitySize
@@ -1101,7 +1110,8 @@ private struct ChatStepRowBody: View {
         let visible = group.visibleMembers(showReasoning: profileShowsReasoning || thinkingShown, showTools: showTools)
         let counted = group.countedMembers(showReasoning: profileShowsReasoning, thinkingShown: thinkingShown, showTools: showTools)
         if let position = visible.firstIndex(where: { $0.messageID == message.id }) {
-            if visible.count < 2, group.worked == nil {
+            // QUIET: a lone step folds behind the same line
+            if visible.count < 2, group.worked == nil, !QuietPreference.isOn {
                 // Whichever step is left showing carries the run's summary
                 // and menu, a thought too when Settings > Chat hides the
                 // tools (a run with no tool call has no Explain).
@@ -1161,7 +1171,7 @@ private struct ChatStepRowBody: View {
                         counted: counted,
                         toggle: { toggle(group, to: true) }
                     )
-                    .chatStepCard()
+                    .chatStepCard(!QuietPreference.isOn) // QUIET
                     .transition(.rowFoldSwap)
                 }
             }
@@ -1339,7 +1349,18 @@ private struct ChatStepGroupHeader: View {
 
     var body: some View {
         Button(action: toggle) {
-            if group.worked == nil {
+            // QUIET: the time and a chevron
+            if QuietPreference.isOn {
+                TimelineView(.periodic(from: .now, by: isLive ? 1 : 3_600)) { context in
+                    QuietWorkedLabel(
+                        seconds: group.worked == nil && !isLive
+                            ? ChatStepTiming.span(of: counted ?? members)
+                            : ChatStepTiming.workedSpan(of: group, isLive: isLive, now: context.date),
+                        isLive: isLive,
+                        isExpanded: expanded
+                    )
+                }
+            } else if group.worked == nil {
                 // Once: it parses every step's time.
                 label(title)
             } else if isLive {

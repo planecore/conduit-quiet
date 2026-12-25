@@ -58,6 +58,7 @@ struct ComposerBar: View {
     /// only reads), the context breakdown (its ring only reads), delegate
     /// agents, voice and a takeover (stage 3).
     private var writesToChatOnScreen: Bool { chat === appState }
+    @Environment(\.quietComposerFoot) private var quietComposerFoot // QUIET
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -565,7 +566,8 @@ struct ComposerBar: View {
     private var actionSymbol: String {
         switch lookAction {
         case .stop: return "stop.fill"
-        case .steer: return BusyInputMode.steer.symbol
+        // QUIET: a message is sent the same way while a reply runs
+        case .steer: return QuietPreference.isOn ? "arrow.up" : BusyInputMode.steer.symbol
         case .interrupt: return BusyInputMode.interrupt.symbol
         case .queue: return BusyInputMode.queue.symbol
         case .send: return "arrow.up"
@@ -649,14 +651,15 @@ struct ComposerBar: View {
         }
         // Resting, or staying expanded, the voice button keeps its spot on
         // the trailing side.
-        .padding(.leading, rests || keepsVoiceButtonBeside ? 16 : (restsWhenIdle ? 12 : 14))
-        .padding(.trailing, Self.trailingInset(
+        // QUIET: the same margins in every state, down to the tab rail's foot
+        .padding(.leading, QuietPreference.isOn ? QuietTheme.chatMargin : rests || keepsVoiceButtonBeside ? 16 : (restsWhenIdle ? 12 : 14))
+        .padding(.trailing, QuietPreference.isOn ? QuietTheme.chatMargin : Self.trailingInset(
             keepsButtonSpot: rests || keepsVoiceButtonBeside,
             roundButtonBeside: roundButtonBeside,
             restsWhenIdle: restsWhenIdle
         ))
         .padding(.top, 8)
-        .padding(.bottom, 10)
+        .padding(.bottom, QuietPreference.isOn ? quietComposerFoot : 10)
         .animation(restsWhenIdle ? ConduitMotion.ease(reduceMotion: reduceMotion) : nil, value: inUseOrHeld)
         .preference(key: V2ComposerExpandedKey.self, value: restsWhenIdle && !keepsVoiceButtonBeside && !rests)
         .preference(key: V2ComposerTypingKey.self, value: Self.hidesMinimisedCallBar(
@@ -1043,7 +1046,8 @@ struct ComposerBar: View {
 
             // A recording or preview hides the row, but for the mic that
             // holds a recording there.
-            if !rests && (!showsVoiceMessage || micHoldsVoiceMessage) {
+            // QUIET: its one row has the controls that stay
+            if !QuietPreference.isOn && !rests && (!showsVoiceMessage || micHoldsVoiceMessage) {
                 controlsRow
                     .transition(.conduitSlide(edge: .bottom, reduceMotion: reduceMotion))
             }
@@ -1052,12 +1056,9 @@ struct ComposerBar: View {
 
     private func chromeStage(_ content: AnyView) -> some View {
         content
-        .background(composerFoundation, in: RoundedRectangle(cornerRadius: 30, style: .continuous))
+        // QUIET: glass in place of the solid card
+        .modifier(QuietComposerChrome(foundation: composerFoundation, stroke: composerStroke))
         .background { SentBubbleOrigin() }
-        .overlay {
-            RoundedRectangle(cornerRadius: 30, style: .continuous)
-                .strokeBorder(composerStroke, lineWidth: 1)
-        }
         .opacity(chat.turnState == .unsupportedGateway ? 0.7 : 1)
         .animation(ConduitMotion.transition, value: action)
         // Send and the mic give way to dictation's Stop, and come back.
@@ -1094,6 +1095,39 @@ struct ComposerBar: View {
 
     /// The field and, resting, the attach and mic buttons and Stop beside it.
     @ViewBuilder private var composerFieldRow: some View {
+        // QUIET: one row whatever is typed
+        if QuietPreference.isOn { quietFieldRow } else { upstreamFieldRow }
+    }
+
+    // QUIET: attach, the field, and one button: the mic, Send or Stop.
+    private var quietFieldRow: some View {
+        HStack(alignment: .bottom, spacing: 0) {
+            if showsVoiceMessage {
+                VoiceMessageBar(recorder: voiceMessages) {
+                    Task { await appState.sendRecordedVoiceMessage() }
+                }
+            } else {
+                attachmentButton
+                composerField
+            }
+            Group {
+                if dictationHoldsSendSlot {
+                    ComposerDictationStopButton(dictation: dictation, glassNamespace: glassNamespace)
+                } else if showsMic && (micHoldsVoiceMessage || lookAction == .unavailable) {
+                    micButton
+                } else if !showsVoiceMessage {
+                    composerActionButton
+                }
+            }
+            .animation(ConduitMotion.ease(reduceMotion: reduceMotion), value: lookAction)
+        }
+        .conduitFixedGlyph()
+        .padding(.horizontal, 4)
+        .padding(.vertical, 2)
+        .tint(QuietTheme.textPrimary)
+    }
+
+    @ViewBuilder private var upstreamFieldRow: some View {
         let restingHasTrailingControl = rests && (showsMic || (looksStopOnly && (!showsVoiceMessage || micHoldsVoiceMessage)))
         HStack(spacing: Self.restingRowSpacing) {
             if rests && !showsVoiceMessage {
@@ -1155,9 +1189,11 @@ struct ComposerBar: View {
         ZStack(alignment: .topLeading) {
             let currentEditorIdentity = editorIdentity
             if text.isEmpty {
+                // QUIET: "Message", whoever it is to
+                let quiet = QuietPreference.isOn && chat.composerTakesText ? AppLocalization.string("Message") : nil
                 ComposerPlaceholderText(
-                    text: heldLook?.placeholder ?? chat.composerPlaceholder,
-                    short: heldLook?.shortPlaceholder ?? chat.composerShortPlaceholder
+                    text: quiet ?? heldLook?.placeholder ?? chat.composerPlaceholder,
+                    short: quiet ?? heldLook?.shortPlaceholder ?? chat.composerShortPlaceholder
                 )
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 14)
@@ -1884,9 +1920,9 @@ struct ComposerBar: View {
             }
         } label: {
             Image(systemName: "plus")
-                .font(.system(size: 16, weight: .medium))
+                .font(.system(size: QuietPreference.isOn ? 21 : 16, weight: QuietPreference.isOn ? .regular : .medium)) // QUIET
                 .frame(width: Self.controlSize, height: Self.controlSize)
-                .conduitGlassControl(cornerRadius: Self.controlSize / 2, tint: .conduitAccent.opacity(0.08), interactive: false)
+                .quietPlainOrGlass(cornerRadius: Self.controlSize / 2, tint: .conduitAccent.opacity(0.08)) // QUIET
                 .padding(Self.controlHitPadding)
                 .contentShape(Rectangle())
         }
@@ -2059,7 +2095,8 @@ struct ComposerBar: View {
     /// What touch and hold on the action button offers: the busy modes the
     /// tap doesn't use and the side agents (ComposerSendChoice).
     private var sendChoices: [ComposerSendChoice] {
-        guard !chat.composerWaitsForChat, pendingScreenshot == nil else { return [] }
+        guard !chat.composerWaitsForChat, pendingScreenshot == nil,
+              !QuietPreference.isOn else { return [] } // QUIET: one way to send
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let choices = ComposerSendChoice.choices(
             for: action,
@@ -2612,17 +2649,16 @@ struct ComposerBar: View {
             }
         } label: {
             Image(systemName: isCapturing ? "mic.fill" : "mic")
-                .font(.system(size: 15, weight: .semibold))
+                .font(.system(size: QuietPreference.isOn ? 21 : 15, weight: QuietPreference.isOn ? .regular : .semibold)) // QUIET
                 .foregroundStyle(isCapturing ? Color.red : (looksAvailable ? Color.primary : Color.secondary))
                 // Pulses from the tap, so a start still waiting on
                 // permission or the microphone shows it's in flight.
                 .symbolEffect(.pulse, isActive: isActive && !reduceMotion)
                 .contentTransition(.symbolEffect(.replace))
                 .frame(width: Self.controlSize, height: Self.controlSize)
-                .conduitGlassControl(
+                .quietPlainOrGlass( // QUIET
                     cornerRadius: Self.controlSize / 2,
-                    tint: isCapturing ? .red.opacity(0.16) : .primary.opacity(0.025),
-                    interactive: false
+                    tint: isCapturing ? .red.opacity(0.16) : .primary.opacity(0.025)
                 )
                 .padding(Self.controlHitPadding)
                 .contentShape(Rectangle())
@@ -4361,12 +4397,17 @@ private struct ComposerActionChrome: ViewModifier {
     let action: ComposerAction
 
     func body(content: Content) -> some View {
-        content.conduitGlassControl(
-            cornerRadius: ComposerBar.controlSize / 2,
-            tint: tint,
-            prominent: action == .send,
-            interactive: false
-        )
+        // QUIET: one color, no glass on glass
+        if QuietPreference.isOn {
+            content.background(action == .unavailable ? Color.clear : QuietTheme.accent, in: Circle())
+        } else {
+            content.conduitGlassControl(
+                cornerRadius: ComposerBar.controlSize / 2,
+                tint: tint,
+                prominent: action == .send,
+                interactive: false
+            )
+        }
     }
 }
 

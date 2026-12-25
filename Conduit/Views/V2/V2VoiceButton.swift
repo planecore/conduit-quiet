@@ -340,6 +340,9 @@ struct V2VoiceButtonContent: View, Equatable {
                     tap()
                 }
                 .menuIndicator(.hidden)
+            // QUIET: a Duo's strip stacks only plain bar buttons
+            } else if style == .toolbar, QuietPreference.isOn {
+                Button(action: tap) { face }
             } else {
                 Button(action: tap) { face }
                     .buttonStyle(PressableButtonStyle())

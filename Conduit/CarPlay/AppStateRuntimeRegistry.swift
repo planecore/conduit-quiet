@@ -31,6 +31,9 @@ final class AppStateRuntimeRegistry {
             created = fixture
         } else if let fixture = VoiceMessageUITestFixture.createAppStateIfEnabled() {
             created = fixture
+        // QUIET: sample chats for simulator checks (DEBUG only)
+        } else if let fixture = QuietUITestFixture.createAppStateIfEnabled() {
+            created = fixture
         } else {
             created = AppState()
         }

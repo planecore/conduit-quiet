@@ -392,6 +392,8 @@ struct ChatView: View {
                     .padding(.bottom, 4)
                     .transition(.opacity)
             }
+            // QUIET: these are in the activity sheet, or left out
+            if !QuietPreference.isOn {
             planDock
             // What the chat still runs in the background: its Kanban tasks
             // (desktop issue 553) and background processes, on one line
@@ -414,6 +416,7 @@ struct ChatView: View {
                     isShowing: docksShowing
                 )
             }
+            }
             // The chat's bot controlling one of the user's computers, with Stop
             // (Control from Hermes, plugin 0.205+).
             ChatPcControlDock(
@@ -422,6 +425,8 @@ struct ChatView: View {
                 isBusy: appState.isBusy,
                 isShowing: docksShowing
             )
+            // QUIET: these are in the activity sheet, or left out
+            if !QuietPreference.isOn {
             // The chat's standing goal, loop and heartbeat (issue 821).
             SessionControlDock(store: appState.sessionControl, appState: appState, openChatID: appState.activeSessionId)
             // A turn of the chat running in the gateway, on hermes dashboard
@@ -452,6 +457,7 @@ struct ChatView: View {
                     all: allWork
                 )
                 .equatable()
+            }
             }
             // Composer + control bar. Equatable: it redraws for what it
             // shows, not for every redraw of this view.
@@ -1958,7 +1964,16 @@ struct UserBubble: View {
     /// Edit and resend would act on the chat on screen.
     @Environment(\.chatRowsKeptChat) private var keptChat
 
-    var body: some View {
+    // QUIET: its own look
+    @ViewBuilder var body: some View {
+        if QuietPreference.isOn {
+            QuietUserMessage(message: message, gatewayResolver: gatewayResolver, inboundAuthor: inboundAuthor)
+        } else {
+            upstreamBody
+        }
+    }
+
+    @ViewBuilder private var upstreamBody: some View {
         HStack {
             Spacer(minLength: 40)
             VStack(alignment: .trailing, spacing: 4) {
@@ -2353,7 +2368,16 @@ struct SteerBubble: View {
     @Environment(\.sizeCategory) private var sizeCategory
     @Environment(\.chatTextSize) private var chatTextSize
 
-    var body: some View {
+    // QUIET: its own look
+    @ViewBuilder var body: some View {
+        if QuietPreference.isOn {
+            QuietUserMessage(message: message, gatewayResolver: nil)
+        } else {
+            upstreamBody
+        }
+    }
+
+    @ViewBuilder private var upstreamBody: some View {
         HStack {
             Spacer(minLength: 40)
             VStack(alignment: .trailing, spacing: 4) {
@@ -2557,7 +2581,16 @@ struct UserMessageContent: View, Equatable {
         UserAttachmentPreviews(message: message, gatewayResolver: gatewayResolver)
     }
 
-    var body: some View {
+    // QUIET: its own look
+    @ViewBuilder var body: some View {
+        if QuietPreference.isOn {
+            QuietUserWords(message: message, gatewayResolver: gatewayResolver)
+        } else {
+            upstreamBody
+        }
+    }
+
+    @ViewBuilder private var upstreamBody: some View {
         // A message that quoted a whole reply (#385) shows a compact
         // "Replying to" card instead of the full quote.
         // Several quotes, or one with a comment (desktop issue 1672), show
@@ -3812,7 +3845,16 @@ struct AssistantBubble: View {
     @Environment(\.chatRowsKeptChat) private var keptChat
     @State private var showsTapback = false
 
-    var body: some View {
+    // QUIET: its own look
+    @ViewBuilder var body: some View {
+        if QuietPreference.isOn {
+            QuietAgentMessage(message: message, shownContent: shownContent, gatewayResolver: gatewayResolver)
+        } else {
+            upstreamBody
+        }
+    }
+
+    @ViewBuilder private var upstreamBody: some View {
         // Mirrors MessageBubble's settled-bubble counter so the dormancy
         // fixtures can prove a re-created row's body chain actually ran
         // (and therefore that the Equatable gate below was consulted)
@@ -3951,7 +3993,12 @@ struct SystemBubble: View {
         }
     }
 
-    private var bubble: some View {
+    // QUIET: a plain line
+    @ViewBuilder private var bubble: some View {
+        if QuietPreference.isOn { QuietSystemLine(text: message.content) } else { upstreamBubble }
+    }
+
+    private var upstreamBubble: some View {
         HStack(alignment: .top, spacing: 8) {
             Image(systemName: isRuntimeNotice ? "info.circle" : "terminal")
                 .scaledFont(.footnote.weight(.medium))
@@ -6436,7 +6483,19 @@ struct StreamingBubble: View {
     /// Acted on, not observed: what a row shows comes from `rowState`.
     private var appState: AppState { rowActions.required }
 
-    var body: some View {
+    // QUIET: its own look
+    @ViewBuilder var body: some View {
+        if QuietPreference.isOn {
+            QuietStreamingMessage(text: text, active: active) { path in
+                if let gatewayMediaFiles { return await gatewayMediaFiles.dataURL(for: path) }
+                return await appState.gatewayMediaDataURL(for: path, profile: rowState.activeProfile)
+            }
+        } else {
+            upstreamBody
+        }
+    }
+
+    @ViewBuilder private var upstreamBody: some View {
         let identity = rowState.agentIdentity
         return VStack(alignment: .leading, spacing: 6) {
             // Streaming uses the same reading column and Markdown renderer as
@@ -6565,7 +6624,16 @@ private struct PendingNewChatView: View {
 struct EmptyChatState: View {
     @EnvironmentObject var appState: AppState
 
-    var body: some View {
+    // QUIET: its own look
+    @ViewBuilder var body: some View {
+        if QuietPreference.isOn {
+            QuietEmptyChat()
+        } else {
+            upstreamBody
+        }
+    }
+
+    @ViewBuilder private var upstreamBody: some View {
         VStack(spacing: 18) {
             ConduitAppIconArtwork(
                 assetName: appState.appIconChoice.previewAssetName,

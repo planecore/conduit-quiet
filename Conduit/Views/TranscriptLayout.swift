@@ -29,10 +29,10 @@ final class TranscriptLayout: UICollectionViewLayout {
     /// anchor.
     static let topPadding: CGFloat = 18 + 1
     /// Above each row, the first included: the stack's spacing.
-    static let rowGap = ChatStepStyle.transcriptRowSpacing
+    static var rowGap: CGFloat { ChatStepStyle.transcriptRowSpacing } // QUIET
     /// Under the last row: the stack's spacing and its 1 pt bottom anchor,
     /// so the latest row ends where it did above the composer.
-    static let bottomPadding: CGFloat = ChatStepStyle.transcriptRowSpacing + 1
+    static var bottomPadding: CGFloat { ChatStepStyle.transcriptRowSpacing + 1 } // QUIET
     /// Beside the rows, inside the safe area: the stack's padding.
     static let sideMargin: CGFloat = 18
 

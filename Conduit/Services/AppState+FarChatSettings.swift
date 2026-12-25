@@ -36,7 +36,8 @@ extension AppState {
     /// The busy mode a message to the chat on screen goes with while it
     /// runs: a far chat's own dashboard's profile's, else this dashboard's.
     var chatBusyInputMode: BusyInputMode {
-        guard let farChat else { return busyInputMode }
+        // QUIET: a message sent while a reply runs always steers it
+        guard let farChat else { return QuietPreference.isOn ? .steer : busyInputMode }
         if let settings = farChatSettings, settings.owner == farChat { return settings.busyMode }
         return keptFarChatSettings(for: farChat).busyMode
     }
