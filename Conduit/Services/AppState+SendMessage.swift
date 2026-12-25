@@ -149,6 +149,11 @@ extension AppState {
                 return false
             }
         }
+        // QUIET: someone named whom the host had no room for is shared first.
+        if QuietPreference.isOn {
+            await quietShareNamed(in: text)
+            guard isCurrentComposerSubmission(submissionContext), !isRewindingTurns, self.client === client else { return false }
+        }
         // Images staged for a Queue this Hermes refuses would ride on the
         // next turn instead, so they never go up.
         if queued, !attachments.isEmpty, client.refusesQueuedPrompts {
