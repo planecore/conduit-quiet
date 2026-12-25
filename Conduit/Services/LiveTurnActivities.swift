@@ -215,6 +215,8 @@ final class LiveTurnActivities {
     /// Settings > Notifications "Messages from your computer": turns sent
     /// from Conduit for desktop show here too (#3605); on unless turned off.
     nonisolated static let computerTurnsDefaultsKey = "conduit.liveActivities.computerTurns"
+    /// QUIET: the relay starts one for every message, so it waits to be asked.
+    nonisolated static var computerTurnsDefault: Bool { !QuietPreference.isOn }
     /// An activity nobody updated for this long reads as out of date.
     static let staleAfter: TimeInterval = 15 * 60
     /// A finished turn stays on the Lock Screen this long.
@@ -299,7 +301,7 @@ final class LiveTurnActivities {
 
     /// Whether turns sent from the computer start a card: both switches on.
     static var startsComputerTurns: Bool {
-        isEnabled && (UserDefaults.standard.object(forKey: computerTurnsDefaultsKey) as? Bool ?? true)
+        isEnabled && (UserDefaults.standard.object(forKey: computerTurnsDefaultsKey) as? Bool ?? computerTurnsDefault)
     }
 
     private init() {
@@ -310,6 +312,10 @@ final class LiveTurnActivities {
             NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { _ in
                 MainActor.assumeIsolated { LiveTurnActivities.shared?.sendAllHeld() }
             }
+        }
+        // QUIET: long turns get their activity as the person leaves.
+        NotificationCenter.default.addObserver(forName: UIApplication.willResignActiveNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { QuietLongTurns.shared.leaving() }
         }
         NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated {
@@ -411,7 +417,7 @@ final class LiveTurnActivities {
     /// older one for the same chat ends.
     /// `linkID` is the id the card's tap opens the chat by (its durable
     /// one); the runtime `primaryID` stops resolving once Hermes reaps it.
-    func turnStarted(sessionIDs: Set<String>, primaryID: String, linkID: String? = nil, title: String, profile: String?, profileName: String? = nil, glowHex: String? = nil, dashboardID: String? = nil) {
+    func turnStarted(sessionIDs: Set<String>, primaryID: String, linkID: String? = nil, title: String, profile: String?, profileName: String? = nil, glowHex: String? = nil, dashboardID: String? = nil, resuming: (startedAt: Date, state: HermesTurnAttributes.ContentState)? = nil) {
         adoptExisting()
         let held = early.first { !$0.sessionIDs.isDisjoint(with: sessionIDs) }
             .map { LiveTurnProgress.newTurnEvents($0.events) } ?? []
@@ -420,9 +426,19 @@ final class LiveTurnActivities {
         for id in matching(sessionIDs) {
             finish(id, phase: .stopped, dismissal: .immediate)
         }
+        // QUIET: a quick answer gets none, so the turn waits to prove long.
+        if QuietPreference.isOn, resuming == nil {
+            QuietLongTurns.shared.hold(sessionIDs, profile: profile, dashboardID: dashboardID, events: held) { [weak self] startedAt, state in
+                self?.turnStarted(
+                    sessionIDs: sessionIDs, primaryID: primaryID, linkID: linkID, title: title, profile: profile,
+                    profileName: profileName, glowHex: glowHex, dashboardID: dashboardID, resuming: (startedAt, state)
+                )
+            }
+            return
+        }
         let attributes = HermesTurnAttributes(
             chatTitle: title,
-            startedAt: Date(),
+            startedAt: resuming?.startedAt ?? Date(),
             language: AppLanguageStore.shared.selection.rawValue,
             link: ConduitAppLink.session(id: linkID.flatMap { $0.isEmpty ? nil : $0 } ?? primaryID, profile: profile, dashboard: dashboardID).url,
             sessionIDs: Array(sessionIDs).sorted(),
@@ -430,7 +446,7 @@ final class LiveTurnActivities {
             glowHex: glowHex,
             dashboardID: dashboardID
         )
-        let state = HermesTurnAttributes.ContentState(phase: .thinking)
+        let state = resuming?.state ?? HermesTurnAttributes.ContentState(phase: .thinking)
         do {
             let activity = try Activity.request(
                 attributes: attributes,
@@ -460,6 +476,7 @@ final class LiveTurnActivities {
             }
             early[index].events.append(event)
         }
+        QuietLongTurns.shared.observe(event, sessionID: sessionID) // QUIET
         guard !running.isEmpty else { return }
         for id in matching([sessionID]) {
             guard let entry = running[id] else { continue }
@@ -472,7 +489,9 @@ final class LiveTurnActivities {
             guard let next = LiveTurnProgress.applying(event, to: entry.state) else { continue }
             if next.turnPhase.isFinished {
                 running[id]?.state = next
-                finish(id, phase: next.turnPhase, dismissal: .after(Date().addingTimeInterval(Self.dismissAfterEnd)))
+                // QUIET: seen in the app, so there is nothing left to tell.
+                let wasSeen = QuietPreference.isOn && UIApplication.shared.applicationState == .active
+                finish(id, phase: next.turnPhase, dismissal: wasSeen ? .immediate : .after(Date().addingTimeInterval(Self.dismissAfterEnd)))
             } else {
                 running[id]?.state = next
                 // Its stream is live: an absence from the registry (an id
@@ -545,6 +564,9 @@ final class LiveTurnActivities {
     /// settle it.
     @discardableResult
     func reconcile(liveSessionIDs: Set<String>, profile: String, dashboardID: String?, namedOnly: Bool = false, now: Date = Date()) -> Bool {
+        if !namedOnly { // QUIET
+            QuietLongTurns.shared.reconcile(liveSessionIDs: liveSessionIDs, profile: profile, dashboardID: dashboardID)
+        }
         guard !running.isEmpty else { return false }
         var over: [String] = []
         var confirmationNeeded = false
@@ -595,6 +617,7 @@ final class LiveTurnActivities {
     /// token this iPhone's current relay installation took, which the
     /// Conduit plugin still ends by push (`endsTurn`).
     func endTurns(ofDashboard dashboardID: String?, keepingThoseOnRelay: Bool = false) {
+        QuietLongTurns.shared.clear() // QUIET
         adoptExisting()
         let installationID = PushNotificationService.shared.installationID
         let ending = running.filter { _, entry in
@@ -737,7 +760,8 @@ final class LiveTurnActivities {
 
     // MARK: - Internals
 
-    private static func isIdleSignal(_ event: StreamEvent) -> Bool {
+    static func isIdleSignal( // QUIET: read by QuietLongTurns too
+        _ event: StreamEvent) -> Bool {
         switch event {
         case .sessionBusy, .sessionInfo: true
         default: false

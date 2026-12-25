@@ -4569,7 +4569,7 @@ private struct NotificationsSettingsDetail: View {
     /// Bumped by a pairing, so the list of paired devices reads again.
     @State private var pairedDevicesRefresh = 0
     @AppStorage(LiveTurnActivities.enabledDefaultsKey) private var liveActivitiesEnabled = true
-    @AppStorage(LiveTurnActivities.computerTurnsDefaultsKey) private var computerTurnsEnabled = true
+    @AppStorage(LiveTurnActivities.computerTurnsDefaultsKey) private var computerTurnsEnabled = LiveTurnActivities.computerTurnsDefault // QUIET
     /// What the app icon's number counts (issue 3458), kept in the App
     /// Group for the notification extension.
     @State private var badgeMode = AppIconBadge.mode
