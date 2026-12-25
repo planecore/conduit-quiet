@@ -23,6 +23,10 @@ enum QuietUITestFixture {
             && ProcessInfo.processInfo.arguments.contains(argument)
     }
 
+    /// Ends the main chat on a question with choices.
+    static let questionArgument = "-QUIET_UI_TEST_QUESTION"
+
+    private static var asks: Bool { ProcessInfo.processInfo.arguments.contains(questionArgument) }
     private static var isWorking: Bool { ProcessInfo.processInfo.arguments.contains(workingArgument) }
 
     static func createAppStateIfEnabled() -> AppState? {
@@ -34,7 +38,7 @@ enum QuietUITestFixture {
         defaults.set([profile], forKey: "conduit.knownProfiles.v1")
 
         let sessions = sideChats
-        let transcripts = [mainChat: isWorking ? mainMessages + [approval] : mainMessages]
+        let transcripts = [mainChat: mainMessages + (isWorking ? [approval] : asks ? [question] : [])]
         var operations = ChatResumeLifecycleOperations(
             loadCatalog: { _, _ in sessions },
             openSessionWithProfile: { _, id, _, _ in
@@ -87,6 +91,7 @@ enum QuietUITestFixture {
         appState.sessions = sessions
         appState.isConnected = true
         owner.appState = appState
+        addPages(to: appState)
         Task { await appState.refreshBotRoster() }
         return appState
     }
@@ -139,6 +144,16 @@ enum QuietUITestFixture {
             description: "Delete 38 blurry photos of the same bowl", choices: ["once", "deny"],
             allowPermanent: false, smartDenied: false, status: .pending
         )
+        return row
+    }
+
+    private static var question: ChatMessage {
+        var row = message("m9", .clarify, "", rowId: 9)
+        row.clarify = ClarifyActivity(requestId: "quiet-question", questions: [ClarifyQuestion(
+            id: "q0", question: "Which glaze for Nora's wedding bowls?",
+            choices: ["The celadon", "The iron red", "Whichever Theo hasn't run out of"]
+                .map { ClarifyChoice(label: $0, value: $0) }
+        )])
         return row
     }
 

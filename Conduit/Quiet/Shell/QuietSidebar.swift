@@ -7,6 +7,7 @@ struct QuietSidebar: View {
     /// The sidebar is on screen: its list keeps itself current only then.
     let isShown: Bool
     let actions: Actions
+    @ObservedObject var spaces: QuietSpaces
 
     struct Actions {
         var open: (QuietDestination) -> Void
@@ -17,6 +18,7 @@ struct QuietSidebar: View {
         var settings: () -> Void
         var search: () -> Void
         var compose: () -> Void
+        var createSpace: () -> Void
     }
 
     @EnvironmentObject private var appState: AppState
@@ -37,13 +39,22 @@ struct QuietSidebar: View {
                 }
                 divider
                 header("More")
+                ForEach(spaces.pinned) { space in
+                    row(isSelected: destination == .space(space)) { actions.open(.space(space)) } label: {
+                        spaceLabel(space)
+                    }
+                    .contextMenu {
+                        Button("Unpin", systemImage: "pin.slash") { spaces.toggle(space) }
+                    }
+                }
+                .onMove { spaces.move(from: $0, to: $1) }
                 row(isSelected: destination == .library) { actions.open(.library) } label: {
                     rowLabel(Text("Library"), symbol: "books.vertical")
                 }
                 row(isSelected: destination == .connectors) { actions.open(.connectors) } label: {
                     rowLabel(Text("Connectors"), symbol: "powerplug.portrait")
                 }
-                row(isSelected: destination == .newSpace) { actions.open(.newSpace) } label: {
+                row(isSelected: false, action: actions.createSpace) {
                     rowLabel(Text("Create a space"), symbol: "plus.square", isQuiet: true)
                 }
                 if !content.channels.isEmpty {
@@ -163,6 +174,23 @@ struct QuietSidebar: View {
             if isUnread { unreadDot }
         }
         .foregroundStyle(isQuiet ? QuietTheme.textSecondary : QuietTheme.textPrimary)
+    }
+
+    private func spaceLabel(_ space: QuietSpace) -> some View {
+        HStack(spacing: 14) {
+            Group {
+                if let emoji = space.emoji {
+                    Text(verbatim: emoji).font(.system(size: 20))
+                } else {
+                    Image(systemName: space.symbol).font(.system(size: 20, weight: .medium))
+                }
+            }
+            .frame(width: 26)
+            .accessibilityHidden(true)
+            Text(verbatim: space.name).font(.body.weight(.medium)).lineLimit(1)
+            Spacer(minLength: 0)
+        }
+        .foregroundStyle(QuietTheme.textPrimary)
     }
 
     private var unreadDot: some View {

@@ -17,6 +17,12 @@ struct QuietRootView: View {
     /// The launch has settled on a chat, or the person picked something.
     @State private var hasLanded = false
     @State private var isFoldable = false
+    /// Held, not observed: only the pages redraw when these change.
+    @State private var feed = QuietFeedModel()
+    @State private var ideas = QuietIdeasModel()
+    @State private var apps = QuietAppsModel()
+    @State private var spaces = QuietSpaces()
+    @State private var showsAllGoals = false
     @SceneStorage("quiet.sidebarIsHidden") private var sidebarIsHidden = false
 
     @Environment(\.layoutDirection) private var layoutDirection
@@ -25,7 +31,7 @@ struct QuietRootView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     private enum Sheet: Identifiable {
-        case activity, search, settings
+        case activity, search, settings, feedPrompt
         case upstreamSettings(ConduitAppLink.SettingsLink)
 
         var id: String {
@@ -33,6 +39,7 @@ struct QuietRootView: View {
             case .activity: "activity"
             case .search: "search"
             case .settings: "settings"
+            case .feedPrompt: "feedPrompt"
             case .upstreamSettings(let link): "upstream-\(link)"
             }
         }
@@ -107,6 +114,7 @@ struct QuietRootView: View {
             case .activity: QuietActivitySheet()
             case .search: QuietSearchSheet(chats: model.sidebar.sideChats, open: openChat)
             case .settings: QuietSettingsSheet()
+            case .feedPrompt: QuietFeedPromptEditor(model: feed.digest)
             case .upstreamSettings(let link): QuietUpstreamSettings(link: link)
             }
         }
@@ -230,7 +238,7 @@ struct QuietRootView: View {
                             if tab == .chat {
                                 QuietChatPage(header: model.header, showActivity: { sheet = .activity })
                             } else {
-                                otherPage(QuietDestination(tab))
+                                underHeader(QuietDestination(tab))
                             }
                         }
                         .opacity(covers ? 0 : 1)
@@ -277,6 +285,9 @@ struct QuietRootView: View {
                                 otherPage(place)
                                     .background(QuietTheme.background.ignoresSafeArea())
                                     .environment(\.quietUsesNavigationTitles, true)
+                                    .navigationBarTitleDisplayMode(place.isSpace ? .inline : .automatic)
+                                    .toolbarVisibility(place.isSpace ? .hidden : .automatic, for: .tabBar)
+                                    .toolbar { spaceToolbar(place) }
                             }
                     }
                 } label: {
@@ -313,7 +324,48 @@ struct QuietRootView: View {
                 QuietActivityButton { sheet = .activity }
                 V2VoiceButton(context: .conversation, style: .toolbar)
             }
+        } else if tab == .feed || tab == .goals {
+            ToolbarItem(placement: .topBarTrailing) { contextButton(QuietDestination(tab)) }
         }
+    }
+
+    @ToolbarContentBuilder
+    private func spaceToolbar(_ place: QuietDestination) -> some ToolbarContent {
+        if place.isSpace {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                contextButton(place)
+                agentButton(diameter: 30)
+            }
+        }
+    }
+
+    /// The one control a page has of its own.
+    @ViewBuilder
+    private func contextButton(_ place: QuietDestination) -> some View {
+        switch place {
+        case .feed:
+            Button("Feed prompt", systemImage: "slider.horizontal.3") { sheet = .feedPrompt }
+        case .goals:
+            Menu("More", systemImage: "ellipsis") {
+                Menu("Create a goal", systemImage: "plus") {
+                    ForEach(QuietGoalTopic.allCases) { topic in
+                        Button("\(topic.emoji) \(topic.title)") { begin(topic.starter) }
+                    }
+                }
+                Toggle("Show paused and done", systemImage: "eye", isOn: $showsAllGoals)
+            }
+        case .space(let space):
+            QuietSpaceMenu(space: space, spaces: spaces) { begin(space.askPrompt) }
+        default: EmptyView()
+        }
+    }
+
+    /// The way back to the agent from a page that has no face at its top.
+    private func agentButton(diameter: CGFloat) -> some View {
+        Button(action: openMainChat) {
+            QuietAgentPicture(identity: model.header.identity, diameter: diameter)
+        }
+        .accessibilityLabel(Text("Main chat"))
     }
 
     private func select(_ tab: QuietTab) {
@@ -361,9 +413,23 @@ struct QuietRootView: View {
                 .opacity(destination == .chat ? 1 : 0)
                 .allowsHitTesting(destination == .chat)
                 .accessibilityHidden(destination != .chat)
-            otherPage(destination)
+            if destination.tab == nil { otherPage(destination) } else { underHeader(destination) }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    /// A tab's page with the agent's face over it, as over the chat.
+    @ViewBuilder
+    private func underHeader(_ place: QuietDestination) -> some View {
+        if place != .chat {
+            otherPage(place)
+                .modifier(QuietTopBar {
+                    QuietAvatarHeader(header: model.header, showActivity: { sheet = .activity })
+                        .padding(.top, 4)
+                        .padding(.bottom, 4)
+                        .frame(maxWidth: .infinity)
+                })
+        }
     }
 
     /// Every page but the chat.
@@ -371,12 +437,14 @@ struct QuietRootView: View {
     private func otherPage(_ place: QuietDestination) -> some View {
         switch place {
         case .chat: EmptyView()
-        case .feed: QuietUnavailablePage(title: "Feed", symbol: "newspaper")
-        case .ideas: QuietUnavailablePage(title: "Ideas", symbol: "lightbulb")
-        case .goals: QuietUnavailablePage(title: "Goals", symbol: "checkmark.square")
-        case .library: QuietUnavailablePage(title: "Library", symbol: "books.vertical")
+        case .feed: QuietFeedPage(model: feed, editPrompt: { sheet = .feedPrompt }, showChat: showChat)
+        case .ideas: QuietIdeasPage(model: ideas, showChat: showChat)
+        case .goals:
+            QuietGoalsPage(showsAll: $showsAllGoals, start: { begin($0.starter) }, showChat: showChat)
+        case .library:
+            QuietLibraryPage(apps: apps, spaces: spaces, open: { open(.space($0)) }, showChat: showChat)
         case .connectors: QuietUnavailablePage(title: "Connectors", symbol: "powerplug.portrait")
-        case .newSpace: QuietUnavailablePage(title: "Spaces", symbol: "plus.square")
+        case .space(let space): QuietSpacePage(space: space, spaces: spaces, apps: apps)
         case .channel(let source):
             QuietChannelPage(source: source, open: { appState.openListedSession($0) })
         }
@@ -397,6 +465,12 @@ struct QuietRootView: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     V2VoiceButton(context: .conversation, style: .toolbar)
                 }
+            } else if destination.hasContextButton {
+                ToolbarItem(placement: .topBarTrailing) { contextButton(destination) }
+                if destination.isSpace {
+                    if #available(iOS 26, *) { ToolbarSpacer(.fixed, placement: .topBarTrailing) }
+                    ToolbarItem(placement: .topBarTrailing) { agentButton(diameter: 32) }
+                }
             }
         }
     }
@@ -407,6 +481,9 @@ struct QuietRootView: View {
             if destination == .chat {
                 QuietRailCircle { QuietActivityButton { sheet = .activity } }
                 QuietRailCircle { V2VoiceButton(context: .conversation, style: .capsule) }
+            } else if destination.hasContextButton {
+                QuietRailCircle { contextButton(destination) }
+                if destination.isSpace { QuietRailCircle { agentButton(diameter: 34) } }
             }
         }
         .buttonStyle(.plain)
@@ -480,6 +557,11 @@ struct QuietRootView: View {
 
     private func showChat() { open(.chat) }
 
+    /// A new side chat with these words waiting in the composer.
+    private func begin(_ words: String) {
+        Task { await appState.quietStartChat(words, showChat: showChat) }
+    }
+
     private func openMainChat() {
         open(.chat)
         appState.openQuietMainChat()
@@ -507,6 +589,9 @@ struct QuietRootView: View {
         guard !appState.hasPendingExplicitNavigation, !appState.isOpeningNotificationSession,
               !appState.isVoiceCallScreenPresented else { return }
         appState.openQuietMainChat()
+        #if DEBUG
+        if let place = QuietUITestFixture.place { destination = place }
+        #endif
     }
 
     private func sidebar(isShown: Bool) -> some View {
@@ -525,8 +610,10 @@ struct QuietRootView: View {
                 compose: {
                     open(.chat)
                     appState.startNewChat()
-                }
-            )
+                },
+                createSpace: { begin(String(localized: "Build me a page I can open here. It should show ")) }
+            ),
+            spaces: spaces
         )
     }
 }

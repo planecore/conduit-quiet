@@ -29,7 +29,8 @@ enum QuietTab: String, CaseIterable, Identifiable {
 /// covers the main chat and every side chat.
 enum QuietDestination: Hashable {
     case chat, feed, ideas, goals
-    case library, connectors, newSpace
+    case library, connectors
+    case space(QuietSpace)
     case channel(SessionSource)
 
     init(_ tab: QuietTab) {
@@ -47,7 +48,12 @@ enum QuietDestination: Hashable {
         case .feed: .feed
         case .ideas: .ideas
         case .goals: .goals
-        case .library, .connectors, .newSpace, .channel: nil
+        case .library, .connectors, .space, .channel: nil
         }
     }
+
+    var isSpace: Bool { if case .space = self { true } else { false } }
+
+    /// The page has a control of its own in the rail.
+    var hasContextButton: Bool { self == .feed || self == .goals || isSpace }
 }
