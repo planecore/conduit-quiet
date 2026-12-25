@@ -105,7 +105,7 @@ enum QuietArtifactSite {
     }
 
     /// The site's own web storage, shared by the sign-in and every page of
-    /// it, and by nothing else.
+    /// it, and by the agent's browser, so one Cloudflare sign-in does both.
     @MainActor static let webStore = WKWebsiteDataStore(
         forIdentifier: UUID(uuidString: "8F0B6C1E-52C3-4B0C-9D7A-51A7E3C0A1F2")!
     )

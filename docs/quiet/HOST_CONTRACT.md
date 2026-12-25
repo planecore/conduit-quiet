@@ -42,6 +42,30 @@ Read only. Quiet never calls a route that changes anything.
 Signed out is a redirect to Cloudflare Access, which Quiet does not follow; it offers its own sign-in sheet. The
 cookie is read from the site's own web storage in the app, with a copy in the Keychain. The address is in Settings. The list was read signed in on 2026-12-25, on the Duo simulator. Quiet expects rows with `name`, `url`, `title`, `description`, `public` and `updated`.
 
+## The agent's browser
+
+The card in Chat reads the turn's own `browser_*` steps: `url`, `title`, `success`, `error`, and the
+`screenshot_path` that `browser_vision` returns, read the way upstream reads a chat's files. Nothing to set up.
+
+Live view and control need Camofox's own viewer (noVNC), which is off by default. Quiet opens
+`<address>/vnc.html` with noVNC's settings (`autoconnect`, `resize=scale`, `view_only`), and takes over by turning
+noVNC's "View only" off. The address is in Settings, https only, and shares the Artifacts site's web storage, so one
+Cloudflare Access sign-in can serve both.
+
+Once, on the server:
+
+1. Start Camofox's container with `ENABLE_VNC=1`, `VNC_BIND=0.0.0.0`, `VNC_PASSWORD` set, and
+   `-p 127.0.0.1:6080:6080`.
+2. Put an https address in front of port 6080 that only its owner can open: a Cloudflare tunnel behind Access, or
+   `tailscale serve`. Never publish the port itself: whoever opens it drives the browser.
+3. Enter the address in Settings, Agent's browser.
+
+Hermes does not pause while someone is in control; Camofox has no lock to take. Hermes' `vnc_url` is not used: it is
+an address on the host, which a phone can't open.
+
+Read in noVNC 1.3 and 1.6, Camofox and Hermes' Camofox plugin on 2026-12-25. Checked against a stand-in page with
+noVNC's names, not against a real Camofox.
+
 ## Would be better with a change
 
 Nothing here is needed, and nothing in the app pretends it exists.

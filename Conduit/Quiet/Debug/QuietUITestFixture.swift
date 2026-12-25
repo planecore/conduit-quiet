@@ -1,5 +1,5 @@
 #if DEBUG
-import Foundation
+import UIKit
 
 /// Sample chats for looking at the Quiet shell on a simulator with no Hermes
 /// host. DEBUG only, and only with `CONDUIT_UITEST=1` and
@@ -26,6 +26,10 @@ enum QuietUITestFixture {
     /// Ends the main chat on a question with choices.
     static let questionArgument = "-QUIET_UI_TEST_QUESTION"
 
+    /// Ends the main chat on a turn that used the browser.
+    static let browserArgument = "-QUIET_UI_TEST_BROWSER"
+
+    private static var browses: Bool { ProcessInfo.processInfo.arguments.contains(browserArgument) }
     private static var asks: Bool { ProcessInfo.processInfo.arguments.contains(questionArgument) }
     private static var isWorking: Bool { ProcessInfo.processInfo.arguments.contains(workingArgument) }
 
@@ -38,7 +42,7 @@ enum QuietUITestFixture {
         defaults.set([profile], forKey: "conduit.knownProfiles.v1")
 
         let sessions = sideChats
-        let transcripts = [mainChat: mainMessages + (isWorking ? [approval] : asks ? [question] : [])]
+        let transcripts = [mainChat: mainMessages + (browses ? browsing : isWorking ? [approval] : asks ? [question] : [])]
         var operations = ChatResumeLifecycleOperations(
             loadCatalog: { _, _ in sessions },
             openSessionWithProfile: { _, id, _, _ in
@@ -145,6 +149,42 @@ enum QuietUITestFixture {
             allowPermanent: false, smartDenied: false, status: .pending
         )
         return row
+    }
+
+    private static var browsing: [ChatMessage] {
+        var rows = [
+            message("b1", .user, "Find a ferry to Orkney with room for a bike", rowId: 9),
+            message("b2", .tool, "", rowId: 10, tool: ToolActivity(
+                id: "b-t1", name: "browser_navigate", input: #"{"url":"https://ferries.example/orkney"}"#,
+                output: #"{"success":true,"url":"https://ferries.example/orkney","title":"Ferries"}"#,
+                status: .complete, duration: 6
+            )),
+            message("b3", .tool, "", rowId: 11, tool: ToolActivity(
+                id: "b-t2", name: "browser_click", input: #"{"ref":"e12"}"#,
+                output: isWorking ? nil : #"{"success":false,"error":"The page didn't answer"}"#,
+                status: isWorking ? .running : .complete, duration: isWorking ? nil : 3
+            )),
+        ]
+        if !isWorking {
+            QuietBrowserPictures.keep(samplePage, for: "b-t1")
+            rows.append(message("b4", .assistant, "The ferry site stopped answering. Want me to try again?", rowId: 12))
+        }
+        return rows
+    }
+
+    /// Stands in for the agent's last screenshot, which is on its host.
+    private static var samplePage: UIImage {
+        UIGraphicsImageRenderer(size: CGSize(width: 960, height: 540)).image { page in
+            UIColor.white.setFill()
+            page.fill(CGRect(x: 0, y: 0, width: 960, height: 540))
+            UIColor.systemTeal.setFill()
+            page.fill(CGRect(x: 0, y: 0, width: 960, height: 70))
+            for column in 0..<3 {
+                UIColor.systemGray5.setFill()
+                UIBezierPath(roundedRect: CGRect(x: 40 + column * 300, y: 170, width: 270, height: 220), cornerRadius: 16).fill()
+            }
+            ("Ferries" as NSString).draw(at: CGPoint(x: 40, y: 95), withAttributes: [.font: UIFont.boldSystemFont(ofSize: 40)])
+        }
     }
 
     private static var question: ChatMessage {

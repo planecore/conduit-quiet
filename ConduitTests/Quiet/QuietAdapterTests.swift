@@ -201,4 +201,47 @@ final class QuietAdapterTests: XCTestCase {
         XCTAssertEqual(QuietActivity.now(items).map(\.id), ["W1"])
         XCTAssertEqual(QuietActivity.done(items).map(\.id), ["W3", "W2"])
     }
+
+    // MARK: Browser
+
+    private func step(_ id: String, _ name: String, input: String? = nil, output: String? = nil,
+                      running: Bool = false) -> ChatMessage {
+        ChatMessage(id: id, role: .tool, content: "", timestamp: "",
+                    tool: ToolActivity(id: "call-\(id)", name: name, input: input, output: output,
+                                       status: running ? .running : .complete))
+    }
+
+    func testABrowsersCardNamesItsPageAndSaysHowItWent() throws {
+        XCTAssertNil(QuietBrowserWork.make([step("a", "web_search")], isLive: true), "no browser, no card")
+        let opened = step("a", "browser_navigate", input: #"{"url":"https://www.shop.example/x"}"#,
+                          output: #"{"success":true,"url":"https://www.shop.example/x","title":"Taps"}"#)
+        let work = try XCTUnwrap(QuietBrowserWork.make([opened], isLive: false))
+        XCTAssertEqual(work.id, "call-a")
+        XCTAssertEqual(work.state, .done)
+        XCTAssertEqual(work.place, "Taps")
+
+        let next = step("b", "browser_navigate", input: #"{"url":"https://www.other.example"}"#, running: true)
+        let live = try XCTUnwrap(QuietBrowserWork.make([opened, next], isLive: true))
+        XCTAssertEqual(live.state, .working)
+        XCTAssertEqual(live.place, "other.example", "the last page's title isn't the next one's")
+
+        let failed = step("c", "browser_click", output: #"{"success":false,"error":"gone"}"#)
+        XCTAssertEqual(QuietBrowserWork.make([opened, failed], isLive: false)?.state, .failed)
+        XCTAssertEqual(QuietBrowserWork.make([failed, opened], isLive: false)?.state, .done, "it got past that")
+    }
+
+    func testABrowsersCardTakesTheLastScreenshot() {
+        let shot = step("a", "browser_vision",
+                        output: #"{"success":true,"analysis":"A shop","screenshot_path":"/home/h/.hermes/shot.png"}"#)
+        XCTAssertEqual(QuietBrowserWork.make([shot], isLive: false)?.screenshot, "/home/h/.hermes/shot.png")
+    }
+
+    func testTheBrowsersAddressIsHttpsAndOpensToLookOnly() throws {
+        XCTAssertNil(QuietBrowserAddress.url("http://browser.example.com"))
+        XCTAssertNil(QuietBrowserAddress.url(""))
+        let base = try XCTUnwrap(QuietBrowserAddress.url(" https://browser.example.com/vnc.html "))
+        let page = QuietBrowserAddress.page(base).absoluteString
+        XCTAssertTrue(page.hasPrefix("https://browser.example.com/vnc.html?"))
+        XCTAssertTrue(page.contains("view_only=true"))
+    }
 }

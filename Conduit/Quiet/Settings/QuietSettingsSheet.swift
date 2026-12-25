@@ -7,6 +7,7 @@ struct QuietSettingsSheet: View {
     @Environment(\.dismiss) private var dismiss
     @AppStorage(QuietPreference.key) private var quietEnabled = QuietPreference.defaultValue
     @State private var showsEverySetting = false
+    @AppStorage(QuietBrowserAddress.key) private var browserAddress = ""
     @AppStorage(QuietArtifactSite.addressKey) private var siteAddress = QuietArtifactSite.defaultAddress
 
     var body: some View {
@@ -24,6 +25,22 @@ struct QuietSettingsSheet: View {
                         Text("Needs an address that starts with https.")
                     } else {
                         Text("Where the Library's apps come from.")
+                    }
+                }
+                Section {
+                    TextField("Address", text: $browserAddress)
+                        .keyboardType(.URL)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                } header: {
+                    Text("Agent's browser")
+                } footer: {
+                    if browserAddress.isEmpty {
+                        Text("Add the address of Camofox's viewer to watch your agent browse and take over.")
+                    } else if QuietBrowserAddress.url(browserAddress) == nil {
+                        Text("Needs an address that starts with https.")
+                    } else {
+                        Text("Anyone who can open this address can use the browser. Keep it behind a sign-in.")
                     }
                 }
                 Section("Advanced") {

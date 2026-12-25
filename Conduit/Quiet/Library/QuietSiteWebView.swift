@@ -137,6 +137,7 @@ struct QuietSiteWebView: UIViewRepresentable {
 /// Cloudflare Access's own sign-in page, on this device only.
 struct QuietSiteSignIn: View {
     let base: URL
+    var title: LocalizedStringKey = "Sign in to your Artifacts"
     let signedIn: (String) -> Void
 
     @Environment(\.dismiss) private var dismiss
@@ -157,7 +158,7 @@ struct QuietSiteSignIn: View {
                         .background(QuietTheme.background)
                     }
                 }
-                .navigationTitle("Sign in to your Artifacts")
+                .navigationTitle(Text(title))
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
         }

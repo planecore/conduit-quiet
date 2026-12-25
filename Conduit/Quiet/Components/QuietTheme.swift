@@ -13,6 +13,7 @@ enum QuietTheme {
     static let textSecondary = Color("Quiet/textSecondary")
     static let accent = Color("Quiet/accent")
     static let positive = Color("Quiet/positive")
+    static let negative = Color("Quiet/negative")
     static let warmCard = Color("Quiet/warmCard")
     /// Behind an app that has no picture yet; each app keeps its own.
     static let covers = ["Clay", "Sun", "Leaf", "Sea", "Sky", "Plum"].map { Color("Quiet/cover\($0)") }

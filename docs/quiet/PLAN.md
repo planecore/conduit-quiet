@@ -87,6 +87,7 @@ Quiet reads and writes the same keys through the same plugin route, using upstre
 | Group rooms, linked rooms, guests | Hidden |
 | Kanban, Studio, Code, Places | Hidden |
 | Projects, categories, archive, starred, filters | Hidden |
+| The agent's browser | **Keep**: a card in Chat, and full screen to watch and take over (HOST_CONTRACT.md) |
 | Folder browser, workspace files, shared browser, Bot Screen | Hidden |
 | Context ring, cost, tokens per second, plan limits | Hidden |
 | Suggested replies | **Keep**: Chat, inside the last bubble |

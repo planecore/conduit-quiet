@@ -1378,6 +1378,7 @@ private struct ChatStepGroupHeader: View {
             title: summary == nil ? AppLocalization.string("Explain these steps", table: .chat) : AppLocalization.string("Explain again", table: .chat),
             thinking: thinking
         )
+        .quietBrowserCard(group, isLive: isLive) // QUIET: what the agent's browser shows
     }
 
     private var lookingBackLine: some View { ChatStepLookingBack() }

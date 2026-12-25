@@ -16,6 +16,7 @@ struct QuietRootView: View {
     @State private var chatPendingDeletion: SessionSummary?
     /// The launch has settled on a chat, or the person picked something.
     @State private var hasLanded = false
+    @State private var browserIsOpen = false
     @State private var isFoldable = false
     /// Held, not observed: only the pages redraw when these change.
     @State private var feed = QuietFeedModel()
@@ -115,6 +116,12 @@ struct QuietRootView: View {
             case .settings: QuietSettingsSheet()
             case .feedPrompt: QuietFeedPromptEditor(model: feed.digest)
             case .upstreamSettings(let link): QuietUpstreamSettings(link: link)
+            }
+        }
+        .environment(\.quietBrowserIsOpen, $browserIsOpen)
+        .fullScreenCover(isPresented: $browserIsOpen) {
+            if let base = QuietBrowserAddress.base() {
+                QuietBrowserPage(base: base, agentName: model.sidebar.agentName)
             }
         }
         .confirmationDialog(

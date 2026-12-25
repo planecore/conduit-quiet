@@ -24,6 +24,7 @@ final class WebKitNavigationPolicyConformanceTests: XCTestCase {
         ("RemoteImageWebView.Coordinator", RemoteImageWebView.Coordinator.self),
         ("SVGLogoRenderer", SVGLogoRenderer.self),
         ("QuietSiteWebView.Coordinator", QuietSiteWebView.Coordinator.self), // QUIET: the artifacts site
+        ("QuietBrowserViewer", QuietBrowserViewer.self), // QUIET: the agent's browser
         ("QuietCoverPainter", QuietCoverPainter.self), // QUIET: pictures of its pages
     ]
 
