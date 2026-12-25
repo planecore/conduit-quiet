@@ -24,6 +24,7 @@ struct QuietAgentMessage: View {
     let gatewayResolver: GatewayMediaDataURLResolver?
 
     @Environment(\.chatRowState) private var rowState
+    @Environment(\.chatRowActions) private var rowActions
     @Environment(\.sizeCategory) private var sizeCategory
     @Environment(\.chatTextSize) private var chatTextSize
 
@@ -32,15 +33,24 @@ struct QuietAgentMessage: View {
             if let failure = message.turnFailure {
                 TurnFailureCard(message: message, failure: failure)
             } else {
-                QuietAgentWords(
-                    message: message,
-                    source: shownContent ?? message.content,
-                    gatewayResolver: gatewayResolver,
-                    boards: message.role == .assistant ? rowState.placedBoards(in: message.id) : [],
-                    sizeCategory: sizeCategory,
-                    chatTextSize: chatTextSize
-                )
-                .equatable()
+                VStack(alignment: .leading, spacing: 0) {
+                    QuietAgentWords(
+                        message: message,
+                        source: shownContent ?? message.content,
+                        gatewayResolver: gatewayResolver,
+                        boards: message.role == .assistant ? rowState.placedBoards(in: message.id) : [],
+                        sizeCategory: sizeCategory,
+                        chatTextSize: chatTextSize
+                    )
+                    .equatable()
+                    // Only the newest reply watches for suggestions: the
+                    // store publishes on every keystroke.
+                    if message.id == rowState.latestAssistantMessageID, let appState = rowActions?.appState {
+                        QuietSuggestedReplies(messageID: message.id, store: appState.predictive, appState: appState)
+                            .padding(.top, 12)
+                    }
+                }
+                .modifier(QuietAgentBubble())
                 .modifier(QuietMessageMenu(message: message))
                 .modifier(QuietReactionChip(message: message))
             }
@@ -85,7 +95,6 @@ private struct QuietAgentWords: View, Equatable {
             }
             if let code = message.code { ChatCodeBlock(source: code) }
         }
-        .modifier(QuietAgentBubble())
         // A page in a reply is a picture of itself: a tap opens it whole.
         .environment(\.inlinePreviewInteractionEnabled, false)
     }
@@ -99,6 +108,19 @@ private struct QuietAgentWords: View, Equatable {
                 }
             )
         }
+    }
+}
+
+/// Something the agent says that isn't a plain reply, in a bubble like one.
+struct QuietAgentRow<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        HStack(spacing: 0) {
+            content.modifier(QuietAgentBubble())
+            Spacer(minLength: QuietBubbleMetrics.agentTrailingGap)
+        }
+        .padding(.horizontal, QuietBubbleMetrics.rowInset)
     }
 }
 
@@ -370,12 +392,7 @@ struct QuietApprovalMessage: View {
 
     var body: some View {
         if let approval = QuietActivity.approval(message) {
-            HStack(spacing: 0) {
-                QuietApprovalRow(approval: approval)
-                    .modifier(QuietAgentBubble())
-                Spacer(minLength: QuietBubbleMetrics.agentTrailingGap)
-            }
-            .padding(.horizontal, QuietBubbleMetrics.rowInset)
+            QuietAgentRow { QuietApprovalRow(approval: approval) }
         } else if let answered = message.approval {
             QuietSystemLine(text: Self.outcome(answered))
         }

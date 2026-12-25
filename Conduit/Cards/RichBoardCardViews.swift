@@ -143,7 +143,12 @@ struct RichBoardFollowUps: View {
 
     var body: some View {
         RichDraftGate(composer: composer) { empty in
-            if empty {
+            if empty, QuietPreference.isOn { // QUIET: as its suggested replies
+                QuietQuickReplies(replies: followUps,
+                                  send: { if ready { send($0) } },
+                                  edit: { if ready { Haptics.light(); edit($0) } })
+                    .onAppear { shownAt = Date() }
+            } else if empty {
                 CapabilityFlowLayout(spacing: 8) {
                     ForEach(Array(followUps.enumerated()), id: \.offset) { index, text in
                         PredictiveReplyChip(text: text, isFirst: index == 0,

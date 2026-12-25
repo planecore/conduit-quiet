@@ -63,7 +63,8 @@ struct PredictiveRow: View {
         if !forDraft && store.hasStagedAttachments {
             replies = []
         } else {
-            replies = (forDraft ? pauseOn : repliesOn) ? store.currentReplies : []
+            // QUIET: replies to a message stand in its bubble (QuietSuggestedReplies)
+            replies = (forDraft ? pauseOn : repliesOn && !QuietPreference.isOn) ? store.currentReplies : []
         }
         // One chip per wording: the strip keys its chips by their words.
         return next.isEmpty && replies.isEmpty ? nil : Shown(next: unique(next), replies: unique(replies))

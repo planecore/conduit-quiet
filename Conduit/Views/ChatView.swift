@@ -1860,7 +1860,8 @@ struct MessageBubble: View, Equatable {
             // conversation, not tool progress.
             if let tool = message.tool,
                let clarify = ClarifyActivity.historyRecord(for: tool, rowID: message.id) {
-                ClarifyCard(message: message.presenting(clarify))
+                if QuietPreference.isOn { QuietQuestionMessage(message: message.presenting(clarify)) } // QUIET
+                else { ClarifyCard(message: message.presenting(clarify)) }
             } else if let tool = message.tool, let board = RichBoard.board(for: tool) {
                 // The board Hermes showed (conduit_show): drawn from the
                 // call's saved answer, so it comes back with the chat,
@@ -1877,7 +1878,9 @@ struct MessageBubble: View, Equatable {
                 ChatCardInDeckNote()
             } else {
                 switch message.role {
-                case .clarify: ClarifyCard(message: message)
+                case .clarify:
+                    if QuietPreference.isOn { QuietQuestionMessage(message: message) } // QUIET
+                    else { ClarifyCard(message: message) }
                 case .approval:
                     if QuietPreference.isOn { QuietApprovalMessage(message: message) } // QUIET
                     else { ApprovalCard(message: message) }
