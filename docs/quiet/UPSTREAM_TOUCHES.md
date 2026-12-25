@@ -23,7 +23,9 @@ List them again after a merge:
 
 | File | Change |
 | --- | --- |
-| `Conduit/Views/ChatView.swift` | Quiet's rows for agent, user, steering, system, streaming, approval and empty states; flat cards; text size and font; the docks above the composer that the activity sheet covers are hidden |
+| `Conduit/Views/ChatView.swift` | Quiet's rows for agent, user, steering, system, streaming, approval and empty states; flat cards; text size and font; the docks above the composer that the activity sheet covers are hidden; a question with choices is a bubble with dashed buttons (`QuietQuestionMessage`) |
+| `Conduit/Views/Components/PredictiveRow.swift` | Suggested replies leave the composer's strip; Quiet draws them in the last bubble |
+| `Conduit/Cards/RichBoardCardViews.swift` | A board's follow-ups are the same dashed buttons |
 | `Conduit/Views/ChatActivityRows.swift` | The "Worked for" line without a card; three dots while working; row spacing |
 | `Conduit/Views/TranscriptLayout.swift` | Row spacing read when used rather than once |
 | `Conduit/Views/Components/ComposerBar.swift` | One glass row: attach, field, and mic, Send or Stop |
@@ -58,3 +60,4 @@ orange in the full UI. After a merge, a new palette that needs a real orange sho
 | File | Change |
 | --- | --- |
 | `ConduitTests/InterfaceOrientationTests.swift`, `SecurityBoundaryTests.swift` | Find the app by `Bundle.main`, not upstream's bundle id |
+| `ConduitTests/WebKitNavigationPolicyConformanceTests.swift` | Lists Quiet's web view, so its link rules are checked too |

@@ -89,7 +89,8 @@ Quiet reads and writes the same keys through the same plugin route, using upstre
 | Projects, categories, archive, starred, filters | Hidden |
 | Folder browser, workspace files, shared browser, Bot Screen | Hidden |
 | Context ring, cost, tokens per second, plan limits | Hidden |
-| Slash command suggestions, predictions | Hidden |
+| Suggested replies | **Keep**: Chat, inside the last bubble |
+| Slash command suggestions, other predictions | Hidden |
 | Queue, plan, background-work and computer-control docks | Hidden |
 | Diff and review sheets | Hidden; the inline card stays |
 
@@ -222,4 +223,21 @@ These replace what sections 2 to 7 say where they differ.
 - **iPad:** the open layout with Quiet's own rail.
 - **Upstream's orange is Quiet's blue** while Quiet is on, warnings included. Chart and avatar palettes keep theirs, and the full UI keeps its own accent.
 - **Approvals** offer Allow (once) and Don't allow. Wider permissions stay in the full UI.
-- The screenshots in `docs/quiet/screens/` show sample chats from a debug-only launch argument, not real data.
+
+## 10. Decided during Phase 2
+
+These replace what the sections above say where they differ. The rule for all of it: no change to Hermes or the
+notifier plugin, so both can be updated freely. `HOST_CONTRACT.md` has the routes.
+
+- **Suggested replies** are dashed buttons inside the agent's last bubble, as in Muse. A tap sends, a long press puts
+  the text in the composer. They follow upstream's own switch, which is off until you turn it on.
+- **Feed and Ideas** are each one daily scheduled job, made only when you ask. This closes gaps 1, 3 and 6. Pulse cards
+  and Inbox reports still join the Feed, and Pulse suggestions join Ideas.
+- **Likes and "Not interested"** are kept in the job's prompt. Inbox reports still have no like (gap 2).
+- **Goals** nests a workstream's checklist. The two jobs behind Feed and Ideas are left out of it.
+- **Spaces** are a list on this device. "Create a space" opens a side chat with the request started.
+- **Artifacts site**: the page list works against samples and tests. It hasn't been read signed in yet.
+
+Upstream tests that fail without any change of ours: five in `GuestAccessTests` use a fixed date and started failing
+on 2026-12-25; `SessionPresentationCacheTests.testAStoreWithTheSameBytesIsntWrittenAgain` fails
+now and then.
