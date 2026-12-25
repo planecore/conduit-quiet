@@ -50,7 +50,7 @@ struct QuietConnectionsForm: View {
     @State private var sideInsets = EdgeInsets()
     @AppStorage(QuietEveryone.key) private var sharesEveryone = false
     @AppStorage(QuietEveryone.totalKey) private var contactTotal = 0
-    @AppStorage(QuietArtifactSite.addressKey) private var siteAddress = QuietArtifactSite.defaultAddress
+    @AppStorage(QuietArtifactSite.addressKey) private var siteAddress = ""
 
     var body: some View {
         Form {
@@ -218,7 +218,9 @@ struct QuietConnectionsForm: View {
             } header: {
                 Text("Artifacts site")
             } footer: {
-                if QuietArtifactSite.url(siteAddress) == nil {
+                if siteAddress.isEmpty {
+                    Text("Add your Artifacts site's address to see its apps in the Library.")
+                } else if QuietArtifactSite.url(siteAddress) == nil {
                     Text("Needs an address that starts with https.")
                 } else {
                     Text("Where the Library's apps come from.")

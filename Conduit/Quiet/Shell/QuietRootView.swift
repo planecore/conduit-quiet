@@ -480,7 +480,8 @@ struct QuietRootView: View {
         case .goals:
             QuietGoalsPage(showsAll: $showsAllGoals, start: { begin($0.starter) }, showChat: showChat)
         case .library:
-            QuietLibraryPage(apps: apps, spaces: spaces, open: { open(.space($0)) }, showChat: showChat)
+            QuietLibraryPage(apps: apps, spaces: spaces, open: { open(.space($0)) }, showChat: showChat,
+                             addSite: { open(.connectors) })
         case .connectors: QuietConnectorsPage()
         case .space(let space): QuietSpacePage(space: space, spaces: spaces, apps: apps)
         }

@@ -18,6 +18,8 @@ struct QuietLibraryPage: View {
     @ObservedObject var spaces: QuietSpaces
     let open: (QuietSpace) -> Void
     let showChat: () -> Void
+    /// Where the site's address is typed in.
+    let addSite: () -> Void
 
     @EnvironmentObject private var appState: AppState
     @Environment(\.quietUsesNavigationTitles) private var usesNavigationTitles
@@ -53,12 +55,14 @@ struct QuietLibraryPage: View {
         .quietNavigationTitle(Text("Library"))
         .readableChatColumn()
         .sheet(isPresented: $apps.asksSignIn) {
-            QuietSiteSignIn(base: apps.base) { cookie in Task { await apps.signedIn(cookie) } }
+            if let base = apps.base {
+                QuietSiteSignIn(base: base) { cookie in Task { await apps.signedIn(cookie) } }
+            }
         }
         .sheet(item: $openedPage) { appState.pageViewer($0) }
         .sheet(isPresented: $showsSite) {
             NavigationStack {
-                QuietSiteWebView(url: apps.base)
+                Group { if let base = apps.base { QuietSiteWebView(url: base) } }
                     .ignoresSafeArea(edges: .bottom)
                     .navigationTitle("Artifacts")
                     .navigationBarTitleDisplayMode(.inline)
@@ -76,6 +80,14 @@ struct QuietLibraryPage: View {
                 switch apps.phase {
                 case .loading: ProgressView()
                 case .ready: ContentUnavailableView("No apps yet", systemImage: "globe")
+                case .noAddress:
+                    ContentUnavailableView {
+                        Label("No Artifacts site yet", systemImage: "globe")
+                    } description: {
+                        Text("Add its address in Connectors, and your apps show up here.")
+                    } actions: {
+                        Button("Add address", action: addSite)
+                    }
                 case .signedOut, .failed:
                     ContentUnavailableView {
                         Label("Couldn't get your apps", systemImage: "globe")

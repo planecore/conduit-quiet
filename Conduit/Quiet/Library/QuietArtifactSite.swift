@@ -18,12 +18,10 @@ struct QuietSiteApp: Codable, Identifiable, Equatable {
 /// everything else stays in the site's own dashboard.
 enum QuietArtifactSite {
     static let addressKey = "quiet.artifacts.address"
-    static let defaultAddress = "https://artifacts.example.com"
 
-    /// The site's address from Settings; anything but https falls back.
-    static func base(_ defaults: UserDefaults = .standard) -> URL {
-        let saved = defaults.string(forKey: addressKey).flatMap(url)
-        return saved ?? URL(string: defaultAddress)!
+    /// The site's address from Settings, https only. None until it's typed in.
+    static func base(_ defaults: UserDefaults = .standard) -> URL? {
+        defaults.string(forKey: addressKey).flatMap(url)
     }
 
     static func url(_ typed: String) -> URL? {
@@ -157,7 +155,7 @@ enum QuietAccessCookie {
 /// The Apps list: what was kept shows at once, then what the site has.
 @MainActor
 final class QuietAppsModel: ObservableObject {
-    enum Phase: Equatable { case loading, ready, signedOut, failed }
+    enum Phase: Equatable { case loading, ready, noAddress, signedOut, failed }
 
     @Published private(set) var apps: [QuietSiteApp] = []
     @Published private(set) var phase = Phase.loading
@@ -172,7 +170,7 @@ final class QuietAppsModel: ObservableObject {
     init() { readKept() }
 
     private func readKept() {
-        guard let data = try? Data(contentsOf: Self.file), let kept = try? JSONDecoder().decode(Kept.self, from: data),
+        guard let base, let data = try? Data(contentsOf: Self.file), let kept = try? JSONDecoder().decode(Kept.self, from: data),
               kept.base == base else { return }
         apps = kept.apps
     }
@@ -193,7 +191,11 @@ final class QuietAppsModel: ObservableObject {
             hasAsked = false
             readKept()
         }
-        let host = base.host ?? ""
+        guard let now else {
+            phase = .noAddress
+            return
+        }
+        let host = now.host ?? ""
         do {
             let read = try await QuietArtifactSite.list(base: now, cookie: QuietAccessCookie.current(host: host))
             guard now == base else { return }
@@ -218,7 +220,7 @@ final class QuietAppsModel: ObservableObject {
     }
 
     func signedIn(_ cookie: String) async {
-        QuietAccessCookie.save(cookie, host: base.host ?? "")
+        QuietAccessCookie.save(cookie, host: base?.host ?? "")
         asksSignIn = false
         await load()
     }

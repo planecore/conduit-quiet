@@ -156,11 +156,13 @@ private struct QuietAppSpace: View {
                     }
                 }
                 .sheet(isPresented: $asksSignIn) {
-                    QuietSiteSignIn(base: apps.base) { cookie in
-                        asksSignIn = false
-                        signedOut = false
-                        visits += 1
-                        Task { await apps.signedIn(cookie) }
+                    if let base = apps.base {
+                        QuietSiteSignIn(base: base) { cookie in
+                            asksSignIn = false
+                            signedOut = false
+                            visits += 1
+                            Task { await apps.signedIn(cookie) }
+                        }
                     }
                 }
         }

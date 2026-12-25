@@ -314,6 +314,17 @@ final class QuietPagesTests: XCTestCase {
                        [QuietAppCovers.fileName(kept) + "-light.jpg"])
     }
 
+    func testThereIsNoSiteUntilItsAddressIsTypedIn() throws {
+        let suite = "QuietPagesTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        XCTAssertNil(QuietArtifactSite.base(defaults))
+        defaults.set("http://a.example.com", forKey: QuietArtifactSite.addressKey)
+        XCTAssertNil(QuietArtifactSite.base(defaults))
+        defaults.set("https://a.example.com", forKey: QuietArtifactSite.addressKey)
+        XCTAssertEqual(QuietArtifactSite.base(defaults)?.absoluteString, "https://a.example.com")
+    }
+
     func testTheSitesAddressMustBeHTTPS() {
         XCTAssertEqual(QuietArtifactSite.url(" https://A.example.com/path?q=1 ")?.absoluteString, "https://a.example.com")
         XCTAssertNil(QuietArtifactSite.url("http://a.example.com"))
