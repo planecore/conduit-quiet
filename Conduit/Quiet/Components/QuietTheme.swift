@@ -1,0 +1,51 @@
+import SwiftUI
+
+/// Quiet's colors, spacing and motion. Upstream's `Theme.swift` keeps its
+/// own; the few upstream views Quiet shows get the accent and the flat
+/// background through the hooks listed in docs/quiet/UPSTREAM_TOUCHES.md.
+enum QuietTheme {
+    static let background = Color("Quiet/background")
+    static let agentBubble = Color("Quiet/surfaceAgentBubble")
+    static let userBubble = Color("Quiet/surfaceUserBubble")
+    static let selection = Color("Quiet/selection")
+    static let separator = Color("Quiet/separator")
+    static let textPrimary = Color("Quiet/textPrimary")
+    static let textSecondary = Color("Quiet/textSecondary")
+    static let accent = Color("Quiet/accent")
+    static let positive = Color("Quiet/positive")
+    static let warmCard = Color("Quiet/warmCard")
+
+    /// The accent handed to upstream's views, whatever Settings holds. The
+    /// saved choice is never written, so the full UI keeps it.
+    static let conduitAccent: ConduitAccent = CustomAccentColor(hex: "#2962CD").map(ConduitAccent.custom)
+        ?? .preset(.blue)
+
+    static let bubbleRadius: CGFloat = 26
+    /// Bubbles and the composer sit this far in from the content's edges.
+    static let chatMargin: CGFloat = 16
+    static let pageMargin: CGFloat = 20
+
+    static let controlDiameter: CGFloat = 48
+    static let controlGap: CGFloat = 12
+
+    static let motion: Animation = .smooth(duration: 0.35)
+
+    /// `motion`, or a plain short fade when Reduce Motion is on.
+    static func motion(reduceMotion: Bool) -> Animation {
+        reduceMotion ? .easeInOut(duration: 0.2) : motion
+    }
+}
+
+extension View {
+    /// Floating chrome only: rail buttons, the tab capsule, the composer,
+    /// the drawer's bottom bar and the name pill. Content stays flat.
+    @ViewBuilder
+    func quietGlass(in shape: some Shape, interactive: Bool = true) -> some View {
+        if #available(iOS 26, *) {
+            glassEffect(interactive ? .regular.interactive() : .regular, in: shape)
+        } else {
+            background(QuietTheme.background, in: shape)
+                .overlay { shape.stroke(QuietTheme.separator, lineWidth: 1) }
+        }
+    }
+}

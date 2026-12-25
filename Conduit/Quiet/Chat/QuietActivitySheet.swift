@@ -1,0 +1,202 @@
+import SwiftUI
+
+/// What the agent is doing, did and will do, and what it needs an answer to.
+struct QuietActivitySheet: View {
+    @EnvironmentObject private var appState: AppState
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
+
+    var body: some View {
+        let activity = appState.quietActivity
+        NavigationStack {
+            List {
+                needsYou(activity)
+                now(activity)
+                if !activity.next.isEmpty {
+                    section("Next") { ForEach(activity.next) { row($0) } }
+                }
+                if !activity.done.isEmpty {
+                    section("Done") { ForEach(activity.done) { row($0) } }
+                }
+                quietDocks
+            }
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+            .background(QuietTheme.background)
+            .overlay {
+                if activity.isEmpty {
+                    ContentUnavailableView("Nothing going on", systemImage: "checklist")
+                }
+            }
+            .navigationTitle("Activity")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
+        }
+        .foregroundStyle(QuietTheme.textPrimary)
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+        .task { await appState.loadCronJobs() }
+        .task { await appState.refreshNeedsYou() }
+        .task { await appState.refreshBotWork(profile: appState.activeProfile) }
+    }
+
+    // MARK: Sections
+
+    @ViewBuilder
+    private func needsYou(_ activity: QuietActivity) -> some View {
+        if !activity.approvals.isEmpty || !activity.waits.isEmpty {
+            section("Needs you") {
+                ForEach(activity.approvals) { QuietApprovalRow(approval: $0) }
+                ForEach(activity.waits) { wait in
+                    Button {
+                        dismiss()
+                        appState.openNeedsYou(wait)
+                    } label: {
+                        rowLabel(
+                            title: wait.title.isEmpty ? wait.kindLine : wait.title,
+                            detail: wait.summaryLine.isEmpty ? wait.kindLine : wait.summaryLine,
+                            opens: true
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func now(_ activity: QuietActivity) -> some View {
+        if activity.chatIsWorking || !activity.now.isEmpty {
+            section("Now") {
+                if activity.chatIsWorking {
+                    HStack {
+                        Text("Answering you")
+                        Spacer()
+                        Button("Stop") { Task { await appState.cancelCurrent() } }
+                            .buttonStyle(.bordered)
+                    }
+                }
+                ForEach(activity.now) { row($0) }
+            }
+        }
+    }
+
+    /// Two things that must stay in reach though Quiet has no docks: taking
+    /// a computer back, and messages still waiting their turn. Each draws
+    /// nothing while it has nothing to show.
+    @ViewBuilder
+    private var quietDocks: some View {
+        VStack(spacing: 0) {
+            ChatPcControlDock(
+                appState: appState,
+                openChatID: appState.activeSessionId,
+                isBusy: appState.isBusy,
+                isShowing: scenePhase == .active
+            )
+            AuthorityQueueDock(
+                store: appState.authorityQueue,
+                appState: appState,
+                openChatID: appState.activeSessionId
+            )
+        }
+        .listRowSeparator(.hidden)
+        .listRowBackground(Color.clear)
+        .listRowInsets(EdgeInsets())
+    }
+
+    // MARK: Rows
+
+    private func section(_ title: LocalizedStringKey, @ViewBuilder content: () -> some View) -> some View {
+        Section {
+            content()
+                .listRowBackground(Color.clear)
+                .listRowSeparatorTint(QuietTheme.separator)
+        } header: {
+            Text(title)
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(QuietTheme.textSecondary)
+        }
+    }
+
+    @ViewBuilder
+    private func row(_ row: QuietActivity.Row) -> some View {
+        if let chatID = row.chatID {
+            Button {
+                dismiss()
+                appState.requestOpenSession(chatID)
+            } label: { rowLabel(title: row.title, detail: row.detail, opens: true) }
+        } else {
+            rowLabel(title: row.title, detail: row.detail, opens: false)
+        }
+    }
+
+    private func rowLabel(title: String, detail: String?, opens: Bool) -> some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: title).font(.body)
+                if let detail, !detail.isEmpty {
+                    Text(verbatim: detail)
+                        .font(.subheadline)
+                        .foregroundStyle(QuietTheme.textSecondary)
+                        .lineLimit(2)
+                }
+            }
+            Spacer(minLength: 0)
+            if opens {
+                Image(systemName: "chevron.forward")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(QuietTheme.textSecondary)
+                    .accessibilityHidden(true)
+            }
+        }
+        .frame(minHeight: 44)
+        .contentShape(Rectangle())
+    }
+}
+
+/// One thing to allow or not, answered where it is read.
+struct QuietApprovalRow: View {
+    let approval: QuietActivity.Approval
+
+    @EnvironmentObject private var appState: AppState
+    @State private var isSending = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(verbatim: approval.title).font(.body)
+            if !approval.command.isEmpty {
+                ScrollView {
+                    Text(verbatim: approval.command)
+                        .font(.footnote.monospaced())
+                        .foregroundStyle(QuietTheme.textSecondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .textSelection(.enabled)
+                }
+                .frame(maxHeight: 160)
+                .fixedSize(horizontal: false, vertical: true)
+            }
+            HStack(spacing: 10) {
+                if approval.canAllow {
+                    Button("Allow") { answer(allow: true) }.buttonStyle(.borderedProminent)
+                }
+                if approval.canDeny {
+                    Button("Don't allow") { answer(allow: false) }.buttonStyle(.bordered)
+                }
+                if isSending || approval.isSending { ProgressView().controlSize(.small) }
+            }
+            .disabled(isSending || approval.isSending)
+        }
+        .padding(.vertical, 6)
+    }
+
+    private func answer(allow: Bool) {
+        isSending = true
+        Task {
+            await appState.quietAnswer(approval, allow: allow)
+            isSending = false
+        }
+    }
+}

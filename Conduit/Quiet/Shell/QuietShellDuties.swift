@@ -1,0 +1,81 @@
+import SwiftUI
+
+/// What upstream expects of whichever shell is up: telling AppState when the
+/// chat is covered, showing the chat when something opens one, and taking
+/// the requests its services send to the interface.
+struct QuietShellDuties: ViewModifier {
+    let chatIsVisible: Bool
+    let showChat: () -> Void
+    let openSettings: (ConduitAppLink.SettingsLink) -> Void
+    let openHome: (QuietDestination) -> Void
+
+    @EnvironmentObject private var appState: AppState
+
+    func body(content: Content) -> some View {
+        content
+            .background { HermesInboxReader() }
+            .modifier(QuietPreferenceSync())
+            // `showSidebar` is upstream's word for "the chat is covered":
+            // live rows stop redrawing and nothing in it counts as read.
+            .onChange(of: chatIsVisible, initial: true) { _, visible in
+                if !visible, appState.mainWindowOpensChat {
+                    appState.mainWindowOpensChat = false
+                    showChat()
+                    return
+                }
+                if appState.showSidebar == visible { appState.showSidebar = !visible }
+            }
+            .onChange(of: appState.showSidebar) { _, covered in
+                if !covered, !chatIsVisible {
+                    // A call's own screen covers the chat already.
+                    if appState.isVoiceCallScreenPresented {
+                        appState.showSidebar = true
+                    } else {
+                        showChat()
+                    }
+                } else if covered, chatIsVisible {
+                    // An open that failed asks for the list. The chat that
+                    // was open is still the one to show.
+                    appState.showSidebar = false
+                }
+            }
+            .onChange(of: appState.botsListNotice) { _, notice in
+                // Upstream says this on a list Quiet doesn't have.
+                guard let notice, !notice.isEmpty else { return }
+                appState.botsListNotice = nil
+                appState.showNotice(notice, systemImage: "exclamationmark.circle")
+            }
+            .onChange(of: appState.isModalSheetPresented) { _, presented in
+                if !presented { appState.clearShownChatNotifications() }
+            }
+            .onChange(of: appState.activeRoomSurface?.room.roomID) { _, room in
+                if room != nil, !chatIsVisible, !appState.isVoiceCallScreenPresented { showChat() }
+            }
+            .onChange(of: appState.settingsLinkRequest) { _, link in
+                guard let link else { return }
+                appState.settingsLinkRequest = nil
+                if !appState.isModalSheetPresented { openSettings(link) }
+            }
+            .onChange(of: appState.pulseOpenRequest, initial: true) { _, request in
+                guard request != nil else { return }
+                appState.pulseOpenRequest = nil
+                if !appState.isModalSheetPresented { openHome(.feed) }
+            }
+            .onChange(of: appState.kanbanTaskOpenRequest) { _, request in
+                // Quiet has no board to open it on.
+                if request != nil { appState.kanbanTaskOpenRequest = nil }
+            }
+            .onReceive(KeyboardCommands.tabRequests) { tab in
+                switch tab {
+                case .settings: openSettings(.appearance)
+                case .pulse, .inbox: openHome(.feed)
+                case .tasks: openHome(.goals)
+                default: showChat()
+                }
+            }
+            .onDisappear {
+                appState.showSidebar = false
+                appState.chatShownBesideList = false
+            }
+    }
+}

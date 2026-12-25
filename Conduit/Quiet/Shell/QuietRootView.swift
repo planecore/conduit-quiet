@@ -1,0 +1,343 @@
+import SwiftUI
+
+/// The calm shell: sidebar, content and rail. It stands where upstream's
+/// V2Shell does and takes over what that shell does for AppState.
+struct QuietRootView: View {
+    @EnvironmentObject private var appState: AppState
+    @StateObject private var model = QuietShellModel()
+
+    @State private var destination = QuietDestination.chat
+    @State private var drawerIsOpen = false
+    /// How far the drawer is out while a finger moves it.
+    @State private var drawerDrag: CGFloat?
+    @State private var sheet: Sheet?
+    @State private var chatPendingDeletion: SessionSummary?
+    /// The launch has settled on a chat, or the person picked something.
+    @State private var hasLanded = false
+    @SceneStorage("quiet.sidebarIsHidden") private var sidebarIsHidden = false
+
+    @Environment(\.layoutDirection) private var layoutDirection
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var colorScheme
+
+    private enum Sheet: Identifiable {
+        case activity, search, settings
+        case upstreamSettings(ConduitAppLink.SettingsLink)
+
+        var id: String {
+            switch self {
+            case .activity: "activity"
+            case .search: "search"
+            case .settings: "settings"
+            case .upstreamSettings(let link): "upstream-\(link)"
+            }
+        }
+    }
+
+    private var motion: Animation { QuietTheme.motion(reduceMotion: reduceMotion) }
+
+    /// Nothing covers the open chat.
+    private var chatIsVisible: Bool { destination == .chat && !drawerIsOpen }
+
+    var body: some View {
+        GeometryReader { proxy in
+            let layout = QuietLayout(
+                size: proxy.size,
+                insets: proxy.safeAreaInsets,
+                isPhone: UIDevice.current.userInterfaceIdiom == .phone
+            )
+            NavigationStack {
+                columns(layout, window: proxy)
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbarBackground(.hidden, for: .navigationBar)
+                    .toolbar(layout.strip == nil ? .hidden : .visible, for: .navigationBar)
+                    .toolbar { stripButtons(layout) }
+            }
+            .overlay(alignment: .topTrailing) {
+                if layout.strip == nil {
+                    railButtons(layout)
+                        .padding(.top, 12)
+                        .padding(.trailing, layout.railTrailing)
+                }
+            }
+            .overlay(alignment: .bottomTrailing) { tabRail(layout, proxy: proxy) }
+            .onChange(of: layout.isOpen) { _, isOpen in
+                if isOpen { closeDrawer() }
+            }
+        }
+        .background(QuietTheme.background.ignoresSafeArea())
+        .tint(QuietTheme.accent)
+        .modifier(QuietShellDuties(
+            chatIsVisible: chatIsVisible,
+            showChat: showChat,
+            openSettings: { sheet = .upstreamSettings($0) },
+            openHome: { open($0) }
+        ))
+        .task(id: LaunchKey(bot: appState.quietMainBot?.name, phase: appState.botModePhase == .gatewayUnsupported)) {
+            landOnMainChat()
+        }
+        .onAppear { model.follow(appState) }
+        .sheet(item: $sheet) { sheet in
+            switch sheet {
+            case .activity: QuietActivitySheet()
+            case .search: QuietSearchSheet(chats: model.sidebar.sideChats, open: openChat)
+            case .settings: QuietSettingsSheet()
+            case .upstreamSettings(let link): QuietUpstreamSettings(link: link)
+            }
+        }
+        .confirmationDialog(
+            "Delete this chat?",
+            isPresented: Binding(get: { chatPendingDeletion != nil }, set: { if !$0 { chatPendingDeletion = nil } }),
+            titleVisibility: .visible,
+            presenting: chatPendingDeletion
+        ) { chat in
+            Button("Delete", role: .destructive) {
+                Task { _ = await appState.deleteSession(chat) }
+            }
+        } message: { chat in
+            Text(verbatim: chat.title)
+        }
+    }
+
+    // MARK: Columns
+
+    private func columns(_ layout: QuietLayout, window: GeometryProxy) -> some View {
+        let offset = layout.isOpen ? 0 : drawerDrag ?? (drawerIsOpen ? layout.drawerWidth : 0)
+        let progress = layout.isOpen ? 0 : offset / layout.drawerWidth
+        let showsSidebar = layout.isOpen && !sidebarIsHidden
+        return ZStack(alignment: .leading) {
+            if !layout.isOpen {
+                sidebar(isShown: drawerIsOpen || drawerDrag != nil)
+                    .frame(width: layout.drawerWidth)
+                    .accessibilityHidden(!drawerIsOpen)
+            }
+            HStack(spacing: 0) {
+                if showsSidebar {
+                    sidebar(isShown: true)
+                        .frame(width: layout.sidebarWidth)
+                        .transition(.move(edge: .leading).combined(with: .opacity))
+                }
+                // The same view in every pose, so folding keeps the chat,
+                // its draft and its scroll position.
+                page
+                    .safeAreaPadding(.trailing, layout.railInset)
+                    .environment(\.windowSideInsets, WindowSideInsets(
+                        leading: showsSidebar ? 0 : window.safeAreaInsets.leading,
+                        trailing: window.safeAreaInsets.trailing + layout.railInset
+                    ))
+                    .environment(\.v2Shell, V2ShellContext(values: .init(
+                        isTabActive: chatIsVisible,
+                        hasStatusStrip: layout.strip != nil,
+                        statusStripIsTrailing: layout.strip?.edge == .trailing
+                    )))
+            }
+            .background { cardBackground(progress: progress) }
+            .overlay { dim(progress: progress, layout: layout) }
+            .accessibilityHidden(drawerIsOpen)
+            .modifier(QuietSlide(x: offset * (layoutDirection == .rightToLeft ? -1 : 1)).ignoredByLayout())
+        }
+        .gesture(QuietEdgePan(
+            isRightToLeft: layoutDirection == .rightToLeft,
+            isEnabled: !layout.isOpen && !drawerIsOpen,
+            onChange: { edgePan($0, width: layout.drawerWidth) }
+        ))
+        .animation(motion, value: sidebarIsHidden)
+    }
+
+    /// The moved content reads as a sheet lying over the drawer: opaque,
+    /// rounded and with the shell's only shadow.
+    private func cardBackground(progress: CGFloat) -> some View {
+        UnevenRoundedRectangle(
+            topLeadingRadius: 28 * min(1, progress),
+            bottomLeadingRadius: 28 * min(1, progress),
+            style: .continuous
+        )
+        .fill(QuietTheme.background)
+        .shadow(color: .black.opacity(progress > 0 ? 0.12 : 0), radius: 18, x: -4)
+        .ignoresSafeArea()
+    }
+
+    @ViewBuilder
+    private func dim(progress: CGFloat, layout: QuietLayout) -> some View {
+        if progress > 0 {
+            UnevenRoundedRectangle(topLeadingRadius: 28, bottomLeadingRadius: 28, style: .continuous)
+                .fill(.black.opacity((colorScheme == .dark ? 0.45 : 0.25) * min(1, progress)))
+                .ignoresSafeArea()
+                .contentShape(Rectangle())
+                .onTapGesture { setDrawer(open: false) }
+                .gesture(closeDrag(width: layout.drawerWidth))
+                .accessibilityHidden(true)
+        }
+    }
+
+    @ViewBuilder
+    private var page: some View {
+        ZStack {
+            // Kept mounted under every other page: its transcript is the
+            // most expensive thing here to build again.
+            QuietChatPage(header: model.header, showActivity: { sheet = .activity })
+                .opacity(destination == .chat ? 1 : 0)
+                .allowsHitTesting(destination == .chat)
+                .accessibilityHidden(destination != .chat)
+            switch destination {
+            case .chat: EmptyView()
+            case .feed: QuietUnavailablePage(title: "Feed", symbol: "newspaper")
+            case .ideas: QuietUnavailablePage(title: "Ideas", symbol: "lightbulb")
+            case .goals: QuietUnavailablePage(title: "Goals", symbol: "checkmark.square")
+            case .library: QuietUnavailablePage(title: "Library", symbol: "books.vertical")
+            case .connectors: QuietUnavailablePage(title: "Connectors", symbol: "powerplug")
+            case .newSpace: QuietUnavailablePage(title: "Spaces", symbol: "plus.square")
+            case .channel(let source):
+                QuietChannelPage(source: source, open: { appState.openListedSession($0) })
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    // MARK: Rail
+
+    /// On a Duo iOS stands toolbar items in the strip beside the clock by
+    /// itself, in both poses.
+    @ToolbarContentBuilder
+    private func stripButtons(_ layout: QuietLayout) -> some ToolbarContent {
+        if layout.strip != nil {
+            ToolbarItem(placement: .topBarTrailing) { sidebarButton(layout) }
+            if #available(iOS 26, *) { ToolbarSpacer(.fixed, placement: .topBarTrailing) }
+            if destination == .chat {
+                ToolbarItem(placement: .topBarTrailing) { QuietActivityButton { sheet = .activity } }
+                if #available(iOS 26, *) { ToolbarSpacer(.fixed, placement: .topBarTrailing) }
+                ToolbarItem(placement: .topBarTrailing) {
+                    V2VoiceButton(context: .conversation, style: .toolbar)
+                }
+            }
+        }
+    }
+
+    private func railButtons(_ layout: QuietLayout) -> some View {
+        VStack(spacing: QuietTheme.controlGap) {
+            QuietRailCircle { sidebarButton(layout) }
+            if destination == .chat {
+                QuietRailCircle { QuietActivityButton { sheet = .activity } }
+                QuietRailCircle { V2VoiceButton(context: .conversation, style: .capsule) }
+            }
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func sidebarButton(_ layout: QuietLayout) -> some View {
+        QuietSidebarButton(
+            isUnread: model.sidebar.hasUnread,
+            isShown: layout.isOpen ? !sidebarIsHidden : drawerIsOpen
+        ) {
+            if layout.isOpen {
+                sidebarIsHidden.toggle()
+            } else {
+                setDrawer(open: !drawerIsOpen)
+            }
+        }
+    }
+
+    private func tabRail(_ layout: QuietLayout, proxy: GeometryProxy) -> some View {
+        QuietTabRail(selected: destination.tab) { tab in
+            if tab == .chat { openMainChat() } else { open(QuietDestination(tab)) }
+        }
+        // Down to the composer's foot, past the home indicator's margin.
+        .padding(.bottom, QuietComposerMetrics.bottomMargin(safeArea: proxy.safeAreaInsets.bottom))
+        .padding(.trailing, layout.railTrailing)
+        .ignoresSafeArea()
+    }
+
+    // MARK: Drawer
+
+    private func setDrawer(open: Bool) {
+        withAnimation(motion) {
+            drawerIsOpen = open
+            drawerDrag = nil
+        }
+    }
+
+    private func closeDrawer() {
+        drawerIsOpen = false
+        drawerDrag = nil
+    }
+
+    private func edgePan(_ phase: QuietEdgePan.Phase, width: CGFloat) {
+        switch phase {
+        case .moved(let distance): drawerDrag = min(width, max(0, distance))
+        case .ended(let distance, let velocity):
+            setDrawer(open: velocity > 300 || (velocity > -300 && distance > width / 2))
+        }
+    }
+
+    private func closeDrag(width: CGFloat) -> some Gesture {
+        let sign: CGFloat = layoutDirection == .rightToLeft ? -1 : 1
+        return DragGesture(minimumDistance: 10)
+            .onChanged { drawerDrag = min(width, max(0, width + $0.translation.width * sign)) }
+            .onEnded { value in
+                setDrawer(open: width + value.predictedEndTranslation.width * sign > width / 2)
+            }
+    }
+
+    // MARK: Going places
+
+    private func open(_ next: QuietDestination) {
+        hasLanded = true
+        withAnimation(motion) {
+            destination = next
+            drawerIsOpen = false
+            drawerDrag = nil
+        }
+    }
+
+    private func showChat() { open(.chat) }
+
+    private func openMainChat() {
+        open(.chat)
+        appState.openQuietMainChat()
+    }
+
+    private func openChat(_ id: String) {
+        open(.chat)
+        if let session = appState.quietListedSession(id) {
+            appState.openListedSession(session)
+        } else {
+            appState.requestOpenSession(id)
+        }
+    }
+
+    private struct LaunchKey: Equatable {
+        let bot: String?
+        let phase: Bool
+    }
+
+    /// A launch opens on the main chat, unless a notification, a link or a
+    /// call already has somewhere to go.
+    private func landOnMainChat() {
+        guard !hasLanded, appState.quietMainBot != nil || appState.botModePhase == .gatewayUnsupported else { return }
+        hasLanded = true
+        guard !appState.hasPendingExplicitNavigation, !appState.isOpeningNotificationSession,
+              !appState.isVoiceCallScreenPresented else { return }
+        appState.openQuietMainChat()
+    }
+
+    private func sidebar(isShown: Bool) -> some View {
+        QuietSidebar(
+            content: model.sidebar,
+            destination: destination,
+            isShown: isShown,
+            actions: .init(
+                open: open,
+                openMainChat: openMainChat,
+                openChat: openChat,
+                togglePin: { id in appState.quietListedSession(id).map(appState.toggleSessionPinned) },
+                delete: { id in chatPendingDeletion = appState.quietListedSession(id) },
+                settings: { sheet = .settings },
+                search: { sheet = .search },
+                compose: {
+                    open(.chat)
+                    appState.startNewChat()
+                }
+            )
+        )
+    }
+}

@@ -1,0 +1,97 @@
+import SwiftUI
+
+/// How the window splits: three columns on a Duo's open screen and an iPad,
+/// content plus a drawer on a cover screen and a regular iPhone.
+struct QuietLayout: Equatable {
+    /// The sidebar stands beside the content instead of in a drawer.
+    let isOpen: Bool
+    /// A Duo's strip beside the clock, where the rail stands. Nil elsewhere,
+    /// and the rail takes a column of its own.
+    let strip: V2StatusStrip?
+    let width: CGFloat
+
+    static let openMinimumWidth: CGFloat = 700
+    static let openMinimumHeight: CGFloat = 500
+    static let railMargin: CGFloat = 12
+
+    init(size: CGSize, insets: EdgeInsets, isPhone: Bool) {
+        strip = V2StatusStrip(insets: insets, isPhone: isPhone)
+        width = size.width + insets.leading + insets.trailing
+        let height = size.height + insets.top + insets.bottom
+        isOpen = width >= Self.openMinimumWidth && height >= Self.openMinimumHeight
+    }
+
+    /// The room the rail keeps clear at the content's trailing edge. The
+    /// strip is already outside the safe area.
+    var railInset: CGFloat {
+        strip == nil ? QuietTheme.controlDiameter + Self.railMargin : 0
+    }
+
+    var railTrailing: CGFloat {
+        strip.map { $0.columnOuterMargin } ?? Self.railMargin
+    }
+
+    var drawerWidth: CGFloat { min(360, (width * 0.65).rounded()) }
+
+    var sidebarWidth: CGFloat { min(340, (width * 0.30).rounded()) }
+}
+
+/// Moves the content aside for the drawer without laying it out again: a
+/// plain offset changes the safe area under it, and the transcript reflows.
+struct QuietSlide: GeometryEffect {
+    var x: CGFloat
+
+    var animatableData: CGFloat {
+        get { x }
+        set { x = newValue }
+    }
+
+    func effectValue(size: CGSize) -> ProjectionTransform {
+        ProjectionTransform(CGAffineTransform(translationX: x, y: 0))
+    }
+}
+
+/// The swipe in from the leading edge that opens the drawer. UIKit's own
+/// edge recognizer, so the transcript under it goes on scrolling.
+struct QuietEdgePan: UIGestureRecognizerRepresentable {
+    enum Phase { case moved(CGFloat), ended(CGFloat, velocity: CGFloat) }
+
+    let isRightToLeft: Bool
+    let isEnabled: Bool
+    let onChange: (Phase) -> Void
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        func gestureRecognizer(
+            _ gestureRecognizer: UIGestureRecognizer,
+            shouldBeRequiredToFailBy other: UIGestureRecognizer
+        ) -> Bool {
+            other is UIPanGestureRecognizer
+        }
+    }
+
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
+
+    func makeUIGestureRecognizer(context: Context) -> UIScreenEdgePanGestureRecognizer {
+        let pan = UIScreenEdgePanGestureRecognizer()
+        pan.edges = isRightToLeft ? .right : .left
+        pan.isEnabled = isEnabled
+        pan.delegate = context.coordinator
+        return pan
+    }
+
+    func updateUIGestureRecognizer(_ pan: UIScreenEdgePanGestureRecognizer, context: Context) {
+        pan.edges = isRightToLeft ? .right : .left
+        pan.isEnabled = isEnabled
+    }
+
+    func handleUIGestureRecognizerAction(_ pan: UIScreenEdgePanGestureRecognizer, context: Context) {
+        let sign: CGFloat = isRightToLeft ? -1 : 1
+        let moved = pan.translation(in: pan.view).x * sign
+        switch pan.state {
+        case .began, .changed: onChange(.moved(moved))
+        case .ended: onChange(.ended(moved, velocity: pan.velocity(in: pan.view).x * sign))
+        case .cancelled, .failed: onChange(.ended(0, velocity: 0))
+        default: break
+        }
+    }
+}

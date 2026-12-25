@@ -1,0 +1,145 @@
+import Foundation
+
+/// What the activity sheet lists: what waits on the person, what runs now,
+/// what comes next and what finished. All of it as Hermes reports it.
+struct QuietActivity: Equatable {
+    struct Approval: Identifiable, Equatable {
+        enum Source: Equatable {
+            /// A card in the open chat.
+            case message(id: String, shown: ApprovalActivity)
+            /// A piece of background work's own request.
+            case work(BotWorkItem, BotWorkItem.Approval)
+        }
+        let id: String
+        let title: String
+        let command: String
+        let canAllow: Bool
+        let canDeny: Bool
+        let isSending: Bool
+        let source: Source
+    }
+
+    struct Row: Identifiable, Equatable {
+        let id: String
+        let title: String
+        var detail: String?
+        /// The chat this row opens; nil when there is none.
+        var chatID: String?
+    }
+
+    var approvals: [Approval] = []
+    var waits: [NeedsYouItem] = []
+    var chatIsWorking = false
+    var now: [Row] = []
+    var next: [Row] = []
+    var done: [Row] = []
+
+    var isEmpty: Bool {
+        approvals.isEmpty && waits.isEmpty && !chatIsWorking && now.isEmpty && next.isEmpty && done.isEmpty
+    }
+
+    static let nextLimit = 5
+    static let doneLimit = 5
+
+    // MARK: Adapters
+
+    static func approvals(messages: [ChatMessage], work: [BotWorkItem]) -> [Approval] {
+        let inChat = messages.compactMap { message -> Approval? in
+            guard let shown = message.approval,
+                  [.pending, .submitting, .error].contains(shown.status) else { return nil }
+            let choices = shown.choices ?? ["once", "deny"]
+            return Approval(
+                id: shown.requestId ?? message.id,
+                title: ApprovalDisplayText.revealingHidden(HermesApprovalText.description(shown.description)),
+                command: ApprovalDisplayText.revealingHidden(HermesApprovalText.command(shown.command)),
+                canAllow: choices.contains("once"),
+                canDeny: choices.contains("deny"),
+                isSending: shown.status == .submitting,
+                source: .message(id: message.id, shown: shown)
+            )
+        }
+        let listed = Set(inChat.map(\.id))
+        let inWork = work.compactMap { item -> Approval? in
+            guard let asked = item.approval, !item.isClosed, !listed.contains(asked.requestID) else { return nil }
+            return Approval(
+                id: asked.requestID,
+                title: ApprovalDisplayText.revealingHidden(HermesApprovalText.description(asked.description)),
+                command: ApprovalDisplayText.revealingHidden(HermesApprovalText.command(asked.command)),
+                canAllow: asked.isApprovable && item.actions.contains(.approve),
+                canDeny: item.actions.contains(.deny),
+                isSending: false,
+                source: .work(item, asked)
+            )
+        }
+        return inChat + inWork
+    }
+
+    /// The waits no approval above already answers.
+    static func waits(_ waits: [NeedsYouItem], beside approvals: [Approval], openChat: String?) -> [NeedsYouItem] {
+        let answered = Set(approvals.compactMap { approval -> String? in
+            if case .work(let item, _) = approval.source { return item.ref }
+            return nil
+        })
+        let hasChatApproval = approvals.contains { if case .message = $0.source { true } else { false } }
+        return waits.filter { wait in
+            if let ref = wait.work, answered.contains(ref) { return false }
+            if hasChatApproval, wait.kind == .approval, let openChat, wait.sessionIDs.contains(openChat) { return false }
+            return true
+        }
+    }
+
+    static func now(_ work: [BotWorkItem]) -> [Row] {
+        work.filter { $0.isWorking || $0.isHeldUp }.map(row)
+    }
+
+    static func done(_ work: [BotWorkItem]) -> [Row] {
+        work.filter { !$0.isActive || $0.status == "ready" }
+            .sorted { $0.updatedAt > $1.updatedAt }
+            .prefix(doneLimit)
+            .map(row)
+    }
+
+    static func next(_ jobs: [CronJob], after moment: Date) -> [Row] {
+        jobs.compactMap { job -> (Date, CronJob)? in
+            guard job.isActive, let raw = job.nextRunAt, let date = CronScheduleText.parseDate(raw),
+                  date > moment else { return nil }
+            return (date, job)
+        }
+        .sorted { $0.0 < $1.0 }
+        .prefix(nextLimit)
+        .map { Row(id: $0.1.id, title: $0.1.displayName, detail: CronScheduleText.runTimeText($0.0)) }
+    }
+
+    private static func row(_ item: BotWorkItem) -> Row {
+        Row(
+            id: item.ref,
+            title: item.title.isEmpty ? item.goal : item.title,
+            detail: item.doing ?? item.statusText,
+            chatID: item.sessionID.isEmpty ? nil : item.sessionID
+        )
+    }
+}
+
+extension AppState {
+    var quietActivity: QuietActivity {
+        let work = chatBotWork.snapshot(chatBotChatProfile ?? activeProfile)?.items ?? []
+        let approvals = QuietActivity.approvals(messages: messages, work: work)
+        return QuietActivity(
+            approvals: approvals,
+            waits: QuietActivity.waits(quietWaits, beside: approvals, openChat: activeSessionId),
+            chatIsWorking: chatOnScreenIsBusy,
+            now: QuietActivity.now(work),
+            next: QuietActivity.next(cronJobs, after: Date()),
+            done: QuietActivity.done(work)
+        )
+    }
+
+    func quietAnswer(_ approval: QuietActivity.Approval, allow: Bool) async {
+        switch approval.source {
+        case .message(let id, let shown):
+            await respondToApproval(messageId: id, choice: allow ? "once" : "deny", shown: shown)
+        case .work(let item, let asked):
+            await answerWorkstreamApproval(asked, item: item, profile: chatBotChatProfile ?? activeProfile, approve: allow)
+        }
+    }
+}
