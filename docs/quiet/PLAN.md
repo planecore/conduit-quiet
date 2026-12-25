@@ -306,7 +306,13 @@ These replace what the sections above say where they differ.
 - **Face ID or Touch ID** isn't asked for unless it's turned on in Settings. That also takes the cover away from the
   app switcher.
 - **Vibration** only as the agent starts to type its answer.
-- **Ideas** are one list for all the agents. Starting one that names another agent moves to that agent.
+- **Feed and Ideas** are one list each for all the agents. Starting an idea that names another agent moves to that
+  agent. Lists from when each agent had its own are gathered into one.
+- **Feed items have pictures**: the one the agent names, else the one the linked page names for itself
+  (`HOST_CONTRACT.md`).
+- **Upkeep jobs stay out of the way.** A job that runs more than once an hour, or runs a script with no agent, isn't in
+  Goals nor in the activity's Next. It's under Background, folded, at the end of the activity sheet. A job's menu moves
+  it from one to the other, on this device.
 - **MCP servers** are one list for all the agents, with a switch for each and one for all (`Conduit/Quiet/Servers/`).
   Skills, tools and plugins open upstream's page, for the agent in use.
 - **The browser's password** is asked once in the app and kept in the Keychain.
@@ -316,6 +322,8 @@ These replace what the sections above say where they differ.
 - **The browser's buttons float** over the page and go after a few seconds; a tap anywhere brings them back. While in
   control that tap also reaches the page, so a button that has just appeared doesn't take presses for a moment. With
   VoiceOver or Switch Control they stay. A Duo keeps the clock and the way out in the strip at its side.
+- **The browser can be opened only while the agent works in it**, since Hermes closes the page when the turn ends. A
+  full screen that is open closes then by itself, or on Hand back if you're in control.
 - **Activity** opens from the agent's picture only; the chat's toolbar has no button for it.
 - **The keyboard opens by itself** on a text field, and has a button for the pages that can't tell.
 - **Release builds compile file by file.** `PERFORMANCE.md` has the times.

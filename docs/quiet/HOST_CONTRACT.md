@@ -14,9 +14,11 @@ Each page is one ordinary Hermes scheduled job, created only when you tap Genera
 
 - Created, edited and run through the dashboard's own routes (`/api/cron/jobs`, `/pause`, `/trigger`), as upstream
   does. The job is found by its name.
-- The Feed's job belongs to the agent in use. **Ideas has one job for all the agents**, in Hermes' first profile or
-  whichever already has one. Its prompt lists the agents, and each idea can name the one to do it. Extra `Quiet Ideas`
-  jobs from when each agent had its own are paused, not deleted.
+- **Each is one job for all the agents**, in Hermes' first profile: on a host with several, Hermes lets only that one
+  search the others' chats. The prompt lists the agents, asks for a look at each one's recent chats with
+  `session_search` and its `profile`, and an idea can name the agent to do it.
+- Jobs from when each agent had its own are gathered into that one, with what they asked for, liked, turned down and
+  wrote. Then they are paused, not deleted. A list you paused yourself stays paused.
 - `/trigger` can hold its answer until the run is over, so Quiet looks for the run meanwhile and takes a timeout as
   started. Only a refusal is shown.
 - Their finished runs don't notify: Quiet turns that off once for each job, where the plugin offers the choice.
@@ -24,17 +26,22 @@ Each page is one ordinary Hermes scheduled job, created only when you tap Genera
 - What you asked for, liked, turned down and accepted is kept in the job's prompt, so it follows you to another
   device and the next run reads it.
 - Deleting the job, in the full UI or in Hermes, returns the page to its first state.
-- Both are left out of Goals and of the activity sheet's Next.
+- Both are left out of Goals and of the activity sheet.
 
 The prompt asks for one fenced JSON block as the whole answer:
 
-    Feed:  {"items": [{"emoji": "🎾", "title": "…", "body": "Markdown", "why": "…",
+    Feed:  {"items": [{"emoji": "🎾", "title": "…", "body": "Markdown", "why": "…", "image": "https://…",
                        "card": {"title": "…", "rows": [{"label": "…", "text": "…"}]}}]}
     Ideas: {"items": [{"emoji": "🎁", "title": "…", "body": "…", "theme": "Home", "start": "…",
                        "agent": "profile"}]}
 
 `title` is required; the rest may be missing. `Conduit/Quiet/Feed/QuietDigest.swift` is the exact shape, and
 `QuietDigestReader` skips anything it can't read rather than guessing.
+
+**Pictures.** `image` is a picture the agent saw on the page it read. Without one, the iPhone reads the head of the first
+page the item links and takes the picture that page names for links to it (`og:image`). Both are loaded by the iPhone
+itself, only over https and only from the open web, never from an address on your own network or tailnet, and without
+cookies. An item with no picture shows none.
 
 Pulse cards and Inbox reports join the Feed, and open Pulse suggestions join Ideas, through the clients upstream has.
 
@@ -99,6 +106,11 @@ the folder has a public copy, `planecore/quiet_browser`, and "Fit to screen" ins
 has to be pushed there too. An older Hermes takes a new plugin's routes in at its next start only, and the app says so.
 
 noVNC's own toolbar is hidden. Keys go to its hidden text field, one at a time.
+
+**Several agents at once** share the server's one screen: Camofox opens every window there, and the app shows whichever
+is on top. Take over acts on that window, which can be another agent's. Closing and hiding follow the turn of the chat
+on screen only. Camofox 1.19 can bring one user's window to the front (`POST /sessions/<user>/front`); the plugin doesn't
+use it yet. Read in Camofox's source, not tried with two agents.
 
 Hermes does not pause while someone is in control; Camofox has no lock to take. Hermes' `vnc_url` is not used: it is
 an address on the host, which a phone can't open.

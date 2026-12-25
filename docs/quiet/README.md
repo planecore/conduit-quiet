@@ -35,6 +35,36 @@ The first build registers the bundle ids, App Groups and the phone with your tea
 until you accept Apple's latest agreement at developer.apple.com/account. A clean Release build takes about 6 minutes on
 an M3 Pro; use the same folder again and it's shorter.
 
+## Notifications: your own relay
+
+Apple delivers a push only from a relay that holds a key of the team that signed the app. The relay is upstream's, in
+`relay/` of `kaishi00/hermes-conduit-notifier`, unchanged.
+
+1. At developer.apple.com, Keys: make a key with Apple Push Notifications service, for Sandbox & Production. Its `.p8`
+   file downloads once. It never goes in this repository.
+2. On the server, in the notifier's `relay/deploy`:
+
+       cp .env.example .env     # PUBLIC_URL, APNS_KEY_ID, APNS_TEAM_ID, APNS_TOPIC=<QUIET_BUNDLE_ID>
+       mkdir -p data secrets    # the key goes to secrets/apns-production.p8
+       sudo chown -R 1000:1000 data secrets
+       docker network create pangolin
+
+3. A build Xcode installed has a token of Apple's development server, and the relay sends to the production one unless
+   told. Beside `compose.yaml`, in `compose.override.yaml`:
+
+       services:
+         conduit-push:
+           environment:
+             APNS_ORIGIN: https://api.sandbox.push.apple.com
+           ports:
+             - "127.0.0.1:9120:9120"
+
+   Leave `APNS_ORIGIN` out for a build from TestFlight, with `QUIET_PUSH_ENVIRONMENT = production`.
+4. `docker compose up -d --build`, with https in front of port 9120. The iPhone and Hermes both have to reach it.
+5. In the app: Settings, Notifications, the relay's address, Save, then turn them on.
+
+The relay started here with that setting and a throwaway key. No push has been sent through it.
+
 ## Bring in upstream's updates
 
     scripts/quiet-sync-upstream.sh --check   # what a merge would do; changes nothing
@@ -72,6 +102,7 @@ More arguments choose what it shows:
 | `-QUIET_UI_TEST_PLACE feed` | A page: `chat`, `feed`, `ideas`, `goals`, `library`, `connectors`, `space` |
 | `-QUIET_UI_TEST_STEPS` | Folded steps, reviews, a work and its result, a second agent |
 | `-QUIET_UI_TEST_WORKING`, `-QUIET_UI_TEST_QUESTION` | A reply under way; a question with choices |
+| `-QUIET_UI_TEST_WORKING -QUIET_UI_TEST_ENDS` | That reply, over after 25 seconds |
 | `-QUIET_UI_TEST_BROWSER`, `-QUIET_UI_TEST_BRIDGES` | The browser card; a host that serves every bridge |
 | `-QUIET_UI_TEST_DRAWER 1` | Opens and closes the sidebar by itself and logs how late its frames were |
 | `-QUIET_UI_TEST_PICTURE` | The agent with a see-through picture |
