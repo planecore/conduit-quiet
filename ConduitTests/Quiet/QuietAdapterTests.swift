@@ -89,6 +89,11 @@ final class QuietAdapterTests: XCTestCase {
         XCTAssertTrue(phone.usesTabBar, "a regular iPhone gets the system's tab bar")
         XCTAssertEqual(phone.railInset, 0)
         XCTAssertFalse(cover.usesTabBar)
+        XCTAssertTrue(cover.isDuo)
+        XCTAssertTrue(
+            QuietLayout(size: CGSize(width: 466, height: 644), insets: EdgeInsets(), isPhone: true, isFoldable: true).isDuo,
+            "a Duo keeps its shell while its strip is away"
+        )
 
         let sideways = QuietLayout(size: CGSize(width: 750, height: 382),
                                    insets: EdgeInsets(top: 0, leading: 62, bottom: 20, trailing: 62), isPhone: true)
@@ -98,6 +103,7 @@ final class QuietAdapterTests: XCTestCase {
                               insets: EdgeInsets(top: 24, leading: 0, bottom: 20, trailing: 0), isPhone: false)
         XCTAssertTrue(pad.isOpen)
         XCTAssertFalse(pad.usesTabBar)
+        XCTAssertFalse(pad.isDuo)
         XCTAssertEqual(pad.railInset, 60)
     }
 

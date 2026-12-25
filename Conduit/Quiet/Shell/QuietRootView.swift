@@ -16,6 +16,7 @@ struct QuietRootView: View {
     @State private var chatPendingDeletion: SessionSummary?
     /// The launch has settled on a chat, or the person picked something.
     @State private var hasLanded = false
+    @State private var isFoldable = false
     @SceneStorage("quiet.sidebarIsHidden") private var sidebarIsHidden = false
 
     @Environment(\.layoutDirection) private var layoutDirection
@@ -47,7 +48,8 @@ struct QuietRootView: View {
             let layout = QuietLayout(
                 size: proxy.size,
                 insets: proxy.safeAreaInsets,
-                isPhone: UIDevice.current.userInterfaceIdiom == .phone
+                isPhone: UIDevice.current.userInterfaceIdiom == .phone,
+                isFoldable: isFoldable
             )
             Group {
                 if layout.usesTabBar {
@@ -57,30 +59,36 @@ struct QuietRootView: View {
                         drawerStack(layout, window: proxy) { columns(layout, window: proxy) }
                             .navigationBarTitleDisplayMode(.inline)
                             .toolbarBackground(.hidden, for: .navigationBar)
-                            .toolbar(layout.strip == nil ? .hidden : .visible, for: .navigationBar)
+                            .toolbar(layout.isDuo ? .visible : .hidden, for: .navigationBar)
                             .toolbar { stripButtons(layout) }
                     }
                 }
             }
             .tint(QuietTheme.textPrimary)
             .overlay(alignment: .topTrailing) {
-                if layout.strip == nil, !layout.usesTabBar {
+                if !layout.isDuo, !layout.usesTabBar {
                     railButtons(layout)
                         .padding(.top, 12)
                         .padding(.trailing, layout.railTrailing)
                 }
             }
-            // Against the screen itself: the strip is outside the safe area.
+            // Against the screen itself, down in the home indicator's margin.
             .overlay {
-                if !layout.usesTabBar {
+                if !layout.isDuo, !layout.usesTabBar {
                     Color.clear
                         .overlay(alignment: .bottomTrailing) { tabRail(layout, proxy: proxy) }
                         .ignoresSafeArea()
                 }
             }
+            .onChange(of: layout.strip != nil, initial: true) { _, hasStrip in
+                if hasStrip { isFoldable = true }
+            }
             .onChange(of: layout.isOpen) { _, isOpen in
                 if isOpen { closeDrawer() }
             }
+        }
+        .onChange(of: destination) { _, next in
+            if let tab = next.tab { lastTab = tab }
         }
         .background(QuietTheme.background.ignoresSafeArea())
         .tint(QuietTheme.accent)
@@ -177,9 +185,11 @@ struct QuietRootView: View {
             }
             // The same view in every pose, so folding keeps the chat,
             // its draft and its scroll position.
-            page
-                .safeAreaPadding(.trailing, layout.railInset)
-                .modifier(shellContext(layout, window: window, leadingInset: showsSidebar ? 0 : window.safeAreaInsets.leading))
+            Group {
+                if layout.isDuo { duoTabs } else { page }
+            }
+            .safeAreaPadding(.trailing, layout.railInset)
+            .modifier(shellContext(layout, window: window, leadingInset: showsSidebar ? 0 : window.safeAreaInsets.leading))
         }
     }
 
@@ -197,11 +207,56 @@ struct QuietRootView: View {
         )
     }
 
+    // MARK: Duo
+
+    /// The pages under the system's tab bar, which iOS stands in the strip.
+    /// A tab view keeps the chat mounted, so folding and changing tabs keep
+    /// its draft and its scroll position.
+    private var duoTabs: some View {
+        TabView(selection: tabSelection) {
+            ForEach(QuietTab.allCases) { tab in
+                Tab(value: tab) {
+                    let covers = destination.tab == nil && tab == lastTab
+                    ZStack {
+                        Group {
+                            if tab == .chat {
+                                QuietChatPage(header: model.header, showActivity: { sheet = .activity })
+                            } else {
+                                otherPage(QuietDestination(tab))
+                            }
+                        }
+                        .opacity(covers ? 0 : 1)
+                        .allowsHitTesting(!covers)
+                        .accessibilityHidden(covers)
+                        // A place with no tab of its own stands over the tab
+                        // it was opened from, without the tab bar.
+                        if covers { otherPage(destination) }
+                    }
+                    .background(QuietTheme.background.ignoresSafeArea())
+                    .toolbarVisibility(covers ? .hidden : .automatic, for: .tabBar)
+                } label: {
+                    tabLabel(tab)
+                }
+            }
+        }
+    }
+
+    private var tabSelection: Binding<QuietTab> {
+        Binding(get: { destination.tab ?? lastTab }, set: select)
+    }
+
+    private func tabLabel(_ tab: QuietTab) -> some View {
+        Label { Text(verbatim: "") } icon: {
+            Image(systemName: tab.symbol).environment(\.symbolVariants, .none)
+        }
+        .accessibilityLabel(Text(tab.title))
+    }
+
     // MARK: Regular iPhone
 
     /// The system's tab bar and navigation bars, nothing drawn by hand.
     private func tabs(_ layout: QuietLayout, window: GeometryProxy) -> some View {
-        TabView(selection: Binding(get: { destination.tab ?? lastTab }, set: select)) {
+        TabView(selection: tabSelection) {
             ForEach(QuietTab.allCases) { tab in
                 Tab(value: tab) {
                     NavigationStack {
@@ -215,17 +270,11 @@ struct QuietRootView: View {
                             }
                     }
                 } label: {
-                    Label { Text(verbatim: "") } icon: {
-                        Image(systemName: tab.symbol).environment(\.symbolVariants, .none)
-                    }
-                    .accessibilityLabel(Text(tab.title))
+                    tabLabel(tab)
                 }
             }
         }
         .modifier(shellContext(layout, window: window, leadingInset: window.safeAreaInsets.leading))
-        .onChange(of: destination) { _, next in
-            if let tab = next.tab { lastTab = tab }
-        }
     }
 
     @ViewBuilder
@@ -329,7 +378,7 @@ struct QuietRootView: View {
     /// itself, in both poses.
     @ToolbarContentBuilder
     private func stripButtons(_ layout: QuietLayout) -> some ToolbarContent {
-        if layout.strip != nil {
+        if layout.isDuo {
             ToolbarItem(placement: .topBarTrailing) { sidebarButton(layout) }
             if #available(iOS 26, *) { ToolbarSpacer(.fixed, placement: .topBarTrailing) }
             if destination == .chat {

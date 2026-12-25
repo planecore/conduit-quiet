@@ -13,23 +13,28 @@ struct QuietLayout: Equatable {
     /// A regular iPhone: the system's tab bar and navigation bar stand in
     /// for the rail.
     let usesTabBar: Bool
+    /// A Duo: iOS stands the toolbar buttons and the tab bar in its strip.
+    let isDuo: Bool
 
     static let openMinimumWidth: CGFloat = 700
     static let openMinimumHeight: CGFloat = 500
     static let railMargin: CGFloat = 12
 
-    init(size: CGSize, insets: EdgeInsets, isPhone: Bool) {
+    /// `isFoldable`: this phone has shown a strip before. Part way through a
+    /// fold it can be missing, and the shell must not change then.
+    init(size: CGSize, insets: EdgeInsets, isPhone: Bool, isFoldable: Bool = false) {
         strip = V2StatusStrip(insets: insets, isPhone: isPhone)
         width = size.width + insets.leading + insets.trailing
         let height = size.height + insets.top + insets.bottom
         isOpen = width >= Self.openMinimumWidth && height >= Self.openMinimumHeight
-        usesTabBar = isPhone && strip == nil && !isOpen
+        isDuo = strip != nil || (isPhone && isFoldable)
+        usesTabBar = isPhone && !isDuo && !isOpen
     }
 
     /// The room the rail keeps clear at the content's trailing edge. The
     /// strip is already outside the safe area.
     var railInset: CGFloat {
-        strip == nil && !usesTabBar ? QuietTheme.controlDiameter + Self.railMargin : 0
+        !isDuo && !usesTabBar ? QuietTheme.controlDiameter + Self.railMargin : 0
     }
 
     var railTrailing: CGFloat {
