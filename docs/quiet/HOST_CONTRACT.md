@@ -40,8 +40,7 @@ Read only. Quiet never calls a route that changes anything.
 | Each row's own `url`, on the same host only | A space, in a web view |
 
 Signed out is a redirect to Cloudflare Access, which Quiet does not follow; it offers its own sign-in sheet. The
-cookie is kept in the Keychain on this device. The address is in Settings. The list has **not** been read signed in
-yet. Quiet expects rows with `name`, `url`, `title`, `description`, `public` and `updated`.
+cookie is read from the site's own web storage in the app, with a copy in the Keychain. The address is in Settings. The list was read signed in on 2026-12-25, on the Duo simulator. Quiet expects rows with `name`, `url`, `title`, `description`, `public` and `updated`.
 
 ## Would be better with a change
 
