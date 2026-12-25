@@ -14,8 +14,9 @@ List them again after a merge:
 | --- | --- |
 | `Conduit/Views/RootView.swift` | `QuietRootView` in place of `V2Shell`; the older drawer shell's handlers stay off |
 | `Conduit/ConduitApp.swift` | Quiet's accent instead of the saved one, which is never written |
-| `Conduit/Theme.swift` | A flat backdrop, with nothing drifting |
-| `Conduit/Views/AuxiliaryViews.swift` | Settings > Appearance: the switch back to Quiet, shown only in the full UI |
+| `Conduit/Theme.swift` | A flat backdrop, with nothing drifting; `conduitAttention` and the fallback accent are Quiet's |
+| `Conduit/Cards/RichChartView.swift`, `Conduit/Cards/RichInfoCardViews.swift` | A chart's palette and the heat scale name the system's orange (see below) |
+| `Conduit/Views/AuxiliaryViews.swift` | Settings > Appearance: the switch back to Quiet, shown only in the full UI; named and palette oranges |
 | `Conduit/Views/V2/V2VoiceButton.swift` | A plain button in toolbars, so the Duo's strip stacks it |
 
 ## Chat
@@ -44,3 +45,16 @@ List them again after a merge:
 | --- | --- |
 | `Shared/NotificationE2E.swift`, `Shared/Notifications/NotificationAvatarFiles.swift`, `Shared/Widgets/PulseWidgetFeed.swift`, `Shared/Widgets/WidgetSnapshotStore.swift` | App Groups worked out from the bundle id |
 | `ConduitWatch/Info.plist` | The companion's id from the build settings |
+
+## Orange
+
+`Conduit/Quiet/Components/QuietOrange.swift` declares `.orange` for the app target. It stands in front of
+SwiftUI's, so upstream's warnings and waiting marks take Quiet's accent with no edit in each view, and stay
+orange in the full UI. After a merge, a new palette that needs a real orange should use `Color(uiColor: .systemOrange)`.
+
+## Tests
+
+| File | Change |
+| --- | --- |
+| `ConduitTests/InterfaceOrientationTests.swift`, `SecurityBoundaryTests.swift` | Find the app by `Bundle.main`, not upstream's bundle id |
+| `ConduitTests/AppStateVoiceCapabilityTests.swift` | Compares with `systemOrange`, as `.orange` has two meanings there |

@@ -195,7 +195,7 @@ struct ContextSheet: View {
         switch name.lowercased() {
         case "blue": return .blue
         case "green": return .green
-        case "orange": return .orange
+        case "orange": return Color(uiColor: .systemOrange) // QUIET: a color by its name
         case "red": return .red
         case "purple": return .purple
         case "pink": return .pink
@@ -294,7 +294,7 @@ struct ContextWindowBar: View {
         let color: Color
     }
 
-    static let palette: [Color] = [.conduitAccent, .conduitAura, .teal, .pink, .blue, .green, .orange, .purple]
+    static let palette: [Color] = [.conduitAccent, .conduitAura, .teal, .pink, .blue, .green, Color(uiColor: .systemOrange), .purple] // QUIET: a palette keeps its orange
 
     let segments: [Segment]
     let capacity: Double

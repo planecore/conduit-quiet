@@ -2,7 +2,7 @@ import Foundation
 import XCTest
 
 final class InterfaceOrientationTests: XCTestCase {
-    private let appBundleIdentifier = "com.milim.relay"
+    private let appBundleIdentifier = Bundle.main.bundleIdentifier ?? "" // QUIET: the app under test, whatever its id
 
     private func appInfoDictionary() throws -> [String: Any] {
         let bundle = try XCTUnwrap(Bundle(identifier: appBundleIdentifier))

@@ -15,7 +15,7 @@ extension ShapeStyle where Self == Color {
     static var conduitAura: Color { Color(red: 0.38, green: 0.58, blue: 0.98) }
     // V2 status tokens. Each is always paired with an SF Symbol and a word.
     /// Approval waiting (amber shield).
-    static var conduitAttention: Color { .conduitAdaptiveAttention }
+    static var conduitAttention: Color { QuietPreference.isOn ? QuietTheme.accent : .conduitAdaptiveAttention } // QUIET
     /// Finished work (green check).
     static var conduitSuccess: Color { .conduitAdaptiveSuccess }
     /// Scheduled runs (purple clock).
@@ -245,7 +245,8 @@ extension CustomAccentColor {
 /// Carries the accent choice through UIKit traits, so the dynamic accent
 /// colours resolve it wherever they draw, SwiftUI and UIKit alike.
 struct ConduitAccentTrait: UITraitDefinition {
-    static let defaultValue = ConduitAccent.defaultValue
+    // QUIET: its accent where the root's pick doesn't reach
+    static let defaultValue = QuietPreference.isOn ? QuietTheme.conduitAccent : ConduitAccent.defaultValue
     static let affectsColorAppearance = true
     static let name = "ConduitAccent"
 }
@@ -262,7 +263,7 @@ extension UIMutableTraits {
 }
 
 private struct ConduitAccentEnvironmentKey: EnvironmentKey {
-    static let defaultValue = ConduitAccent.defaultValue
+    static let defaultValue = ConduitAccentTrait.defaultValue // QUIET
 }
 
 extension ConduitAccentEnvironmentKey: UITraitBridgedEnvironmentKey {

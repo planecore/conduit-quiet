@@ -472,6 +472,6 @@ struct RichChartView: View {
 
     /// The series' and the slices' colors, which the legend's dots match, in
     /// an order that keeps neighbors apart. Past them all is one gray.
-    private static let palette: [Color] = [.blue, .orange, .teal, .yellow, .pink, .green, .purple, .red, .indigo, .mint, .brown, .cyan]
+    private static let palette: [Color] = [.blue, Color(uiColor: .systemOrange), .teal, .yellow, .pink, .green, .purple, .red, .indigo, .mint, .brown, .cyan] // QUIET: a palette keeps its orange
     private static func color(_ place: Int) -> Color { palette.indices.contains(place) ? palette[place] : .gray }
 }

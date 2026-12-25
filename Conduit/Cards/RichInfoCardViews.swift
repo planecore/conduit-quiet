@@ -421,7 +421,7 @@ private struct RichTemperatureBar: View {
                 Capsule()
                     .fill(Color.secondary.opacity(0.18))
                 Capsule()
-                    .fill(LinearGradient(colors: [.cyan, .yellow, .orange], startPoint: .leading, endPoint: .trailing))
+                    .fill(LinearGradient(colors: [.cyan, .yellow, Color(uiColor: .systemOrange)], startPoint: .leading, endPoint: .trailing)) // QUIET: heat keeps its orange
                     .frame(width: width)
                     .offset(x: min(start, geometry.size.width - width))
             }
