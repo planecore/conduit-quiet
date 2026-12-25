@@ -56,13 +56,15 @@ struct QuietBrowserCard: View {
     /// One view watches the stream at a time.
     private var browserIsOpen: Bool { opensBrowser?.wrappedValue ?? false }
     private var viewer: URL? { opensBrowser == nil ? nil : QuietBrowserAddress.url(address) }
+    /// Hermes closes the page with the turn, so then there is nothing to open.
+    private var canOpen: Bool { viewer == nil ? work.page != nil : work.state == .working }
 
     var body: some View {
         QuietAgentRow {
             VStack(alignment: .leading, spacing: 0) {
                 heading
                 view.padding(.top, hasPicture ? 14 : 0)
-                button.padding(.top, 14)
+                if canOpen { button.padding(.top, 14) }
             }
             .frame(maxWidth: Self.maxWidth, alignment: .leading)
         }
@@ -139,22 +141,20 @@ struct QuietBrowserCard: View {
     /// Its room is kept while it connects, so the chat doesn't jump.
     private var hasPicture: Bool { picture != nil || watches && [.connecting, .live].contains(live) }
 
-    @ViewBuilder
     private var button: some View {
-        if viewer != nil || work.page != nil {
-            Button(action: open) {
-                Text(viewer != nil ? "Open browser" : "Open page")
-                    .font(.body.weight(.medium))
-                    .foregroundStyle(QuietTheme.textPrimary)
-                    .frame(maxWidth: .infinity, minHeight: 46)
-                    .background(QuietTheme.background.opacity(0.6), in: Capsule())
-                    .contentShape(Capsule())
-            }
-            .buttonStyle(.plain)
+        Button(action: open) {
+            Text(viewer != nil ? "Open browser" : "Open page")
+                .font(.body.weight(.medium))
+                .foregroundStyle(QuietTheme.textPrimary)
+                .frame(maxWidth: .infinity, minHeight: 46)
+                .background(QuietTheme.background.opacity(0.6), in: Capsule())
+                .contentShape(Capsule())
         }
+        .buttonStyle(.plain)
     }
 
     private func open() {
+        guard canOpen else { return }
         if viewer != nil {
             Haptics.light()
             opensBrowser?.wrappedValue = true

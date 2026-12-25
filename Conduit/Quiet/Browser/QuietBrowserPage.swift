@@ -101,6 +101,11 @@ struct QuietBrowserPage: View {
             guard mayHide, (try? await Task.sleep(for: .seconds(4))) != nil else { return }
             withAnimation(.easeOut(duration: 0.25)) { showsControls = false }
         }
+        .task(id: isOver) {
+            // A moment, for a turn that goes right on.
+            guard isOver, (try? await Task.sleep(for: .seconds(1.5))) != nil else { return }
+            dismiss()
+        }
         .onChange(of: scenePhase) { _, phase in
             if phase == .background { Task { await viewer.takeControl(false) } }
         }
@@ -176,6 +181,12 @@ struct QuietBrowserPage: View {
             }
             .padding(margins)
         }
+    }
+
+    /// The agent is through with its page. Not under the person's hands: then
+    /// once they hand it back, or the page is gone.
+    private var isOver: Bool {
+        !appState.chatOnScreenIsBusy && (!viewer.hasControl || viewer.phase == .closed)
     }
 
     private var showsPage: Bool { viewer.phase == .live || viewer.phase == .connecting }
