@@ -160,6 +160,7 @@ struct QuietWorkingRow: View {
     let isElsewhere: Bool
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ScaledMetric(relativeTo: .title2) private var dotSize: CGFloat = 6
 
     var body: some View {
         HStack(spacing: 0) {
@@ -167,10 +168,8 @@ struct QuietWorkingRow: View {
                 if isElsewhere {
                     Text(verbatim: phrase).foregroundStyle(QuietTheme.textSecondary)
                 } else {
-                    Image(systemName: "ellipsis")
-                        .font(.title2.weight(.bold))
-                        .symbolEffect(.variableColor.iterative, options: .repeating, isActive: !reduceMotion)
-                        .foregroundStyle(QuietTheme.textSecondary)
+                    QuietWorkingDots(moves: !reduceMotion, size: dotSize)
+                        .fixedSize()
                         .frame(minHeight: 24)
                 }
             }
@@ -180,6 +179,72 @@ struct QuietWorkingRow: View {
         .padding(.horizontal, QuietBubbleMetrics.rowInset)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: phrase))
+    }
+}
+
+/// Three dots that take turns. Core Animation moves them, so a long reply
+/// costs the app nothing: the system's own symbol effect draws every frame
+/// in the app, an eighth of a core for as long as the agent works.
+private struct QuietWorkingDots: UIViewRepresentable {
+    let moves: Bool
+    let size: CGFloat
+
+    func makeUIView(context: Context) -> Dots { Dots() }
+
+    func updateUIView(_ view: Dots, context: Context) {
+        guard view.moves != moves || view.size != size else { return }
+        view.moves = moves
+        view.size = size
+        view.invalidateIntrinsicContentSize()
+        view.setNeedsLayout()
+        view.animate()
+    }
+
+    final class Dots: UIView {
+        var moves = false
+        var size: CGFloat = 0
+        private let dots = (0..<3).map { _ in UIView() }
+
+        override init(frame: CGRect) {
+            super.init(frame: frame)
+            for dot in dots {
+                dot.backgroundColor = UIColor(QuietTheme.textSecondary)
+                addSubview(dot)
+            }
+        }
+
+        @available(*, unavailable)
+        required init?(coder: NSCoder) { nil }
+
+        override var intrinsicContentSize: CGSize { CGSize(width: size * 5, height: size) }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            for (index, dot) in dots.enumerated() {
+                dot.frame = CGRect(x: CGFloat(index) * size * 2, y: (bounds.height - size) / 2, width: size, height: size)
+                dot.layer.cornerRadius = size / 2
+            }
+        }
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            animate()
+        }
+
+        func animate() {
+            for (index, dot) in dots.enumerated() {
+                dot.layer.removeAllAnimations()
+                guard moves, window != nil else { continue }
+                let turn = CAKeyframeAnimation(keyPath: "opacity")
+                turn.values = [0.3, 1, 0.3, 0.3]
+                turn.keyTimes = [0, 0.25, 0.5, 1]
+                turn.duration = 1.2
+                turn.repeatCount = .infinity
+                turn.isRemovedOnCompletion = false
+                turn.timeOffset = 1.2 - Double(index) * 0.2
+                dot.layer.add(turn, forKey: "turn")
+            }
+        }
     }
 }
 
