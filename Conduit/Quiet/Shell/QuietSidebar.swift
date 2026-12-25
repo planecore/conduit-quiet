@@ -178,15 +178,7 @@ struct QuietSidebar: View {
 
     private func spaceLabel(_ space: QuietSpace) -> some View {
         HStack(spacing: 14) {
-            Group {
-                if let emoji = space.emoji {
-                    Text(verbatim: emoji).font(.system(size: 20))
-                } else {
-                    Image(systemName: space.symbol).font(.system(size: 20, weight: .medium))
-                }
-            }
-            .frame(width: 26)
-            .accessibilityHidden(true)
+            QuietSpaceIcon(space: space)
             Text(verbatim: space.name).font(.body.weight(.medium)).lineLimit(1)
             Spacer(minLength: 0)
         }

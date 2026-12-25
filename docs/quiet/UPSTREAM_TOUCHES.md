@@ -60,4 +60,4 @@ orange in the full UI. After a merge, a new palette that needs a real orange sho
 | File | Change |
 | --- | --- |
 | `ConduitTests/InterfaceOrientationTests.swift`, `SecurityBoundaryTests.swift` | Find the app by `Bundle.main`, not upstream's bundle id |
-| `ConduitTests/WebKitNavigationPolicyConformanceTests.swift` | Lists Quiet's web view, so its link rules are checked too |
+| `ConduitTests/WebKitNavigationPolicyConformanceTests.swift` | Lists Quiet's two web views, so their link rules are checked too |

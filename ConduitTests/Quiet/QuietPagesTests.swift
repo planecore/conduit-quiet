@@ -289,6 +289,31 @@ final class QuietPagesTests: XCTestCase {
         XCTAssertEqual(found, "kept")
     }
 
+    func testACoverIsTakenAgainWhenThePageChangedOrAfterAWeek() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        XCTAssertTrue(QuietAppCovers.isStale(taken: nil, updated: nil, now: now))
+        XCTAssertFalse(QuietAppCovers.isStale(taken: now - 60, updated: now - 120, now: now))
+        XCTAssertTrue(QuietAppCovers.isStale(taken: now - 120, updated: now - 60, now: now))
+        XCTAssertTrue(QuietAppCovers.isStale(taken: now - 8 * 86_400, updated: nil, now: now))
+    }
+
+    @MainActor
+    func testCoversOfAppsThatLeftAreRemoved() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let kept = try XCTUnwrap(URL(string: "https://a.example.com/trips/"))
+        let gone = try XCTUnwrap(URL(string: "https://a.example.com/../old/"))
+        for url in [kept, gone] {
+            XCTAssertFalse(QuietAppCovers.fileName(url).contains("/"))
+            try Data().write(to: folder.appending(path: QuietAppCovers.fileName(url) + "-light.jpg"))
+        }
+        let app = QuietSiteApp(name: "trips", title: "Trips", detail: "", isPublic: false, url: kept, updated: nil)
+        QuietAppCovers(folder: folder).removeOthers(than: [app])
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path),
+                       [QuietAppCovers.fileName(kept) + "-light.jpg"])
+    }
+
     func testTheSitesAddressMustBeHTTPS() {
         XCTAssertEqual(QuietArtifactSite.url(" https://A.example.com/path?q=1 ")?.absoluteString, "https://a.example.com")
         XCTAssertNil(QuietArtifactSite.url("http://a.example.com"))

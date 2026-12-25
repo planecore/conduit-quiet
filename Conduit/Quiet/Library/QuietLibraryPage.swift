@@ -70,20 +70,7 @@ struct QuietLibraryPage: View {
     // MARK: Apps
 
     private var appsList: some View {
-        list {
-            ForEach(apps.apps) { app in
-                let space = QuietSpace(app)
-                row(space, detail: app.detail, date: app.updated, isPrivate: !app.isPublic) { open(space) }
-            }
-            if !apps.apps.isEmpty {
-                Button("Manage on the site", systemImage: "slider.horizontal.3") { showsSite = true }
-                    .font(.subheadline)
-                    .foregroundStyle(QuietTheme.textSecondary)
-                    .buttonStyle(.plain)
-                    .frame(minHeight: 44)
-                    .quietRow(top: 8)
-            }
-        }
+        QuietAppsGrid(apps: apps.apps, spaces: spaces, open: open) { showsSite = true }
         .overlay {
             if apps.apps.isEmpty {
                 switch apps.phase {
@@ -106,6 +93,7 @@ struct QuietLibraryPage: View {
             await apps.load()
             spaces.refresh(with: apps.apps.map(QuietSpace.init))
         }
+        .quietPaintsCovers(of: apps.apps, isReady: apps.phase == .ready)
     }
 
     // MARK: Pages
@@ -161,7 +149,7 @@ struct QuietLibraryPage: View {
             .scrollContentBackground(.hidden)
     }
 
-    private func row(_ space: QuietSpace, detail: String, date: Date?, isPrivate: Bool = false,
+    private func row(_ space: QuietSpace, detail: String, date: Date?,
                      action: @escaping () -> Void) -> some View {
         VStack(spacing: 0) {
             Button(action: action) {
@@ -196,9 +184,6 @@ struct QuietLibraryPage: View {
             .contextMenu {
                 Button(spaces.isPinned(space) ? "Unpin" : "Pin",
                        systemImage: spaces.isPinned(space) ? "pin.slash" : "pin") { spaces.toggle(space) }
-                if let url = space.url {
-                    QuietShareLink(url: url, isPrivate: isPrivate)
-                }
             }
             QuietHairline()
         }

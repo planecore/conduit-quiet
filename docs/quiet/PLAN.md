@@ -241,3 +241,7 @@ notifier plugin, so both can be updated freely. `HOST_CONTRACT.md` has the route
 Upstream tests that fail without any change of ours: five in `GuestAccessTests` use a fixed date and started failing
 on 2026-12-25; `SessionPresentationCacheTests.testAStoreWithTheSameBytesIsntWrittenAgain` fails
 now and then.
+
+**Library's apps are covers:** a picture of the top of each page, taken on the device by opening the page the way a tap
+would, one at a time and only while Library shows. Taken again when the page changes or after a week, once for light and
+once for dark. The page's own icon stands beside the name and in the sidebar. Everything is kept in the app's caches.
