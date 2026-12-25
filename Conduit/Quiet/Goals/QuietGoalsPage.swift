@@ -1,0 +1,426 @@
+import SwiftUI
+
+/// What the agent keeps at, and how each of them is going.
+struct QuietGoalsPage: View {
+    /// The checkbox's or chevron's column, which grows with the text.
+    @ScaledMetric(relativeTo: .headline) private var scaledLeadingSize: CGFloat = 32
+    private var leadingSize: CGFloat { min(scaledLeadingSize, 44) }
+
+    @Binding var showsAll: Bool
+    let start: (QuietGoalTopic) -> Void
+    let showChat: () -> Void
+
+    @EnvironmentObject private var appState: AppState
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var kept: Set<String> = []
+    @State private var expanded: Set<String> = []
+    @State private var busy: Set<String> = []
+    @State private var opened: QuietGoal?
+    @State private var pendingDeletion: CronJob?
+    @State private var hasLoaded = false
+    @State private var failed = false
+
+    var body: some View {
+        let goals = appState.quietGoals
+        let shown = QuietGoal.shown(goals, kept: kept, showsAll: showsAll)
+        QuietPageList(title: "Goals") {
+            if !goals.isEmpty {
+                tracking.quietRow(top: 6, bottom: 14)
+                ForEach(shown.rows) { goal in
+                    row(goal).quietRow(bottom: 20)
+                    if expanded.contains(goal.id) {
+                        ForEach(goal.steps) { step($0).quietRow(bottom: 14) }
+                    }
+                }
+                if shown.hidden > 0 {
+                    Button { withAnimation(QuietTheme.motion(reduceMotion: reduceMotion)) { showsAll = true } } label: {
+                        Label("Show \(shown.hidden) more", systemImage: "circle.grid.3x3")
+                            .font(.subheadline)
+                            .foregroundStyle(QuietTheme.textSecondary)
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .quietRow()
+                }
+            } else if appState.quietJobsFailed {
+                ContentUnavailableView {
+                    Label("Couldn't get your goals", systemImage: "wifi.exclamationmark")
+                } actions: {
+                    Button("Try again") { Task { await load() } }
+                }
+                .quietRow(top: 24)
+            } else if hasLoaded {
+                ContentUnavailableView {
+                    Label("No goals yet", systemImage: "checkmark.square")
+                } description: {
+                    Text("Pick something below, and I'll keep at it with you.")
+                }
+                .quietRow(top: 8)
+            }
+            if hasLoaded || !goals.isEmpty { newGoal }
+        }
+        .refreshable { await load() }
+        .task(id: appState.quietPageKey) { await load() }
+        .sheet(item: $opened) { goal in
+            QuietGoalDetail(goalID: goal.id, kept: goal, openChat: {
+                opened = nil
+                open($0)
+            })
+        }
+        .confirmationDialog(
+            "Delete this goal?",
+            isPresented: Binding(get: { pendingDeletion != nil }, set: { if !$0 { pendingDeletion = nil } }),
+            titleVisibility: .visible, presenting: pendingDeletion
+        ) { job in
+            Button("Delete", role: .destructive) { Task { failed = await !appState.deleteCronJob(job) } }
+        } message: { job in
+            Text("“\(job.displayName)” stops for good. Its past runs stay in Hermes.")
+        }
+        .alert("Couldn't do that", isPresented: $failed) {} message: { Text("Check your connection and try again.") }
+    }
+
+    private func load() async {
+        await appState.quietLoadGoals()
+        if !Task.isCancelled, appState.isConnected { hasLoaded = true }
+    }
+
+    private var tracking: some View {
+        HStack(spacing: 10) {
+            Circle()
+                .fill(QuietTheme.positive.opacity(0.2))
+                .frame(width: 22, height: 22)
+                .overlay { Circle().fill(QuietTheme.positive).frame(width: 9, height: 9) }
+                .accessibilityHidden(true)
+            Text("Tracking")
+                .font(.headline)
+                .foregroundStyle(contrast == .increased ? QuietTheme.textPrimary : QuietTheme.positive)
+        }
+        .accessibilityAddTraits(.isHeader)
+    }
+
+    // MARK: Rows
+
+    private func row(_ goal: QuietGoal) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            if goal.steps.isEmpty { box(goal) } else { disclosure(goal) }
+            Button { opened = goal } label: {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(verbatim: goal.title)
+                        .font(.headline)
+                        .foregroundStyle(goal.isTicked ? QuietTheme.textSecondary : QuietTheme.textPrimary)
+                        .quietNaturalSide(of: goal.title)
+                    Text(verbatim: goal.status)
+                        .font(.subheadline)
+                        .foregroundStyle(QuietTheme.textSecondary)
+                        .lineLimit(2)
+                        .quietNaturalSide(of: goal.status, under: goal.title)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            Menu { actions(goal) } label: {
+                Image(systemName: "ellipsis")
+                    .rotationEffect(.degrees(90))
+                    .foregroundStyle(QuietTheme.textSecondary)
+                    .frame(width: 32, height: leadingSize)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel(Text("More for \(goal.title)"))
+        }
+    }
+
+    private func box(_ goal: QuietGoal) -> some View {
+        Button { toggle(goal) } label: {
+            QuietCheckbox(isOn: goal.isTicked)
+                .opacity(busy.contains(goal.id) || !goal.canTick ? 0.5 : 1)
+                .frame(width: leadingSize, height: leadingSize, alignment: .leading)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!goal.canTick || !busy.isEmpty)
+        .accessibilityLabel(goal.isTicked ? Text("Take up \(goal.title) again") : Text("Tick off \(goal.title)"))
+        .accessibilityAddTraits(goal.isTicked ? .isSelected : [])
+    }
+
+    private func disclosure(_ goal: QuietGoal) -> some View {
+        let isOpen = expanded.contains(goal.id)
+        return Button {
+            withAnimation(QuietTheme.motion(reduceMotion: reduceMotion)) {
+                if isOpen { expanded.remove(goal.id) } else { expanded.insert(goal.id) }
+            }
+        } label: {
+            Image(systemName: "chevron.forward")
+                .font(.body.weight(.medium))
+                .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+                .foregroundStyle(QuietTheme.textSecondary)
+                .rotationEffect(.degrees(isOpen ? 90 : 0))
+                .frame(width: leadingSize, height: leadingSize, alignment: .leading)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(isOpen ? Text("Hide steps") : Text("Show steps"))
+    }
+
+    private func step(_ step: QuietGoal.Step) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            QuietCheckbox(isOn: step.isDone)
+            Text(verbatim: step.text)
+                .font(.subheadline)
+                .foregroundStyle(step.isDone ? QuietTheme.textSecondary : QuietTheme.textPrimary)
+                .quietNaturalSide(of: step.text)
+        }
+        .padding(.leading, 44)
+        .accessibilityElement(children: .combine)
+        .accessibilityValue(step.isDone ? Text("Done") : Text(verbatim: ""))
+    }
+
+    @ViewBuilder
+    private func actions(_ goal: QuietGoal) -> some View {
+        QuietGoalActions(goal: goal, toggle: { toggle(goal) }, run: { run(goal) }, openChat: {
+            if case .work(let item) = goal.origin { open(item.sessionID) }
+        }, delete: {
+            if case .job(let job) = goal.origin { pendingDeletion = job }
+        })
+    }
+
+    // MARK: Create a goal
+
+    @ViewBuilder
+    private var newGoal: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            QuietHairline()
+            Text("Create a goal")
+                .font(.title2.bold())
+                .padding(.top, 20)
+                .padding(.bottom, 6)
+                .accessibilityAddTraits(.isHeader)
+        }
+        .quietRow(top: 12)
+        ForEach(QuietGoalTopic.allCases) { topic in
+            Button { start(topic) } label: {
+                HStack(spacing: 14) {
+                    Text(verbatim: topic.emoji).font(.title2).accessibilityHidden(true)
+                    Text(verbatim: topic.title).font(.body)
+                    Spacer(minLength: 0)
+                }
+                .frame(minHeight: 48)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .quietRow()
+        }
+    }
+
+    // MARK: Doing
+
+    private func toggle(_ goal: QuietGoal) {
+        guard busy.isEmpty else { return }
+        Haptics.selection()
+        busy.insert(goal.id)
+        kept.insert(goal.id)
+        Task {
+            if await !appState.quietToggle(goal) { failed = true }
+            busy.remove(goal.id)
+        }
+    }
+
+    private func run(_ goal: QuietGoal) {
+        guard case .job(let job) = goal.origin else { return }
+        Task { failed = await !appState.performCronAction(.trigger, for: job) }
+    }
+
+    private func open(_ chat: String) {
+        guard !chat.isEmpty else { return }
+        appState.openWorkstream(session: chat, profile: appState.activeProfile)
+        showChat()
+    }
+}
+
+struct QuietCheckbox: View {
+    let isOn: Bool
+
+    @ScaledMetric(relativeTo: .headline) private var scaledSize: CGFloat = 22
+    private var size: CGFloat { min(scaledSize, 36) }
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
+            .strokeBorder(QuietTheme.textSecondary.opacity(isOn ? 0 : 0.6), lineWidth: 1.5)
+            .background {
+                if isOn {
+                    RoundedRectangle(cornerRadius: size * 0.28, style: .continuous).fill(QuietTheme.positive)
+                }
+            }
+            .overlay {
+                if isOn {
+                    Image(systemName: "checkmark").font(.system(size: size * 0.55, weight: .bold)).foregroundStyle(.white)
+                }
+            }
+            .frame(width: size, height: size)
+    }
+}
+
+/// The one menu a goal has, in its row and on its page.
+struct QuietGoalActions: View {
+    let goal: QuietGoal
+    let toggle: () -> Void
+    let run: () -> Void
+    let openChat: () -> Void
+    let delete: () -> Void
+
+    var body: some View {
+        switch goal.origin {
+        case .job(let job):
+            if job.isActive { Button("Run now", systemImage: "play", action: run) }
+            if !job.isFinished {
+                Button(job.isActive ? "Pause" : "Resume", systemImage: job.isActive ? "pause" : "arrow.clockwise",
+                       action: toggle)
+            }
+            Button("Delete", systemImage: "trash", role: .destructive, action: delete)
+        case .work(let item):
+            if !item.sessionID.isEmpty { Button("Open chat", systemImage: "bubble", action: openChat) }
+            if goal.canTick {
+                Button(goal.isTicked ? "Take up again" : "Mark as done",
+                       systemImage: goal.isTicked ? "arrow.uturn.backward" : "checkmark", action: toggle)
+            }
+        }
+    }
+}
+
+/// A goal by itself: how it goes, and what each run came to.
+private struct QuietGoalDetail: View {
+    let goalID: String
+    let kept: QuietGoal
+    let openChat: (String) -> Void
+
+    @EnvironmentObject private var appState: AppState
+    @Environment(\.dismiss) private var dismiss
+    @State private var asksDelete = false
+    @State private var failed = false
+
+    private var goal: QuietGoal { appState.quietGoals.first { $0.id == goalID } ?? kept }
+
+    var body: some View {
+        let goal = goal
+        NavigationStack {
+            List {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(verbatim: goal.title).font(.title2.bold()).quietNaturalSide(of: goal.title)
+                    Text(verbatim: goal.status)
+                        .foregroundStyle(QuietTheme.textSecondary)
+                        .quietNaturalSide(of: goal.status, under: goal.title)
+                }
+                .quietRow(bottom: 20)
+                switch goal.origin {
+                case .job(let job): details(job)
+                case .work(let item): details(item, goal: goal)
+                }
+            }
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+            .background(QuietTheme.background)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } }
+                ToolbarItem(placement: .primaryAction) {
+                    Menu("More", systemImage: "ellipsis") {
+                        QuietGoalActions(goal: goal, toggle: toggle, run: run, openChat: {
+                            if case .work(let item) = goal.origin { openChat(item.sessionID) }
+                        }, delete: { asksDelete = true })
+                    }
+                }
+            }
+        }
+        .foregroundStyle(QuietTheme.textPrimary)
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+        .task { if case .job(let job) = goal.origin { await appState.loadCronRuns(for: job) } }
+        .confirmationDialog("Delete this goal?", isPresented: $asksDelete, titleVisibility: .visible) {
+            Button("Delete", role: .destructive) {
+                guard case .job(let job) = self.goal.origin else { return }
+                Task { if await appState.deleteCronJob(job) { dismiss() } else { failed = true } }
+            }
+        } message: {
+            Text("“\(goal.title)” stops for good. Its past runs stay in Hermes.")
+        }
+        .alert("Couldn't do that", isPresented: $failed) {} message: { Text("Check your connection and try again.") }
+    }
+
+    private func toggle() { Task { failed = await !appState.quietToggle(goal) } }
+
+    private func run() {
+        guard case .job(let job) = goal.origin else { return }
+        Task { failed = await !appState.performCronAction(.trigger, for: job) }
+    }
+
+    @ViewBuilder
+    private func details(_ job: CronJob) -> some View {
+        if let when = CronScheduleText.describe(job, zoneLabel: nil) ?? job.scheduleDisplay {
+            label("When", Text(verbatim: when))
+        }
+        if let prompt = job.prompt, !prompt.isEmpty {
+            label("What I do", Text(verbatim: prompt), side: prompt)
+        }
+        Text("History").font(.headline).quietRow(top: 8, bottom: 10).accessibilityAddTraits(.isHeader)
+        if appState.cronRunsJobID == job.id, appState.cronRunsLoaded {
+            if appState.cronRuns.isEmpty {
+                Text("Nothing yet.").foregroundStyle(QuietTheme.textSecondary).quietRow()
+            }
+            ForEach(appState.cronRuns) { timeline($0) }
+        } else if appState.cronRunsFailure != nil {
+            Text("Couldn't get the history.").foregroundStyle(QuietTheme.textSecondary).quietRow()
+        }
+    }
+
+    private func timeline(_ run: CronRun) -> some View {
+        // A script's run has no chat behind it.
+        let opens = run.source != "cron_output"
+        return Button { if opens { openChat(run.id) } } label: {
+            HStack(alignment: .top, spacing: 14) {
+                Circle().fill(QuietTheme.textSecondary.opacity(0.5)).frame(width: 8, height: 8).padding(.top, 6)
+                VStack(alignment: .leading, spacing: 2) {
+                    if let started = run.startedAt {
+                        Text(Date(timeIntervalSince1970: TimeInterval(started)),
+                             format: .dateTime.weekday().day().month().hour().minute())
+                            .font(.subheadline.weight(.medium))
+                    }
+                    if let words = run.preview ?? run.title, !words.isEmpty {
+                        Text(verbatim: words)
+                            .font(.subheadline)
+                            .foregroundStyle(QuietTheme.textSecondary)
+                            .lineLimit(3)
+                            .quietNaturalSide(of: words)
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!opens)
+        .quietRow(bottom: 16)
+    }
+
+    @ViewBuilder
+    private func details(_ item: BotWorkItem, goal: QuietGoal) -> some View {
+        if !item.goal.isEmpty, item.goal != goal.title { label("Goal", Text(verbatim: item.goal), side: item.goal) }
+        ForEach(goal.steps) { step in
+            HStack(alignment: .top, spacing: 12) {
+                QuietCheckbox(isOn: step.isDone)
+                Text(verbatim: step.text).quietNaturalSide(of: step.text)
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityValue(step.isDone ? Text("Done") : Text(verbatim: ""))
+            .quietRow(bottom: 14)
+        }
+        if !item.result.isEmpty { label("Result", Text(verbatim: item.result), side: item.result) }
+    }
+
+    private func label(_ title: LocalizedStringKey, _ value: Text, side: String = "") -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title).font(.footnote.weight(.semibold)).foregroundStyle(QuietTheme.textSecondary)
+            value.font(.body).lineLimit(8).quietNaturalSide(of: side)
+        }
+        .quietRow(bottom: 18)
+    }
+}
