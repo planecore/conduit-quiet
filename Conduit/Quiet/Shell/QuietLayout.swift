@@ -1,7 +1,8 @@
 import SwiftUI
 
 /// How the window splits: three columns on a Duo's open screen and an iPad,
-/// content plus a drawer on a cover screen and a regular iPhone.
+/// content plus a drawer on a cover screen, and a system tab bar with
+/// toolbars on a regular iPhone.
 struct QuietLayout: Equatable {
     /// The sidebar stands beside the content instead of in a drawer.
     let isOpen: Bool
@@ -9,6 +10,9 @@ struct QuietLayout: Equatable {
     /// and the rail takes a column of its own.
     let strip: V2StatusStrip?
     let width: CGFloat
+    /// A regular iPhone: the system's tab bar and navigation bar stand in
+    /// for the rail.
+    let usesTabBar: Bool
 
     static let openMinimumWidth: CGFloat = 700
     static let openMinimumHeight: CGFloat = 500
@@ -19,12 +23,13 @@ struct QuietLayout: Equatable {
         width = size.width + insets.leading + insets.trailing
         let height = size.height + insets.top + insets.bottom
         isOpen = width >= Self.openMinimumWidth && height >= Self.openMinimumHeight
+        usesTabBar = isPhone && strip == nil && !isOpen
     }
 
     /// The room the rail keeps clear at the content's trailing edge. The
     /// strip is already outside the safe area.
     var railInset: CGFloat {
-        strip == nil ? QuietTheme.controlDiameter + Self.railMargin : 0
+        strip == nil && !usesTabBar ? QuietTheme.controlDiameter + Self.railMargin : 0
     }
 
     var railTrailing: CGFloat {

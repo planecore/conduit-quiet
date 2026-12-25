@@ -6,6 +6,9 @@ import SwiftUI
 struct QuietChatPage: View {
     let header: QuietShellModel.Header
     let showActivity: () -> Void
+    /// A navigation bar stands above the chat: the face moves up between its
+    /// buttons.
+    var isUnderNavigationBar = false
 
     @EnvironmentObject private var appState: AppState
 
@@ -19,7 +22,7 @@ struct QuietChatPage: View {
                 ChatView()
                     .modifier(QuietTopBar {
                         QuietAvatarHeader(header: header, showActivity: showActivity)
-                            .padding(.top, 4)
+                            .padding(.top, isUnderNavigationBar ? QuietAvatarHeader.navigationBarLift : 4)
                             .padding(.bottom, 8)
                             .frame(maxWidth: .infinity)
                     })
@@ -33,7 +36,7 @@ struct QuietChatPage: View {
 
 /// A bar the content scrolls under. From iOS 26 the system blurs and fades
 /// what passes beneath it.
-private struct QuietTopBar<Bar: View>: ViewModifier {
+struct QuietTopBar<Bar: View>: ViewModifier {
     @ViewBuilder let bar: () -> Bar
 
     func body(content: Content) -> some View {

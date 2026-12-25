@@ -7,6 +7,8 @@ enum QuietComposerMetrics {
     static let edgeMargin: CGFloat = 24
     /// Over the keyboard.
     static let keyboardMargin: CGFloat = 8
+    /// Over a regular iPhone's tab bar.
+    static let tabBarMargin: CGFloat = 8
 
     /// More than any home indicator: the keyboard is up.
     private static let keyboardMinimum: CGFloat = 100

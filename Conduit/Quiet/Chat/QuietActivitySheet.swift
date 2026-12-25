@@ -175,16 +175,29 @@ struct QuietApprovalRow: View {
                 .fixedSize(horizontal: false, vertical: true)
             }
             HStack(spacing: 10) {
-                if approval.canAllow {
-                    Button { answer(allow: true) } label: { Text("Allow").foregroundStyle(.white) }
-                        .buttonStyle(.borderedProminent)
-                }
                 if approval.canDeny {
-                    Button("Don't allow") { answer(allow: false) }.buttonStyle(.bordered)
+                    Button { answer(allow: false) } label: {
+                        Text("Don't allow")
+                            .foregroundStyle(QuietTheme.textPrimary)
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
+                    .tint(QuietTheme.textSecondary)
                 }
-                if isSending || approval.isSending { ProgressView().controlSize(.small) }
+                if approval.canAllow {
+                    Button { answer(allow: true) } label: {
+                        Text("Allow")
+                            .foregroundStyle(.white)
+                            .frame(maxWidth: .infinity)
+                            .opacity(isSending || approval.isSending ? 0 : 1)
+                            .overlay { if isSending || approval.isSending { ProgressView() } }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(QuietTheme.accent)
+                }
             }
-            .tint(QuietTheme.accent)
+            .buttonBorderShape(.capsule)
+            .controlSize(.large)
             .disabled(isSending || approval.isSending)
             if let error = approval.error, !error.isEmpty {
                 Text(verbatim: error)

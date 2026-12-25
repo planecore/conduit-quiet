@@ -11,6 +11,8 @@ struct QuietAvatarHeader: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private static let diameter: CGFloat = 68
+    /// Moves the face up between a navigation bar's buttons.
+    static let navigationBarLift: CGFloat = -50
 
     /// What is going on, else which side chat this is.
     private var line: String? { header.status.text ?? header.chatTitle }
@@ -42,9 +44,9 @@ struct QuietAvatarHeader: View {
                     .quietGlass(in: RoundedRectangle(cornerRadius: 20, style: .continuous), interactive: false)
                     .padding(.top, -10)
                 }
-                .frame(maxWidth: 260)
                 .contentShape(Rectangle())
             }
+            .frame(maxWidth: 260)
             .buttonStyle(.plain)
             .dynamicTypeSize(...DynamicTypeSize.accessibility2)
             .animation(QuietTheme.motion(reduceMotion: reduceMotion), value: line)

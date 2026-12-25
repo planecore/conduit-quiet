@@ -68,7 +68,8 @@ private struct QuietAgentWords: View, Equatable {
             if boards.isEmpty {
                 if let closing = QuietClosingQuestion.split(source) {
                     words(closing.body)
-                    QuietTheme.separator.frame(height: 1)
+                    // The page's separator all but vanishes on the bubble's grey.
+                    QuietTheme.textSecondary.opacity(0.45).frame(height: 1)
                     words(closing.question)
                 } else if !source.isEmpty {
                     words(source)

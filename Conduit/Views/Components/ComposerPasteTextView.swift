@@ -129,7 +129,7 @@ struct ComposerPasteTextView: UIViewRepresentable {
         view.font = Self.bodyFont(in: sizeCategory, from: columnText)
         view.backgroundColor = .clear
         view.textColor = .label
-        view.tintColor = .systemOrange
+        view.tintColor = QuietPreference.isOn ? UIColor(QuietTheme.accent) : .systemOrange // QUIET
         view.textContainerInset = UIEdgeInsets(top: 8, left: 9, bottom: 8, right: 9)
         view.textContainer.lineFragmentPadding = 0
         // Keep long pasted prompts usable without letting the composer cover its

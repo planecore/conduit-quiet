@@ -7,6 +7,8 @@ struct QuietRootView: View {
     @StateObject private var model = QuietShellModel()
 
     @State private var destination = QuietDestination.chat
+    /// The tab a page without one of its own opens over (regular iPhone).
+    @State private var lastTab = QuietTab.chat
     @State private var drawerIsOpen = false
     /// How far the drawer is out while a finger moves it.
     @State private var drawerDrag: CGFloat?
@@ -19,6 +21,7 @@ struct QuietRootView: View {
     @Environment(\.layoutDirection) private var layoutDirection
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private enum Sheet: Identifiable {
         case activity, search, settings
@@ -46,16 +49,22 @@ struct QuietRootView: View {
                 insets: proxy.safeAreaInsets,
                 isPhone: UIDevice.current.userInterfaceIdiom == .phone
             )
-            NavigationStack {
-                columns(layout, window: proxy)
-                    .navigationBarTitleDisplayMode(.inline)
-                    .toolbarBackground(.hidden, for: .navigationBar)
-                    .toolbar(layout.strip == nil ? .hidden : .visible, for: .navigationBar)
-                    .toolbar { stripButtons(layout) }
+            Group {
+                if layout.usesTabBar {
+                    drawerStack(layout, window: proxy) { tabs(layout, window: proxy) }
+                } else {
+                    NavigationStack {
+                        drawerStack(layout, window: proxy) { columns(layout, window: proxy) }
+                            .navigationBarTitleDisplayMode(.inline)
+                            .toolbarBackground(.hidden, for: .navigationBar)
+                            .toolbar(layout.strip == nil ? .hidden : .visible, for: .navigationBar)
+                            .toolbar { stripButtons(layout) }
+                    }
+                }
             }
             .tint(QuietTheme.textPrimary)
             .overlay(alignment: .topTrailing) {
-                if layout.strip == nil {
+                if layout.strip == nil, !layout.usesTabBar {
                     railButtons(layout)
                         .padding(.top, 12)
                         .padding(.trailing, layout.railTrailing)
@@ -63,9 +72,11 @@ struct QuietRootView: View {
             }
             // Against the screen itself: the strip is outside the safe area.
             .overlay {
-                Color.clear
-                    .overlay(alignment: .bottomTrailing) { tabRail(layout, proxy: proxy) }
-                    .ignoresSafeArea()
+                if !layout.usesTabBar {
+                    Color.clear
+                        .overlay(alignment: .bottomTrailing) { tabRail(layout, proxy: proxy) }
+                        .ignoresSafeArea()
+                }
             }
             .onChange(of: layout.isOpen) { _, isOpen in
                 if isOpen { closeDrawer() }
@@ -107,39 +118,25 @@ struct QuietRootView: View {
 
     // MARK: Columns
 
-    private func columns(_ layout: QuietLayout, window: GeometryProxy) -> some View {
+    /// The sidebar in its drawer, and `content` on the card that slides off it.
+    private func drawerStack(
+        _ layout: QuietLayout,
+        window: GeometryProxy,
+        @ViewBuilder content: () -> some View
+    ) -> some View {
         let offset = layout.isOpen ? 0 : drawerDrag ?? (drawerIsOpen ? layout.drawerWidth : 0)
         let progress = layout.isOpen ? 0 : offset / layout.drawerWidth
-        let showsSidebar = layout.isOpen && !sidebarIsHidden
+        let foot = layout.usesTabBar
+            ? QuietComposerMetrics.tabBarMargin
+            : QuietComposerMetrics.composerFoot(safeArea: window.safeAreaInsets.bottom)
         return ZStack(alignment: .leading) {
             if !layout.isOpen {
                 sidebar(isShown: drawerIsOpen || drawerDrag != nil)
                     .frame(width: layout.drawerWidth)
+                    .allowsHitTesting(drawerIsOpen)
                     .accessibilityHidden(!drawerIsOpen)
             }
-            HStack(spacing: 0) {
-                if showsSidebar {
-                    sidebar(isShown: true)
-                        .frame(width: layout.sidebarWidth)
-                        .overlay(alignment: .trailing) {
-                            QuietTheme.separator.frame(width: 1).ignoresSafeArea()
-                        }
-                        .transition(.move(edge: .leading).combined(with: .opacity))
-                }
-                // The same view in every pose, so folding keeps the chat,
-                // its draft and its scroll position.
-                page
-                    .safeAreaPadding(.trailing, layout.railInset)
-                    .environment(\.windowSideInsets, WindowSideInsets(
-                        leading: showsSidebar ? 0 : window.safeAreaInsets.leading,
-                        trailing: window.safeAreaInsets.trailing + layout.railInset
-                    ))
-                    .environment(\.v2Shell, V2ShellContext(values: .init(
-                        isTabActive: chatIsVisible,
-                        hasStatusStrip: layout.strip != nil,
-                        statusStripIsTrailing: layout.strip?.edge == .trailing
-                    )))
-            }
+            content()
             .background { cardBackground(progress: progress) }
             .overlay { dim(progress: progress) }
             // The slide moves only the drawing: touches would still land
@@ -157,13 +154,119 @@ struct QuietRootView: View {
                     .accessibilityHidden(true)
             }
         }
-        .environment(\.quietComposerFoot, QuietComposerMetrics.composerFoot(safeArea: window.safeAreaInsets.bottom))
+        .environment(\.quietComposerFoot, foot)
         .gesture(QuietEdgePan(
             isRightToLeft: layoutDirection == .rightToLeft,
-            isEnabled: !layout.isOpen && !drawerIsOpen,
+            // A page pushed on a tab leaves by the same swipe.
+            isEnabled: !layout.isOpen && !drawerIsOpen && !(layout.usesTabBar && destination.tab == nil),
             onChange: { edgePan($0, width: layout.drawerWidth) }
         ))
         .animation(motion, value: sidebarIsHidden)
+    }
+
+    private func columns(_ layout: QuietLayout, window: GeometryProxy) -> some View {
+        let showsSidebar = layout.isOpen && !sidebarIsHidden
+        return HStack(spacing: 0) {
+            if showsSidebar {
+                sidebar(isShown: true)
+                    .frame(width: layout.sidebarWidth)
+                    .overlay(alignment: .trailing) {
+                        QuietTheme.separator.frame(width: 1).ignoresSafeArea()
+                    }
+                    .transition(.move(edge: .leading).combined(with: .opacity))
+            }
+            // The same view in every pose, so folding keeps the chat,
+            // its draft and its scroll position.
+            page
+                .safeAreaPadding(.trailing, layout.railInset)
+                .modifier(shellContext(layout, window: window, leadingInset: showsSidebar ? 0 : window.safeAreaInsets.leading))
+        }
+    }
+
+    private func shellContext(_ layout: QuietLayout, window: GeometryProxy, leadingInset: CGFloat) -> QuietShellContext {
+        QuietShellContext(
+            insets: WindowSideInsets(
+                leading: leadingInset,
+                trailing: window.safeAreaInsets.trailing + layout.railInset
+            ),
+            shell: V2ShellContext(values: .init(
+                isTabActive: chatIsVisible,
+                hasStatusStrip: layout.strip != nil,
+                statusStripIsTrailing: layout.strip?.edge == .trailing
+            ))
+        )
+    }
+
+    // MARK: Regular iPhone
+
+    /// The system's tab bar and navigation bars, nothing drawn by hand.
+    private func tabs(_ layout: QuietLayout, window: GeometryProxy) -> some View {
+        TabView(selection: Binding(get: { destination.tab ?? lastTab }, set: select)) {
+            ForEach(QuietTab.allCases) { tab in
+                Tab(value: tab) {
+                    NavigationStack {
+                        tabRoot(tab)
+                            .background(QuietTheme.background.ignoresSafeArea())
+                            .toolbar { tabButtons(tab, layout: layout) }
+                            .navigationDestination(item: pushed(on: tab)) { place in
+                                otherPage(place)
+                                    .background(QuietTheme.background.ignoresSafeArea())
+                                    .environment(\.quietUsesNavigationTitles, true)
+                            }
+                    }
+                } label: {
+                    Label { Text(verbatim: "") } icon: {
+                        Image(systemName: tab.symbol).environment(\.symbolVariants, .none)
+                    }
+                    .accessibilityLabel(Text(tab.title))
+                }
+            }
+        }
+        .modifier(shellContext(layout, window: window, leadingInset: window.safeAreaInsets.leading))
+        .onChange(of: destination) { _, next in
+            if let tab = next.tab { lastTab = tab }
+        }
+    }
+
+    @ViewBuilder
+    private func tabRoot(_ tab: QuietTab) -> some View {
+        if tab == .chat {
+            QuietChatPage(header: model.header, showActivity: { sheet = .activity }, isUnderNavigationBar: true)
+                .navigationBarTitleDisplayMode(.inline)
+        } else {
+            otherPage(QuietDestination(tab))
+                .navigationBarTitleDisplayMode(.inline)
+                .modifier(QuietTopBar {
+                    QuietAvatarHeader(header: model.header, showActivity: { sheet = .activity })
+                        .padding(.top, QuietAvatarHeader.navigationBarLift)
+                        // The page's title starts beside the name.
+                        .padding(.bottom, typeSize.isAccessibilitySize ? 8 : -44)
+                        .frame(maxWidth: .infinity)
+                })
+        }
+    }
+
+    @ToolbarContentBuilder
+    private func tabButtons(_ tab: QuietTab, layout: QuietLayout) -> some ToolbarContent {
+        ToolbarItem(placement: .topBarLeading) { sidebarButton(layout) }
+        if tab == .chat {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                QuietActivityButton { sheet = .activity }
+                V2VoiceButton(context: .conversation, style: .toolbar)
+            }
+        }
+    }
+
+    private func select(_ tab: QuietTab) {
+        if tab == .chat { openMainChat() } else { open(QuietDestination(tab)) }
+    }
+
+    /// A place with no tab of its own, pushed over the tab it was opened from.
+    private func pushed(on tab: QuietTab) -> Binding<QuietDestination?> {
+        Binding(
+            get: { destination.tab == nil && lastTab == tab ? destination : nil },
+            set: { if $0 == nil, destination.tab == nil { destination = QuietDestination(tab) } }
+        )
     }
 
     /// The moved content reads as a sheet lying over the drawer: opaque,
@@ -199,19 +302,25 @@ struct QuietRootView: View {
                 .opacity(destination == .chat ? 1 : 0)
                 .allowsHitTesting(destination == .chat)
                 .accessibilityHidden(destination != .chat)
-            switch destination {
-            case .chat: EmptyView()
-            case .feed: QuietUnavailablePage(title: "Feed", symbol: "newspaper")
-            case .ideas: QuietUnavailablePage(title: "Ideas", symbol: "lightbulb")
-            case .goals: QuietUnavailablePage(title: "Goals", symbol: "checkmark.square")
-            case .library: QuietUnavailablePage(title: "Library", symbol: "books.vertical")
-            case .connectors: QuietUnavailablePage(title: "Connectors", symbol: "powerplug")
-            case .newSpace: QuietUnavailablePage(title: "Spaces", symbol: "plus.square")
-            case .channel(let source):
-                QuietChannelPage(source: source, open: { appState.openListedSession($0) })
-            }
+            otherPage(destination)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    /// Every page but the chat.
+    @ViewBuilder
+    private func otherPage(_ place: QuietDestination) -> some View {
+        switch place {
+        case .chat: EmptyView()
+        case .feed: QuietUnavailablePage(title: "Feed", symbol: "newspaper")
+        case .ideas: QuietUnavailablePage(title: "Ideas", symbol: "lightbulb")
+        case .goals: QuietUnavailablePage(title: "Goals", symbol: "checkmark.square")
+        case .library: QuietUnavailablePage(title: "Library", symbol: "books.vertical")
+        case .connectors: QuietUnavailablePage(title: "Connectors", symbol: "powerplug.portrait")
+        case .newSpace: QuietUnavailablePage(title: "Spaces", symbol: "plus.square")
+        case .channel(let source):
+            QuietChannelPage(source: source, open: { appState.openListedSession($0) })
+        }
     }
 
     // MARK: Rail
@@ -258,9 +367,7 @@ struct QuietRootView: View {
     }
 
     private func tabRail(_ layout: QuietLayout, proxy: GeometryProxy) -> some View {
-        QuietTabRail(selected: destination.tab) { tab in
-            if tab == .chat { openMainChat() } else { open(QuietDestination(tab)) }
-        }
+        QuietTabRail(selected: destination.tab, select: select)
         // Down to the composer's foot, past the home indicator's margin.
         .padding(.bottom, QuietComposerMetrics.railFoot(safeArea: proxy.safeAreaInsets.bottom))
         .padding(.trailing, layout.railTrailing)
@@ -362,5 +469,17 @@ struct QuietRootView: View {
                 }
             )
         )
+    }
+}
+
+/// What upstream's chat reads about the shell around it.
+private struct QuietShellContext: ViewModifier {
+    let insets: WindowSideInsets
+    let shell: V2ShellContext
+
+    func body(content: Content) -> some View {
+        content
+            .environment(\.windowSideInsets, insets)
+            .environment(\.v2Shell, shell)
     }
 }

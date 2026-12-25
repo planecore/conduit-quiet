@@ -856,7 +856,7 @@ struct ReturnKeyTextEditor: UIViewRepresentable {
         view.delegate = context.coordinator
         view.backgroundColor = .clear
         view.textColor = .label
-        view.tintColor = .systemOrange
+        view.tintColor = QuietPreference.isOn ? UIColor(QuietTheme.accent) : .systemOrange // QUIET
         view.textContainer.lineFragmentPadding = 0
         view.textContainerInset = textInsets
         view.keyboardDismissMode = .interactive

@@ -6,6 +6,7 @@ struct QuietChannelPage: View {
     let open: (SessionSummary) -> Void
 
     @EnvironmentObject private var appState: AppState
+    @Environment(\.quietUsesNavigationTitles) private var usesNavigationTitles
 
     private var chats: [SessionSummary] {
         appState.chatListRows.sessions.filter { !$0.isArchived && appState.sessionCategory(for: $0) == source }
@@ -13,12 +14,14 @@ struct QuietChannelPage: View {
 
     var body: some View {
         List {
-            Text(verbatim: source.label)
-                .font(.largeTitle.bold())
-                .padding(.top, 24)
-                .listRowSeparator(.hidden)
-                .listRowBackground(Color.clear)
-                .accessibilityAddTraits(.isHeader)
+            if !usesNavigationTitles {
+                Text(verbatim: source.label)
+                    .font(.largeTitle.bold())
+                    .padding(.top, 24)
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Color.clear)
+                    .accessibilityAddTraits(.isHeader)
+            }
             ForEach(chats) { chat in
                 Button { open(chat) } label: {
                     HStack(spacing: 12) {
@@ -46,9 +49,10 @@ struct QuietChannelPage: View {
             }
         }
         .listStyle(.plain)
-        .contentMargins(.horizontal, 8, for: .scrollContent)
+        .contentMargins(.horizontal, usesNavigationTitles ? 0 : 8, for: .scrollContent)
         .foregroundStyle(QuietTheme.textPrimary)
         .scrollContentBackground(.hidden)
+        .quietNavigationTitle(Text(verbatim: source.label))
         .overlay {
             if chats.isEmpty { ContentUnavailableView("No chats yet", systemImage: source.iconName) }
         }

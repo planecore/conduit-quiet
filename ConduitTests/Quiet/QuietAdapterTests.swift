@@ -86,7 +86,9 @@ final class QuietAdapterTests: XCTestCase {
                                 insets: EdgeInsets(top: 59, leading: 0, bottom: 34, trailing: 0), isPhone: true)
         XCTAssertFalse(phone.isOpen)
         XCTAssertNil(phone.strip)
-        XCTAssertEqual(phone.railInset, 60)
+        XCTAssertTrue(phone.usesTabBar, "a regular iPhone gets the system's tab bar")
+        XCTAssertEqual(phone.railInset, 0)
+        XCTAssertFalse(cover.usesTabBar)
 
         let sideways = QuietLayout(size: CGSize(width: 750, height: 382),
                                    insets: EdgeInsets(top: 0, leading: 62, bottom: 20, trailing: 62), isPhone: true)
@@ -95,6 +97,8 @@ final class QuietAdapterTests: XCTestCase {
         let pad = QuietLayout(size: CGSize(width: 1_032, height: 1_332),
                               insets: EdgeInsets(top: 24, leading: 0, bottom: 20, trailing: 0), isPhone: false)
         XCTAssertTrue(pad.isOpen)
+        XCTAssertFalse(pad.usesTabBar)
+        XCTAssertEqual(pad.railInset, 60)
     }
 
     func testTheComposerStandsOnTheRailsFootAndOverTheKeyboard() {
