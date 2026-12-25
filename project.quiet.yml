@@ -16,6 +16,11 @@ settings:
     CODE_SIGN_STYLE: Automatic
     CODE_SIGN_IDENTITY: Apple Development
     CONDUIT_DEFAULT_RELAY_URL: $(QUIET_RELAY_URL)
+  configs:
+    Release:
+      # File by file on every core, where upstream compiles each target whole
+      # on one. docs/quiet/PERFORMANCE.md has the times.
+      SWIFT_COMPILATION_MODE: singlefile
 targets:
   Conduit:
     settings:
