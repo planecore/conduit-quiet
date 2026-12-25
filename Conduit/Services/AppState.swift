@@ -1273,7 +1273,19 @@ final class AppState: ObservableObject {
     /// A workstream's chat shown live in its Bot Chat's Work panel, where
     /// the panel sits beside the chat (issue 3771, mockup A;
     /// AppState+WorkBeside.swift). Followed like the pane's chat.
-    @Published var workBeside: WorkBesideChat?
+    @Published var workBeside: WorkBesideChat? {
+        didSet {
+            // Its saved copy only stands in for that opening.
+            if workBesideSaved != nil, workBeside?.isOpening != true || workBeside?.openingID != workBesideSaved?.openingID {
+                workBesideSaved = nil
+            }
+        }
+    }
+    /// That workstream's saved copy, drawn while its chat resumes.
+    @Published var workBesideSaved: WorkBesideSavedCopy?
+    /// Which workstreams' newest pages were read ahead this run
+    /// (AppState+WorkstreamReadAhead.swift).
+    var workstreamReadAhead = WorkstreamReadAhead()
     /// A bot's film chat shown in Studio's Room itself (Eric 2026-12-19;
     /// AppState+StudioRoomChat.swift). Followed like the pane's chat.
     @Published var studioRoom: StudioRoomChat?
@@ -1466,8 +1478,8 @@ final class AppState: ObservableObject {
     /// The dashboards whose Bot Chat copies on the phone were read into
     /// `keptBotChatCopies` this run (`readKeptBotChatCopies`).
     var botChatCopiesReadFromDisk: Set<UUID> = []
-    /// The dashboards a TestFlight build already turned the new way of
-    /// working on for since Conduit opened (AppState+ManagedWork).
+    /// The dashboards already asked to turn the new way of working on
+    /// since Conduit opened (AppState+ManagedWork).
     var managedWorkTold: Set<UUID> = []
 
     /// The last chats left after Load earlier brought in older rows, newest

@@ -838,7 +838,8 @@ extension AppState {
     /// even once the chat is no longer followed. A Bot Chat's go to its own
     /// copy (`keepBotChatCopy`), never a profile's saved chats, and the copy
     /// doesn't become the one a cold launch shows first.
-    func saveBackgroundChatCopy(_ chat: BackgroundChat) {
+    /// `keepingLongerCopy`: a longer copy it already has stays.
+    func saveBackgroundChatCopy(_ chat: BackgroundChat, keepingLongerCopy: Bool = false) {
         if chat.isBotChat {
             guard let owner = chat.botChatCopyOwner else { return }
             keepBotChatCopy(
@@ -851,19 +852,27 @@ extension AppState {
             )
             return
         }
-        guard let durableSessionID = chat.durableSessionID else { return }
+        // A workstream's goes by the id the plugin lists it under, which its
+        // next open asks for, whatever id Hermes resumed it as.
+        let work = chat.dashboardID == dashboardIDOnScreen ? screenBotWork : workStore(for: chat.dashboardID)
+        let workstreamID = chat.sessionIDs.filter(work.workstreamSessionIDs.contains).min()
+        guard let savedID = workstreamID ?? chat.durableSessionID else { return }
+        // The list in scope is another one's when the chat was left by a
+        // profile switch, or is another dashboard's (one id can name a
+        // profile on each): the copy then keeps its scope's own list.
+        let hasItsList = chat.dashboardID == activeDashboardID && chat.profile == activeProfile
         offlineChatCache.record(
             dashboardID: chat.dashboardID,
             profile: chat.profile,
-            sessionID: durableSessionID,
+            sessionID: savedID,
             identities: chat.sessionIDs,
             title: chat.title,
             messages: chat.rows,
-            // The list on screen is another scope's when the chat was left
-            // by a profile switch: the copy then keeps its scope's own list.
-            sessions: chat.profile == activeProfile ? sessions : [],
-            listsEveryChat: chat.profile != activeProfile || savedChatListForActiveScope == nil,
-            becomesLastOpened: false
+            sessions: hasItsList ? sessions : [],
+            listsEveryChat: !hasItsList || savedChatListForActiveScope == nil,
+            becomesLastOpened: false,
+            isWorkstream: workstreamID != nil,
+            keepingLongerCopy: keepingLongerCopy
         )
     }
 
