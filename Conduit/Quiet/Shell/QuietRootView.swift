@@ -233,7 +233,8 @@ struct QuietRootView: View {
                         if covers { otherPage(destination) }
                     }
                     .background(QuietTheme.background.ignoresSafeArea())
-                    .toolbarVisibility(covers ? .hidden : .automatic, for: .tabBar)
+                    // The drawer lists the same tabs.
+                    .toolbarVisibility(covers || drawerIsOpen ? .hidden : .automatic, for: .tabBar)
                 } label: {
                     tabLabel(tab)
                 }
@@ -247,7 +248,7 @@ struct QuietRootView: View {
 
     private func tabLabel(_ tab: QuietTab) -> some View {
         Label { Text(verbatim: "") } icon: {
-            Image(systemName: tab.symbol).environment(\.symbolVariants, .none)
+            Image(systemName: tab.symbol).fontWeight(.medium).environment(\.symbolVariants, .none)
         }
         .accessibilityLabel(Text(tab.title))
     }

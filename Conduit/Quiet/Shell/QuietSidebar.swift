@@ -141,7 +141,7 @@ struct QuietSidebar: View {
         } label: {
             label()
                 .padding(.horizontal, 12)
-                .frame(maxWidth: .infinity, minHeight: 46, alignment: .leading)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 .background {
                     if isSelected { Capsule().fill(QuietTheme.selection) }
                 }
@@ -155,10 +155,10 @@ struct QuietSidebar: View {
         HStack(spacing: 14) {
             Image(systemName: symbol)
                 .symbolVariant(.none)
-                .font(.system(size: 20))
+                .font(.system(size: 20, weight: .medium))
                 .frame(width: 26)
                 .accessibilityHidden(true)
-            title.font(.body)
+            title.font(.body.weight(.medium))
             Spacer(minLength: 0)
             if isUnread { unreadDot }
         }
@@ -179,7 +179,7 @@ struct QuietSidebar: View {
             .tracking(0.5)
             .foregroundStyle(QuietTheme.textSecondary)
             .padding(.horizontal, 12)
-            .padding(.top, 10)
+            .padding(.top, 14)
             .padding(.bottom, 6)
             .accessibilityAddTraits(.isHeader)
     }
@@ -189,7 +189,7 @@ struct QuietSidebar: View {
             .fill(QuietTheme.separator)
             .frame(height: 1)
             .padding(.horizontal, 12)
-            .padding(.top, 10)
+            .padding(.top, 8)
             .accessibilityHidden(true)
     }
 
@@ -197,13 +197,13 @@ struct QuietSidebar: View {
 
     private var title: some View {
         Text(verbatim: content.agentName)
-            .font(.title.bold())
+            .font(.title2.bold())
             .foregroundStyle(QuietTheme.textPrimary)
             .lineLimit(1)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 24)
-            .padding(.top, 20)
-            .padding(.bottom, 16)
+            .padding(.top, 4)
+            .padding(.bottom, 18)
             .background { QuietScrollFade(edge: .top) }
             .accessibilityAddTraits(.isHeader)
     }

@@ -6,12 +6,13 @@ struct QuietSidebarGlyph: View {
 
     var body: some View {
         Image(systemName: "equal")
+            .font(.system(size: 24))
             .overlay(alignment: .topTrailing) {
                 if isUnread {
                     Circle()
                         .fill(QuietTheme.accent)
                         .frame(width: 8, height: 8)
-                        .offset(x: 5, y: -4)
+                        .offset(x: 10, y: -10)
                 }
             }
     }

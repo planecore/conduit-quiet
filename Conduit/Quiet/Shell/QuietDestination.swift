@@ -17,7 +17,7 @@ enum QuietTab: String, CaseIterable, Identifiable {
 
     var symbol: String {
         switch self {
-        case .chat: "bubble"
+        case .chat: "message"
         case .feed: "newspaper"
         case .ideas: "lightbulb"
         case .goals: "checkmark.square"

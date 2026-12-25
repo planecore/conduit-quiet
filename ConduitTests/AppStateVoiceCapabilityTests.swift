@@ -620,8 +620,8 @@ final class AppStateVoiceCapabilityTests: XCTestCase {
     // new phase is a change SwiftUI redraws on each tick, and the glows
     // move with it rather than sitting still and jumping later.
     func testBackdropGlowsAreANewViewAtEachPhaseAndMoveWithIt() {
-        let early = ConduitBackdropGlows(drift: 0.03, warmColor: .orange, auraColor: .blue) // QUIET: `.orange` is Quiet's own here
-        let later = ConduitBackdropGlows(drift: 0.91, warmColor: .orange, auraColor: .blue) // QUIET: `.orange` is Quiet's own here
+        let early = ConduitBackdropGlows(drift: 0.03, warmColor: .orange, auraColor: .blue)
+        let later = ConduitBackdropGlows(drift: 0.91, warmColor: .orange, auraColor: .blue)
         XCTAssertNotEqual(early, later)
         XCTAssertEqual(early, ConduitBackdropGlows(drift: 0.03, warmColor: .orange, auraColor: .blue))
 

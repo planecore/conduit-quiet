@@ -51,10 +51,10 @@ List them again after a merge:
 `Conduit/Quiet/Components/QuietOrange.swift` declares `.orange` for the app target. It stands in front of
 SwiftUI's, so upstream's warnings and waiting marks take Quiet's accent with no edit in each view, and stay
 orange in the full UI. After a merge, a new palette that needs a real orange should use `Color(uiColor: .systemOrange)`.
+`ConduitTests/Quiet/QuietOrangeInTests.swift` settles which `.orange` tests mean, so they compile unchanged.
 
 ## Tests
 
 | File | Change |
 | --- | --- |
 | `ConduitTests/InterfaceOrientationTests.swift`, `SecurityBoundaryTests.swift` | Find the app by `Bundle.main`, not upstream's bundle id |
-| `ConduitTests/AppStateVoiceCapabilityTests.swift` | Compares with `systemOrange`, as `.orange` has two meanings there |

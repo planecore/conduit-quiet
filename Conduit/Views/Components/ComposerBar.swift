@@ -1107,8 +1107,8 @@ struct ComposerBar: View {
                     Task { await appState.sendRecordedVoiceMessage() }
                 }
             } else {
-                attachmentButton
-                composerField
+                attachmentButton.conduitFixedGlyph()
+                composerField.padding(.leading, -12)
             }
             Group {
                 if dictationHoldsSendSlot {
@@ -1119,9 +1119,9 @@ struct ComposerBar: View {
                     composerActionButton
                 }
             }
+            .conduitFixedGlyph()
             .animation(ConduitMotion.ease(reduceMotion: reduceMotion), value: lookAction)
         }
-        .conduitFixedGlyph()
         .padding(.horizontal, 4)
         .padding(.vertical, 2)
         .tint(QuietTheme.textPrimary)
