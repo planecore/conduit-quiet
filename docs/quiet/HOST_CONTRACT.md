@@ -40,7 +40,9 @@ Read only. Quiet never calls a route that changes anything.
 | Each row's own `url`, on the same host only | A space, in a web view |
 
 Signed out is a redirect to Cloudflare Access, which Quiet does not follow; it offers its own sign-in sheet. The
-cookie is read from the site's own web storage in the app, with a copy in the Keychain. The address is in Settings. The list was read signed in on 2026-12-25, on the Duo simulator. Quiet expects rows with `name`, `url`, `title`, `description`, `public` and `updated`.
+cookie is read from the site's own web storage in the app, with a copy in the Keychain. The address is in Settings.
+The list was read signed in on 2026-12-25, on the Duo simulator. Quiet expects rows with `name`, `url`, `title`,
+`description`, `public` and `updated`.
 
 ## The agent's browser
 
@@ -75,3 +77,5 @@ Nothing here is needed, and nothing in the app pretends it exists.
 | A like on an Inbox report | Reports have no ♡ |
 | Goals from the agent's own list, nested, each with a status line | Scheduled jobs and workstreams; a workstream's checklist is its steps; the line is written from the last and next run |
 | "Done" for a repeating job | Ticking one pauses it |
+| More than 200 people in the phone's contacts (`MAX_CONTACTS` in the plugin's `phone_store.py`) | "Everyone" sends 200, the people picked first and then the fullest cards |
+| A Live Activity for a long work, or for a long message from the computer only | Works have none; messages from the computer are off, since the relay starts one for each |

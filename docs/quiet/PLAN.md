@@ -237,7 +237,7 @@ notifier plugin, so both can be updated freely. `HOST_CONTRACT.md` has the route
 - **Likes and "Not interested"** are kept in the job's prompt. Inbox reports still have no like (gap 2).
 - **Goals** nests a workstream's checklist. The two jobs behind Feed and Ideas are left out of it.
 - **Spaces** are a list on this device. "Create a space" opens a side chat with the request started.
-- **Artifacts site**: the page list works against samples and tests. It hasn't been read signed in yet.
+- **Artifacts site**: the page list was read signed in on 2026-12-25.
 
 Upstream tests that fail without any change of ours: five in `GuestAccessTests` use a fixed date and started failing
 on 2026-12-25; `SessionPresentationCacheTests.testAStoreWithTheSameBytesIsntWrittenAgain` fails
@@ -264,3 +264,20 @@ once for dark. The page's own icon stands beside the name and in the sidebar. Ev
 - **Location Push** is behind `QUIET_LOCATION_PUSH` in `Config/Quiet.xcconfig`, off until Apple approves it: signing
   fails with an entitlement the team doesn't have. `QUIET_PUSH_ENVIRONMENT` says which of Apple's push servers the
   build's tokens belong to.
+- **Steps in the chat** are one small line each and folded: a tool, a thought, a review, delegated work. A tap opens the
+  whole of it in a sheet. Reviews were to be left out; they are one folded line now.
+- **Works** (upstream's workstreams) run as they do in Conduit. The agent says one started, its card opens its chat, and
+  the summary comes back to the main chat. A work's chat is pushed over the chat it was opened from, and Back or the
+  edge swipe returns there. On an open Duo and an iPad the chat's own column slides, so the sidebar stays.
+- **AppState keeps one open chat**, so the chat under a pushed one is a picture of itself until Back has finished
+  (`QuietChatTrail`).
+- **Agents:** the name at the top of the sidebar is a menu when Hermes has more than one. Holding the new chat button
+  offers a chat with any of them. Both use upstream's own profile switch, so everything in Quiet follows.
+- **Channels** moved from the sidebar to Settings, and show there only once Hermes has chats from other apps.
+- **Contacts** can be the people you pick or everyone. The plugin keeps 200 people at most, so past that the people
+  picked go first, then the fullest cards. Going back removes only the ones Quiet added.
+- **Live Activities** are for work worth following. One starts as you leave the app while a reply is still going, if it
+  has run 20 seconds, used three tools or is waiting for you. iOS lets an app start one only while it is on screen, so
+  leaving a long task in its first seconds shows none; the notification at its end still comes. Works run in the
+  plugin and never had one.
+- **The icon** is upstream's Conduit mark in blue, `#0058EA` to `#0082FE`.
