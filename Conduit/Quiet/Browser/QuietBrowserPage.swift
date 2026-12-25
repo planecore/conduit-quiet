@@ -22,6 +22,7 @@ struct QuietBrowserPage: View {
     /// A Duo has a strip at its side for the clock and the way out, which
     /// stay. Elsewhere the page has all of the room and they float.
     @State private var hasStrip = false
+    @State private var isOpenDuo = false
     @State private var showsControls = true
     /// Not at once: the tap that brings them may go on where one appears.
     @State private var takesPresses = true
@@ -46,13 +47,17 @@ struct QuietBrowserPage: View {
                 .background {
                     Color.clear
                         .onGeometryChange(for: CGSize.self) { $0.size } action: { full = $0 }
-                        .ignoresSafeArea(.keyboard)
+                        // With the keyboard, the home bar's room is under it too.
+                        .ignoresSafeArea(ignoredEdges.contains(.bottom) ? .all : .keyboard, edges: .bottom)
                 }
-                .ignoresSafeArea(.container, edges: showsPage && hasStrip ? .top : [])
+                .ignoresSafeArea(.container, edges: ignoredEdges)
                 .background {
                     Color.clear.onGeometryChange(for: Bool.self) { proxy in
                         V2StatusStrip(insets: proxy.safeAreaInsets, isPhone: UIDevice.current.userInterfaceIdiom == .phone) != nil
                     } action: { hasStrip = $0 }
+                    .onGeometryChange(for: Bool.self) { proxy in
+                        proxy.size.width >= QuietLayout.openMinimumWidth
+                    } action: { isOpenDuo = $0 }
                 }
                 .background(QuietTheme.background.ignoresSafeArea())
                 .navigationBarTitleDisplayMode(.inline)
@@ -164,7 +169,7 @@ struct QuietBrowserPage: View {
                 // Over the keyboard they have a row of their own.
                 if isTyping { controls.padding(.bottom, 4) }
             }
-            .padding(margin)
+            .padding(margins)
         }
     }
 
@@ -216,7 +221,7 @@ struct QuietBrowserPage: View {
             // Changing shape, it has the new one from the start.
             let page = viewer.isSettling ? room : window
             let height = min(page.height, proxy.size.height)
-            let shape = RoundedRectangle(cornerRadius: hasStrip ? 40 : 24, style: .continuous)
+            let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
             QuietBrowserWindowView(viewer: viewer, window: viewer.window, width: window.width)
                 .allowsHitTesting(viewer.hasControl && !viewer.isSettling)
                 .opacity(viewer.phase == .connecting || viewer.isSettling ? 0 : 1)
@@ -284,14 +289,28 @@ struct QuietBrowserPage: View {
 
     private var fitting: Fitting {
         Fitting(
-            room: CGSize(width: full.width - 2 * margin, height: full.height - 2 * margin),
+            room: CGSize(width: full.width - margins.leading - margins.trailing,
+                         height: full.height - margins.top - margins.bottom),
             window: viewer.window, isLive: viewer.phase == .live,
             lacksPlugin: viewer.lacksPlugin
         )
     }
 
-    /// Next to a Duo's round corners it stands off a little, and rounds with them.
-    private var margin: CGFloat { hasStrip ? 10 : 4 }
+    /// An open Duo is round at all of its corners, so the page stands off a
+    /// little and rounds with them, just over the home bar. Closed, its corners
+    /// by the hinge are sharp.
+    private var margins: EdgeInsets {
+        guard hasStrip else { return EdgeInsets(top: 4, leading: 4, bottom: 4, trailing: 4) }
+        return isOpenDuo ? EdgeInsets(top: 10, leading: 10, bottom: 16, trailing: 10)
+            : EdgeInsets(top: 8, leading: 8, bottom: 4, trailing: 8)
+    }
+
+    private var ignoredEdges: Edge.Set {
+        guard showsPage, hasStrip else { return [] }
+        return isOpenDuo ? .vertical : .top
+    }
+
+    private var cornerRadius: CGFloat { hasStrip && isOpenDuo ? 40 : 24 }
 
     private var controls: some View {
         HStack(spacing: 8) {
