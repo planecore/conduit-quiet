@@ -328,3 +328,13 @@ These replace what the sections above say where they differ.
 - **Activity** opens from the agent's picture only; the chat's toolbar has no button for it.
 - **The keyboard opens by itself** on a text field, and has a button for the pages that can't tell.
 - **Release builds compile file by file.** `PERFORMANCE.md` has the times.
+
+## 14. The Mac
+
+- **Mac Catalyst, in the Mac idiom,** not a second app: 238 of upstream's files use UIKit, and an AppKit port would have
+  to follow each of its changes. A target of its own, so nothing about the phone's build changes.
+- **The window** is a source list, the page and the agent as an inspector, with the system's toolbar. The floating face
+  and the tab bar are the phone's.
+- **Settings and the browser have windows.** Settings is one window with pages at its side. The browser can stay beside the chat, so the chat still counts as being read.
+- **In the browser, a Mac's keys go straight to the page.** Its buttons are in the toolbar and don't hide.
+- **Side chats open in the main window only.** Upstream's separate chat windows draw its own interface.

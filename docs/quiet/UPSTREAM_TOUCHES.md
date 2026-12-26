@@ -16,7 +16,7 @@ List them again after a merge:
 
 | File | Change |
 | --- | --- |
-| `Conduit/Views/RootView.swift` | `QuietRootView` in place of `V2Shell`; the older drawer shell's handlers stay off; upstream's crash-report offer stays off |
+| `Conduit/Views/RootView.swift` | `QuietShell` (`QuietRootView`, or `QuietMacRootView` on a Mac) in place of `V2Shell`; the older drawer shell's handlers stay off; upstream's crash-report offer stays off |
 | `Conduit/ConduitApp.swift` | Quiet's accent instead of the saved one, which is never written; Quiet's widget links; a tapped Live Activity settles its card; web links open in Safari's page inside the app (`QuietLinks`) |
 | `Conduit/Views/Components/HTMLPreviewBlock.swift` | Links in an agent's page open there too |
 | `Conduit/Views/ProviderSettingsViews.swift` | A provider's sign-in page still opens in Safari, with the code to type left in sight |
@@ -57,6 +57,18 @@ List them again after a merge:
 | File | Change |
 | --- | --- |
 | `Conduit/Views/Login/LoginFlowModel.swift` | Face ID or Touch ID for opening the app starts off; Settings turns it on |
+
+## Mac
+
+Upstream's sources build for the Mac almost as they are. What Catalyst lacks has a stand-in of the same name in
+`Conduit/Quiet/Mac/QuietMacStandIns.swift` and `QuietMacNoActivities.swift`, which the module takes before the system's.
+After a merge, a new "unavailable in Mac Catalyst" error wants one more there. `ProcessInfo.isiOSAppOnMac` is one of them:
+it answers yes, so upstream's own rules for a Mac hold.
+
+| File | Change |
+| --- | --- |
+| `Conduit/ConduitApp.swift` | The Mac's menus in place of upstream's shortcuts, its first window size, and the Settings and browser windows; the app delegate is a `UIResponder`, to take the document commands out of File |
+| `Conduit/Phone/PhoneAlarmSource.swift` | AlarmKit is left out on a Mac |
 
 ## Lock Screen
 
