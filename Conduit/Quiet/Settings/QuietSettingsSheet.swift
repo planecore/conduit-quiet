@@ -166,6 +166,7 @@ struct QuietSettingsSheet: View {
 /// Upstream's Settings as it is, on its home page, a link's page or `page`.
 struct QuietUpstreamSettings: View {
     var link: ConduitAppLink.SettingsLink?
+    /// This one alone, in the stack it is opened in.
     var page: SettingsDestination?
 
     @Environment(\.quietStandsBeside) private var standsBeside
@@ -195,7 +196,8 @@ struct QuietUpstreamSettings: View {
                     },
                     disconnect: { appState.disconnect() },
                     // A window has its own way to close.
-                    homeHeader: standsBeside ? AnyView(EmptyView()) : nil
+                    homeHeader: standsBeside ? AnyView(EmptyView()) : nil,
+                    onlyPage: page
                 )
             }
         }
@@ -204,7 +206,6 @@ struct QuietUpstreamSettings: View {
             appState.isSettingsSheetPresented = true
             var fresh = appState.makeSettingsSnapshot()
             fresh.opensAt = link.flatMap { appState.quietOffersSettings($0) ? $0 : nil }
-            fresh.opensPage = page
             snapshot = fresh
         }
         .onDisappear {

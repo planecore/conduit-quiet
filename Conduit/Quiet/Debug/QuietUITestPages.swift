@@ -24,6 +24,9 @@ extension QuietUITestFixture {
     /// `-QUIET_UI_TEST_SETTINGS general`: the Mac app opens Settings there.
     static var settingsPage: String? { isEnabled ? UserDefaults.standard.string(forKey: "QUIET_UI_TEST_SETTINGS") : nil }
 
+    /// `-QUIET_UI_TEST_WALK`: the bot's page beside a Mac's chat opens each of its own in turn.
+    static var walksAgentPages: Bool { isEnabled && has("-QUIET_UI_TEST_WALK") }
+
     private static func has(_ argument: String) -> Bool { ProcessInfo.processInfo.arguments.contains(argument) }
 
     static let digestSource: QuietDigestSource? = isEnabled ? QuietSampleDigests(isEmpty: has(emptyArgument)) : nil

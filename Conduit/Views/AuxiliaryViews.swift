@@ -347,8 +347,6 @@ struct SettingsSnapshot: Identifiable {
     let cloudflareAccess: CloudflareAccessCredentials?
     /// The page Settings opens at, for a link (`conduit://settings/calls`).
     var opensAt: ConduitAppLink.SettingsLink?
-    var opensPage: SettingsDestination? // QUIET: a page no link names
-    var firstPage: SettingsDestination? { opensPage ?? opensAt.map(SettingsDestination.init) } // QUIET
 }
 
 // MARK: - Settings home and detail routes
@@ -442,6 +440,7 @@ struct SettingsView: View {
     /// V2's Settings tab: the home page shows this bar (the profile picker)
     /// instead of the sheet's title and close button, in V2's grouping.
     var homeHeader: AnyView? = nil
+    var onlyPage: SettingsDestination? // QUIET: this page alone, in the stack it stands in
 
     @State private var path: [SettingsDestination] = []
     /// Where Settings search is landing on the page it opened.
@@ -456,6 +455,15 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
+        // QUIET
+        if let onlyPage {
+            destinationView(onlyPage).readableSettingsColumn()
+        } else {
+            wholeSettings
+        }
+    }
+
+    private var wholeSettings: some View { // QUIET: upstream's body
         NavigationStack(path: $path) {
             SettingsHome(snapshot: snapshot, path: $path, landing: $landing, v2Layout: homeHeader != nil)
                 .toolbar(.hidden, for: .navigationBar)
@@ -496,11 +504,11 @@ struct SettingsView: View {
         .onAppear {
             // A link's page is already open as the sheet comes up; Back
             // leads to the Settings home.
-            guard !openedAtLink, let page = snapshot.firstPage else { return } // QUIET
+            guard !openedAtLink, let page = snapshot.opensAt else { return }
             openedAtLink = true
             var transaction = Transaction()
             transaction.disablesAnimations = true
-            withTransaction(transaction) { path = [page] } // QUIET
+            withTransaction(transaction) { path = [SettingsDestination(page)] }
         }
         // V2's tab keeps this view (and its profile bar) across snapshots:
         // a new one, from a profile switch or a settings link, starts the
@@ -508,7 +516,7 @@ struct SettingsView: View {
         .onChange(of: snapshot.id) { _, _ in
             var transaction = Transaction()
             transaction.disablesAnimations = true
-            withTransaction(transaction) { path = snapshot.firstPage.map { [$0] } ?? [] } // QUIET
+            withTransaction(transaction) { path = snapshot.opensAt.map { [SettingsDestination($0)] } ?? [] }
             landing = nil
         }
     }

@@ -1,14 +1,14 @@
 import SwiftUI
 
 /// What can be set about an agent, the same behind its face and in Settings.
-enum QuietAgentSetting: String, Identifiable {
+enum QuietAgentSetting: String, CaseIterable, Identifiable {
     case abilities, servers, memory, personality, context, usage, approvals, advanced
     var id: Self { self }
 
     var title: LocalizedStringKey {
         switch self {
         case .abilities: "Skills and tools"
-        case .servers: "Servers"
+        case .servers: "MCP servers"
         case .memory: "Memory"
         case .personality: "Personality"
         case .context: "Context"
@@ -31,13 +31,8 @@ enum QuietAgentSetting: String, Identifiable {
         }
     }
 
-    /// Upstream's own pages, with a stack of their own.
-    var isSheet: Bool {
-        switch self {
-        case .memory, .context, .approvals, .advanced: true
-        case .abilities, .servers, .personality, .usage: false
-        }
-    }
+    /// Upstream's own sheet, with a stack of its own.
+    var isSheet: Bool { self == .context }
 }
 
 /// The settings by group, each a row that opens one. The surroundings push

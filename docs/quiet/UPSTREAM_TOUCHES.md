@@ -22,7 +22,7 @@ List them again after a merge:
 | `Conduit/Views/ProviderSettingsViews.swift` | A provider's sign-in page still opens in Safari, with the code to type left in sight |
 | `Conduit/Theme.swift` | A flat backdrop, with nothing drifting; `conduitAttention` and the fallback accent are Quiet's |
 | `Conduit/Cards/RichChartView.swift`, `Conduit/Cards/RichInfoCardViews.swift` | A chart's palette and the heat scale name the system's orange (see below) |
-| `Conduit/Views/AuxiliaryViews.swift` | Settings > Appearance: the switch back to Quiet, shown only in the full UI; named and palette oranges; settings that do nothing in Quiet are hidden (`QuietHiddenSettings`); Settings can open on one page |
+| `Conduit/Views/AuxiliaryViews.swift` | Settings > Appearance: the switch back to Quiet, shown only in the full UI; named and palette oranges; settings that do nothing in Quiet are hidden (`QuietHiddenSettings`); one page of Settings can stand by itself |
 | `Conduit/Views/LiveVoiceCallSheet.swift` | Live calls draw `QuietCallScreen`; the transcript leaves out its own status row |
 | `Conduit/Views/VoiceConversationSheet.swift` | Classic voice draws `QuietCallScreen` too |
 | `Conduit/Views/HealthSettingsViews.swift` | "Allow all" above the kinds of data |
@@ -40,7 +40,7 @@ List them again after a merge:
 | `Conduit/Views/TranscriptView.swift` | A row answers questions about its alignment without being laid out again |
 | `Conduit/Views/Components/ComposerBar.swift` | One glass row: attach, field, and mic, Send or Stop; the mic records while held and dictates on a tap |
 | `Conduit/Views/Components/ComposerVoiceMessageButton.swift`, `VoiceMessageBar.swift` | A tap can do something else; plain, with white on the accent |
-| `Conduit/Views/Components/ComposerPasteTextView.swift`, `ReturnKeyTextView.swift` | The caret's color; on a Mac, the smaller text sits in the middle of the field |
+| `Conduit/Views/Components/ComposerPasteTextView.swift`, `ReturnKeyTextView.swift` | The caret's color; one line of text sits in the middle of the field, whatever its size |
 | `Conduit/Views/Components/MarkdownText.swift` | List markers in the text's color |
 
 ## State

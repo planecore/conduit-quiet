@@ -9,41 +9,15 @@ struct QuietAgentPage: View {
     @Environment(\.dismiss) private var dismissPage
     /// Beside the chat, it stays there.
     @Environment(\.quietStandsBeside) private var standsBeside
-    @State private var path: [Page] = []
+    /// One at a time, and no path: beside a Mac's chat, a path of its own
+    /// gets mixed up with the window's and stops the app.
+    @State private var page: Page?
     @State private var models = QuietModelSwitch()
     @State private var opened: QuietGoal?
     @State private var presented: QuietAgentSetting?
 
     var body: some View {
-        NavigationStack(path: $path) {
-            List {
-                face
-                QuietActivitySections(part: .needsYou, close: { dismiss() }, opened: $opened)
-                QuietModelSections(models: models) { path.append(.models) }
-                QuietActivitySections(part: .rest, close: { dismiss() }, opened: $opened)
-                QuietAgentSettings { setting in
-                    if setting.isSheet { presented = setting } else { path.append(.setting(setting)) }
-                }
-            }
-            .listStyle(.insetGrouped)
-            .listSectionSpacing(.compact)
-            .quietFormBackground()
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                if !standsBeside {
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button("Done", action: dismiss)
-                    }
-                }
-            }
-            .navigationDestination(for: Page.self) { page in
-                switch page {
-                case .looks: QuietAgentForm()
-                case .models: QuietModelList(models: models)
-                case .setting(let setting): QuietAgentSettingPage(setting: setting)
-                }
-            }
-        }
+        NavigationStack { root.navigationDestination(item: $page) { content(of: $0) } }
         .foregroundStyle(QuietTheme.textPrimary)
         .tint(QuietTheme.accent)
         .presentationDetents([.large])
@@ -62,13 +36,72 @@ struct QuietAgentPage: View {
         .task { await appState.loadCronJobs() }
         .task { await appState.refreshNeedsYou() }
         .task { await appState.refreshBotWork(profile: appState.activeProfile) }
+        #if DEBUG
+        .onAppear(perform: walk)
+        #endif
+    }
+
+    #if DEBUG
+    private static var hasWalked = false
+
+    /// Each page in turn, for a look at them beside a Mac's chat. Not a view's
+    /// task: a Mac ends the panel's when it opens a page.
+    private func walk() {
+        guard QuietUITestFixture.walksAgentPages, !Self.hasWalked else { return }
+        Self.hasWalked = true
+        Task {
+            for setting in [nil] + QuietAgentSetting.allCases.map(Optional.some) {
+                try? await Task.sleep(for: .seconds(2))
+                NSLog("QUIET-WALK \(setting?.rawValue ?? "models")")
+                if let setting { open(setting) } else { page = .models }
+                try? await Task.sleep(for: .seconds(4))
+                page = nil
+                presented = nil
+            }
+            NSLog("QUIET-WALK done")
+        }
+    }
+    #endif
+
+    private func open(_ setting: QuietAgentSetting) {
+        if setting.isSheet { presented = setting } else { page = .setting(setting) }
+    }
+
+    @ViewBuilder
+    private func content(of page: Page) -> some View {
+        switch page {
+        case .looks: QuietAgentForm()
+        case .models: QuietModelList(models: models)
+        case .setting(let setting): QuietAgentSettingPage(setting: setting)
+        }
+    }
+
+    private var root: some View {
+        List {
+            face
+            QuietActivitySections(part: .needsYou, close: { dismiss() }, opened: $opened)
+            QuietModelSections(models: models) { page = .models }
+            QuietActivitySections(part: .rest, close: { dismiss() }, opened: $opened)
+            QuietAgentSettings(open: open)
+        }
+        .listStyle(.insetGrouped)
+        .listSectionSpacing(.compact)
+        .quietFormBackground()
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if !standsBeside {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done", action: dismiss)
+                }
+            }
+        }
     }
 
     private func dismiss() { if !standsBeside { dismissPage() } }
 
     private var face: some View {
         VStack(spacing: 12) {
-            Button { path.append(.looks) } label: {
+            Button { page = .looks } label: {
                 QuietAgentFace(identity: appState.quietAgentIdentity, diameter: 112)
                     .quietPencil()
             }
