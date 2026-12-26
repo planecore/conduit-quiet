@@ -498,4 +498,14 @@ final class QuietAdapterTests: XCTestCase {
         XCTAssertEqual(models.current.model, "small")
         XCTAssertNil(models.writing)
     }
+
+    func testOneLineSitsInTheMiddleOfTheMessageField() {
+        for size: CGFloat in [13, 17, 23, 40] {
+            let font = UIFont.systemFont(ofSize: size), insets = ComposerPasteTextView.insets(for: font, isQuiet: true)
+            XCTAssertEqual(insets.top, insets.bottom)
+            XCTAssertGreaterThanOrEqual(insets.top, 8)
+            XCTAssertEqual(insets.top * 2 + ceil(font.lineHeight), ComposerPasteTextView.minimumHeight(for: font), "\(size)")
+            XCTAssertEqual(ComposerPasteTextView.insets(for: font, isQuiet: false).top, 8)
+        }
+    }
 }

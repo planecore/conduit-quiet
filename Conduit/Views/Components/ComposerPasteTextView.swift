@@ -52,6 +52,12 @@ struct ComposerPasteTextView: UIViewRepresentable {
         max(44, ceil(font.lineHeight) + 16)
     }
 
+    // QUIET: one line sits in the middle of the field, beside its buttons
+    static func insets(for font: UIFont, isQuiet: Bool = QuietPreference.isOn) -> UIEdgeInsets {
+        let edge = isQuiet ? (minimumHeight(for: font) - ceil(font.lineHeight)) / 2 : 8
+        return UIEdgeInsets(top: edge, left: 9, bottom: edge, right: 9)
+    }
+
     static func maximumHeight(for font: UIFont) -> CGFloat {
         min(max(160, ceil(font.lineHeight) * 4 + 16), 280)
     }
@@ -130,9 +136,7 @@ struct ComposerPasteTextView: UIViewRepresentable {
         view.backgroundColor = .clear
         view.textColor = .label
         view.tintColor = QuietPreference.isOn ? UIColor(QuietTheme.accent) : .systemOrange // QUIET
-        // QUIET: a Mac's smaller body text sits in the middle of its line
-        let edge = QuietMac.isMac ? max(8, (Self.minimumHeight - ceil(UIFont.preferredFont(forTextStyle: .body).lineHeight)) / 2) : 8
-        view.textContainerInset = UIEdgeInsets(top: edge, left: 9, bottom: edge, right: 9)
+        view.textContainerInset = Self.insets(for: Self.bodyFont(in: sizeCategory, from: columnText)) // QUIET
         view.textContainer.lineFragmentPadding = 0
         // Keep long pasted prompts usable without letting the composer cover its
         // own action controls. Short messages retain the same compact height.
@@ -173,6 +177,7 @@ struct ComposerPasteTextView: UIViewRepresentable {
             uiView.boundsColumnText = columnText
             let font = Self.bodyFont(in: sizeCategory, from: columnText)
             uiView.font = font
+            uiView.textContainerInset = Self.insets(for: font) // QUIET
             uiView.minimumReportedHeight = Self.minimumHeight(for: font)
             uiView.maximumReportedHeight = Self.maximumHeight(for: font)
             uiView.setNeedsLayout()
