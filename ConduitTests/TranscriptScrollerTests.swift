@@ -2821,12 +2821,66 @@ final class TranscriptScrollerTests: XCTestCase {
         XCTAssertEqual(surface.contentOffsetY, 1200)
     }
 
-    // MARK: - QUIET: a reader's row that goes away
+    // MARK: - QUIET: the keyboard, and a reader's row that goes away
 
     private func inQuiet(_ body: () -> Void) {
         UserDefaults.standard.set(true, forKey: QuietPreference.key)
         defer { UserDefaults.standard.removeObject(forKey: QuietPreference.key) }
         body()
+    }
+
+    /// A chat opened at its last reply, all of it on screen: the keyboard
+    /// opens under it, and closes.
+    func testTheLastMessageStaysOverTheKeyboardInQuiet() {
+        inQuiet {
+            let (scroller, surface) = makeUnreadScroller()
+            surface.setHeight("m9", 500)
+            surface.layOut()
+            scroller.replyStartLandingRequested()
+            runScheduled()
+            XCTAssertEqual(surface.contentOffsetY, 2980)
+            surface.applyBottomInset(340)
+            surface.layOut()
+            XCTAssertEqual(surface.contentOffsetY, 3320, "its end is over the keyboard")
+            XCTAssertTrue(scroller.isFollowingLatest)
+            surface.applyBottomInset(0)
+            XCTAssertEqual(surface.contentOffsetY, 2980)
+        }
+    }
+
+    /// The same after a send: the room under the reply goes with it, so
+    /// nothing empty shows over the keyboard.
+    func testAReplyWithRoomUnderItStaysOverTheKeyboardInQuiet() {
+        inQuiet {
+            let (scroller, surface) = sendIntoHold()
+            surface.layOut()
+            finishLandingAnimation()
+            streamReply(surface, 200)
+            surface.applyBottomInset(340)
+            XCTAssertEqual(surface.contentOffsetY, 3963, "still all on screen")
+            surface.applyBottomInset(0)
+            streamReply(surface, 600)
+            surface.applyBottomInset(340)
+            XCTAssertEqual(surface.contentOffsetY, 4220)
+            surface.layOut()
+            XCTAssertEqual(surface.contentOffsetY, 4220)
+            XCTAssertTrue(scroller.isFollowingLatest)
+        }
+    }
+
+    func testAReaderAwayFromTheEndStaysThereAsTheKeyboardOpensInQuiet() {
+        inQuiet {
+            let (scroller, surface) = makeUnreadScroller()
+            scroller.replyStartLandingRequested()
+            runScheduled()
+            surface.applyBottomInset(340)
+            XCTAssertEqual(surface.contentOffsetY, 3163, "the reply runs past the screen")
+            surface.userScroll(to: 1000)
+            surface.applyBottomInset(0)
+            surface.applyBottomInset(340)
+            XCTAssertEqual(surface.contentOffsetY, 1000)
+            XCTAssertEqual(scroller.mode, .browsing)
+        }
     }
 
     private func change(_ scroller: TranscriptScroller, to messages: [ChatMessage]) {

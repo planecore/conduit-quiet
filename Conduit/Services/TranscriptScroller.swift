@@ -455,6 +455,7 @@ final class TranscriptScroller: ObservableObject {
         defer { surfaceCallbackDepth -= 1 }
         guard let surface, !isPaused else { return }
         let barChanged = lastInsetBottom.map { abs($0 - surface.insetBottom) > 0.5 } ?? false
+        let quietKept = quietKeepEndOverBar(on: surface, was: lastInsetBottom) // QUIET
         lastInsetBottom = surface.insetBottom
         // A bar that changed under a finger or a fling: the end it leaves
         // is taken once they let go.
@@ -462,7 +463,9 @@ final class TranscriptScroller: ObservableObject {
         refreshReplyRoom()
         switch mode {
         case .following:
-            if canPinWhileFollowing(surface) {
+            if quietKept {
+                break // QUIET: the content still has the room it lets go of
+            } else if canPinWhileFollowing(surface) {
                 pin(surface)
             } else {
                 pinOwed = true
@@ -485,6 +488,22 @@ final class TranscriptScroller: ObservableObject {
         goToAwaitedMessage(on: surface)
         refreshTrackedMessageVisibility()
         refreshJumpButton()
+    }
+
+    /// QUIET: the last message was on screen and the keyboard, or a taller
+    /// composer, would cover it: the chat moves up with the bar and follows
+    /// its end, a reply held at its start too.
+    private func quietKeepEndOverBar(on surface: TranscriptScrollSurface, was insetBottom: CGFloat?) -> Bool {
+        guard QuietPreference.isOn, let insetBottom, surface.insetBottom > insetBottom + 0.5,
+              mode != .restoring, !isUserScrolling, !latestAnimationInFlight else { return false }
+        let bottom = surface.contentOffsetY + surface.viewportHeight
+        let end = surface.rowsHeight
+        guard end <= bottom - insetBottom + Self.nearBottomTolerance, end > bottom - surface.insetBottom + 0.5 else { return false }
+        disarmReplyHold()
+        replyRoomArmed = false
+        setMode(.following)
+        write(end + surface.insetBottom - surface.viewportHeight, animated: false, on: surface, by: "keep end")
+        return true
     }
 
     private func goToAwaitedMessage(on surface: TranscriptScrollSurface) {
