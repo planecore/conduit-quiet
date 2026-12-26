@@ -64,10 +64,26 @@ struct QuietSuggestedReplies: View {
 
     @AppStorage(Predictive.repliesKey) private var isOn = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.v2Shell) private var shell
-    /// Upstream takes the replies away while the chat is covered. Beside the
-    /// open drawer the page still shows: they stay, so it doesn't jump.
-    @State private var held: [String] = []
+    @Environment(\.chatRowState) private var rowState
+    /// Upstream takes the replies away while the chat is covered, reconnects
+    /// or was left, and may ask for them again. What this message had stays
+    /// meanwhile, so the chat doesn't jump.
+    @State private var held: [String]
+
+    init(messageID: String, store: PredictiveStore, appState: AppState) {
+        self.messageID = messageID
+        self.store = store
+        self.appState = appState
+        _held = State(initialValue: QuietKeptReplies.shared.replies[messageID] ?? [])
+    }
+
+    /// Whether replies from before can stand in: nothing is being written or
+    /// was sent since, and the chat didn't hide them.
+    private var mayHold: Bool {
+        isOn && store.isEmpty && !store.isFolded
+            && !rowState.isBusy && rowState.retryableReplyID == messageID
+            && !store.hiddenSessions.contains(appState.activeSessionId ?? "")
+    }
 
     static func shown(_ store: PredictiveStore, for messageID: String, isOn: Bool) -> [String] {
         guard isOn, store.isEmpty, store.isShowing, !store.isFolded, store.screen?.messageID == messageID else {
@@ -79,7 +95,7 @@ struct QuietSuggestedReplies: View {
 
     var body: some View {
         let current = Self.shown(store, for: messageID, isOn: isOn)
-        let replies = current.isEmpty && !shell.isTabActive ? held : current
+        let replies = current.isEmpty && mayHold ? held : current
         Group {
             if !replies.isEmpty {
                 QuietQuickReplies(
@@ -95,13 +111,32 @@ struct QuietSuggestedReplies: View {
         }
         .animation(QuietTheme.motion(reduceMotion: reduceMotion), value: replies)
         .onChange(of: current, initial: true) { _, now in
-            if !now.isEmpty || shell.isTabActive { held = now }
+            guard !now.isEmpty else { return }
+            held = now
+            QuietKeptReplies.shared.keep(now, for: messageID)
         }
     }
 
     private func ask(_ action: PredictiveComposerRequest.Action, _ text: String) {
         guard !store.tapIsGuarded() else { return }
         appState.requestPredictiveComposer(action, text: text)
+    }
+}
+
+/// The replies last offered under each message, for as long as the app runs.
+@MainActor
+final class QuietKeptReplies {
+    static let shared = QuietKeptReplies()
+    static let limit = 40
+
+    private(set) var replies: [String: [String]] = [:]
+    private var order: [String] = []
+
+    func keep(_ texts: [String], for messageID: String) {
+        order.removeAll { $0 == messageID }
+        order.append(messageID)
+        replies[messageID] = texts
+        while order.count > Self.limit { replies[order.removeFirst()] = nil }
     }
 }
 

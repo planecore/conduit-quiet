@@ -18,6 +18,9 @@ struct QuietLayout: Equatable {
     /// An open Duo held upright: iOS has no strip there, and stands the
     /// buttons in a bar at the top and the tabs at the foot.
     let isUpright: Bool
+    /// What the bars take on the leading side, measured inside them. The left
+    /// of two apps has no clock, so there its window tells of no strip.
+    private let leadingBar: CGFloat
 
     static let uprightMinimumWidth: CGFloat = 600
     static let openMinimumWidth: CGFloat = 700
@@ -26,7 +29,8 @@ struct QuietLayout: Equatable {
 
     /// `isFoldable`: this phone has shown a strip before. Part way through a
     /// fold it can be missing, and the shell must not change then.
-    init(size: CGSize, insets: EdgeInsets, isPhone: Bool, isFoldable: Bool = false) {
+    init(size: CGSize, insets: EdgeInsets, isPhone: Bool, isFoldable: Bool = false, leadingBar: CGFloat = 0) {
+        self.leadingBar = leadingBar
         strip = V2StatusStrip(insets: insets, isPhone: isPhone)
         width = size.width + insets.leading + insets.trailing
         let height = size.height + insets.top + insets.bottom
@@ -51,7 +55,17 @@ struct QuietLayout: Equatable {
         strip.map { $0.columnOuterMargin } ?? Self.railMargin
     }
 
-    var drawerWidth: CGFloat { min(360, (width * 0.65).rounded()) }
+    /// The left of two apps side by side on a Duo: its strip is on the side
+    /// the drawer opens from, and stays where it is.
+    var leadingStrip: CGFloat {
+        guard pagesSlide else { return 0 }
+        if let strip { return strip.edge == .leading ? strip.width : 0 }
+        return Self.isStrip(leadingBar) ? leadingBar : 0
+    }
+
+    static func isStrip(_ leadingBar: CGFloat) -> Bool { leadingBar >= V2StatusStrip.minimumWidth }
+
+    var drawerWidth: CGFloat { min(360, ((width - leadingStrip) * (leadingStrip > 0 ? 0.74 : 0.65)).rounded()) }
 
     var sidebarWidth: CGFloat { min(340, (width * 0.30).rounded()) }
 }
@@ -66,6 +80,8 @@ struct QuietCardShape: Shape {
     /// All that the card leaves in sight (an even-odd fill). Without `x`
     /// that is everything.
     var isCutOut = false
+    /// The strip at the leading edge is no part of what is cut.
+    var sparesStrip = false
 
     var animatableData: AnimatablePair<CGFloat, CGFloat> {
         get { .init(radius, x ?? 0) }
@@ -84,7 +100,8 @@ struct QuietCardShape: Shape {
         let card = UnevenRoundedRectangle(topLeadingRadius: radius, bottomLeadingRadius: radius, style: .continuous)
             .path(in: out.offsetBy(dx: x ?? 0, dy: 0))
         guard isCutOut else { return card }
-        var path = Path(out)
+        let left = sparesStrip ? rect.minX : out.minX
+        var path = Path(CGRect(x: left, y: out.minY, width: out.maxX - left, height: out.height))
         if x != nil { path.addPath(card) }
         return path
     }

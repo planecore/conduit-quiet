@@ -32,6 +32,12 @@ enum QuietUITestFixture {
     static let bridgesArgument = "-QUIET_UI_TEST_BRIDGES"
 
     /// Ends the main chat on a turn that used the browser.
+    /// A chat with a bit of everything, long enough to scroll.
+    static let longChat = "quiet-side-1"
+
+    /// Ends the main chat on two pages the agent drew.
+    private static var drawsPages: Bool { ProcessInfo.processInfo.arguments.contains("-QUIET_UI_TEST_PAGES") }
+
     static let browserArgument = "-QUIET_UI_TEST_BROWSER"
 
     /// Gives the agent a see-through picture.
@@ -52,10 +58,12 @@ enum QuietUITestFixture {
         defaults.set([profile], forKey: "conduit.knownProfiles.v1")
 
         let sessions = sideChats
-        let transcripts = [mainChat: mainMessages + (showsSteps ? steps : browses ? browsing : isWorking ? [approval] : asks ? [question] : [])]
+        let transcripts = [mainChat: mainMessages + (showsSteps ? steps : browses ? browsing : isWorking ? [approval] : asks ? [question] : drawsPages ? pages : []),
+                           longChat: longMessages]
         var operations = ChatResumeLifecycleOperations(
             loadCatalog: { _, _ in sessions },
             openSessionWithProfile: { _, id, _, _ in
+                if id == longChat { try await Task.sleep(for: .milliseconds(700)) }
                 let messages = transcripts[id] ?? [
                     message("\(id)-1", .user, "Can you help me with this?"),
                     message("\(id)-2", .assistant, "Of course. Tell me what you have so far."),
@@ -270,6 +278,57 @@ enum QuietUITestFixture {
                 output: isWorking ? nil : "About 11 hours", status: isWorking ? .running : .complete, duration: isWorking ? nil : 8
             )),
         ] + (isWorking ? [] : [message("s7", .assistant, "Not before ten. I know. Please don't peek.", rowId: 15)] + reviews + work)
+    }
+
+    private static func page(_ title: String) -> String {
+        """
+        <div style="font-family:-apple-system;padding:16px;border-radius:18px;background:linear-gradient(135deg,#e8f1ff,#fff6e5);box-shadow:0 6px 24px #0002">
+        <h3 style="margin:0 0 10px">\(title)</h3>
+        <svg viewBox="0 0 320 120" width="100%"><g fill="#2f6fde"><rect x="10" y="60" width="36" height="60" rx="6"/><rect x="62" y="30" width="36" height="90" rx="6"/><rect x="114" y="48" width="36" height="72" rx="6"/><rect x="166" y="12" width="36" height="108" rx="6"/><rect x="218" y="40" width="36" height="80" rx="6"/><rect x="270" y="22" width="36" height="98" rx="6"/></g></svg>
+        <div style="height:8px;border-radius:4px;background:#2f6fde;animation:grow 2s ease-in-out infinite alternate"></div>
+        <style>@keyframes grow{from{width:20%}to{width:100%}}</style>
+        <p style="margin:10px 0 0">Up on last week, mostly thanks to Thursday.</p>
+        </div>
+        """
+    }
+
+    private static var pages: [ChatMessage] {
+        [message("p1", .user, "How did practice go this week?", rowId: 10),
+         message("p2", .assistant, "Better than you think.\n\n" + page("Cello, minutes a day") + "\n\nAnd the studio, since you'll ask:\n\n" + page("Bowls that survived the kiln"), rowId: 11)]
+    }
+
+    private static var longMessages: [ChatMessage] {
+        MainActor.assumeIsolated { keepLinkedPages() }
+        var rows: [ChatMessage] = []
+        for day in 1...14 {
+            let id = day * 10
+            rows.append(message("l\(id)", .user, day % 3 == 0 ? "What about day \(day)?" : "And day \(day)?", rowId: id))
+            for step in 1...3 {
+                rows.append(message("l\(id + step)", .tool, "", rowId: id + step, tool: ToolActivity(
+                    id: "l-t\(id + step)", name: ["calendar", "web_search", "terminal"][step - 1], input: "{\"day\":\(day)}",
+                    output: "Found \(step)", status: .complete, duration: Double(step))))
+            }
+            rows.append(message("l\(id + 5)", .assistant, day % 5 == 0 ? "How far you'd ride:\n\n" + page("Day \(day)") : """
+            ## Day \(day)
+
+            Out along the coast with the wind behind you, and lunch before the weather changes its mind.
+
+            | Hour | Where | Notes |
+            |---|---|---|
+            | 9:00 | Harbour | Bring a *second* jumper |
+            | 13:00 | Standing stones | [Map](https://example.com/guide) |
+
+            ```swift
+            let day = \(day)
+            print("Ferry", day)
+            ```
+
+            1. Fill the big flask
+            2. Be at the pier by **8:15**
+            """, rowId: id + 5))
+        }
+        rows.append(message("l200", .assistant, "Everything is here too: https://artifacts.example.com/orkney/", rowId: 200))
+        return rows
     }
 
     private static var question: ChatMessage {

@@ -22,28 +22,7 @@ struct QuietAvatarHeader: View {
     var body: some View {
         if let identity = header.identity {
             Button(action: showAgent) {
-                VStack(spacing: 0) {
-                    QuietAgentFace(identity: identity, diameter: Self.diameter)
-                        .zIndex(1)
-                    // The line shares the name's glass: on its own it would
-                    // run into the messages scrolling under it.
-                    VStack(spacing: 1) {
-                        Text(verbatim: identity.name)
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(QuietTheme.textPrimary)
-                        if let line {
-                            Text(verbatim: line)
-                                .font(.footnote)
-                                .foregroundStyle(QuietTheme.textSecondary)
-                                .transition(.opacity)
-                        }
-                    }
-                    .lineLimit(1)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 7)
-                    .quietGlass(in: RoundedRectangle(cornerRadius: 20, style: .continuous), interactive: false)
-                    .padding(.top, -5)
-                }
+                QuietAvatarLabel(identity: identity, line: line, diameter: Self.diameter)
                 .contentShape(Rectangle())
             }
             .frame(maxWidth: 260)
@@ -59,6 +38,43 @@ struct QuietAvatarHeader: View {
                 if let bot = appState.quietMainBot { await appState.loadBotAvatarRetrying(bot) }
             }
         }
+    }
+}
+
+/// The face and the pill. The line comes and goes (a chat opening, a turn
+/// starting), so the pill grows over the chat, which stays where it is.
+private struct QuietAvatarLabel: View {
+    let identity: ConversationAgentIdentity
+    let line: String?
+    let diameter: CGFloat
+
+    @ScaledMetric(relativeTo: .footnote) private var lineHeight: CGFloat = 18
+
+    var body: some View {
+        VStack(spacing: 0) {
+            QuietAgentFace(identity: identity, diameter: diameter)
+                .zIndex(1)
+            // The line shares the name's glass: on its own it would
+            // run into the messages scrolling under it.
+            VStack(spacing: 0) {
+                Text(verbatim: identity.name)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(QuietTheme.textPrimary)
+                if let line {
+                    Text(verbatim: line)
+                        .font(.footnote)
+                        .foregroundStyle(QuietTheme.textSecondary)
+                        .frame(height: lineHeight)
+                        .transition(.opacity)
+                }
+            }
+            .lineLimit(1)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 7)
+            .quietGlass(in: RoundedRectangle(cornerRadius: 20, style: .continuous), interactive: false)
+            .padding(.top, -5)
+        }
+        .padding(.bottom, line == nil ? 0 : -lineHeight)
     }
 }
 

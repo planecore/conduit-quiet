@@ -1150,6 +1150,13 @@ private struct TranscriptCellLayout: Layout {
             proposal: ProposedViewSize(width: bounds.width, height: nil)
         )
     }
+
+    // QUIET: nothing lines up with a row. The default answer places the whole
+    // row once more to find that out, for every row a chat opens with.
+    func explicitAlignment(of guide: HorizontalAlignment, in bounds: CGRect, proposal: ProposedViewSize,
+                           subviews: Subviews, cache: inout ()) -> CGFloat? { nil }
+    func explicitAlignment(of guide: VerticalAlignment, in bounds: CGRect, proposal: ProposedViewSize,
+                           subviews: Subviews, cache: inout ()) -> CGFloat? { nil }
 }
 
 /// What a transcript does with the rows each update hands it.

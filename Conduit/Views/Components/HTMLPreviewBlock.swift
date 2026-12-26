@@ -211,6 +211,7 @@ struct HTMLPreviewBlock<Fallback: View>: View {
             .frame(height: room)
         }
         .padding(12)
+        .frame(idealWidth: QuietPreference.isOn ? 900 : nil) // QUIET: its bubble, which hugs words, gives a page all the room
         .background(Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
         .overlay { RoundedRectangle(cornerRadius: 13, style: .continuous).strokeBorder(Color.secondary.opacity(0.20), lineWidth: 1) }
     }

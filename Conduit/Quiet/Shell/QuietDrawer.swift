@@ -48,6 +48,8 @@ struct QuietDrawerStack<Sidebar: View, Content: View>: View {
     /// The sidebar has a column of its own instead.
     let isOff: Bool
     let pagesSlide: Bool
+    /// The page's empty strip on this side, which the card leaves behind.
+    var leadingStrip: CGFloat = 0
     let motion: Animation
     let sidebar: (_ isShown: Bool) -> Sidebar
     let content: Content
@@ -55,8 +57,11 @@ struct QuietDrawerStack<Sidebar: View, Content: View>: View {
     @Environment(\.layoutDirection) private var layoutDirection
     /// Measured on the page itself: a bar around it changes them.
     @State private var insets = EdgeInsets()
+    @State private var stills = QuietStills()
 
     private var offset: CGFloat { isOff ? 0 : drawer.offset(width) }
+    /// The card's edge starts at the screen's and ends at the sidebar's.
+    private var cardOffset: CGFloat { offset * (1 + leadingStrip / max(width, 1)) }
     private var sign: CGFloat { layoutDirection == .rightToLeft ? -1 : 1 }
 
     var body: some View {
@@ -73,14 +78,15 @@ struct QuietDrawerStack<Sidebar: View, Content: View>: View {
                     }
                     .overlay {
                         if pagesSlide {
-                            QuietCardShape(radius: radius, insets: insets, x: offset)
+                            QuietCardShape(radius: radius, insets: insets, x: cardOffset)
                                 .fill(QuietTheme.background)
                                 .shadow(color: .black.opacity(isOut ? 0.12 : 0), radius: 18, x: -4)
                                 .allowsHitTesting(false)
                         }
                     }
                     .clipShape(
-                        QuietCardShape(radius: radius, insets: insets, x: pagesSlide ? offset : nil, isCutOut: true),
+                        QuietCardShape(radius: radius, insets: insets, x: pagesSlide ? cardOffset : nil, isCutOut: true,
+                                       sparesStrip: leadingStrip > 0),
                         style: FillStyle(eoFill: true)
                     )
                     .allowsHitTesting(drawer.isOpen)
@@ -127,6 +133,10 @@ struct QuietDrawerStack<Sidebar: View, Content: View>: View {
                     .zIndex(2)
             }
         }
+        .onChange(of: isOut) { _, isOut in
+            if isOut { stills.hold(in: UIApplication.shared.quietKeyWindow) } else { stills.release() }
+        }
+        .onDisappear { stills.release() }
         // Behind the card's round corners too.
         .background(QuietTheme.background.ignoresSafeArea())
     }

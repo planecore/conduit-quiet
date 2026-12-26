@@ -67,7 +67,7 @@ extension QuietUITestFixture {
     private static func app(_ name: String, _ title: String, _ detail: String, hours: Double,
                             isPublic: Bool = false) -> QuietSiteApp {
         QuietSiteApp(name: name, title: title, detail: detail, isPublic: isPublic,
-                     url: URL(string: "https://example.com/\(name)")!, updated: Date(timeIntervalSinceNow: -hours * 3_600))
+                     url: URL(string: "https://artifacts.example.com/\(name)/")!, updated: Date(timeIntervalSinceNow: -hours * 3_600))
     }
 
     static func addPages(to appState: AppState) {
