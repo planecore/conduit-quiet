@@ -76,6 +76,12 @@ Apple delivers a push only from a relay that holds a key of the team that signed
 
 Pushes arrive this way on a physical iPhone Duo with a build Xcode installed. The TestFlight setting hasn't been tried.
 
+## CarPlay
+
+The car needs Apple's `com.apple.developer.carplay-voice-based-conversation` entitlement. Apple grants it to a paid team
+on request, so `Config/Entitlements` leaves it out and the app doesn't show in a car. Once granted, add the key to the
+app's file there.
+
 ## Bring in upstream's updates
 
     scripts/quiet-sync-upstream.sh --check   # what a merge would do; changes nothing
@@ -118,3 +124,5 @@ More arguments choose what it shows:
 | `-QUIET_UI_TEST_DRAWER 1` | Opens and closes the sidebar by itself and logs how late its frames were |
 | `-QUIET_UI_TEST_PICTURE` | The agent with a see-through picture |
 | `-QUIET_UI_TEST_EMPTY` | The pages before there is anything in them |
+| `-QUIET_UI_TEST_REAL_SITE` | The Library with no Artifacts site, and the offer to install the plugin |
+| `-QUIET_UI_TEST_ACTIVITY running` | A Live Activity, `running` or `finished` |

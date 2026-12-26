@@ -1,9 +1,12 @@
 # Upstream files Quiet changes
 
-Everything else Quiet adds is in `Conduit/Quiet/`, `ConduitTests/Quiet/`, `Config/`, `docs/quiet/`,
-`project.quiet.yml`, `scripts/quiet-sync-upstream.sh`, `Shared/DateOrder/QuietAppIdentity.swift` and the
+Everything else Quiet adds is in `Conduit/Quiet/`, `ConduitWatch/Quiet/`, `ConduitWidgets/Quiet/`, `ConduitTests/Quiet/`,
+`Config/`, `docs/quiet/`, `host/`, `project.quiet.yml`, `scripts/quiet-sync-upstream.sh`, `Shared/DateOrder/QuietAppIdentity.swift`,
+`Shared/WatchVoice/QuietWatchWire.swift`, `Shared/Widgets/QuietWidgetData.swift` and the
 `QuietAppIcon` sets in the two asset catalogs. Each edit below is marked `QUIET:` in the
-source, and does nothing while `quiet.enabled` is off, except the identity ones, which follow the bundle id, and the two texts under Contacts.
+source, and does nothing while `quiet.enabled` is off, except the identity ones, which follow the bundle id, the two texts under
+Contacts, the widgets and the Live Activity's look, and a Watch app that opens without starting a call. The Watch follows the
+iPhone's switch.
 
 List them again after a merge:
 
@@ -14,10 +17,10 @@ List them again after a merge:
 | File | Change |
 | --- | --- |
 | `Conduit/Views/RootView.swift` | `QuietRootView` in place of `V2Shell`; the older drawer shell's handlers stay off; upstream's crash-report offer stays off |
-| `Conduit/ConduitApp.swift` | Quiet's accent instead of the saved one, which is never written |
+| `Conduit/ConduitApp.swift` | Quiet's accent instead of the saved one, which is never written; Quiet's widget links; a tapped Live Activity settles its card |
 | `Conduit/Theme.swift` | A flat backdrop, with nothing drifting; `conduitAttention` and the fallback accent are Quiet's |
 | `Conduit/Cards/RichChartView.swift`, `Conduit/Cards/RichInfoCardViews.swift` | A chart's palette and the heat scale name the system's orange (see below) |
-| `Conduit/Views/AuxiliaryViews.swift` | Settings > Appearance: the switch back to Quiet, shown only in the full UI; named and palette oranges |
+| `Conduit/Views/AuxiliaryViews.swift` | Settings > Appearance: the switch back to Quiet, shown only in the full UI; named and palette oranges; settings that do nothing in Quiet are hidden (`QuietHiddenSettings`); Settings can open on one page |
 | `Conduit/Views/LiveVoiceCallSheet.swift` | Live calls draw `QuietCallScreen`; the transcript leaves out its own status row |
 | `Conduit/Views/VoiceConversationSheet.swift` | Classic voice draws `QuietCallScreen` too |
 | `Conduit/Views/HealthSettingsViews.swift` | "Allow all" above the kinds of data |
@@ -27,10 +30,10 @@ List them again after a merge:
 
 | File | Change |
 | --- | --- |
-| `Conduit/Views/ChatView.swift` | Quiet's rows for agent, user, steering, system, streaming, approval and empty states; flat cards; text size and font; the docks above the composer that the activity sheet covers are hidden; a question with choices is a bubble with dashed buttons (`QuietQuestionMessage`); thinking, tools, reviews, delegated work and a model change are one small line each (`QuietSteps.swift`); a work's result is said by the agent |
+| `Conduit/Views/ChatView.swift` | Quiet's rows for agent, user, steering, system, streaming, approval and empty states; flat cards; text size and font; the docks above the composer that the activity sheet covers are hidden; a question with choices is a bubble with dashed buttons (`QuietQuestionMessage`); thinking, tools, reviews, delegated work and a model change are one small line each (`QuietSteps.swift`); a work's result is said by the agent; what the agent says between steps folds with them |
 | `Conduit/Views/Components/PredictiveRow.swift` | Suggested replies leave the composer's strip; Quiet draws them in the last bubble |
 | `Conduit/Cards/RichBoardCardViews.swift` | A board's follow-ups are the same dashed buttons |
-| `Conduit/Views/ChatActivityRows.swift` | The "Worked for" line without a card; three dots while working; row spacing; the browser card under a turn's steps; open steps without a card; the number of tools |
+| `Conduit/Views/ChatActivityRows.swift` | The "Worked for" line without a card; three dots while working; row spacing; the browser card under a turn's steps; open steps without a card; the number of tools; a message in between counts as work |
 | `Conduit/Views/TranscriptLayout.swift` | Row spacing read when used rather than once |
 | `Conduit/Views/Components/ComposerBar.swift` | One glass row: attach, field, and mic, Send or Stop |
 | `Conduit/Views/Components/ComposerPasteTextView.swift`, `ReturnKeyTextView.swift` | The caret's color |
@@ -57,8 +60,23 @@ List them again after a merge:
 
 | File | Change |
 | --- | --- |
-| `Conduit/Services/LiveTurnActivities.swift` | A turn waits in `QuietLongTurns` until it proves long; one seen to its end in the app leaves at once; messages from the computer show none unless asked |
+| `Conduit/Services/LiveTurnActivities.swift` | A turn waits in `QuietLongTurns` until it proves long; one seen to its end in the app leaves at once; messages from the computer show none unless asked; a card is up, and its push address sent, before the app is suspended; every dashboard bot's ended turn settles its card |
+| `ConduitWidgets/LauncherWidgets.swift` | The bundle holds Quiet's widgets and Live Activity in place of upstream's; upstream's controls stay |
 | `Conduit/Views/AuxiliaryViews.swift` | The same default on that switch |
+
+## Widgets, Watch and CarPlay
+
+| File | Change |
+| --- | --- |
+| `Conduit/Services/AppState+Widgets.swift`, `ProfileAppearanceStore.swift` | Quiet's widgets reload with upstream's |
+| `Shared/WatchVoice/WatchCallVoices.swift`, `Conduit/Services/AppState+HermesCalls.swift` | The phone tells the Watch whether Quiet is on |
+| `Conduit/Watch/WatchVoiceLink.swift`, `ConduitWatch/WatchLink.swift` | Carry Quiet's own messages: chats, faces, words and recordings |
+| `ConduitWatch/ConduitWatchApp.swift`, `WatchCallView.swift`, `WatchTheme.swift` | `QuietWatchHome` and `QuietWatchCall`; blue on plain black; no mode's name as a title |
+| `ConduitWatch/WatchVoiceCall.swift` | Opening the Watch app no longer starts a call by itself |
+| `Conduit/CarPlay/CarPlayBrowseTemplates.swift`, `CarPlayVoiceCoordinator.swift`, `CarPlayVoiceArtwork.swift` | Two tabs, faces that call on a tap, and a plain ring around the face in a call (`QuietCar.swift`) |
+
+CarPlay needs Apple's `carplay-voice-based-conversation` entitlement, which a personal team can't have:
+`Config/Entitlements` leaves it out, so a build signed that way doesn't show in a car.
 
 ## Contacts
 

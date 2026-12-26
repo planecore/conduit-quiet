@@ -200,6 +200,25 @@ final class QuietAdapterTests: XCTestCase {
         XCTAssertEqual(started, ["waits"])
     }
 
+    @MainActor
+    func testATurnBackFromTheLockScreenReturnsThereOnlyIfItStillRuns() {
+        let turns = QuietLongTurns()
+        var started: [String] = []
+        for id in ["over", "going"] {
+            turns.takeBack([id], profile: "work", dashboardID: nil, startedAt: Date().addingTimeInterval(-300),
+                           state: .init(phase: .tool, tools: 9)) { _, _ in started.append(id) }
+        }
+        XCTAssertEqual(turns.unconfirmedProfiles, ["work"])
+        turns.leaving()
+        XCTAssertEqual(started, [], "nobody said they still run")
+        XCTAssertFalse(turns.reconcile(liveSessionIDs: ["going"], profile: "work", dashboardID: nil))
+        XCTAssertEqual(turns.unconfirmedProfiles, [])
+        turns.leaving()
+        XCTAssertEqual(started, ["going"])
+        turns.takeBack(["done"], profile: "work", dashboardID: nil, startedAt: Date(), state: .init(phase: .done)) { _, _ in }
+        XCTAssertEqual(turns.unconfirmedProfiles, [])
+    }
+
     // MARK: Contacts
 
     func testEveryoneJoinsThePeoplePickedAndLeavesWithoutThem() {
@@ -325,6 +344,38 @@ final class QuietAdapterTests: XCTestCase {
         let failed = step("c", "browser_click", output: #"{"success":false,"error":"gone"}"#)
         XCTAssertEqual(QuietBrowserWork.make([opened, failed], isLive: false)?.state, .failed)
         XCTAssertEqual(QuietBrowserWork.make([failed, opened], isLive: false)?.state, .done, "it got past that")
+    }
+
+    private func words(_ id: String, _ text: String, _ role: MessageRole = .assistant) -> ChatMessage {
+        ChatMessage(id: id, role: role, content: text, timestamp: "")
+    }
+
+    /// Which rows stay folded; the steps are, as upstream has them.
+    private func folded(_ messages: [ChatMessage]) -> [String] {
+        let flags = QuietChatDisplay.foldingInBetween(messages.map { $0.role == .tool }, in: messages)
+        return zip(messages, flags).filter { $0.0.role != .tool && $0.1 }.map(\.0.id)
+    }
+
+    func testWordsBetweenStepsFoldAndTheReplyStays() {
+        let turn = [words("u", "Look it up", .user), words("a", "Let me check."), step("s", "web_search"), words("b", "Here it is.")]
+        XCTAssertEqual(folded(turn), ["a"])
+        XCTAssertEqual(folded(Array(turn.prefix(3))), [], "nothing came after yet: the words are all there is")
+        XCTAssertEqual(folded([words("p", "Checking", .partial), step("s", "web_search")]), ["p"])
+        XCTAssertEqual(folded([words("a", "Done."), words("u", "Again", .user), step("s", "web_search"), words("b", "Done.")]), [],
+                       "a reply isn't folded by the next turn's steps")
+        var finished = words("a", "All done.")
+        finished.turnDuration = 4
+        XCTAssertEqual(folded([finished, step("s", "memory"), words("b", "Saved.")]), [], "a finished reply")
+        XCTAssertEqual(folded([words("a", "![map](https://example.com/a.png)"), step("s", "web_search"), words("b", "Here.")]), [])
+    }
+
+    func testSettingsWithNoEffectInQuietAreLeftOut() {
+        let fields = ChatSettingsDetail.fields
+        XCTAssertTrue(QuietHiddenSettings.chatFields.isSubset(of: Set(fields.map(\.key))), "a renamed key would show again")
+        XCTAssertEqual(QuietHiddenSettings.fields(fields, isQuiet: false).count, fields.count)
+        XCTAssertEqual(QuietHiddenSettings.fields(fields, isQuiet: true).count, fields.count - QuietHiddenSettings.chatFields.count)
+        let cards = Set(SettingsSearch.cards.filter { $0.page == .chat }.map(\.title))
+        XCTAssertTrue(QuietHiddenSettings.chatCards.isSubset(of: cards))
     }
 
     func testABrowsersCardTakesTheLastScreenshot() {

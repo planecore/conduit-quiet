@@ -662,15 +662,21 @@ final class QuietPagesTests: XCTestCase {
         let page = CGSize(width: 390, height: 615)
         let changed = await sizer.send(page)
         XCTAssertEqual(changed, .changed)
-        XCTAssertEqual(host.asked.first?.path, "/api/plugins/quiet_browser/viewport?profile=work")
+        XCTAssertEqual(host.asked.first?.path, "/api/plugins/hermes-plugin-conduit-quiet-browser/viewport?profile=work")
         XCTAssertEqual(host.asked.first?.body as NSDictionary?, ["session_ids": ["one", "two"], "width": 390, "height": 615])
         host.answer = ["typing": true]
         let typing = await sizer.isTyping()
         XCTAssertEqual(typing, true)
-        XCTAssertEqual(host.asked.last?.path, "/api/plugins/quiet_browser/typing?profile=work")
+        XCTAssertEqual(host.asked.last?.path, "/api/plugins/hermes-plugin-conduit-quiet-browser/typing?profile=work")
         host.answer = ["typing": NSNull()]
         let unknown = await sizer.isTyping()
         XCTAssertNil(unknown)
+        host.asked = []
+        host.status = 404
+        _ = await sizer.isTyping()
+        XCTAssertEqual(host.asked.map(\.path), [
+            "/api/plugins/hermes-plugin-conduit-quiet-browser/typing?profile=work", "/api/plugins/quiet_browser/typing?profile=work",
+        ], "a host that still has it by its old name")
         for (status, answer) in [(404, QuietBrowserSizer.Answer.missing), (501, .unsupported), (409, .notNow), (502, .notNow)] {
             host.status = status
             let got = await sizer.send(page)
@@ -681,20 +687,31 @@ final class QuietPagesTests: XCTestCase {
     @MainActor
     func testTheBrowsersPluginIsOnlyTurnedOnWhereItIsThere() async throws {
         var asked: [String] = []
-        var rows: [[String: Any]] = [["name": "quiet_browser"]]
+        var rows: [[String: Any]] = [["name": "hermes-plugin-conduit-quiet-browser"]]
         var source: String?
-        let plugin = QuietBrowserPlugin { action, params in
+        var answer: [String: Any] = ["ok": true]
+        let manage: QuietHostPlugin.Manage = { action, params in
             asked.append(action)
             if action == "install" { source = params["identifier"] as? String }
-            return action == "list" ? ["plugins": rows] : ["ok": true]
+            return action == "list" ? ["plugins": rows] : answer
         }
-        try await plugin.install()
+        try await QuietHostPlugin.browser.install(manage)
         XCTAssertEqual(asked, ["list", "toggle"])
         rows = []
         asked = []
-        try await plugin.install()
+        try await QuietHostPlugin.browser.install(manage)
         XCTAssertEqual(asked, ["list", "install"])
-        XCTAssertEqual(source, QuietBrowserPlugin.source)
+        XCTAssertEqual(source, "planecore/hermes-plugin-conduit-quiet-browser")
+        let missing = try await QuietHostPlugin.artifacts.state(manage)
+        XCTAssertEqual(missing, .missing)
+        rows = [["name": "artifacts", "runtime_status": "enabled"]]
+        let on = try await QuietHostPlugin.artifacts.state(manage)
+        XCTAssertEqual(on, .on)
+        answer = ["ok": false, "error": "No git"]
+        do {
+            try await QuietHostPlugin.browser.install(manage)
+            XCTFail("a refusal is an error")
+        } catch { XCTAssertEqual(error.localizedDescription, "No git") }
     }
 
     func testWhatIsTypedGoesKeyByKey() {
@@ -722,13 +739,23 @@ final class QuietPagesTests: XCTestCase {
         XCTAssertFalse(QuietArtifactSite.isSignedOut(status: 500, location: nil))
     }
 
+    func testTheSitesOwnSignInPageIsASignIn() throws {
+        let login = try XCTUnwrap(URL(string: "https://artifacts.example.com/_login?next=/report/"))
+        XCTAssertTrue(QuietArtifactSite.isSignIn(login, on: "artifacts.example.com"))
+        XCTAssertFalse(QuietArtifactSite.isSignIn(login, on: "other.example.com"))
+        let page = try XCTUnwrap(URL(string: "https://artifacts.example.com/report/_login"))
+        XCTAssertFalse(QuietArtifactSite.isSignIn(page, on: "artifacts.example.com"), "an app's own page")
+    }
+
     func testOnlyTheSitesOwnCookieCounts() {
         func cookie(_ domain: String, _ value: String, name: String = "CF_Authorization") -> HTTPCookie {
             HTTPCookie(properties: [.name: name, .value: value, .domain: domain, .path: "/"])!
         }
         let host = "artifacts.example.com"
-        XCTAssertNil(QuietAccessCookie.value(in: [cookie("team.cloudflareaccess.com", "team"), cookie(host, "x", name: "other")], host: host))
-        XCTAssertEqual(QuietAccessCookie.value(in: [cookie("team.cloudflareaccess.com", "team"), cookie(host, "mine")], host: host), "mine")
+        XCTAssertNil(QuietAccessCookie.header(in: [cookie("team.cloudflareaccess.com", "team"), cookie(host, "x", name: "other")], host: host))
+        XCTAssertEqual(QuietAccessCookie.header(in: [cookie("team.cloudflareaccess.com", "team"), cookie(host, "mine")], host: host),
+                       "CF_Authorization=mine")
+        XCTAssertEqual(QuietAccessCookie.header(in: [cookie(host, "own", name: "artifacts_session")], host: host), "artifacts_session=own")
     }
 
     /// The Keychain refuses writes in an unsigned build; the sign-in the web
@@ -738,13 +765,13 @@ final class QuietPagesTests: XCTestCase {
         let host = "artifacts.quiet.test"
         let store = QuietArtifactSite.webStore.httpCookieStore
         let cookie = try XCTUnwrap(HTTPCookie(properties: [
-            .name: QuietAccessCookie.name, .value: "kept", .domain: host, .path: "/", .secure: "TRUE",
+            .name: QuietAccessCookie.cloudflare, .value: "kept", .domain: host, .path: "/", .secure: "TRUE",
             .expires: Date().addingTimeInterval(600)
         ]))
         await store.setCookie(cookie)
         let found = await QuietAccessCookie.current(host: host)
         await store.deleteCookie(cookie)
-        XCTAssertEqual(found, "kept")
+        XCTAssertEqual(found, "CF_Authorization=kept")
     }
 
     func testACoverIsTakenAgainWhenThePageChangedOrAfterAWeek() {
@@ -819,5 +846,83 @@ final class QuietPagesTests: XCTestCase {
         XCTAssertTrue(QuietQuestionMessage.draws(ask(ClarifyQuestion(id: "q", question: "?", choices: choices))))
         XCTAssertFalse(QuietQuestionMessage.draws(ask(ClarifyQuestion(id: "q", question: "?", choices: []))))
         XCTAssertFalse(QuietQuestionMessage.draws(ask(ClarifyQuestion(id: "q", question: "?", choices: choices, multiSelect: true))))
+    }
+
+    // MARK: Widgets
+
+    func testWidgetLinksComeBackAsTheyWent() throws {
+        for link in [QuietWidgetLink.chat, .feed, .ideas, .goals, .library, .space("app||work|a b&c=d/é")] {
+            XCTAssertEqual(QuietWidgetLink(url: link.url), link)
+        }
+        for text in ["conduit://quiet/settings", "conduit://quiet/space", "https://quiet/feed", "conduit://widget/v1/open"] {
+            XCTAssertNil(QuietWidgetLink(url: try XCTUnwrap(URL(string: text))), text)
+        }
+    }
+
+    @MainActor
+    func testWidgetDataIsOneDashboardsAndKeepsOnlyItsPictures() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let publisher = QuietWidgetPublisher(folder: folder, reload: {})
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        for name in ["new.jpg", "old.jpg"] { try Data([1]).write(to: folder.appending(path: name)) }
+        publisher.update(scope: "one") { $0.feed = [.init(id: "1", title: "Title", text: "", emoji: nil, picture: "new.jpg")] }
+        XCTAssertNotNil(QuietWidgetData.picture("new.jpg", in: folder))
+        XCTAssertNil(QuietWidgetData.picture("old.jpg", in: folder))
+        XCTAssertNil(QuietWidgetData.picture("../new.jpg", in: folder))
+
+        publisher.show(agent: .init(name: "Hermes", profile: "default", dashboardID: nil), scope: "one")
+        XCTAssertEqual(QuietWidgetData.read(from: folder)?.feed.count, 1)
+        publisher.show(agent: .init(name: "Other", profile: "default", dashboardID: nil), scope: "two")
+        XCTAssertEqual(QuietWidgetData.read(from: folder)?.feed, [])
+        XCTAssertEqual(QuietWidgetData.read(from: folder)?.agent?.name, "Other")
+    }
+
+    // MARK: Watch
+
+    func testWatchRequestsComeBackAsTheyWent() {
+        let sound = Data((0..<100_000).map { UInt8(truncatingIfNeeded: $0) })
+        let parts = QuietWatchWire.parts(of: sound)
+        XCTAssertEqual(parts.count, 3)
+        XCTAssertEqual(parts.reduce(Data(), +), sound)
+        let request = QuietWatchWire.Request.voice(agent: "a", id: "1", part: 0, of: 3, data: parts[0])
+        let message = QuietWatchWire.encode(request)
+        XCTAssertLessThan((message[QuietWatchWire.key] as? Data)?.count ?? .max, 65_536)
+        XCTAssertEqual(QuietWatchWire.decode(QuietWatchWire.Request.self, from: message), request)
+        XCTAssertNil(QuietWatchWire.decode(QuietWatchWire.Request.self, from: ["other": Data()]))
+    }
+
+    func testWatchShowsWhatWasSaidAndEachTurnsLastWords() {
+        func row(_ id: String, _ role: MessageRole, _ text: String) -> ChatMessage {
+            ChatMessage(id: id, role: role, content: text, timestamp: "")
+        }
+        let shown = QuietWatchChats.shown([
+            row("1", .user, "Book it"), row("2", .assistant, "Looking now"), row("3", .assistant, "**Booked** for Friday"),
+            row("4", .user, "Thanks"), row("5", .assistant, String(repeating: "a", count: 5_000)),
+        ])
+        XCTAssertEqual(shown.map(\.id), ["1", "3", "4", "5"])
+        XCTAssertEqual(shown[1].text, "Booked for Friday")
+        XCTAssertEqual(shown[3].text.count, QuietWatchWire.longestMessage + 1)
+    }
+
+    func testWidgetPicturesAreSmallInPixels() async throws {
+        let big = UIGraphicsImageRenderer(size: CGSize(width: 1200, height: 800)).image { $0.fill(CGRect(x: 0, y: 0, width: 1200, height: 800)) }
+        let small = await QuietWidgetPublisher.small(big)
+        let pixels = try XCTUnwrap(small?.cgImage)
+        XCTAssertEqual(pixels.width, 800)
+        XCTAssertEqual(pixels.height, 533)
+    }
+
+    func testWatchFaceIsSquareAndFitsOneMessage() throws {
+        let picture = UIGraphicsImageRenderer(size: CGSize(width: 900, height: 600)).image { context in
+            for x in stride(from: 0, to: 900, by: 3) {
+                UIColor(hue: CGFloat((x * 37) % 900) / 900, saturation: 1, brightness: 1, alpha: 1).setFill()
+                context.fill(CGRect(x: x, y: 0, width: 3, height: 600))
+            }
+        }
+        let data = try XCTUnwrap(QuietWatchChats.square(picture))
+        XCTAssertLessThanOrEqual(data.count, QuietWatchWire.partSize)
+        let size = try XCTUnwrap(UIImage(data: data)).size
+        XCTAssertEqual(size.width, size.height)
     }
 }
