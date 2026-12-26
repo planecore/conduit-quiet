@@ -2989,7 +2989,8 @@ struct ComposerBar: View {
     /// a chat beside it (the beside pane, a workstream, a chat window)
     /// dictates.
     private var micAction: ChatVoiceButtonAction {
-        Self.micAction(
+        // QUIET: held, it records a message whatever a tap does
+        QuietPreference.isOn && writesToChatOnScreen && !dictationIsUp ? .voiceMessage : Self.micAction(
             ChatVoiceButtonAction.resolved(profile: updates.inputs.chatVoiceButtonOverride, app: appChatVoiceButton),
             writesToChatOnScreen: writesToChatOnScreen
         )
@@ -3036,11 +3037,21 @@ struct ComposerBar: View {
                     return true
                 },
                 sendWhenStopped: { take in _ = await appState.sendVoiceMessageWhenStopped(take: take) },
-                pressChanged: voiceMessagePressChanged
+                pressChanged: voiceMessagePressChanged,
+                tapInstead: quietMicTap // QUIET
             )
         } else {
             dictateButton
         }
+    }
+
+    // QUIET: a tap dictates, unless the person chose voice messages for it.
+    private var dictationIsUp: Bool { dictation.isCapturing || dictation.isStarting || dictation.isTranscribing }
+    private var quietMicTap: (() -> Void)? {
+        guard QuietPreference.isOn, ChatVoiceButtonAction.resolved(
+            profile: updates.inputs.chatVoiceButtonOverride, app: appChatVoiceButton
+        ) == .dictation else { return nil }
+        return { if canDictateFromComposer { beginDictation() } }
     }
 
     /// A press on the voice message mic holds the layout it began in until

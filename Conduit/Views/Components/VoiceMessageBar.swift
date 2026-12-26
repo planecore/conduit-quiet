@@ -154,12 +154,12 @@ struct VoiceMessageBar: View {
         } label: {
             Group {
                 if recorder.isSending {
-                    ProgressView().tint(Color.black.opacity(0.82))
+                    ProgressView().tint(Color.quietOnAccent) // QUIET
                 } else {
                     Image(systemName: "arrow.up")
                         .scaledFont(.body.weight(.bold))
                         .conduitFixedGlyph()
-                        .foregroundStyle(Color.black.opacity(0.82))
+                        .foregroundStyle(Color.quietOnAccent) // QUIET
                 }
             }
             .frame(width: Self.controlSize, height: Self.controlSize)
@@ -305,7 +305,7 @@ struct V2VoiceMessageLockAccessory: View {
             Image(systemName: paused ? "mic.fill" : "pause.fill")
                 .scaledFont(.body.weight(.bold))
                 .conduitFixedGlyph()
-                .foregroundStyle(Color.black.opacity(0.82))
+                .foregroundStyle(Color.quietOnAccent) // QUIET
                 .frame(width: Self.width, height: Self.width)
                 .background(Color.conduitAccent, in: Circle())
                 .contentShape(Circle())

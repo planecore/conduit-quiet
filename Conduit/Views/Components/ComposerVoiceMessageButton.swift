@@ -31,6 +31,8 @@ struct ComposerVoiceMessageButton: View {
     /// A press began (true) or ended (false), so the composer holds its
     /// layout under the finger meanwhile.
     var pressChanged: (Bool) -> Void = { _ in }
+    /// QUIET: what a tap does in place of recording.
+    var tapInstead: (() -> Void)?
 
     /// How long a press lasts before it records while held.
     static let holdToRecordDelay: TimeInterval = 0.3
@@ -88,7 +90,8 @@ struct ComposerVoiceMessageButton: View {
     }
 
     private var label: String {
-        isLocked
+        if !isLocked, tapInstead != nil { return String(localized: "Dictate") } // QUIET
+        return isLocked
             ? AppLocalization.string("Send voice message", table: .voice)
             : AppLocalization.string("Record voice message", table: .voice)
     }
@@ -109,6 +112,7 @@ struct ComposerVoiceMessageButton: View {
             .accessibilityLabel(label)
             .accessibilityHint(isLocked || !canAct
                 ? ""
+                : tapInstead != nil ? String(localized: "Types what you say. Touch and hold to record a voice message, and let go to send.") // QUIET
                 : AppLocalization.string("Records a voice message. Or touch and hold to record, and let go to send.", table: .voice))
             .accessibilityAction { tap() }
             .accessibilityIdentifier("composer.voiceMessage")
@@ -131,27 +135,27 @@ struct ComposerVoiceMessageButton: View {
         Group {
             if isLocked {
                 if recorder.isSendRequested || recorder.isSending {
-                    ProgressView().tint(Color.black.opacity(0.82))
+                    ProgressView().tint(Color.quietOnAccent) // QUIET
                 } else {
                     Image(systemName: "arrow.up")
                         .font(.system(size: 15, weight: .bold))
-                        .foregroundStyle(Color.black.opacity(0.82))
+                        .foregroundStyle(Color.quietOnAccent) // QUIET
                 }
             } else {
-                Image(systemName: ChatVoiceButtonAction.voiceMessage.symbol)
-                    .font(.system(size: 14, weight: .semibold))
+                Image(systemName: !QuietPreference.isOn ? ChatVoiceButtonAction.voiceMessage.symbol : isRecordingHeld ? "mic.fill" : "mic") // QUIET
+                    .font(.system(size: QuietPreference.isOn ? 21 : 14, weight: QuietPreference.isOn ? .regular : .semibold)) // QUIET
                     .foregroundStyle(isRecordingHeld ? Color.red : (looksAvailable ? Color.primary : Color.secondary))
                     .symbolEffect(.pulse, isActive: isRecordingHeld && !reduceMotion)
             }
         }
         .contentTransition(.symbolEffect(.replace))
         .frame(width: ComposerBar.controlSize, height: ComposerBar.controlSize)
-        .conduitGlassControl(
+        .background { if isLocked, QuietPreference.isOn { Circle().fill(QuietTheme.accent) } } // QUIET
+        .quietPlainOrGlass( // QUIET
             cornerRadius: ComposerBar.controlSize / 2,
             tint: isLocked
                 ? Color.conduitAccent
-                : (isRecordingHeld ? .red.opacity(0.16) : .primary.opacity(0.025)),
-            interactive: false
+                : (isRecordingHeld ? .red.opacity(0.16) : .primary.opacity(0.025))
         )
         .padding(ComposerBar.controlHitPadding)
         .contentShape(Rectangle())
@@ -168,6 +172,7 @@ struct ComposerVoiceMessageButton: View {
             Task { await sendWhenStopped(take) }
             return
         }
+        if let tapInstead { return tapInstead() } // QUIET
         Haptics.medium()
         let session = sessionID
         Task { _ = await start(session) }

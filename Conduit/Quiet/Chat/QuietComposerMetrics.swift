@@ -62,3 +62,8 @@ extension View {
         }
     }
 }
+
+extension Color {
+    /// On a filled accent: upstream's near black, white on Quiet's blue.
+    static var quietOnAccent: Color { QuietPreference.isOn ? .white : .black.opacity(0.82) }
+}
