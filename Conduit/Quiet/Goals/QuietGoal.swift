@@ -1,11 +1,12 @@
 import Foundation
 
-/// Something the agent keeps at for the person: a job it runs on a schedule,
-/// or a longer piece of work.
+/// Something the agent keeps at for the person: a longer piece of work, a goal
+/// given to a chat, or a scheduled job the person counts as one.
 struct QuietGoal: Identifiable, Equatable {
     enum Origin {
         case job(CronJob)
         case work(BotWorkItem)
+        case chat(QuietChatGoal)
     }
 
     struct Step: Identifiable, Equatable {
@@ -23,6 +24,15 @@ struct QuietGoal: Identifiable, Equatable {
     /// Whether the box does anything.
     let canTick: Bool
     let steps: [Step]
+
+    /// The chat it goes on in.
+    var chat: String? {
+        switch origin {
+        case .job: nil
+        case .work(let item): item.sessionID.isEmpty ? nil : item.sessionID
+        case .chat(let goal): goal.chat
+        }
+    }
 
     static func == (left: QuietGoal, right: QuietGoal) -> Bool {
         left.id == right.id && left.title == right.title && left.status == right.status
@@ -49,6 +59,26 @@ struct QuietGoal: Identifiable, Equatable {
         isTicked = item.isClosed || !item.isActive
         canTick = item.filing != nil
         steps = item.checklist.map { Step(id: $0.index, text: $0.text, isDone: $0.state == .done) }
+    }
+
+    init(_ goal: QuietChatGoal) {
+        id = "chat|\(goal.chat)"
+        origin = .chat(goal)
+        title = goal.title
+        status = Self.status(of: goal)
+        isTicked = goal.isDone
+        // Hermes judges it; the chat is where to pause or end it.
+        canTick = false
+        steps = goal.steps.enumerated().map { Step(id: $0.offset, text: $0.element, isDone: goal.isDone) }
+    }
+
+    static func status(of goal: QuietChatGoal) -> String {
+        if goal.isDone { return String(localized: "Done.") }
+        let reason = goal.reason.map { String($0.prefix(240)) }
+        if goal.isPaused { return [String(localized: "Paused."), reason].compactMap(\.self).joined(separator: " ") }
+        if let reason { return reason }
+        return goal.maxTurns > 0 ? String(localized: "Working on it: \(goal.turnsUsed) of \(goal.maxTurns) turns.")
+            : String(localized: "Working on it.")
     }
 
     /// Written here from what Hermes says of the job.
@@ -80,12 +110,12 @@ struct QuietGoal: Identifiable, Equatable {
         return result.isEmpty ? item.statusText : String(result.prefix(240))
     }
 
-    /// Every goal: what goes on first, the newest work above the jobs.
-    static func all(jobs: [CronJob], work: [BotWorkItem], now: Date = Date()) -> [QuietGoal] {
+    /// Every goal: what goes on first, the newest work above the chats' and the jobs.
+    static func all(jobs: [CronJob], work: [BotWorkItem], chats: [QuietChatGoal] = [], now: Date = Date()) -> [QuietGoal] {
         let work = work.filter { $0.kind == .workstream }.sorted { $0.updatedAt > $1.updatedAt }.map(QuietGoal.init)
         // Feed and Ideas show their own.
         let jobs = jobs.filter { QuietDigestKind.of($0) == nil }.map { QuietGoal($0, now: now) }
-        let goals = work + jobs
+        let goals = work + chats.map(QuietGoal.init) + jobs
         return goals.filter { !$0.isTicked } + goals.filter(\.isTicked)
     }
 
@@ -131,25 +161,28 @@ enum QuietGoalTopic: String, CaseIterable, Identifiable {
 
     var starter: String {
         switch self {
-        case .health: String(localized: "Help me set a health goal and keep track of it. I'd like to ")
-        case .money: String(localized: "Help me set a money goal and keep track of it. I'd like to ")
-        case .learning: String(localized: "Help me learn something and check in on how it goes. I'd like to learn ")
-        case .home: String(localized: "Help me get something done at home and keep track of it. I'd like to ")
-        case .work: String(localized: "Help me set a goal at work and keep track of it. I'd like to ")
-        case .travel: String(localized: "Help me plan a trip and keep track of it. I'd like to go to ")
+        case .health: String(localized: "Help me set a health goal, and keep it as a workstream with steps. I'd like to ")
+        case .money: String(localized: "Help me set a money goal, and keep it as a workstream with steps. I'd like to ")
+        case .learning: String(localized: "Help me learn something, and keep it as a workstream with steps. I'd like to learn ")
+        case .home: String(localized: "Help me get something done at home, and keep it as a workstream with steps. I'd like to ")
+        case .work: String(localized: "Help me set a goal at work, and keep it as a workstream with steps. I'd like to ")
+        case .travel: String(localized: "Help me plan a trip, and keep it as a workstream with steps. I'd like to go to ")
         }
     }
 }
 
 extension AppState {
     var quietGoals: [QuietGoal] {
-        QuietGoal.all(jobs: quietJobs, work: botWork.snapshot(activeProfile)?.items ?? [])
+        let moved = QuietBackgroundJob.moved()
+        return QuietGoal.all(jobs: cronJobs.filter { !QuietBackgroundJob.holds($0, moved: moved) },
+                             work: botWork.snapshot(activeProfile)?.items ?? [], chats: QuietChatGoals.shared.goals(in: quietScope))
     }
 
     func quietLoadGoals() async {
         async let jobs: Void = loadCronJobs()
         async let work: Void = refreshBotWork(profile: activeProfile)
-        _ = await (jobs, work)
+        async let chats: Void = quietLoadChatGoals()
+        _ = await (jobs, work, chats)
     }
 
     /// Ticks a goal, or takes the tick back: a job pauses and resumes, work
@@ -160,6 +193,7 @@ extension AppState {
         case .work(let item):
             guard let filing = item.filing else { return false }
             return await actOnWorkstream(item, profile: activeProfile, action: filing)
+        case .chat: return false
         }
     }
 }

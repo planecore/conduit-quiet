@@ -23,6 +23,7 @@ extension AppState {
     /// dock shows the open chat's only, and reads a chat's again when it
     /// opens.
     func applySessionControl(_ snapshot: SessionControlSnapshot, for sessionID: String) {
+        quietNote(snapshot, for: sessionID) // QUIET: Goals shows every chat's
         // Only the dashboard whose chat is on screen speaks for its dock:
         // one id can name chats on two combined dashboards.
         guard chatOnScreenIsInScope, sessionControlIsOpenChat(sessionID) else { return }

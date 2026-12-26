@@ -179,7 +179,7 @@ struct QuietGoalsPage: View {
     @ViewBuilder
     private func actions(_ goal: QuietGoal) -> some View {
         QuietGoalActions(goal: goal, toggle: { toggle(goal) }, run: { run(goal) }, openChat: {
-            if case .work(let item) = goal.origin { open(item.sessionID) }
+            if let chat = goal.chat { open(chat) }
         }, delete: {
             if case .job(let job) = goal.origin { pendingDeletion = job }
         })
@@ -280,8 +280,8 @@ struct QuietGoalActions: View {
                        action: toggle)
             }
             let isBackground = QuietBackgroundJob.holds(job)
-            Button(isBackground ? "Show in Goals" : "Move to Background",
-                   systemImage: isBackground ? "checkmark.square" : "gearshape") {
+            Button(isBackground ? "Show in Goals" : "Remove from Goals",
+                   systemImage: isBackground ? "checkmark.square" : "minus.square") {
                 appState.quietMove(job, toBackground: !isBackground)
             }
             // A place rule goes with its place: the agent, or Settings > Location, removes both.
@@ -294,6 +294,9 @@ struct QuietGoalActions: View {
                 Button(goal.isTicked ? "Take up again" : "Mark as done",
                        systemImage: goal.isTicked ? "arrow.uturn.backward" : "checkmark", action: toggle)
             }
+        case .chat(let chatGoal):
+            Button("Open chat", systemImage: "bubble", action: openChat)
+            Button("Remove from Goals", systemImage: "minus.square") { appState.quietForget(chatGoal) }
         }
     }
 }
@@ -331,6 +334,7 @@ struct QuietGoalDetail: View {
                 switch goal.origin {
                 case .job(let job): details(job)
                 case .work(let item): details(item, goal: goal)
+                case .chat: steps(of: goal)
                 }
             }
             .listStyle(.plain)
@@ -341,7 +345,7 @@ struct QuietGoalDetail: View {
                 ToolbarItem(placement: .primaryAction) {
                     Menu("More", systemImage: "ellipsis") {
                         QuietGoalActions(goal: goal, toggle: toggle, run: run, openChat: {
-                            if case .work(let item) = goal.origin { openChat(item.sessionID) }
+                            if let chat = goal.chat { openChat(chat) }
                         }, delete: { asksDelete = true })
                     }
                 }
@@ -423,6 +427,11 @@ struct QuietGoalDetail: View {
     @ViewBuilder
     private func details(_ item: BotWorkItem, goal: QuietGoal) -> some View {
         if !item.goal.isEmpty, item.goal != goal.title { label("Goal", Text(verbatim: item.goal), side: item.goal) }
+        steps(of: goal)
+        if !item.result.isEmpty { label("Result", Text(verbatim: item.result), side: item.result) }
+    }
+
+    private func steps(of goal: QuietGoal) -> some View {
         ForEach(goal.steps) { step in
             HStack(alignment: .top, spacing: 12) {
                 QuietCheckbox(isOn: step.isDone)
@@ -432,7 +441,6 @@ struct QuietGoalDetail: View {
             .accessibilityValue(step.isDone ? Text("Done") : Text(verbatim: ""))
             .quietRow(bottom: 14)
         }
-        if !item.result.isEmpty { label("Result", Text(verbatim: item.result), side: item.result) }
     }
 
     private func label(_ title: LocalizedStringKey, _ value: Text, side: String = "") -> some View {

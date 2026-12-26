@@ -1,23 +1,23 @@
 import Foundation
 
-/// Which of the agent's jobs are upkeep, such as a check every few minutes,
-/// and not something it keeps at for the person.
+/// Which of the agent's scheduled jobs the person counts as goals (none until
+/// they say so), and which are only upkeep, such as a check every few minutes.
 enum QuietBackgroundJob {
-    private static let key = "quiet.jobs.background"
+    static let key = "quiet.jobs.background"
 
-    /// Where the person put a job, by its id: true for the background.
+    /// Where the person put a job, by its id: false for Goals.
     static func moved(_ defaults: UserDefaults = .standard) -> [String: Bool] {
         defaults.dictionary(forKey: key) as? [String: Bool] ?? [:]
     }
 
     static func move(_ job: CronJob, toBackground: Bool, _ defaults: UserDefaults = .standard) {
         var moved = moved(defaults)
-        moved[job.id] = toBackground
+        moved[job.id] = toBackground ? nil : false
         defaults.set(moved, forKey: key)
     }
 
     static func holds(_ job: CronJob, moved: [String: Bool] = moved()) -> Bool {
-        moved[job.id] ?? isUpkeep(job)
+        moved[job.id] ?? true
     }
 
     /// A script without the agent, anything more often than once an hour, or
@@ -69,10 +69,10 @@ enum QuietBackgroundJob {
 }
 
 extension AppState {
-    /// The agent's jobs that are for the person.
+    /// The jobs worth a word before they run: not the upkeep.
     var quietJobs: [CronJob] {
         let moved = QuietBackgroundJob.moved()
-        return cronJobs.filter { !QuietBackgroundJob.holds($0, moved: moved) }
+        return cronJobs.filter { !QuietBackgroundJob.isUpkeep($0) || !QuietBackgroundJob.holds($0, moved: moved) }
     }
 
     var quietBackgroundJobs: [QuietGoal] {
