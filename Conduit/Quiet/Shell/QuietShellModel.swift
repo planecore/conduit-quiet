@@ -34,15 +34,38 @@ final class QuietShellModel: ObservableObject {
         read()
     }
 
+    /// The chat just chosen, shown as open at once: Conduit's own state gets
+    /// there a few steps later, and by way of the chat before it.
+    private var pick: (chat: QuietChatPick, until: Date)?
+    private static let pickHolds: TimeInterval = 4
+
+    func show(_ chat: QuietChatPick) {
+        pick = (chat, .now.addingTimeInterval(Self.pickHolds))
+        read()
+        // One that never opened gives way to what did.
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(Self.pickHolds + 0.1))
+            self?.read()
+        }
+    }
+
     func read() {
         guard let appState else { return }
-        let newHeader = Header(
+        var newHeader = Header(
             identity: appState.conversationAgentIdentity,
             status: appState.quietStatusLine,
             chatTitle: appState.quietMainChatIsOpen ? nil : appState.chatOnScreenSessionSummary?.title
         )
+        var newSidebar = appState.quietSidebarContent
+        if let pick {
+            if newSidebar.openChat == pick.chat || pick.until <= .now {
+                self.pick = nil
+            } else {
+                newSidebar = newSidebar.opened(pick.chat)
+                newHeader.chatTitle = newSidebar.sideChats.first(where: \.isOpen)?.title
+            }
+        }
         if header != newHeader { header = newHeader }
-        let newSidebar = appState.quietSidebarContent
         if sidebar != newSidebar { sidebar = newSidebar }
     }
 }

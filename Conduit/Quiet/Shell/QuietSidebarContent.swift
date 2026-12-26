@@ -1,5 +1,11 @@
 import Foundation
 
+/// A chat chosen in the sidebar.
+enum QuietChatPick: Equatable {
+    case main
+    case side(String)
+}
+
 /// What the sidebar lists, as plain values, so the view redraws only when
 /// one of them changes.
 struct QuietSidebarContent: Equatable {
@@ -14,7 +20,7 @@ struct QuietSidebarContent: Equatable {
         let title: String
         let isUnread: Bool
         let isPinned: Bool
-        let isOpen: Bool
+        var isOpen: Bool
     }
 
     /// An agent to talk to, when Hermes has more than one.
@@ -81,6 +87,19 @@ struct QuietSidebarContent: Equatable {
             unreadBySource[source].map { Channel(source: source, isUnread: $0) }
         }
         return (channels, pinned + recent)
+    }
+
+    /// With `pick` as the open chat.
+    func opened(_ pick: QuietChatPick) -> QuietSidebarContent {
+        var content = self
+        content.mainChatIsOpen = pick == .main
+        for index in sideChats.indices { content.sideChats[index].isOpen = pick == .side(sideChats[index].id) }
+        return content
+    }
+
+    /// The open chat, when it is one of the listed ones.
+    var openChat: QuietChatPick? {
+        mainChatIsOpen ? .main : sideChats.first(where: \.isOpen).map { .side($0.id) }
     }
 
     private static func oneLine(_ title: String) -> String {
