@@ -26,7 +26,15 @@ struct QuietGoalsPage: View {
         let shown = QuietGoal.shown(goals, kept: kept, showsAll: showsAll)
         QuietPageList(title: "Goals") {
             if !goals.isEmpty {
-                tracking.quietRow(top: 6, bottom: 14)
+                if shown.rows.contains(where: { !$0.isTicked || kept.contains($0.id) }) {
+                    tracking.quietRow(top: 6, bottom: 14)
+                } else {
+                    // Only finished ones: nothing is being tracked.
+                    Text("Nothing in progress right now.")
+                        .font(.subheadline)
+                        .foregroundStyle(QuietTheme.textSecondary)
+                        .quietRow(top: 2, bottom: 10)
+                }
                 ForEach(shown.rows) { goal in
                     row(goal).quietRow(bottom: 20)
                     if expanded.contains(goal.id) {
@@ -35,7 +43,8 @@ struct QuietGoalsPage: View {
                 }
                 if shown.hidden > 0 {
                     Button { withAnimation(QuietTheme.motion(reduceMotion: reduceMotion)) { showsAll = true } } label: {
-                        Label("Show \(shown.hidden) more", systemImage: "circle.grid.3x3")
+                        Label(shown.rows.isEmpty ? "Show \(shown.hidden) finished" : "Show \(shown.hidden) more",
+                              systemImage: shown.rows.isEmpty ? "checkmark.circle" : "circle.grid.3x3")
                             .font(.subheadline)
                             .foregroundStyle(QuietTheme.textSecondary)
                             .frame(minHeight: 44)
@@ -357,7 +366,6 @@ struct QuietGoalDetail: View {
             .scrollContentBackground(.hidden)
             .background(QuietTheme.background)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } }
                 ToolbarItem(placement: .primaryAction) {
                     Menu("More", systemImage: "ellipsis") {
                         QuietMenuItems {
@@ -367,6 +375,7 @@ struct QuietGoalDetail: View {
                         }
                     }
                 }
+                ToolbarItem(placement: .topBarTrailing) { QuietDoneButton { dismiss() } }
             }
         }
         .foregroundStyle(QuietTheme.textPrimary)

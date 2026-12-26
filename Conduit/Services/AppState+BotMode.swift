@@ -518,7 +518,7 @@ extension AppState {
             && (isConnected || showsRecoveringConnection)
         if showsPendingNewChat || savedCopyWaits {
             return isConnected
-                ? AppLocalization.string("Checking agent activity…")
+                ? (QuietPreference.isOn ? AppLocalization.string("Checking bot activity…") : AppLocalization.string("Checking agent activity…")) /* QUIET */
                 : AppLocalization.string("Connecting…")
         }
         if offlineChatPresentation != nil {
@@ -535,7 +535,7 @@ extension AppState {
                 ? AppLocalization.string("\(chatBusyInputMode.title) \(conversationAgentIdentity.name)…")
                 : AppLocalization.string("\(chatBusyInputMode.title)…")
         case .synchronizing, .reconnecting:
-            return AppLocalization.string("Checking agent activity…")
+            return (QuietPreference.isOn ? AppLocalization.string("Checking bot activity…") : AppLocalization.string("Checking agent activity…")) /* QUIET */
         case .unsupportedGateway:
             return AppLocalization.string("Update Hermes to use chat controls")
         case .idle:

@@ -97,7 +97,7 @@ struct LoginAddressStep: View {
                 .accessibilityIdentifier("\(prefix).connect")
                 // The other way in, right under Continue: someone with no
                 // Hermes of their own joins a bot shared with them.
-                if context == .firstLaunch {
+                if context == .firstLaunch, !QuietPreference.isOn { // QUIET: no shared bots
                     GuestJoinEntry()
                         .padding(.top, 10)
                 }

@@ -671,7 +671,10 @@ extension AppState {
             // and this older failure is no news.
             guard readTicket > sessionListListedTicket else { return true }
             guard reportsFailure else { return false }
-            errorMessage = AppLocalization.string("Failed to load sessions: \(UserFacingError.message(for: error))")
+            // QUIET: with a list already here, a refresh that missed is no news for the open chat
+            if !QuietPreference.isOn || sessions.isEmpty {
+                errorMessage = AppLocalization.string("Failed to load sessions: \(UserFacingError.message(for: error))")
+            }
             sessionCatalogLoadState.markFailed(
                 UserFacingError.message(for: error),
                 owner: SessionCatalogOwner(dashboardID: dashboardID, profile: profile)
