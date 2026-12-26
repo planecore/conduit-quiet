@@ -38,6 +38,8 @@ enum QuietUITestFixture {
     /// Ends the main chat on two pages the agent drew.
     private static var drawsPages: Bool { ProcessInfo.processInfo.arguments.contains("-QUIET_UI_TEST_PAGES") }
 
+    private static var drawsHeavyPages: Bool { ProcessInfo.processInfo.arguments.contains("-QUIET_UI_TEST_HEAVY") }
+
     static let browserArgument = "-QUIET_UI_TEST_BROWSER"
 
     /// Gives the agent a see-through picture.
@@ -83,6 +85,9 @@ enum QuietUITestFixture {
             guard let roster = BotRosterDecoder.decode(rosterResult) else { throw CancellationError() }
             return roster
         }
+        // Changing to the other bot works, with nothing to connect to.
+        operations.mintTicket = { _ in "sample" }
+        operations.connectClient = { _ in try await Task.sleep(for: .milliseconds(600)) }
         operations.findBotChat = { _, _ in
             [BotChatLookupRow(id: mainChat, title: BotMode.canonicalChatTitle)]
         }
@@ -288,9 +293,18 @@ enum QuietUITestFixture {
         <div style="height:8px;border-radius:4px;background:#2f6fde;animation:grow 2s ease-in-out infinite alternate"></div>
         <style>@keyframes grow{from{width:20%}to{width:100%}}</style>
         <p style="margin:10px 0 0">Up on last week, mostly thanks to Thursday.</p>
+        \(drawsHeavyPages ? tiles : "")
         </div>
         """
     }
+
+    /// Everything that makes a page dear to draw: shadows, blurs and many layers that move.
+    private static let tiles = """
+        <style>.t{width:22px;height:22px;border-radius:6px;background:#2f6fde66;box-shadow:0 4px 14px #0006;
+        backdrop-filter:blur(6px);animation:turn 1.5s linear infinite;will-change:transform}
+        @keyframes turn{to{transform:rotate(360deg)}}</style>
+        <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:12px">\(String(repeating: "<div class=t></div>", count: 80))</div>
+        """
 
     private static var pages: [ChatMessage] {
         [message("p1", .user, "How did practice go this week?", rowId: 10),

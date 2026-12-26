@@ -145,6 +145,8 @@ More arguments choose what it shows:
 | `-QUIET_UI_TEST_DRAWER 1` | Opens and closes the sidebar by itself and logs how late its frames were |
 | `-QUIET_UI_TEST_PAGES` | Two animated HTML pages in the main chat |
 | `-QUIET_UI_TEST_JUMPS 1` | Opens a long chat, a short one and the long one again, and logs each time the messages moved |
+| `-QUIET_UI_TEST_SETTINGS general` | The Mac app with its Settings window open on that page |
+| `-QUIET_UI_TEST_HEAVY` | With `-QUIET_UI_TEST_PAGES`: the same pages with far more to draw |
 | `-QUIET_UI_TEST_PICTURE` | The bot with a see-through picture |
 | `-QUIET_UI_TEST_EMPTY` | The pages before there is anything in them |
 | `-QUIET_UI_TEST_REAL_SITE` | The Library with no Artifacts site, and the offer to install the plugin |

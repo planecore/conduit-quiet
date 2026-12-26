@@ -57,7 +57,6 @@ struct QuietDrawerStack<Sidebar: View, Content: View>: View {
     @Environment(\.layoutDirection) private var layoutDirection
     /// Measured on the page itself: a bar around it changes them.
     @State private var insets = EdgeInsets()
-    @State private var stills = QuietStills()
 
     private var offset: CGFloat { isOff ? 0 : drawer.offset(width) }
     /// The card's edge starts at the screen's and ends at the sidebar's.
@@ -133,10 +132,6 @@ struct QuietDrawerStack<Sidebar: View, Content: View>: View {
                     .zIndex(2)
             }
         }
-        .onChange(of: isOut) { _, isOut in
-            if isOut { stills.hold(in: UIApplication.shared.quietKeyWindow) } else { stills.release() }
-        }
-        .onDisappear { stills.release() }
         // Behind the card's round corners too.
         .background(QuietTheme.background.ignoresSafeArea())
     }
