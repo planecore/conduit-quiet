@@ -22,6 +22,7 @@ struct QuietSidebar: View {
         /// With this agent, or the current one.
         var compose: (String?) -> Void
         var switchAgent: (String) -> Void
+        var newAgent: () -> Void
     }
 
     @EnvironmentObject private var appState: AppState
@@ -206,26 +207,31 @@ struct QuietSidebar: View {
 
     // MARK: Bars the list scrolls under
 
-    /// The agent's name; with more than one agent, the way to the others.
+    /// The agent's name, the way to the others and to a new one.
     @ViewBuilder
     private var name: some View {
         let name = Text(verbatim: content.agentName).font(.title2.bold()).lineLimit(1)
-        if content.agents.isEmpty {
+        if content.agents.isEmpty, !content.takesNewAgents {
             name.accessibilityAddTraits(.isHeader)
         } else {
             Menu {
-                Picker("Agent", selection: Binding(
-                    get: { content.agents.first(where: \.isCurrent)?.id },
-                    set: { if let id = $0 { actions.switchAgent(id) } }
-                )) {
-                    ForEach(content.agents) { agent in
-                        Label {
-                            Text(verbatim: agent.title)
-                        } icon: {
-                            if agent.isUnread { Image(systemName: "circle.fill").accessibilityLabel(Text("Unread")) }
+                if !content.agents.isEmpty {
+                    Picker("Bot", selection: Binding(
+                        get: { content.agents.first(where: \.isCurrent)?.id },
+                        set: { if let id = $0 { actions.switchAgent(id) } }
+                    )) {
+                        ForEach(content.agents) { agent in
+                            Label {
+                                Text(verbatim: agent.title)
+                            } icon: {
+                                if agent.isUnread { Image(systemName: "circle.fill").accessibilityLabel(Text("Unread")) }
+                            }
+                            .tag(Optional(agent.id))
                         }
-                        .tag(Optional(agent.id))
                     }
+                }
+                if content.takesNewAgents {
+                    Button("New bot", systemImage: "plus", action: actions.newAgent)
                 }
             } label: {
                 HStack(spacing: 6) {
@@ -239,7 +245,7 @@ struct QuietSidebar: View {
                 .contentShape(Rectangle())
             }
             .menuOrder(.fixed)
-            .accessibilityHint(Text("Switches agents"))
+            .accessibilityHint(Text("Switches bots or makes a new one"))
         }
     }
 

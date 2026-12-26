@@ -108,6 +108,10 @@ struct QuietMacSidebar: View {
                 QuietMacAgentPicker(agents: content.agents, switchAgent: actions.switchAgent)
                 Divider()
             }
+            if content.takesNewAgents {
+                Button("New Bot…", systemImage: "plus", action: actions.newAgent)
+                Divider()
+            }
             Button("About \(content.agentName)", systemImage: "sidebar.trailing", action: showAgent)
             Button("Settings…", systemImage: "gearshape", action: actions.settings)
         } label: {
@@ -117,7 +121,7 @@ struct QuietMacSidebar: View {
                 Spacer(minLength: 0)
                 if content.agents.contains(where: { $0.isUnread && !$0.isCurrent }) {
                     Circle().fill(QuietTheme.accent).frame(width: 7, height: 7)
-                        .accessibilityLabel(Text("New messages from another agent"))
+                        .accessibilityLabel(Text("New messages from another bot"))
                 }
                 Image(systemName: "chevron.up.chevron.down")
                     .imageScale(.small)
@@ -140,7 +144,7 @@ struct QuietMacAgentPicker: View {
     let switchAgent: (String) -> Void
 
     var body: some View {
-        Picker("Agent", selection: Binding(
+        Picker("Bot", selection: Binding(
             get: { agents.first(where: \.isCurrent)?.id },
             set: { if let id = $0 { switchAgent(id) } }
         )) {

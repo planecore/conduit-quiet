@@ -39,15 +39,20 @@ extension AppState {
         }
     }
 
+    /// Whether this Hermes keeps more than one agent.
+    var quietTakesNewAgents: Bool { isConnected && botModePhase == .available }
+
     /// Moves all of Quiet to another agent, on its main chat. As upstream's
     /// own switches do, it waits for a call to end.
-    func quietSwitchAgent(to name: String) {
+    func quietSwitchAgent(to name: String, greets: Bool = false) {
         guard !Self.profilesMatch(name, activeProfile) else { return openQuietMainChat() }
-        let refusal = String(localized: "End the call to switch agents.")
+        let refusal = String(localized: "End the call to switch bots.")
         guard !isCallEndingProfileSwitch else { return showSessionMutationNotice(refusal) }
         let seen = chatViewportTransitionGeneration
         Task {
             guard await switchProfile(to: name, reusing: nil, refusingCallsWith: refusal, navigationSeenAt: seen) else { return }
+            // Just made: its first words are about itself.
+            if greets, let bot = quietMainBot { return await openNewBotChat(for: bot, introduces: true) }
             openQuietMainChat()
         }
     }
@@ -68,6 +73,7 @@ extension AppState {
         return QuietSidebarContent(
             agentName: quietAgentName,
             agents: quietAgents,
+            takesNewAgents: quietTakesNewAgents,
             mainChatIsOpen: quietMainChatIsOpen,
             mainChatIsUnread: quietMainBot.map { self.isBotChatUnread($0) } ?? false,
             channels: rows.channels,

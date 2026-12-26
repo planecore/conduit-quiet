@@ -18,7 +18,10 @@ struct QuietRootView: View {
     /// The launch has settled on a chat, or the person picked something.
     @State private var hasLanded = false
     @State private var browserIsOpen = false
+    /// The app on screen was opened by a link in the chat.
+    @State private var returnsToChat = false
     @State private var isFoldable = false
+    @State private var leadingBar: CGFloat = 0
     /// Held, not observed: only the pages redraw when these change.
     @State private var feed = QuietFeedModel()
     @State private var ideas = QuietIdeasModel()
@@ -32,12 +35,13 @@ struct QuietRootView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     private enum Sheet: Identifiable {
-        case agent, search, settings, feedPrompt
+        case agent, newAgent, search, settings, feedPrompt
         case upstreamSettings(ConduitAppLink.SettingsLink)
 
         var id: String {
             switch self {
             case .agent: "agent"
+            case .newAgent: "newAgent"
             case .search: "search"
             case .settings: "settings"
             case .feedPrompt: "feedPrompt"
@@ -64,7 +68,8 @@ struct QuietRootView: View {
                 size: proxy.size,
                 insets: proxy.safeAreaInsets,
                 isPhone: UIDevice.current.userInterfaceIdiom == .phone,
-                isFoldable: isFoldable
+                isFoldable: isFoldable,
+                leadingBar: leadingBar
             )
             Group {
                 if layout.usesTabBar {
@@ -72,6 +77,7 @@ struct QuietRootView: View {
                 } else {
                     NavigationStack {
                         drawerStack(layout, window: proxy) { columns(layout, window: proxy) }
+                            .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.leading } action: { leadingBar = $0 }
                             .navigationBarTitleDisplayMode(.inline)
                             .toolbarBackground(.hidden, for: .navigationBar)
                             .toolbar(layout.isDuo ? .visible : .hidden, for: .navigationBar)
@@ -133,8 +139,18 @@ struct QuietRootView: View {
             browserIsOpen = false
             follow(link)
         }
+        .onChange(of: requests.space) { _, space in
+            guard let space else { return }
+            requests.space = nil
+            sheet = nil
+            browserIsOpen = false
+            let wasInChat = destination == .chat
+            open(.space(space))
+            returnsToChat = wasInChat
+        }
         #if DEBUG
         .task { await QuietDrawerMeter.shared.run { setDrawer(open: !drawer.isOpen) } }
+        .task { await QuietJumpMeter.shared.run(appState) }
         #endif
         .onChange(of: appState.activeSessionId) { _, id in
             trail.chatChanged(to: id)
@@ -153,12 +169,13 @@ struct QuietRootView: View {
         .sheet(item: $sheet) { sheet in
             switch sheet {
             case .agent: QuietAgentPage()
+            case .newAgent: QuietNewAgent { switchAgent(to: $0, greets: $1) }
             case .search: QuietSearchSheet(chats: model.sidebar.sideChats, open: openChat)
             case .settings:
                 QuietSettingsSheet(channels: model.sidebar.channels) { chat in
                     open(.chat)
                     appState.openListedSession(chat)
-                }
+                } meetAgent: { switchAgent(to: $0, greets: $1) }
             case .feedPrompt: QuietFeedPromptEditor(model: feed.digest)
             case .upstreamSettings(let link): QuietUpstreamSettings(link: link)
             }
@@ -196,7 +213,8 @@ struct QuietRootView: View {
             ? QuietComposerMetrics.tabBarMargin
             : QuietComposerMetrics.composerFoot(safeArea: window.safeAreaInsets.bottom)
         return QuietDrawerStack(
-            drawer: drawer, width: layout.drawerWidth, isOff: layout.isOpen, pagesSlide: layout.pagesSlide, motion: motion,
+            drawer: drawer, width: layout.drawerWidth, isOff: layout.isOpen, pagesSlide: layout.pagesSlide,
+            leadingStrip: layout.leadingStrip, motion: motion,
             sidebar: { isShown in
                 // Up beside the clock: the bar's buttons are the page's.
                 sidebar(isShown: isShown, lift: layout.isUpright ? QuietAvatarHeader.navigationBarLift : 0)
@@ -324,6 +342,11 @@ struct QuietRootView: View {
                 Tab(value: tab) {
                     NavigationStack {
                         tabRoot(tab)
+                            // Opened as the left of two apps on a Duo. A
+                            // sensor's margin beside it is narrower.
+                            .onGeometryChange(for: Bool.self) { QuietLayout.isStrip($0.safeAreaInsets.leading) } action: {
+                                if $0 { isFoldable = true }
+                            }
                             .background(QuietTheme.background.ignoresSafeArea())
                             .toolbar { tabButtons(tab, layout: layout) }
                             .modifier(QuietChatPush(depth: 0, isEnabled: tab == .chat) { depth in
@@ -414,6 +437,16 @@ struct QuietRootView: View {
             QuietAgentPicture(identity: model.header.identity, diameter: diameter)
         }
         .accessibilityLabel(Text("Main chat"))
+    }
+
+    /// Back to the chat whose link led here, else to the agent.
+    @ViewBuilder
+    private func wayBack(diameter: CGFloat) -> some View {
+        if returnsToChat {
+            Button("Back", systemImage: "chevron.backward", action: showChat).labelStyle(.iconOnly)
+        } else {
+            agentButton(diameter: diameter)
+        }
     }
 
     /// The chat's tab comes back to the chat that was open. Tapped again
@@ -526,7 +559,7 @@ struct QuietRootView: View {
                 if destination.isSpace {
                     if #available(iOS 26, *) { ToolbarSpacer(.fixed, placement: .topBarTrailing) }
                     ToolbarItem(placement: .topBarTrailing) {
-                        agentButton(diameter: 32).modifier(QuietDimsBesideDrawer(drawer: drawer))
+                        wayBack(diameter: 32).modifier(QuietDimsBesideDrawer(drawer: drawer))
                     }
                 }
             }
@@ -541,7 +574,7 @@ struct QuietRootView: View {
                 QuietRailCircle { V2VoiceButton(context: .conversation, style: .capsule) }
             } else if destination.hasContextButton {
                 QuietRailCircle { contextButton(destination) }
-                if destination.isSpace { QuietRailCircle { agentButton(diameter: 34) } }
+                if destination.isSpace { QuietRailCircle { wayBack(diameter: 34) } }
             }
         }
         .buttonStyle(.plain)
@@ -576,6 +609,7 @@ struct QuietRootView: View {
 
     private func open(_ next: QuietDestination) {
         hasLanded = true
+        returnsToChat = false
         withAnimation(motion) { destination = next }
         if drawer.isOut { setDrawer(open: false) }
     }
@@ -652,14 +686,17 @@ struct QuietRootView: View {
                     open(.chat)
                     if let agent { appState.startNewChat(inProfile: agent) } else { appState.startNewChat() }
                 },
-                switchAgent: { agent in
-                    trail.clear()
-                    open(.chat)
-                    appState.quietSwitchAgent(to: agent)
-                }
+                switchAgent: { switchAgent(to: $0) },
+                newAgent: { sheet = .newAgent }
             ),
             spaces: spaces
         )
+    }
+
+    private func switchAgent(to agent: String, greets: Bool = false) {
+        trail.clear()
+        open(.chat)
+        appState.quietSwitchAgent(to: agent, greets: greets)
     }
 }
 

@@ -28,6 +28,7 @@ struct QuietSidebarContent: Equatable {
 
     var agentName = ""
     var agents: [Agent] = []
+    var takesNewAgents = false
     var mainChatIsOpen = false
     var mainChatIsUnread = false
     var channels: [Channel] = []

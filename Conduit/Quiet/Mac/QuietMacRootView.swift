@@ -16,6 +16,8 @@ struct QuietMacRootView: View {
     @State private var chatPendingDeletion: SessionSummary?
     /// The launch has settled on a chat, or the person picked something.
     @State private var hasLanded = false
+    /// The app on screen was opened by a link in the chat.
+    @State private var returnsToChat = false
     @State private var query = ""
     @State private var isSearching = false
     /// Held, not observed: only the pages redraw when these change.
@@ -30,12 +32,13 @@ struct QuietMacRootView: View {
     @Environment(\.openWindow) private var openWindow
 
     private enum Sheet: Identifiable {
-        case feedPrompt
+        case feedPrompt, newAgent
         case upstreamSettings(ConduitAppLink.SettingsLink)
 
         var id: String {
             switch self {
             case .feedPrompt: "feedPrompt"
+            case .newAgent: "newAgent"
             case .upstreamSettings(let link): "upstream-\(link)"
             }
         }
@@ -97,6 +100,14 @@ struct QuietMacRootView: View {
             sheet = nil
             follow(link)
         }
+        .onChange(of: requests.space) { _, space in
+            guard let space else { return }
+            requests.space = nil
+            sheet = nil
+            let wasInChat = destination == .chat
+            open(.space(space))
+            returnsToChat = wasInChat
+        }
         .onReceive(main.$pending) { act in
             guard let act else { return }
             // Once what it opened with has drawn, and not while it publishes.
@@ -117,6 +128,7 @@ struct QuietMacRootView: View {
         .sheet(item: $sheet) { sheet in
             switch sheet {
             case .feedPrompt: QuietFeedPromptEditor(model: feed.digest)
+            case .newAgent: QuietNewAgent { switchAgent($0, greets: $1) }
             case .upstreamSettings(let link): QuietUpstreamSettings(link: link)
             }
         }
@@ -182,7 +194,7 @@ struct QuietMacRootView: View {
     /// Untinted: a Mac fills a tinted toolbar button with its color.
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
-        if destination == .chat, !trail.stops.isEmpty {
+        if canGoBack {
             ToolbarItem(placement: .topBarLeading) {
                 Button("Back", systemImage: "chevron.backward", action: goBack).help("Back").tint(nil)
             }
@@ -220,8 +232,8 @@ struct QuietMacRootView: View {
             Button("New Chat", systemImage: "square.and.pencil") { compose(nil) }.help("New Chat").tint(nil)
         }
         ToolbarItem(placement: .topBarTrailing) {
-            Button("Agent", systemImage: "sidebar.trailing") { showsAgent.toggle() }
-                .help("Show or hide the agent").tint(nil)
+            Button("Bot", systemImage: "sidebar.trailing") { showsAgent.toggle() }
+                .help("Show or hide the bot").tint(nil)
         }
     }
 
@@ -244,25 +256,32 @@ struct QuietMacRootView: View {
             settings: { QuietMacWindow.settings.open(with: openWindow) },
             search: { isSearching = true },
             compose: compose,
-            switchAgent: switchAgent
+            switchAgent: { switchAgent($0) },
+            newAgent: { sheet = .newAgent }
         )
     }
 
     private var menuActions: QuietMacActions {
         .init(
             place: destination, agents: model.sidebar.agents, showsAgent: showsAgent,
-            canGoBack: destination == .chat && !trail.stops.isEmpty,
-            open: { $0 == .chat ? openMainChat() : open($0) }, compose: compose, switchAgent: switchAgent,
+            canGoBack: canGoBack,
+            open: { $0 == .chat ? openMainChat() : open($0) }, compose: compose, switchAgent: { switchAgent($0) },
+            newAgent: model.sidebar.takesNewAgents ? { sheet = .newAgent } : nil,
             toggleAgent: { showsAgent.toggle() }, search: { isSearching = true }, goBack: goBack
         )
     }
 
     private func open(_ next: QuietDestination) {
         hasLanded = true
+        returnsToChat = false
         destination = next
     }
 
-    private func goBack() { trail.goBack(to: trail.stops.count - 1, in: appState) }
+    private var canGoBack: Bool { destination == .chat ? !trail.stops.isEmpty : returnsToChat }
+
+    private func goBack() {
+        if destination == .chat { trail.goBack(to: trail.stops.count - 1, in: appState) } else { open(.chat) }
+    }
 
     private func compose(_ agent: String?) {
         trail.clear()
@@ -270,10 +289,10 @@ struct QuietMacRootView: View {
         if let agent { appState.startNewChat(inProfile: agent) } else { appState.startNewChat() }
     }
 
-    private func switchAgent(_ agent: String) {
+    private func switchAgent(_ agent: String, greets: Bool = false) {
         trail.clear()
         open(.chat)
-        appState.quietSwitchAgent(to: agent)
+        appState.quietSwitchAgent(to: agent, greets: greets)
     }
 
     /// A new side chat with these words waiting in the composer.

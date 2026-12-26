@@ -11,6 +11,8 @@ struct QuietMacActions {
     var open: (QuietDestination) -> Void
     var compose: (String?) -> Void
     var switchAgent: (String) -> Void
+    /// Nil while Hermes can't take one.
+    var newAgent: (() -> Void)?
     var toggleAgent: () -> Void
     var search: () -> Void
     var goBack: () -> Void
@@ -82,12 +84,13 @@ struct QuietMacCommands: Commands {
                     .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")))
             }
         }
-        CommandMenu("Agent") {
+        CommandMenu("Bot") {
             if let agents = actions?.agents, !agents.isEmpty {
                 QuietMacAgentPicker(agents: agents) { actions?.switchAgent($0) }
                 Divider()
             }
-            Button(actions?.showsAgent == true ? "Hide Agent" : "Show Agent") { actions?.toggleAgent() }
+            Button("New Bot…") { actions?.newAgent?() }.disabled(actions?.newAgent == nil)
+            Button(actions?.showsAgent == true ? "Hide Bot" : "Show Bot") { actions?.toggleAgent() }
                 .keyboardShortcut("i", modifiers: [.command, .option])
                 .disabled(actions == nil)
         }

@@ -42,7 +42,7 @@ extension AppState {
     func quietStartChat(_ text: String, sends: Bool = false, with agent: String? = nil, showChat: () -> Void) async -> Bool {
         if let agent, !Self.profilesMatch(agent, activeProfile),
            let bot = shownBotRoster.first(where: { Self.profilesMatch($0.name, agent) }) {
-            let refusal = String(localized: "End the call to switch agents.")
+            let refusal = String(localized: "End the call to switch bots.")
             guard !isCallEndingProfileSwitch else {
                 showSessionMutationNotice(refusal)
                 return false

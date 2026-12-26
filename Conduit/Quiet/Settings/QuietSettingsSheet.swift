@@ -3,11 +3,13 @@ import SwiftUI
 /// Quiet's settings: the few things that matter day to day, and the way into
 /// every upstream setting.
 struct QuietSettingsSheet: View {
-    private enum Page: Hashable { case agent, connections, notifications, channels, channel(SessionSource) }
+    private enum Page: Hashable { case agent, agents, connections, notifications, channels, channel(SessionSource) }
 
     /// WhatsApp, Telegram and the like, once Hermes has chats from them.
     let channels: [QuietSidebarContent.Channel]
     let openChat: (SessionSummary) -> Void
+    /// Moves to another agent; one just made may say hello.
+    let meetAgent: (String, Bool) -> Void
 
     /// Where upstream's Settings opens: its Voice page, or its first one.
     private enum Upstream: Identifiable {
@@ -23,6 +25,7 @@ struct QuietSettingsSheet: View {
     @State private var path = NavigationPath()
     @State private var upstream: Upstream?
     @State private var detail: QuietConnectionDetail?
+    @State private var makesAgent = false
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -35,6 +38,14 @@ struct QuietSettingsSheet: View {
                             Text(verbatim: appState.quietAgentName).font(.title3.weight(.semibold))
                         }
                         .padding(.vertical, 4)
+                    }
+                    if !appState.quietAgents.isEmpty {
+                        row { path.append(Page.agents) } label: {
+                            label("Change bot", symbol: "arrow.left.arrow.right")
+                        }
+                    }
+                    if appState.quietTakesNewAgents {
+                        row { makesAgent = true } label: { label("New bot", symbol: "plus") }
                     }
                 }
                 Section {
@@ -51,11 +62,13 @@ struct QuietSettingsSheet: View {
                 }
                 Section {
                     Picker(selection: $appState.themePreference) {
-                        Text("Same as the phone").tag(ThemePreference.system)
+                        Text("System").tag(ThemePreference.system)
                         Text("Light").tag(ThemePreference.light)
                         Text("Dark").tag(ThemePreference.dark)
-                    } label: { label("Light or dark", symbol: "circle.lefthalf.filled") }
+                    } label: { label("Theme", symbol: "circle.lefthalf.filled") }
+                        .tint(QuietTheme.textSecondary)
                 }
+                QuietSyncSection(controller: appState.syncedPreferences)
                 QuietLockSection()
                 Section("Advanced") {
                     row { upstream = .everything } label: { Text("All settings") }
@@ -69,8 +82,8 @@ struct QuietSettingsSheet: View {
                     ))
                 }
             }
-            .scrollContentBackground(.hidden)
-            .background(QuietTheme.background)
+            .listSectionSpacing(.compact)
+            .quietFormBackground()
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -80,7 +93,12 @@ struct QuietSettingsSheet: View {
             }
             .navigationDestination(for: Page.self) { page in
                 switch page {
-                case .agent: QuietAgentForm()
+                case .agent: QuietAgentForm(showsSettings: true)
+                case .agents:
+                    QuietAgentPicker { name in
+                        dismiss()
+                        meetAgent(name, false)
+                    }
                 case .notifications: QuietNotificationsForm(notifications: .shared)
                 case .channels: channelList
                 case .channel(let source):
@@ -102,6 +120,12 @@ struct QuietSettingsSheet: View {
         }
         .tint(QuietTheme.accent)
         .sheet(item: $upstream) { QuietUpstreamSettings(link: $0.link) }
+        .sheet(isPresented: $makesAgent) {
+            QuietNewAgent { name, greets in
+                dismiss()
+                meetAgent(name, greets)
+            }
+        }
     }
 
     private var channelList: some View {
@@ -117,11 +141,10 @@ struct QuietSettingsSheet: View {
                     }
                 }
             } footer: {
-                Text("Chats people started with your agent in other apps.")
+                Text("Chats people started with your bot in other apps.")
             }
         }
-        .scrollContentBackground(.hidden)
-        .background(QuietTheme.background)
+        .quietFormBackground()
         .navigationTitle("Channels")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -132,25 +155,12 @@ struct QuietSettingsSheet: View {
     }
 
     private func label(_ title: LocalizedStringKey, symbol: String) -> some View {
-        Label { Text(title) } icon: { Image(systemName: symbol).foregroundStyle(QuietTheme.textPrimary) }
+        QuietSettingLabel(title: title, symbol: symbol)
     }
 
     private func row(open: @escaping () -> Void, @ViewBuilder label: () -> some View,
                      value: () -> String = { "" }) -> some View {
-        let value = value()
-        return Button(action: open) {
-            LabeledContent {
-                HStack(spacing: 8) {
-                    if !value.isEmpty { Text(verbatim: value) }
-                    Image(systemName: "chevron.forward").font(.footnote.weight(.semibold))
-                }
-                .foregroundStyle(QuietTheme.textSecondary)
-            } label: {
-                label()
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
+        QuietSettingRow(value: value(), open: open, label: label)
     }
 }
 

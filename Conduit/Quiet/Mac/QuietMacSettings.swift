@@ -4,15 +4,16 @@ import SwiftUI
 /// Settings, laid out as System Settings is: pages at the side.
 struct QuietMacSettings: View {
     private enum Page: String, CaseIterable, Identifiable {
-        case general, agent, voice, connections, channels, everything
+        case general, agent, voice, connections, notifications, channels, everything
         var id: Self { self }
 
         var title: LocalizedStringKey {
             switch self {
             case .general: "General"
-            case .agent: "Your agent"
+            case .agent: "Your bot"
             case .voice: "Voice"
             case .connections: "Connections"
+            case .notifications: "Notifications"
             case .channels: "Channels"
             case .everything: "All settings"
             }
@@ -24,6 +25,7 @@ struct QuietMacSettings: View {
             case .agent: "person.crop.circle"
             case .voice: "waveform"
             case .connections: "powerplug.portrait"
+            case .notifications: "bell"
             case .channels: "bubble.left.and.bubble.right"
             case .everything: "slider.horizontal.3"
             }
@@ -63,8 +65,9 @@ struct QuietMacSettings: View {
         default:
             NavigationStack {
                 switch page {
-                case .agent: QuietAgentForm()
+                case .agent: QuietAgentForm(showsSettings: true)
                 case .channels: QuietMacChannels()
+                case .notifications: QuietNotificationsForm(notifications: .shared)
                 case .connections:
                     QuietConnectionsForm(phone: appState.phoneSync, health: appState.healthSync,
                                          location: .shared, detail: $detail)
@@ -81,16 +84,31 @@ struct QuietMacSettings: View {
 private struct QuietMacGeneral: View {
     @EnvironmentObject private var appState: AppState
     @AppStorage(QuietPreference.key) private var quietEnabled = QuietPreference.defaultValue
+    @State private var showsAgents = false
+    @State private var makesAgent = false
 
     var body: some View {
         Form {
+            if !appState.quietAgents.isEmpty || appState.quietTakesNewAgents {
+                Section {
+                    if !appState.quietAgents.isEmpty {
+                        QuietSettingRow("Change bot", symbol: "arrow.left.arrow.right", value: appState.quietAgentName) {
+                            showsAgents = true
+                        }
+                    }
+                    if appState.quietTakesNewAgents {
+                        QuietSettingRow("New bot", symbol: "plus") { makesAgent = true }
+                    }
+                }
+            }
             Section {
-                Picker("Appearance", selection: $appState.themePreference) {
-                    Text("Same as the Mac").tag(ThemePreference.system)
+                Picker("Theme", selection: $appState.themePreference) {
+                    Text("System").tag(ThemePreference.system)
                     Text("Light").tag(ThemePreference.light)
                     Text("Dark").tag(ThemePreference.dark)
                 }
             }
+            QuietSyncSection(controller: appState.syncedPreferences)
             QuietLockSection()
             Section {
                 Toggle("Use full Conduit UI", isOn: Binding(get: { !quietEnabled }, set: { quietEnabled = !$0 }))
@@ -99,9 +117,17 @@ private struct QuietMacGeneral: View {
             }
         }
         .formStyle(.grouped)
-        .scrollContentBackground(.hidden)
-        .background(QuietTheme.background)
+        .quietFormBackground()
         .navigationTitle("General")
+        .navigationDestination(isPresented: $showsAgents) {
+            QuietAgentPicker { name in
+                showsAgents = false
+                appState.quietSwitchAgent(to: name)
+            }
+        }
+        .sheet(isPresented: $makesAgent) {
+            QuietNewAgent { appState.quietSwitchAgent(to: $0, greets: $1) }
+        }
     }
 }
 
@@ -121,12 +147,11 @@ private struct QuietMacChannels: View {
                     }
                 }
             } footer: {
-                Text("Chats people started with your agent in other apps.")
+                Text("Chats people started with your bot in other apps.")
             }
         }
         .formStyle(.grouped)
-        .scrollContentBackground(.hidden)
-        .background(QuietTheme.background)
+        .quietFormBackground()
         .navigationTitle("Channels")
     }
 }
