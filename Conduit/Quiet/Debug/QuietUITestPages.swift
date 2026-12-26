@@ -49,10 +49,37 @@ extension QuietUITestFixture {
 
     /// What the pages the sample chat links say of themselves.
     @MainActor static func keepLinkedPages() {
-        let picture = URL(string: "https://example.com/picture.jpg")!
-        QuietPictures.keep(QuietSampleDigests.picture, for: picture)
+        let picture = URL(string: "https://example.com/bowls.jpg")!
+        QuietPictures.keep(bowls, for: picture)
         QuietPictures.keep(.init(title: "Autumn bowls, batch 14", picture: picture), for: URL(string: "https://example.com/page/")!)
         QuietPictures.keep(.init(title: "How to post a ceramic bowl so that it arrives as one bowl"), for: URL(string: "https://example.com/guide")!)
+    }
+
+    /// Three glazed bowls on a shelf.
+    private static var bowls: UIImage {
+        UIGraphicsImageRenderer(size: CGSize(width: 600, height: 400)).image { page in
+            func color(_ red: CGFloat, _ green: CGFloat, _ blue: CGFloat) -> UIColor { UIColor(red: red, green: green, blue: blue, alpha: 1) }
+            color(0.95, 0.90, 0.83).setFill()
+            page.fill(CGRect(x: 0, y: 0, width: 600, height: 400))
+            color(0.76, 0.60, 0.44).setFill()
+            page.fill(CGRect(x: 0, y: 300, width: 600, height: 100))
+            let bowls = [(150.0, 105.0, color(0.55, 0.70, 0.62), color(0.40, 0.55, 0.48)),
+                         (450.0, 105.0, color(0.36, 0.45, 0.60), color(0.24, 0.31, 0.45)),
+                         (300.0, 130.0, color(0.71, 0.33, 0.22), color(0.50, 0.21, 0.14))]
+            for (x, radius, glaze, inside) in bowls {
+                let top = 325 - radius * 1.1
+                glaze.setFill()
+                UIBezierPath(rect: CGRect(x: x - radius * 0.35, y: 308, width: radius * 0.7, height: 17)).fill()
+                let side = UIBezierPath()
+                side.move(to: CGPoint(x: x - radius, y: top))
+                side.addCurve(to: CGPoint(x: x + radius, y: top), controlPoint1: CGPoint(x: x - radius * 0.8, y: 350),
+                              controlPoint2: CGPoint(x: x + radius * 0.8, y: 350))
+                side.fill()
+                UIBezierPath(ovalIn: CGRect(x: x - radius, y: top - radius * 0.2, width: radius * 2, height: radius * 0.4)).fill()
+                inside.setFill()
+                UIBezierPath(ovalIn: CGRect(x: x - radius * 0.93, y: top - radius * 0.155, width: radius * 1.86, height: radius * 0.31)).fill()
+            }
+        }
     }
 
     /// Two mornings' briefs, as Pulse hands them over.
@@ -171,17 +198,49 @@ private final class QuietSampleDigests: QuietDigestSource {
         return QuietDigestRun(id: id, date: date, items: QuietDigestReader.items(in: answer, run: id, date: date) ?? [])
     }
 
-    /// Stands in for a picture from the web.
+    /// Stands in for a picture from the web: northern lights over a dark sea.
     fileprivate static var picture: UIImage {
-        UIGraphicsImageRenderer(size: CGSize(width: 1_200, height: 800)).image { page in
-            UIColor(red: 0.16, green: 0.45, blue: 0.68, alpha: 1).setFill()
-            page.fill(CGRect(x: 0, y: 0, width: 1_200, height: 800))
-            UIColor(red: 0.10, green: 0.33, blue: 0.55, alpha: 1).setFill()
-            page.fill(CGRect(x: 0, y: 0, width: 1_200, height: 260))
-            UIColor.white.setStroke()
-            let circle = UIBezierPath(ovalIn: CGRect(x: 450, y: 250, width: 300, height: 300))
-            circle.lineWidth = 10
-            circle.stroke()
+        let size = CGSize(width: 1_200, height: 800)
+        return UIGraphicsImageRenderer(size: size).image { page in
+            let context = page.cgContext
+            func color(_ hex: Int, _ alpha: CGFloat = 1) -> CGColor {
+                CGColor(red: CGFloat(hex >> 16 & 255) / 255, green: CGFloat(hex >> 8 & 255) / 255, blue: CGFloat(hex & 255) / 255, alpha: alpha)
+            }
+            func fade(_ colors: [CGColor], from top: CGFloat, to bottom: CGFloat) {
+                guard let gradient = CGGradient(colorsSpace: nil, colors: colors as CFArray, locations: nil) else { return }
+                context.drawLinearGradient(gradient, start: CGPoint(x: 0, y: top), end: CGPoint(x: 0, y: bottom), options: [])
+            }
+            fade([color(0x0B1033), color(0x1B2A5C), color(0x2F5C7A)], from: 0, to: 620)
+            for star in 0..<90 {
+                let side = CGFloat(star % 3) + 2
+                context.setFillColor(color(0xFFFFFF, 0.35 + CGFloat(star % 5) * 0.12))
+                context.fillEllipse(in: CGRect(x: CGFloat(star * 397 % 1_200), y: CGFloat(star * 211 % 480), width: side, height: side))
+            }
+            // Curtains of light: thin strips along a wave, bright at the foot.
+            for (base, height, hue) in [(430.0, 300.0, 0x4DF0A8), (350.0, 260.0, 0x58D8E8), (480.0, 200.0, 0xA78BFA)] {
+                for x in stride(from: 0.0, to: 1_200, by: 6) {
+                    let foot = base + sin(x / 170 + base) * 55 + sin(x / 61) * 14
+                    let tall = height * (0.7 + 0.3 * sin(x / 43 + height))
+                    context.saveGState()
+                    context.clip(to: CGRect(x: x, y: foot - tall, width: 6, height: tall))
+                    fade([color(hue, 0), color(hue, 0.42)], from: foot - tall, to: foot)
+                    context.restoreGState()
+                }
+            }
+            context.saveGState()
+            context.clip(to: CGRect(x: 0, y: 620, width: 1_200, height: 180))
+            fade([color(0x2A6A78), color(0x0B1530)], from: 620, to: 800)
+            context.restoreGState()
+            for (height, hue) in [(110.0, 0x16244A), (60.0, 0x0A1128)] {
+                let hills = UIBezierPath()
+                hills.move(to: CGPoint(x: 0, y: 625))
+                for x in stride(from: 0.0, through: 1_200, by: 10) {
+                    hills.addLine(to: CGPoint(x: x, y: 622 - height * abs(sin(x / 260 + height)) * (0.6 + 0.4 * sin(x / 90))))
+                }
+                hills.addLine(to: CGPoint(x: 1_200, y: 625))
+                UIColor(cgColor: color(hue)).setFill()
+                hills.fill()
+            }
         }
     }
 

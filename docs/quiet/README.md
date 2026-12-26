@@ -138,7 +138,7 @@ More arguments choose what it shows:
 | Argument | Shows |
 | --- | --- |
 | `-QUIET_UI_TEST_PLACE feed` | A page: `chat`, `feed`, `ideas`, `goals`, `library`, `connectors`, `space` |
-| `-QUIET_UI_TEST_STEPS` | Folded steps, reviews, a work and its result, a second bot |
+| `-QUIET_UI_TEST_STEPS` | Folded steps, reviews, a work and its result |
 | `-QUIET_UI_TEST_WORKING`, `-QUIET_UI_TEST_QUESTION` | A reply under way; a question with choices |
 | `-QUIET_UI_TEST_WORKING -QUIET_UI_TEST_ENDS` | That reply, over after 25 seconds |
 | `-QUIET_UI_TEST_BROWSER`, `-QUIET_UI_TEST_BRIDGES` | The browser card; a host that serves every bridge |

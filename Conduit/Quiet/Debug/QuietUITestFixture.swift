@@ -176,16 +176,20 @@ enum QuietUITestFixture {
         }
     }
 
-    private static let rosterResult: AnyCodable = .object(["profiles": .array([.object([
-        "name": .string(profile),
-        "display_name": .string("Juniper"),
-        "is_default": .bool(true),
-        "has_avatar": .bool(hasPicture),
-        "canonical_session": .object(["id": .string(mainChat)]),
-    ])] + (showsSteps ? [.object([
-        "name": .string("research"), "display_name": .string("Atlas"),
-        "canonical_session": .object(["id": .string("quiet-side-2")]),
-    ])] : []))])
+    private static let rosterResult: AnyCodable = .object(["profiles": .array([
+        bot(profile, "Juniper", face: 3, chat: mainChat),
+        bot("research", "Atlas", face: 6, chat: "quiet-atlas-1"),
+        bot("money", "Penny", face: 4, chat: "quiet-penny-1"),
+    ])])
+
+    private static func bot(_ id: String, _ name: String, face: Int, chat: String) -> AnyCodable {
+        .object([
+            "name": .string(id), "display_name": .string(name),
+            "is_default": .bool(id == profile), "has_avatar": .bool(id == profile && hasPicture),
+            "ui_meta": .object([BotManagement.uiMetaKey: .object(["face": .number(Double(face))])]),
+            "canonical_session": .object(["id": .string(chat)]),
+        ])
+    }
 
     private static let sideChats: [SessionSummary] = [
         session("quiet-side-1", "Orkney in May, by ferry", pinned: true),
@@ -193,6 +197,8 @@ enum QuietUITestFixture {
         session("quiet-side-3", "The Bach prelude, bar 12", unread: true),
         session("quiet-side-4", "Is a second kiln a terrible idea or a great one?"),
         session("quiet-side-5", "Names for the studio van"),
+        session("quiet-side-6", "Dinner for eight potters, one of them vegan"),
+        session("quiet-side-7", "Biscuit's vet, and her opinions of him"),
         session("quiet-telegram-1", "Telegram", source: .telegram, unread: true),
         session("quiet-whatsapp-1", "WhatsApp", source: .whatsapp),
     ]
