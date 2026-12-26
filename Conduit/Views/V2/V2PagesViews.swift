@@ -580,7 +580,7 @@ struct PageViewerSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Done") { dismiss() }
+                    QuietDoneButton { dismiss() } /* QUIET */
                 }
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     if let listsAll, listsAll.offersPages {
@@ -729,7 +729,7 @@ private struct PresentedLivePage: View {
             .navigationTitle(Text(verbatim: deck.title))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { QuietDoneButton { dismiss() } /* QUIET */ }
             }
         }
         // Slides are wide (issue 5184).

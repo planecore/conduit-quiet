@@ -89,8 +89,8 @@ struct QuietSettingsSheet: View {
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
+                ToolbarItem(placement: .topBarTrailing) {
+                    QuietDoneButton { dismiss() }
                 }
             }
             .navigationDestination(for: Page.self) { page in

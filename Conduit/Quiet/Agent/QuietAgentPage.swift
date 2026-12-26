@@ -91,8 +91,8 @@ struct QuietAgentPage: View {
         .toolbarVisibility(standsBeside ? .hidden : .automatic, for: .navigationBar)
         .toolbar {
             if !standsBeside {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done", action: dismiss)
+                ToolbarItem(placement: .topBarTrailing) {
+                    QuietDoneButton(action: dismiss)
                 }
             }
         }

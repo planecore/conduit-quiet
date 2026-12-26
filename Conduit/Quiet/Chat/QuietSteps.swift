@@ -247,7 +247,7 @@ struct QuietStepSheet<Content: View>: View {
             .navigationTitle(Text(verbatim: title))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+                ToolbarItem(placement: .topBarTrailing) { QuietDoneButton { dismiss() } }
             }
         }
         .tint(QuietTheme.accent)

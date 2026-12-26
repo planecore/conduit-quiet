@@ -1073,7 +1073,7 @@ struct HTMLPreviewSheet: View {
             .ignoresSafeArea(edges: .bottom)
             .navigationTitle(Text(verbatim: name))
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Done") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { QuietDoneButton { dismiss() } /* QUIET */ } }
         }
         // A wide page can fill the phone turned sideways (issue 5184).
         .turnsWithPhone()

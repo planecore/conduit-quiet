@@ -264,7 +264,7 @@ private struct QuietIdeaDetail: View {
                 height = fitting
             }
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } }
+                ToolbarItem(placement: .topBarTrailing) { QuietDoneButton { dismiss() } }
             }
         }
         .foregroundStyle(QuietTheme.textPrimary)

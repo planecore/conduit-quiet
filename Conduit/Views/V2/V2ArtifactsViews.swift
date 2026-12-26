@@ -182,7 +182,7 @@ struct ChatArtifactsSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Done") { dismiss() }
+                    QuietDoneButton { dismiss() } /* QUIET */
                 }
             }
         }

@@ -25,8 +25,8 @@ struct QuietSearchSheet: View {
             .navigationTitle("Search")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Close", systemImage: "xmark") { dismiss() }
+                ToolbarItem(placement: .topBarTrailing) {
+                    QuietDoneButton { dismiss() }
                 }
             }
         }

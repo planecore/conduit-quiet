@@ -320,7 +320,7 @@ struct LiveVoiceInstructionsPreview: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
+                    QuietDoneButton { dismiss() } /* QUIET */
                 }
             }
         }

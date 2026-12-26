@@ -376,7 +376,7 @@ private struct PlanSheet: View {
                     }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Done") { dismiss() }
+                    QuietDoneButton { dismiss() } /* QUIET */
                 }
             }
         }

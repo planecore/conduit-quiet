@@ -288,7 +288,7 @@ struct WorkspaceSheet: View {
             .toolbarBackground(.hidden, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Done") { dismiss() }
+                    QuietDoneButton { dismiss() } /* QUIET */
                 }
             }
         }
@@ -938,7 +938,7 @@ private struct DelegateAgentTailSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(.hidden, for: .navigationBar)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { QuietDoneButton { dismiss() } /* QUIET */ }
             }
         }
         .task {

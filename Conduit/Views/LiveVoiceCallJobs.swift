@@ -337,7 +337,7 @@ struct LiveVoiceScreenCardSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
+                    QuietDoneButton { dismiss() } /* QUIET */
                 }
             }
         }
@@ -383,7 +383,7 @@ struct LiveVoiceJobResultSheet: View {
             }
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
+                    QuietDoneButton { dismiss() } /* QUIET */
                 }
                 // A job on another profile opens from that profile; the
                 // link only reaches chats on the one in use.

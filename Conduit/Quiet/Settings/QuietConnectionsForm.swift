@@ -470,7 +470,7 @@ struct QuietConnectorsPage: View {
                 QuietConnectionDetailPage(detail: page)
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar {
-                        ToolbarItem(placement: .confirmationAction) { Button("Done") { detail = nil } }
+                        ToolbarItem(placement: .topBarTrailing) { QuietDoneButton { detail = nil } }
                     }
             }
             .tint(QuietTheme.accent)

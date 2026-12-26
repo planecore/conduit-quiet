@@ -166,7 +166,7 @@ struct ConnectionSetupView: View {
                     }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
+                    QuietDoneButton { dismiss() } /* QUIET */
                         .accessibilityIdentifier("connection-setup.done")
                 }
             }
