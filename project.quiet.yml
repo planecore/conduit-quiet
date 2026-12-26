@@ -108,7 +108,9 @@ targets:
         GENERATE_INFOPLIST_FILE: NO
         INFOPLIST_FILE: Config/Mac/Info.plist
         ASSETCATALOG_COMPILER_APPICON_NAME: QuietAppIcon
-        CODE_SIGN_ENTITLEMENTS: Config/Mac/ConduitMac.entitlements
+        # The Keychain's entitlement needs a team, so a build without one names the other file.
+        QUIET_MAC_ENTITLEMENTS: Config/Mac/ConduitMac.entitlements
+        CODE_SIGN_ENTITLEMENTS: $(QUIET_MAC_ENTITLEMENTS)
         ENABLE_HARDENED_RUNTIME: YES
         ENABLE_USER_SCRIPT_SANDBOXING: NO
         PROVISIONING_PROFILE_SPECIFIER: ""

@@ -42,14 +42,15 @@ window, menus, Settings and browser windows; `Config/Mac/` its Info.plist and sa
 
     xcodebuild build -project Conduit.xcodeproj -scheme ConduitMac -configuration Debug \
       -destination 'platform=macOS,variant=Mac Catalyst,arch=arm64' -derivedDataPath <folder> \
-      CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER=
+      CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= \
+      QUIET_MAC_ENTITLEMENTS=Config/Mac/ConduitMacUnsigned.entitlements
     CONDUIT_UITEST=1 CONDUIT_HIDE_TIPS=1 \
       "<folder>/Build/Products/Debug-maccatalyst/Conduit Quiet.app/Contents/MacOS/Conduit Quiet" -QUIET_UI_TEST_CHATS \
       -CONDUIT_UI_TEST_CONNECTED_DASHBOARD https://quiet-ui-test.invalid
 
 A build signed that way can't use the Keychain, so it can't keep a sign-in. For real use, sign it with your team:
-`-allowProvisioningUpdates -allowProvisioningDeviceRegistration` in place of the last line of settings. That registers
-the Mac with the team.
+`-allowProvisioningUpdates -allowProvisioningDeviceRegistration` in place of the last two lines of settings, and
+`-configuration Release`. That registers the Mac with the team.
 
 A Mac has no Lock Screen cards, alarms, Apple Health, Focus or motion to share, no CarPlay or Watch, and no camera
 scanner for a sign-in code. The app leaves those out. Notifications and widgets aren't in it yet: each needs an
