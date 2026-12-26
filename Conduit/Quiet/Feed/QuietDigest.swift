@@ -177,7 +177,7 @@ extension QuietDigestKind {
 
             Answer with one fenced json block and nothing else:
             ```json
-            {"items": [{"emoji": "🎾", "title": "One short sentence", "body": "Two or three sentences. Markdown links are fine.", \
+            {"items": [{"emoji": "🎾", "title": "One short sentence", "body": "One or two short sentences, 200 characters at most. Markdown links are fine.", \
             "why": "One sentence on why they are seeing this", \
             "image": "https://… the address of a picture", \
             "card": {"title": "Optional: a short timeline or list", "rows": [{"label": "Jan 13", "text": "What happens"}]}}]}

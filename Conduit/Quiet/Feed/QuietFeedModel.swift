@@ -22,7 +22,11 @@ struct QuietFeedItem: Identifiable, Equatable {
     var image: URL?
     var page: URL?
 
+    /// The morning brief in Pulse's own parts, where it gives them.
+    private var brief: QuietFeedWords?
+
     var plainBody: String { String(body.characters) }
+    var words: QuietFeedWords { brief ?? QuietFeedWords(body) }
 
     // MARK: Adapters
 
@@ -47,7 +51,7 @@ struct QuietFeedItem: Identifiable, Equatable {
         let (emoji, title) = QuietEmoji.leading(of: card.title.isEmpty ? card.heading : card.title)
         id = "pulse|\(card.id)"
         origin = .pulse(card)
-        self.emoji = emoji
+        self.emoji = emoji ?? (card.isMorningBrief ? "☀️" : nil)
         symbol = card.isNoticed ? "eye" : "bell"
         self.title = title
         body = card.formattedNews
@@ -55,6 +59,9 @@ struct QuietFeedItem: Identifiable, Equatable {
         source = card.chatTitle.isEmpty ? String(localized: "Noticed for you") : card.chatTitle
         date = card.updatedAt ?? card.createdAt ?? .distantPast
         page = Self.page(in: body)
+        if case let .brief(summary, today, open, _)? = card.look?.body {
+            brief = QuietFeedWords(summary: summary, today: today, open: open)
+        }
     }
 
     init(_ row: FeedReportRow) {
@@ -84,6 +91,13 @@ struct QuietFeedItem: Identifiable, Equatable {
             .map(\.element)
     }
 
+    /// Pulse's cards, with one morning brief at most: each says again what
+    /// is still open, so a new one stands in for those before it.
+    static func items(of cards: [PulseCard]) -> [QuietFeedItem] {
+        let latest = cards.filter(\.isMorningBrief).max { ($0.createdAt ?? .distantPast) < ($1.createdAt ?? .distantPast) }
+        return cards.filter { !$0.isMorningBrief || $0.id == latest?.id }.compactMap(QuietFeedItem.init)
+    }
+
     /// The first page on the open web it links.
     private static func page(in body: AttributedString) -> URL? {
         body.runs.lazy.compactMap { $0.link.flatMap { QuietPictures.address($0.absoluteString) } }.first
@@ -102,6 +116,10 @@ struct QuietFeedItem: Identifiable, Equatable {
         return [String(localized: "About this from my feed:"), body.isEmpty ? title : "\(title)\n\(body.prefix(2_000))", ""]
             .joined(separator: "\n\n")
     }
+}
+
+extension PulseCard {
+    var isMorningBrief: Bool { kind == "brief" }
 }
 
 /// An emoji a title starts with, apart from its words.
@@ -149,12 +167,15 @@ final class QuietFeedModel: ObservableObject {
     func items() -> [QuietFeedItem] {
         QuietFeedItem.merged([
             digest.runs.flatMap(\.items).map(QuietFeedItem.init),
-            cards.compactMap(QuietFeedItem.init),
+            QuietFeedItem.items(of: cards),
             reports.map(QuietFeedItem.init),
         ])
     }
 
     private func loadCards(_ appState: AppState, scope: String) async {
+        #if DEBUG
+        if let samples = QuietUITestFixture.pulseCards { return cards = samples }
+        #endif
         guard appState.showsPulseScreen, appState.isConnected else { return }
         guard let page = try? await appState.pulseClient.feed(
             proposals: appState.pulseSuggests, looks: appState.pulseLooks
@@ -210,11 +231,4 @@ final class QuietFeedModel: ObservableObject {
         case .report: break
         }
     }
-
-    #if DEBUG
-    func showSamples(cards: [PulseCard], reports: [FeedReportRow]) {
-        self.cards = cards
-        self.reports = reports
-    }
-    #endif
 }

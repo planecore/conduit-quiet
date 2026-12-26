@@ -1,0 +1,150 @@
+import SwiftUI
+
+/// An item's words: what it opens with, which is all a glance needs, and
+/// what follows, for whoever asks for more.
+struct QuietFeedWords: Equatable {
+    enum Part: Equatable {
+        case heading(String)
+        /// `time`: what a line of the day starts with, "19:00".
+        case line(time: String?, AttributedString)
+        case text(AttributedString)
+    }
+
+    var lead = AttributedString()
+    var rest: [Part] = []
+
+    init(lead: AttributedString, rest: [Part]) {
+        self.lead = lead
+        self.rest = rest
+    }
+
+    /// The first paragraph, then the others, lists and their headings.
+    init(_ body: AttributedString) {
+        var parts: [Part] = []
+        for words in Self.lines(of: body) {
+            let plain = String(words.characters)
+            if let mark = plain.prefixMatch(of: /[-*•]\s+/) {
+                parts.append(Self.line(Self.dropping(plain.distance(from: plain.startIndex, to: mark.range.upperBound), from: words)))
+            } else if plain.count <= 48, plain.hasSuffix(":") {
+                parts.append(.heading(String(plain.dropLast())))
+            } else {
+                parts.append(.text(words))
+            }
+        }
+        if case .text(let first)? = parts.first {
+            lead = first
+            parts.removeFirst()
+        }
+        rest = parts
+    }
+
+    /// Pulse's brief in its own parts, less what was done or put off since.
+    init(summary: String, today: [PulseBriefLine], open: [PulseBriefLine]) {
+        lead = AttributedString(summary)
+        for (title, lines) in [(String(localized: "Today"), today), (String(localized: "Still open"), open)] {
+            let left = lines.filter { $0.mark == nil }
+            guard !left.isEmpty else { continue }
+            rest.append(.heading(title))
+            rest += left.map { Self.line(QuietFeedItem.words($0.text)) }
+        }
+    }
+
+    private static func line(_ words: AttributedString) -> Part {
+        let plain = String(words.characters)
+        guard let match = plain.prefixMatch(of: /(\d{1,2}:\d{2})(?:\s*[:–—-]\s*|\s+)(?=\S)/) else { return .line(time: nil, words) }
+        let length = plain.distance(from: plain.startIndex, to: match.range.upperBound)
+        return .line(time: String(match.output.1), dropping(length, from: words))
+    }
+
+    private static func dropping(_ count: Int, from words: AttributedString) -> AttributedString {
+        AttributedString(words[words.characters.index(words.startIndex, offsetBy: count)...])
+    }
+
+    /// The lines with anything in them, their links kept.
+    private static func lines(of body: AttributedString) -> [AttributedString] {
+        body.characters.split(whereSeparator: \.isNewline).compactMap { line in
+            guard let first = line.firstIndex(where: { !$0.isWhitespace }),
+                  let last = line.lastIndex(where: { !$0.isWhitespace }) else { return nil }
+            return AttributedString(body[first...last])
+        }
+    }
+}
+
+/// The first words at a glance; the rest behind More.
+struct QuietFeedText: View {
+    let words: QuietFeedWords
+
+    @State private var isExpanded = false
+    @State private var shownHeight: CGFloat = 0
+    @State private var fullHeight: CGFloat = 0
+
+    private static let glance = 3
+    private var hasMore: Bool { !words.rest.isEmpty || fullHeight > shownHeight + 1 }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if !words.lead.characters.isEmpty {
+                paragraph(words.lead)
+                    .lineLimit(isExpanded ? nil : Self.glance)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { if !isExpanded { shownHeight = $0 } }
+                    .background(alignment: .top) {
+                        paragraph(words.lead)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { fullHeight = $0 }
+                            .hidden()
+                            .accessibilityHidden(true)
+                    }
+            }
+            if isExpanded {
+                ForEach(Array(words.rest.enumerated()), id: \.offset) { _, part in row(part) }
+            }
+            if hasMore {
+                Button { isExpanded.toggle() } label: {
+                    Text(isExpanded ? "Less" : "More")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(QuietTheme.textSecondary)
+                        .frame(minHeight: 32)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless)
+                // On the side the words read from.
+                .quietNaturalSide(of: String(words.lead.characters))
+            }
+        }
+        .font(.body)
+        .tint(QuietTheme.accent)
+    }
+
+    private func paragraph(_ text: AttributedString) -> some View {
+        Text(text).quietNaturalSide(of: String(text.characters))
+    }
+
+    @ViewBuilder
+    private func row(_ part: QuietFeedWords.Part) -> some View {
+        switch part {
+        case .heading(let title):
+            Text(verbatim: title)
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(QuietTheme.textSecondary)
+                // A list's own language decides its side, also under an
+                // English heading.
+                .quietNaturalSide(of: String(words.lead.characters))
+                .padding(.top, 6)
+                .accessibilityAddTraits(.isHeader)
+        case .line(let time, let text):
+            let plain = String(text.characters)
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                if let time {
+                    Text(verbatim: time).font(.subheadline.weight(.semibold)).monospacedDigit()
+                } else {
+                    Text(verbatim: "•").foregroundStyle(QuietTheme.textSecondary).accessibilityHidden(true)
+                }
+                Text(text).font(.subheadline).quietNaturalSide(of: plain)
+            }
+            .environment(\.layoutDirection, QuietTextDirection.isRightToLeft(plain) == true ? .rightToLeft : .leftToRight)
+            .accessibilityElement(children: .combine)
+        case .text(let text):
+            paragraph(text)
+        }
+    }
+}

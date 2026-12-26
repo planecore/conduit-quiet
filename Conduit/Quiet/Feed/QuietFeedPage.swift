@@ -118,7 +118,6 @@ private struct QuietFeedRow: View {
     let like: () -> Void
     let discuss: () -> Void
 
-    @State private var isExpanded = false
     @State private var showsSource = false
 
     var body: some View {
@@ -128,13 +127,7 @@ private struct QuietFeedRow: View {
                 .quietNaturalSide(of: item.title)
                 .accessibilityAddTraits(.isHeader)
             if !item.body.characters.isEmpty {
-                Text(item.body)
-                    .font(.body)
-                    .tint(QuietTheme.accent)
-                    .lineLimit(isExpanded ? nil : 8)
-                    .quietNaturalSide(of: item.plainBody)
-                    .contentShape(Rectangle())
-                    .onTapGesture { isExpanded.toggle() }
+                QuietFeedText(words: item.words).id(item.id)
             }
             if item.image != nil || item.page != nil {
                 QuietFeedPicture(image: item.image, page: item.page).id(item.id)
