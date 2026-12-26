@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 
 /// A page pinned beside the chats: one of the site's apps or a Live Page.
@@ -49,19 +50,32 @@ struct QuietSpace: Codable, Hashable, Identifiable {
     }
 }
 
-/// The spaces, in the person's order, on this device.
+/// The spaces, in the person's order.
 @MainActor
 final class QuietSpaces: ObservableObject {
     static let key = "quiet.spaces.v1"
+    /// Posted once another device's are stored here.
+    static let arrived = Notification.Name("quiet.spaces.arrived")
 
     @Published private(set) var pinned: [QuietSpace]
     /// Grows when the open one is asked to reload.
     @Published var reloads = 0
     private let defaults: UserDefaults
+    private var arrivals: AnyCancellable?
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        pinned = defaults.data(forKey: Self.key).flatMap { try? JSONDecoder().decode([QuietSpace].self, from: $0) } ?? []
+        pinned = Self.stored(defaults)
+        arrivals = NotificationCenter.default.publisher(for: Self.arrived).sink { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.pinned = Self.stored(self.defaults)
+            }
+        }
+    }
+
+    private static func stored(_ defaults: UserDefaults) -> [QuietSpace] {
+        defaults.data(forKey: key).flatMap { try? JSONDecoder().decode([QuietSpace].self, from: $0) } ?? []
     }
 
     func isPinned(_ space: QuietSpace) -> Bool { pinned.contains(space) }
