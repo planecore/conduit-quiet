@@ -4755,6 +4755,36 @@ extension AppStateVoiceCapabilityTests {
         appState.closeGPTLiveConversation()
     }
 
+    // QUIET: a tapped call's screen is up while Hermes is still asked about the chat.
+    func testATappedCallShowsItsScreenBeforeHermesAnswersInQuiet() async {
+        UserDefaults.standard.set(true, forKey: QuietPreference.key)
+        defer { UserDefaults.standard.removeObject(forKey: QuietPreference.key) }
+        for hangsUp in [false, true] {
+            let appState = makeGPTLiveAppState()
+            _ = appState.handleScenePhase(.active)
+            appState.showLogin = false
+            appState.setGPTLiveEnabled(true)
+            let (_, session) = installFakeGPTLive(in: appState)
+            appState.notifierPlugin.state = .reported(version: "9.0.0", capabilities: [CallSideChat.capability])
+            appState.activeSessionId = "rt-home"
+            var shownWhileAsking: Bool?
+            appState.openChatUsageForTesting = { [weak appState] in
+                shownWhileAsking = appState?.showGPTLiveSheet
+                if hangsUp { appState?.closeGPTLiveConversation() }
+                return .loaded(SessionUsage())
+            }
+
+            _ = await appState.openVoiceConversation(PendingVoiceIntent(profile: nil, startsFreshConversation: false, source: .composer))
+            if !hangsUp { await settle(until: { session.started == 1 }) }
+
+            XCTAssertEqual(shownWhileAsking, true)
+            XCTAssertNil(appState.waitingCall)
+            XCTAssertEqual(session.started, hangsUp ? 0 : 1)
+            XCTAssertEqual(appState.showGPTLiveSheet, !hangsUp)
+            appState.closeGPTLiveConversation()
+        }
+    }
+
     /// Hanging up on Siri's waiting screen drops Siri's request. A request
     /// that ends without its call takes the screen with it, and a sign-out
     /// closes the screen but leaves the request to end as it would have.

@@ -1167,7 +1167,18 @@ extension AppState {
             }
             // A long chat's call runs its requests in a side chat, the chat
             // staying its home (notifier issue 1247).
+            // QUIET: a tapped call's screen comes up now, not once Hermes has
+            // said how long the chat is. Hung up on it meanwhile: no call.
+            if QuietPreference.isOn, widgetLease == nil, intent.source == .composer || intent.source == .newCall {
+                presentWaitingCall(owner: .tap, profile: targetProfile)
+            }
+            let isTapped = waitingCall?.owner == .tap
+            defer { if isTapped { endWaitingCall(owner: .tap) } }
+            // Opening the audio holds the main thread: not while it slides in.
+            async let slidIn: ()? = isTapped ? try? await Task.sleep(for: .milliseconds(400)) : nil
             let attached = await liveCallAttachment(from: thread, source: intent.source)
+            await slidIn
+            if isTapped, waitingCall == nil { return true }
             // The open attaches it at once, or never: a running call that
             // was only surfaced mustn't hand it to a later call.
             defer { voiceBackgroundJobSupervisor.pendingSideChat = nil }
@@ -1346,7 +1357,12 @@ extension AppState {
             _ = await interruptForVoice()
             guard widgetLease?.isCurrent != false else { return .deferred }
         }
-        await refreshVoiceCapabilities()
+        // QUIET: what is known already doesn't hold the screen back
+        if QuietPreference.isOn, staysInOpenChat, canStartVoiceConversation {
+            Task { await refreshVoiceCapabilities() }
+        } else {
+            await refreshVoiceCapabilities()
+        }
         voiceStartRefreshEndedForTesting?()
         guard widgetLease?.isCurrent != false else { return .deferred }
         // The user (or a notification's route, which moves no navigation)

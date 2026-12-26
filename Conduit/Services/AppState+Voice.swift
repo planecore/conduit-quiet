@@ -1401,7 +1401,7 @@ extension AppState {
     /// once while the launch waits for Hermes. The screen shows the call
     /// connecting, and the call starts on it when the launch opens it.
     struct WaitingCall: Equatable {
-        enum Owner: Equatable { case widget, siri }
+        enum Owner: Equatable { case widget, siri, tap } // QUIET: tap, a call button's
         let engine: VoiceCallEngine
         let owner: Owner
         /// The launch opened the call, which starts on the next turn: the
@@ -1429,7 +1429,7 @@ extension AppState {
     /// Only for a Live engine on the profile already open: the classic
     /// conversation prepares its chat before its sheet can show, and a
     /// profile switch on the way would close the screen.
-    private func presentWaitingCall(owner: WaitingCall.Owner, profile: String) {
+    func presentWaitingCall(owner: WaitingCall.Owner, profile: String) { // QUIET: not private
         // Before its connection exists, the mode is the one kept for the
         // dashboard Conduit is connecting to.
         let gateway = connection == nil
@@ -1486,6 +1486,7 @@ extension AppState {
         switch waiting.owner {
         case .widget: widgetLaunchCoordinator.supersede()
         case .siri: PendingVoiceIntentStore.shared.clear()
+        case .tap: break // QUIET: its open sees that the screen is gone
         }
     }
 
