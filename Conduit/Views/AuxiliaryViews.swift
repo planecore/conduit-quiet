@@ -347,6 +347,8 @@ struct SettingsSnapshot: Identifiable {
     let cloudflareAccess: CloudflareAccessCredentials?
     /// The page Settings opens at, for a link (`conduit://settings/calls`).
     var opensAt: ConduitAppLink.SettingsLink?
+    var opensPage: SettingsDestination? // QUIET: a page no link names
+    var firstPage: SettingsDestination? { opensPage ?? opensAt.map(SettingsDestination.init) } // QUIET
 }
 
 // MARK: - Settings home and detail routes
@@ -494,11 +496,11 @@ struct SettingsView: View {
         .onAppear {
             // A link's page is already open as the sheet comes up; Back
             // leads to the Settings home.
-            guard !openedAtLink, let page = snapshot.opensAt else { return }
+            guard !openedAtLink, let page = snapshot.firstPage else { return } // QUIET
             openedAtLink = true
             var transaction = Transaction()
             transaction.disablesAnimations = true
-            withTransaction(transaction) { path = [SettingsDestination(page)] }
+            withTransaction(transaction) { path = [page] } // QUIET
         }
         // V2's tab keeps this view (and its profile bar) across snapshots:
         // a new one, from a profile switch or a settings link, starts the
@@ -506,7 +508,7 @@ struct SettingsView: View {
         .onChange(of: snapshot.id) { _, _ in
             var transaction = Transaction()
             transaction.disablesAnimations = true
-            withTransaction(transaction) { path = snapshot.opensAt.map { [SettingsDestination($0)] } ?? [] }
+            withTransaction(transaction) { path = snapshot.firstPage.map { [$0] } ?? [] } // QUIET
             landing = nil
         }
     }
@@ -1370,7 +1372,8 @@ private struct SettingsHome: View {
             }
         }
         // A section the page doesn't draw (Guests without the guests plugin) isn't found by search.
-        let hidden: Set<SettingsSearch.Words> = appState.canShareWithGuests ? [] : [.key("Guests", .rooms)]
+        var hidden: Set<SettingsSearch.Words> = appState.canShareWithGuests ? [] : [.key("Guests", .rooms)]
+        if QuietPreference.isOn { hidden.formUnion(QuietHiddenSettings.chatCards) } // QUIET
         results += SettingsSearch.cardResults(pageTitles: pageTitles, excluding: hidden)
         // The config pages, built from their fields.
         // Only the fields this Hermes has: its pages leave the others out.
@@ -1383,7 +1386,7 @@ private struct SettingsHome: View {
             sections.map { SettingsSearch.FieldCard(title: $0.title, fields: $0.fields) }
         }
         fields(.model, [SettingsSearch.FieldCard(title: AppLocalization.string("Speed & limits", table: .settings), fields: SettingsView.modelFields)])
-        fields(.chat, [SettingsSearch.FieldCard(title: AppLocalization.string("Hermes"), fields: ChatSettingsDetail.fields, extraChoices: ["display.personality": ChatSettingsDetail.builtInPersonalities])])
+        fields(.chat, [SettingsSearch.FieldCard(title: AppLocalization.string("Hermes"), fields: QuietHiddenSettings.fields(ChatSettingsDetail.fields), extraChoices: ["display.personality": ChatSettingsDetail.builtInPersonalities])])
         fields(.workspace, cards(SettingsView.workspaceSections))
         fields(.memory, cards(SettingsView.memorySections))
         fields(.advanced, cards(SettingsView.advancedSections))
@@ -1490,7 +1493,7 @@ private struct SettingsHome: View {
             SettingsHomeRow(.open(.about), icon: "shield", title: AppLocalization.string("Help & privacy"), detail: AppLocalization.string("App information and data handling", table: .settings)),
             SettingsHomeRow(.open(.conduitDesktop), icon: "desktopcomputer", title: ConduitDesktopText.title, detail: ConduitDesktopText.platforms, identifier: "settings.conduit-desktop"),
         ]))
-        return groups
+        return QuietPreference.isOn ? groups.compactMap(\.quiet) : groups // QUIET
     }
 
     /// The pages for what this iPhone shares with Hermes, each shown once
@@ -1595,6 +1598,18 @@ private struct SettingsHomeGroup: Identifiable, Equatable {
     let symbol: String
     var tint: Color = .conduitAccent
     let rows: [SettingsHomeRow]
+
+    /// QUIET: without the pages that mean nothing there; nil once it is empty.
+    var quiet: SettingsHomeGroup? {
+        let kept = rows.filter { row in
+            switch row.action {
+            case .open(let page): !QuietHiddenSettings.pages.contains(page)
+            case .profiles: false
+            case .connectionSetup: true
+            }
+        }
+        return kept.isEmpty ? nil : SettingsHomeGroup(id: id, title: title, symbol: symbol, tint: tint, rows: kept)
+    }
 }
 
 /// A V2 group: its name over one card of rows, with a hairline above every
@@ -1833,7 +1848,7 @@ struct ChatSettingsDetail: View {
         ProfileConfigSettingsPage(
             title: AppLocalization.string("Chat"),
             subtitle: "",
-            fields: Self.fields,
+            fields: QuietHiddenSettings.fields(Self.fields), // QUIET
             load: load,
             keptValues: keptValues,
             save: save,
@@ -1841,26 +1856,32 @@ struct ChatSettingsDetail: View {
             fieldsHeader: AppLocalization.string("Hermes"),
             leadingSection: AnyView(
                 VStack(spacing: 24) {
-                    ChatReturnBehaviorSettings(
-                        initialBehavior: chatResumeBehavior,
-                        persistBehavior: persistChatResumeBehavior,
-                        initialSurface: chatReturnSurface,
-                        persistSurface: persistChatReturnSurface
-                    )
+                    if !QuietPreference.isOn { // QUIET
+                        ChatReturnBehaviorSettings(
+                            initialBehavior: chatResumeBehavior,
+                            persistBehavior: persistChatResumeBehavior,
+                            initialSurface: chatReturnSurface,
+                            persistSurface: persistChatReturnSurface
+                        )
+                    }
                     ResponseBehaviorSettings(initialMode: busyInputMode, save: persistBusyInputMode)
                 }
             ),
             trailingSection: AnyView(
                 VStack(spacing: 24) {
-                    ChatTextSizeSettings()
-                    ChatFontStyleSettings()
+                    if !QuietPreference.isOn { // QUIET
+                        ChatTextSizeSettings()
+                        ChatFontStyleSettings()
+                    }
                     ReplyStartSettings()
                     ComposerReturnKeySettings()
                     AttachmentLimitSettings()
                     ChatTakeoverSettings()
-                    StepSummarySettings()
-                    ReplySpeedSettings()
-                    CronReportSettings()
+                    if !QuietPreference.isOn { // QUIET
+                        StepSummarySettings()
+                        ReplySpeedSettings()
+                        CronReportSettings()
+                    }
                     PredictiveSettingsSection()
                     DeviceHapticsSettings()
                 }

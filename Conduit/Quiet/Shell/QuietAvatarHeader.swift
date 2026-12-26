@@ -2,10 +2,10 @@ import SwiftUI
 
 /// The agent's floating face at the top of the chat, its name on a glass
 /// pill over the face's foot, and the status line. Tapping it opens the
-/// activity sheet.
+/// agent's page.
 struct QuietAvatarHeader: View {
     let header: QuietShellModel.Header
-    let showActivity: () -> Void
+    let showAgent: () -> Void
 
     @EnvironmentObject private var appState: AppState
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -21,7 +21,7 @@ struct QuietAvatarHeader: View {
 
     var body: some View {
         if let identity = header.identity {
-            Button(action: showActivity) {
+            Button(action: showAgent) {
                 VStack(spacing: 0) {
                     QuietAgentFace(identity: identity, diameter: Self.diameter)
                         .zIndex(1)
@@ -54,7 +54,7 @@ struct QuietAvatarHeader: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text(verbatim: identity.name))
             .accessibilityValue(Text(verbatim: line ?? ""))
-            .accessibilityHint(Text("Shows what is going on"))
+            .accessibilityHint(Text("Shows what is going on and the model"))
             .accessibilityAddTraits(.isButton)
             .task(id: appState.quietMainBot?.name) {
                 if let bot = appState.quietMainBot { await appState.loadBotAvatarRetrying(bot) }

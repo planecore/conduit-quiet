@@ -49,6 +49,13 @@ struct QuietSettingsSheet: View {
                         }
                     }
                 }
+                Section {
+                    Picker(selection: $appState.themePreference) {
+                        Text("Same as the phone").tag(ThemePreference.system)
+                        Text("Light").tag(ThemePreference.light)
+                        Text("Dark").tag(ThemePreference.dark)
+                    } label: { label("Light or dark", symbol: "circle.lefthalf.filled") }
+                }
                 QuietLockSection()
                 Section("Advanced") {
                     row { upstream = .everything } label: { Text("All settings") }
@@ -147,9 +154,10 @@ struct QuietSettingsSheet: View {
     }
 }
 
-/// Upstream's Settings as it is, on its home page or a link's page.
+/// Upstream's Settings as it is, on its home page, a link's page or `page`.
 struct QuietUpstreamSettings: View {
-    let link: ConduitAppLink.SettingsLink?
+    var link: ConduitAppLink.SettingsLink?
+    var page: SettingsDestination?
 
     @EnvironmentObject private var appState: AppState
     @State private var snapshot: SettingsSnapshot?
@@ -183,6 +191,7 @@ struct QuietUpstreamSettings: View {
             appState.isSettingsSheetPresented = true
             var fresh = appState.makeSettingsSnapshot()
             fresh.opensAt = link.flatMap { appState.quietOffersSettings($0) ? $0 : nil }
+            fresh.opensPage = page
             snapshot = fresh
         }
         .onDisappear {

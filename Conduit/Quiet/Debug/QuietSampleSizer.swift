@@ -8,7 +8,7 @@ enum QuietSampleSizer {
         #if DEBUG
         guard base.host() == "127.0.0.1" else { return nil }
         let host = Host(base: base)
-        return QuietBrowserSizer(chats: ["sample"], profile: "sample", requester: host, plugin: QuietBrowserPlugin { action, _ in
+        return QuietBrowserSizer(chats: ["sample"], profile: "sample", requester: host, plugins: { action, _ in
             try await host.requestJSON(path: "/plugins/\(action)", method: "POST", body: [:],
                                        timeoutMilliseconds: 5_000, maxResponseBytes: 0)
         })

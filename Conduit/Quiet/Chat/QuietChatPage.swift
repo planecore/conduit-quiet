@@ -5,7 +5,7 @@ import SwiftUI
 /// only changes the rows' and the composer's look.
 struct QuietChatPage: View {
     let header: QuietShellModel.Header
-    let showActivity: () -> Void
+    let showAgent: () -> Void
     /// The room above the face. Under a navigation bar it moves up between
     /// the bar's buttons.
     var lift: CGFloat = 4
@@ -22,7 +22,7 @@ struct QuietChatPage: View {
             } else {
                 ChatView()
                     .modifier(QuietTopBar {
-                        QuietAvatarHeader(header: header, showActivity: showActivity)
+                        QuietAvatarHeader(header: header, showAgent: showAgent)
                             .padding(.top, lift)
                             .padding(.bottom, 8)
                             .frame(maxWidth: .infinity)

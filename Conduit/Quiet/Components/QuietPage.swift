@@ -40,6 +40,17 @@ extension View {
             .listRowSeparator(.hidden)
             .listRowBackground(Color.clear)
     }
+
+    /// One of a plain list's lines, level with the page's cards.
+    func quietListRow() -> some View {
+        listRowInsets(EdgeInsets(top: 4, leading: QuietTheme.pageMargin, bottom: 4, trailing: QuietTheme.pageMargin))
+            .listRowBackground(Color.clear)
+            .listRowSeparatorTint(QuietTheme.separator)
+    }
+
+    func quietListHeader() -> some View {
+        listRowInsets(EdgeInsets(top: 10, leading: QuietTheme.pageMargin, bottom: 4, trailing: QuietTheme.pageMargin))
+    }
 }
 
 /// The line between a page's items.
