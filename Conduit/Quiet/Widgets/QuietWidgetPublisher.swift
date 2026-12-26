@@ -128,11 +128,12 @@ final class QuietWidgetPublisher {
     }
 }
 
-/// A widget's tap, until the shell takes it.
+/// A widget's tap, or a link to one of the person's apps, until the shell takes it.
 @MainActor
 final class QuietPlaceRequests: ObservableObject {
     static let shared = QuietPlaceRequests()
     @Published var link: QuietWidgetLink?
+    @Published var space: QuietSpace?
 
     /// Whether the address was one of Quiet's own.
     func take(_ url: URL) -> Bool {

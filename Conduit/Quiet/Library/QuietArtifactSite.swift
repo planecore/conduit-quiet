@@ -108,7 +108,14 @@ enum QuietArtifactSite {
         return nil
     }
 
-    static func list(base: URL, cookie: String?) async throws -> [QuietSiteApp] {
+    /// What the site calls itself in its links, when it was reached by another address.
+    static func otherHosts(_ data: Data, base: URL) -> [String] {
+        let rows = (try? JSONSerialization.jsonObject(with: data) as? [[String: Any]]) ?? []
+        let hosts = rows.compactMap { ($0["url"] as? String).flatMap(URL.init(string:))?.host()?.lowercased() }
+        return Set(hosts).subtracting([base.host() ?? ""]).sorted()
+    }
+
+    static func list(base: URL, cookie: String?) async throws -> QuietAppLinks.Site {
         var request = URLRequest(url: base.appending(path: "_api/list"), timeoutInterval: 20)
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.httpShouldHandleCookies = false
@@ -121,7 +128,7 @@ enum QuietArtifactSite {
             throw Failure.signedOut
         }
         guard response.statusCode == 200 else { throw Failure.unreadable }
-        return try decode(data, base: base)
+        return .init(base: base, apps: try decode(data, base: base), hosts: otherHosts(data, base: base))
     }
 
     /// Cloudflare answers a signed-out request with a redirect; following it
@@ -185,24 +192,33 @@ final class QuietAppsModel: ObservableObject {
     private var hasAsked = false
 
     private static var file: URL { URL.cachesDirectory.appending(path: "Quiet/apps.json") }
-    private struct Kept: Codable { let base: URL; let apps: [QuietSiteApp] }
 
     init() { readKept() }
 
     private func readKept() {
-        if let base { apps = Self.kept(base) }
+        apps = Self.readKept(base)?.apps ?? []
     }
 
-    private static func kept(_ base: URL) -> [QuietSiteApp] {
-        guard let data = try? Data(contentsOf: file), let kept = try? JSONDecoder().decode(Kept.self, from: data),
-              kept.base == base else { return [] }
-        return kept.apps
+    /// What was kept of this site, handed to the links in the chats too.
+    private static func readKept(_ base: URL?) -> QuietAppLinks.Site? {
+        #if DEBUG
+        if let samples = QuietUITestFixture.siteApps, let base = samples.first.flatMap({ URL(string: "/", relativeTo: $0.url)?.absoluteURL }) {
+            let site = QuietAppLinks.Site(base: base, apps: samples)
+            QuietAppLinks.shared.keep(site)
+            return site
+        }
+        #endif
+        var site = base.map { QuietAppLinks.Site(base: $0, apps: []) }
+        if let data = try? Data(contentsOf: file), let kept = try? JSONDecoder().decode(QuietAppLinks.Site.self, from: data),
+           kept.base == base { site = kept }
+        QuietAppLinks.shared.keep(site)
+        return site
     }
 
-    /// The app a link leads to, by the list last read.
-    static func kept(at link: URL) -> QuietSiteApp? {
-        guard let base = QuietArtifactSite.base(), base.host() == link.host() else { return nil }
-        return QuietArtifactSite.app(at: link, among: kept(base))
+    static func keep(_ site: QuietAppLinks.Site) {
+        QuietAppLinks.shared.keep(site)
+        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? JSONEncoder().encode(site).write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
     }
 
     func load() async {
@@ -229,13 +245,9 @@ final class QuietAppsModel: ObservableObject {
         do {
             let read = try await QuietArtifactSite.list(base: now, cookie: QuietAccessCookie.current(host: host))
             guard now == base else { return }
-            apps = read
+            apps = read.apps
             phase = .ready
-            try? FileManager.default.createDirectory(
-                at: Self.file.deletingLastPathComponent(), withIntermediateDirectories: true
-            )
-            try? JSONEncoder().encode(Kept(base: now, apps: read))
-                .write(to: Self.file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+            Self.keep(read)
         } catch QuietArtifactSite.Failure.signedOut {
             guard now == base else { return }
             phase = .signedOut

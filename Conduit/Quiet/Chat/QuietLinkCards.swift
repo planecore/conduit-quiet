@@ -51,6 +51,7 @@ struct QuietLinkCards: View {
 private struct QuietLinkCard: View {
     let url: URL
 
+    @ObservedObject private var links = QuietAppLinks.shared
     @Environment(\.openURL) private var openURL
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -71,20 +72,11 @@ private struct QuietLinkCard: View {
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+        let app = links.app(at: url)
         Button { openURL(url) } label: {
             HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Label { Text(verbatim: host).lineLimit(1) } icon: { Image(systemName: "globe") }
-                        .labelStyle(QuietLinkHost())
-                        .font(.footnote)
-                        .foregroundStyle(QuietTheme.textSecondary)
-                    Text(verbatim: title ?? address)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(title == nil ? QuietTheme.textSecondary : QuietTheme.textPrimary)
-                        .lineLimit(title == nil ? 1 : 2)
-                }
-                .multilineTextAlignment(.leading)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                if let app { QuietAppMark(app: app, space: QuietSpace(app), side: 44) }
+                words(app)
                 if let picture {
                     Image(uiImage: picture)
                         .resizable()
@@ -105,22 +97,54 @@ private struct QuietLinkCard: View {
         }
         .buttonStyle(.plain)
         .frame(maxWidth: 560)
-        .accessibilityLabel(Text(verbatim: title.map { "\($0), \(host)" } ?? host))
+        .accessibilityLabel(Text(verbatim: (app?.title ?? title).map { "\($0), \(host)" } ?? host))
         .accessibilityAddTraits(.isLink)
         .accessibilityRemoveTraits(.isButton)
-        .task(id: url) { await load() }
+        .task(id: app) { await load(app) }
     }
 
-    private func load() async {
-        // The person's own apps are known here, also those only they can open.
-        let app = QuietAppsModel.kept(at: url)
-        if let app { title = app.title }
-        var found = if let app { await QuietAppCovers.shared.loadPicture(app.url, isDark: colorScheme == .dark) } else { UIImage?.none }
-        if found == nil || title == nil {
+    /// One of the person's apps by its name; any other page by its site and title.
+    private func words(_ app: QuietSiteApp?) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            if let app {
+                let name = QuietSpace(app).name
+                Text(verbatim: name)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(QuietTheme.textPrimary)
+                    .lineLimit(2)
+                    .quietNaturalSide(of: name)
+                Text(app.detail.isEmpty ? String(localized: "App") : app.detail)
+                    .font(.footnote)
+                    .foregroundStyle(QuietTheme.textSecondary)
+                    .lineLimit(1)
+                    .quietNaturalSide(of: app.detail, under: name)
+            } else {
+                Label { Text(verbatim: host).lineLimit(1) } icon: { Image(systemName: "globe") }
+                    .labelStyle(QuietLinkHost())
+                    .font(.footnote)
+                    .foregroundStyle(QuietTheme.textSecondary)
+                Text(verbatim: title ?? address)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(title == nil ? QuietTheme.textSecondary : QuietTheme.textPrimary)
+                    .lineLimit(title == nil ? 1 : 2)
+            }
+        }
+        .multilineTextAlignment(.leading)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func load(_ app: QuietSiteApp?) async {
+        var found: UIImage?
+        if let app {
+            found = await QuietAppCovers.shared.loadPicture(app.url, isDark: colorScheme == .dark)
+        } else {
+            await links.look(for: url)
+            // Listed after all: this starts again with the app.
+            guard !Task.isCancelled, links.app(at: url) == nil else { return }
             let page = await QuietPictures.page(url)
             guard !Task.isCancelled else { return }
-            if title == nil { title = page?.title }
-            if found == nil { found = await QuietPictures.picture(image: nil, page: url) }
+            title = page?.title
+            found = await QuietPictures.picture(image: nil, page: url)
         }
         guard !Task.isCancelled, let found else { return }
         withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { picture = found }

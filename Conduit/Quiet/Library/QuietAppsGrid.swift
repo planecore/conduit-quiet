@@ -126,7 +126,7 @@ private struct QuietAppCard: View {
 }
 
 /// The app's own icon or emoji; a letter on the app's color without one.
-private struct QuietAppMark: View {
+struct QuietAppMark: View {
     let app: QuietSiteApp
     let space: QuietSpace
     let side: CGFloat

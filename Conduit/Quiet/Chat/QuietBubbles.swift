@@ -23,6 +23,7 @@ struct QuietAgentMessage: View {
     let shownContent: String?
     let gatewayResolver: GatewayMediaDataURLResolver?
 
+    @ObservedObject private var appLinks = QuietAppLinks.shared
     @Environment(\.chatRowState) private var rowState
     @Environment(\.chatRowActions) private var rowActions
     @Environment(\.sizeCategory) private var sizeCategory
@@ -36,7 +37,7 @@ struct QuietAgentMessage: View {
                 VStack(alignment: .leading, spacing: 0) {
                     QuietAgentWords(
                         message: message,
-                        source: shownContent ?? message.content,
+                        source: appLinks.naming(shownContent ?? message.content),
                         gatewayResolver: gatewayResolver,
                         boards: message.role == .assistant ? rowState.placedBoards(in: message.id) : [],
                         sizeCategory: sizeCategory,
