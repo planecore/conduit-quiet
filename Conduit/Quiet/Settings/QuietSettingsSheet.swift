@@ -159,11 +159,13 @@ struct QuietUpstreamSettings: View {
     var link: ConduitAppLink.SettingsLink?
     var page: SettingsDestination?
 
+    @Environment(\.quietStandsBeside) private var standsBeside
     @EnvironmentObject private var appState: AppState
     @State private var snapshot: SettingsSnapshot?
 
     var body: some View {
-        Group {
+        // A stack is there before the settings are; an empty group never appears.
+        ZStack {
             if let snapshot {
                 SettingsView(
                     snapshot: snapshot,
@@ -182,7 +184,9 @@ struct QuietUpstreamSettings: View {
                         await appState.reconnect()
                         return appState.isConnected
                     },
-                    disconnect: { appState.disconnect() }
+                    disconnect: { appState.disconnect() },
+                    // A window has its own way to close.
+                    homeHeader: standsBeside ? AnyView(EmptyView()) : nil
                 )
             }
         }

@@ -30,7 +30,8 @@ struct QuietBrowserPage: View {
     @State private var stirred = 0
 
     @EnvironmentObject private var appState: AppState
-    @Environment(\.dismiss) private var dismiss
+    @Environment(\.dismiss) private var dismissPage
+    @Environment(\.dismissWindow) private var dismissWindow
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityVoiceOverEnabled) private var hasVoiceOver
     @Environment(\.accessibilitySwitchControlEnabled) private var hasSwitchControl
@@ -62,24 +63,29 @@ struct QuietBrowserPage: View {
                 .background(QuietTheme.background.ignoresSafeArea())
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button("Close", systemImage: "xmark") { dismiss() }
+                    if QuietMac.isMac {
+                        windowControls
+                    } else {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("Close", systemImage: "xmark") { dismiss() }
+                        }
                     }
                 }
                 .toolbarBackgroundVisibility(.hidden, for: .navigationBar)
                 // The page has the bar's room, and its own way out.
-                .toolbarVisibility(showsPage && !hasStrip ? .hidden : .automatic, for: .navigationBar)
+                .toolbarVisibility(showsPage && !hasStrip && !QuietMac.isMac ? .hidden : .automatic, for: .navigationBar)
         }
         .tint(QuietTheme.textPrimary)
         .persistentSystemOverlays(showsPage ? .hidden : .automatic)
         .turnsWithPhone()
         .onAppear {
-            // The chat under it isn't being read meanwhile.
-            appState.botScreenSheetsOpen += 1
+            // The chat under it isn't being read meanwhile. Beside a window it is.
+            if !QuietMac.isMac { appState.botScreenSheetsOpen += 1 }
             viewer.open()
         }
         .onDisappear {
             viewer.close()
+            guard !QuietMac.isMac else { return }
             appState.botScreenSheetsOpen = max(0, appState.botScreenSheetsOpen - 1)
             if appState.botScreenSheetsOpen == 0 { appState.clearShownChatNotifications() }
         }
@@ -113,7 +119,8 @@ struct QuietBrowserPage: View {
             Button("Cancel", role: .cancel) {}
             Button("Install") { install() }
         } message: {
-            Text("This installs a small Hermes plugin on your host. It gives your agent's browser pages the size of your screen, and opens the keyboard when you tap a text field.")
+            Text(QuietMac.isMac ? "This installs a small Hermes plugin on your host. It gives your agent's browser pages the size of this window."
+                : "This installs a small Hermes plugin on your host. It gives your agent's browser pages the size of your screen, and opens the keyboard when you tap a text field.")
         }
         .alert("Couldn't install it", isPresented: Binding(get: { installError != nil }, set: { if !$0 { installError = nil } })) {
             Button("OK", role: .cancel) {}
@@ -167,12 +174,12 @@ struct QuietBrowserPage: View {
                     .background { tapCatcher }
                     .overlay { if !viewer.hasControl { tapCatcher } }
                     .overlay(alignment: .topLeading) {
-                        if !hasStrip { small("xmark", "Close") { dismiss() }.modifier(floats).padding(16) }
+                        if !hasStrip, !QuietMac.isMac { small("xmark", "Close") { dismiss() }.modifier(floats).padding(16) }
                     }
                     .overlay(alignment: .bottom) {
                         VStack(spacing: 12) {
                             if showsNote { note }
-                            if !isTyping { controls.modifier(floats) }
+                            if !isTyping, !QuietMac.isMac { controls.modifier(floats) }
                         }
                         .padding(12)
                     }
@@ -274,6 +281,8 @@ struct QuietBrowserPage: View {
     }
 
     private func type(_ on: Bool, byHand: Bool = false) {
+        // A Mac's keys go to the page itself.
+        guard !QuietMac.isMac else { return }
         Task {
             if on, !isTyping { typingAt = await viewer.lastTouch() ?? 0.5 }
             typesByHand = on && byHand
@@ -316,6 +325,7 @@ struct QuietBrowserPage: View {
     /// little and rounds with them, just over the home bar. Closed, its corners
     /// by the hinge are sharp.
     private var margins: EdgeInsets {
+        guard !QuietMac.isMac else { return EdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 8) }
         guard hasStrip else { return EdgeInsets(top: 4, leading: 4, bottom: 4, trailing: 4) }
         return isOpenDuo ? EdgeInsets(top: 10, leading: 10, bottom: 16, trailing: 10)
             : EdgeInsets(top: 8, leading: 8, bottom: 4, trailing: 8)
@@ -326,7 +336,44 @@ struct QuietBrowserPage: View {
         return isOpenDuo ? .vertical : .top
     }
 
-    private var cornerRadius: CGFloat { hasStrip && isOpenDuo ? 40 : 24 }
+    private var cornerRadius: CGFloat { QuietMac.isMac ? 10 : hasStrip && isOpenDuo ? 40 : 24 }
+
+    /// A Mac's window has them in its toolbar, where they stay. Each is there
+    /// or not: that toolbar doesn't follow a button being disabled.
+    @ToolbarContentBuilder
+    private var windowControls: some ToolbarContent {
+        if viewer.phase == .live, viewer.hasControl {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("Paste", systemImage: "doc.on.clipboard") {
+                    viewer.press(QuietBrowserKeys.keys(UIPasteboard.general.string ?? ""))
+                }
+                .help("Types what you copied into the page")
+                .tint(nil)
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("Hand back") { Task { await viewer.takeControl(false) } }.tint(QuietTheme.accent)
+            }
+        } else if viewer.phase == .live {
+            if viewer.lacksPlugin, !isInstalling {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Fit to window", systemImage: "arrow.up.left.and.arrow.down.right") { asksToInstall = true }
+                        .help("Fit pages to this window")
+                        .tint(nil)
+                }
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("Take over") { Task { await viewer.takeControl(true) } }.tint(nil)
+            }
+        }
+    }
+
+    private func dismiss() {
+        #if targetEnvironment(macCatalyst)
+        dismissWindow(id: QuietMacWindow.sceneID, value: QuietMacWindow.browser)
+        #else
+        dismissPage()
+        #endif
+    }
 
     private var controls: some View {
         HStack(spacing: 8) {

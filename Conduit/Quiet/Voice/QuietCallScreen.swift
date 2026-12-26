@@ -91,7 +91,8 @@ struct QuietCallScreen<Microphone: View, Waiting: View, Transcript: View>: View 
         }
         .buttonStyle(.plain)
         .padding(.horizontal, QuietTheme.pageMargin)
-        .padding(.top, 18)
+        // Under the window's own buttons.
+        .padding(.top, QuietMac.isMac ? 44 : 18)
     }
 
     private func menu(camera: (() -> Void)?) -> some View {
@@ -111,6 +112,7 @@ struct QuietCallScreen<Microphone: View, Waiting: View, Transcript: View>: View 
         } label: {
             QuietCallBarGlyph(symbol: "ellipsis")
         }
+        .quietPlainMenu()
         .accessibilityLabel(Text("More"))
     }
 
@@ -125,7 +127,7 @@ struct QuietCallScreen<Microphone: View, Waiting: View, Transcript: View>: View 
                 Text(verbatim: identity.name)
                     .font(.title2.weight(.semibold))
                 // The glow shows it speaks; what a tap does is worth more.
-                (call.interrupt == nil ? Text(verbatim: call.status) : Text("Tap to interrupt"))
+                (call.interrupt == nil ? Text(verbatim: call.status) : Text(QuietMac.isMac ? "Click to interrupt" : "Tap to interrupt"))
                     .font(.subheadline)
                     .foregroundStyle(QuietTheme.textSecondary)
                     .accessibilityLabel(Text(verbatim: call.status))

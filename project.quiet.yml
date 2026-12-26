@@ -77,3 +77,45 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(QUIET_BUNDLE_ID).watchkitapp.widgets
+  # The Mac app: the iPhone app's own code, built with Mac Catalyst for the
+  # Mac idiom, so controls, menus and windows are the Mac's. Mac-only code is
+  # in Conduit/Quiet/Mac.
+  ConduitMac:
+    type: application
+    platform: iOS
+    deploymentTarget: "18.0"
+    sources:
+      - path: Conduit
+        excludes:
+          - "Resources/AlternateIcons/**"
+          - "Cards/card-runtime.js"
+      - path: Conduit/Cards/card-runtime.js
+        buildPhase: resources
+      - path: Shared
+      - path: Config/QuietAppIcon.icon
+        buildPhase: resources
+    settings:
+      base:
+        # Not the phone app's: two targets can't make one file.
+        PRODUCT_NAME: Conduit Quiet
+        PRODUCT_MODULE_NAME: Conduit
+        PRODUCT_BUNDLE_IDENTIFIER: $(QUIET_BUNDLE_ID)
+        DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER: NO
+        SUPPORTS_MACCATALYST: YES
+        SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
+        TARGETED_DEVICE_FAMILY: "2,6"
+        ARCHS: arm64
+        GENERATE_INFOPLIST_FILE: NO
+        INFOPLIST_FILE: Config/Mac/Info.plist
+        ASSETCATALOG_COMPILER_APPICON_NAME: QuietAppIcon
+        CODE_SIGN_ENTITLEMENTS: Config/Mac/ConduitMac.entitlements
+        ENABLE_HARDENED_RUNTIME: YES
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
+        PROVISIONING_PROFILE_SPECIFIER: ""
+    dependencies:
+      - package: WebRTC
+      - package: SwiftMath
+      - package: SwiftTerm
+      # Older macOS versions lack it; the app has stand-ins (QuietMacNoActivities.swift).
+      - sdk: ActivityKit.framework
+        weak: true

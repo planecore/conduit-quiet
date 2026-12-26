@@ -50,6 +50,7 @@ struct QuietLibraryPage: View {
                 .pickerStyle(.segmented)
                 // The system's is see-through, and covers scroll under it.
                 .background(QuietTheme.background, in: Capsule())
+                .quietSegments()
                 .padding(.vertical, 12)
             }
             .padding(.horizontal, QuietTheme.pageMargin)

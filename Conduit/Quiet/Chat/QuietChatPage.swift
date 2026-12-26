@@ -9,6 +9,8 @@ struct QuietChatPage: View {
     /// The room above the face. Under a navigation bar it moves up between
     /// the bar's buttons.
     var lift: CGFloat = 4
+    /// A Mac's toolbar names the agent instead.
+    var showsFace = true
 
     @EnvironmentObject private var appState: AppState
     @Environment(\.openURL) private var openURL
@@ -20,13 +22,17 @@ struct QuietChatPage: View {
                 // notification still shows, as upstream draws it.
                 GroupChatView().id(appState.activeRoomSurface?.room.roomID)
             } else {
-                ChatView()
-                    .modifier(QuietTopBar {
-                        QuietAvatarHeader(header: header, showAgent: showAgent)
-                            .padding(.top, lift)
-                            .padding(.bottom, 8)
-                            .frame(maxWidth: .infinity)
-                    })
+                if showsFace {
+                    ChatView()
+                        .modifier(QuietTopBar {
+                            QuietAvatarHeader(header: header, showAgent: showAgent)
+                                .padding(.top, lift)
+                                .padding(.bottom, 8)
+                                .frame(maxWidth: .infinity)
+                        })
+                } else {
+                    ChatView()
+                }
             }
         }
         .environment(\.v2ComposerRests, true)

@@ -15,7 +15,8 @@ import os
 
 private let backgroundPushLogger = Logger(subsystem: "com.milim.relay", category: "BackgroundPush")
 
-final class ConduitAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
+final class ConduitAppDelegate: UIResponder, // QUIET: a responder, for the Mac's menus
+    UIApplicationDelegate, UNUserNotificationCenterDelegate {
     // Portrait on an iPhone, but for a bot's screen in full screen.
     func application(_ application: UIApplication,
                      supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
@@ -478,7 +479,12 @@ struct ConduitApp: App {
         }
         // The menu bar and ⌘-held shortcuts on an iPad and a Mac: ⌘N is
         // New Chat here, not a second window (issue 2219).
+#if targetEnvironment(macCatalyst)
+        .commands { QuietMacCommands() } // QUIET: the Mac app's own menus
+        .defaultSize(QuietMacWindow.mainSize) // QUIET
+#else
         .commands { ConduitKeyboardCommands() }
+#endif
 
         // A chat in a window of its own, opened from the pane beside the
         // open chat (all-live stage 2, AppState+ChatWindows.swift). The
@@ -486,6 +492,21 @@ struct ConduitApp: App {
         WindowGroup(id: V2ChatWindow.sceneID, for: String.self) { key in
             chatWindowContent(key.wrappedValue)
         }
+
+#if targetEnvironment(macCatalyst)
+        QuietMacScenes(dress: quietWindow) // QUIET: Settings and the browser, in windows of their own
+#endif
+    }
+
+    // QUIET
+    private func quietWindow(_ content: AnyView) -> AnyView {
+        AnyView(content
+            .environmentObject(appState)
+            .environment(\.locale, appLanguage.resolvedLocale)
+            .preferredColorScheme(appState.themePreference.colorScheme)
+            .tint(.conduitAccent)
+            .environment(\.conduitAccent, accentChoice)
+            .background(WindowAccentTint(choice: accentChoice)))
     }
 
     /// A chat window's view, with what the main window's root gives every

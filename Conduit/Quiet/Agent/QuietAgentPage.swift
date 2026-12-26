@@ -15,7 +15,9 @@ struct QuietAgentPage: View {
     }
 
     @EnvironmentObject private var appState: AppState
-    @Environment(\.dismiss) private var dismiss
+    @Environment(\.dismiss) private var dismissPage
+    /// Beside the chat, it stays there.
+    @Environment(\.quietStandsBeside) private var standsBeside
     @State private var path: [Page] = []
     @State private var models = QuietModelSwitch()
     @State private var opened: QuietGoal?
@@ -36,8 +38,10 @@ struct QuietAgentPage: View {
             .background(QuietTheme.background)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
+                if !standsBeside {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done", action: dismiss)
+                    }
                 }
             }
             .navigationDestination(for: Page.self) { page in
@@ -77,6 +81,8 @@ struct QuietAgentPage: View {
         .task { await appState.refreshNeedsYou() }
         .task { await appState.refreshBotWork(profile: appState.activeProfile) }
     }
+
+    private func dismiss() { if !standsBeside { dismissPage() } }
 
     private var face: some View {
         VStack(spacing: 12) {

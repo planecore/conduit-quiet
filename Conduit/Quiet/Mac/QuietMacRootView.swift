@@ -1,0 +1,319 @@
+#if targetEnvironment(macCatalyst)
+import SwiftUI
+
+/// The calm shell as a Mac window: a source list, the page, and the agent's
+/// own page as an inspector, with the system's toolbar over them.
+struct QuietMacRootView: View {
+    @EnvironmentObject private var appState: AppState
+    @StateObject private var model = QuietShellModel()
+    @ObservedObject private var trail = QuietChatTrail.shared
+    @ObservedObject private var main = QuietMacMain.shared
+    @ObservedObject private var browserWindow = QuietMacBrowserWindow.shared
+    @ObservedObject private var requests = QuietPlaceRequests.shared
+
+    @State private var destination = QuietDestination.chat
+    @State private var sheet: Sheet?
+    @State private var chatPendingDeletion: SessionSummary?
+    /// The launch has settled on a chat, or the person picked something.
+    @State private var hasLanded = false
+    @State private var query = ""
+    @State private var isSearching = false
+    /// Held, not observed: only the pages redraw when these change.
+    @State private var feed = QuietFeedModel()
+    @State private var ideas = QuietIdeasModel()
+    @State private var apps = QuietAppsModel()
+    @State private var spaces = QuietSpaces()
+    @State private var widgets = QuietWidgetFeeding()
+    @State private var showsAllGoals = false
+    @SceneStorage("quiet.mac.showsAgent") private var showsAgent = false
+
+    @Environment(\.openWindow) private var openWindow
+
+    private enum Sheet: Identifiable {
+        case feedPrompt
+        case upstreamSettings(ConduitAppLink.SettingsLink)
+
+        var id: String {
+            switch self {
+            case .feedPrompt: "feedPrompt"
+            case .upstreamSettings(let link): "upstream-\(link)"
+            }
+        }
+    }
+
+    private var takesDrops: Bool {
+        ComposerBar.takesAttachments(composerIsEnabled: appState.composerIsEnabled,
+                                     composerWaitsForResync: appState.composerWaitsForResync)
+            && !appState.chatScreenAwaitsAnotherChat
+    }
+
+    var body: some View {
+        NavigationSplitView {
+            QuietMacSidebar(content: model.sidebar, destination: destination, actions: sidebarActions, spaces: spaces,
+                            showAgent: { showsAgent = true },
+                            query: $query, isSearching: $isSearching)
+                .navigationSplitViewColumnWidth(min: 200, ideal: 240, max: 340)
+        } detail: {
+            NavigationStack {
+                page
+                    .navigationBarTitleDisplayMode(.inline)
+                    .quietMacControls()
+                    .toolbar { toolbar }
+                    // Words scroll under it, and would show between its own.
+                    .toolbarBackground(QuietTheme.background, for: .navigationBar)
+                    .toolbarBackgroundVisibility(.visible, for: .navigationBar)
+            }
+            .inspector(isPresented: $showsAgent) {
+                QuietAgentPage()
+                    .environment(\.quietStandsBeside, true)
+                    .quietMacControls()
+                    .inspectorColumnWidth(min: 280, ideal: 320, max: 420)
+            }
+        }
+        .background { QuietMacWindowSize(minimum: CGSize(width: 760, height: 480), isMain: true) }
+        .tint(QuietTheme.accent)
+        .environment(\.quietUsesNavigationTitles, true)
+        .environment(\.quietComposerFoot, 16)
+        .environment(\.quietBrowserIsOpen, Binding(
+            get: { browserWindow.isOpen }, set: { if $0 { QuietMacWindow.browser.open(with: openWindow) } }
+        ))
+        .focusedSceneValue(\.quietMac, menuActions)
+        .modifier(QuietShellDuties(
+            chatIsVisible: destination == .chat,
+            showChat: { open(.chat) },
+            openSettings: { sheet = .upstreamSettings($0) },
+            openHome: { open($0) }
+        ))
+        .task(id: LaunchKey(bot: appState.quietMainBot?.name, phase: appState.botModePhase == .gatewayUnsupported)) {
+            landOnMainChat()
+        }
+        .onAppear {
+            model.follow(appState)
+            widgets.follow(appState, feed: feed, spaces: spaces)
+        }
+        .onChange(of: requests.link, initial: true) { _, link in
+            guard let link else { return }
+            requests.link = nil
+            sheet = nil
+            follow(link)
+        }
+        .onReceive(main.$pending) { act in
+            guard let act else { return }
+            // Once what it opened with has drawn, and not while it publishes.
+            Task {
+                guard main.pending != nil else { return }
+                main.pending = nil
+                act(menuActions)
+            }
+        }
+        .onChange(of: appState.activeSessionId) { _, id in trail.chatChanged(to: id) }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+            Task { await appState.quietRefreshEveryone() }
+        }
+        .attachmentDropTarget(isEnabled: takesDrops) { files in
+            open(.chat)
+            appState.dropIntoComposer(files)
+        }
+        .sheet(item: $sheet) { sheet in
+            switch sheet {
+            case .feedPrompt: QuietFeedPromptEditor(model: feed.digest)
+            case .upstreamSettings(let link): QuietUpstreamSettings(link: link)
+            }
+        }
+        .alert(
+            "Delete this chat?",
+            isPresented: Binding(get: { chatPendingDeletion != nil }, set: { if !$0 { chatPendingDeletion = nil } }),
+            presenting: chatPendingDeletion
+        ) { chat in
+            Button("Delete", role: .destructive) { Task { _ = await appState.deleteSession(chat) } }
+            Button("Cancel", role: .cancel) {}
+        } message: { chat in
+            Text(verbatim: chat.title)
+        }
+    }
+
+    // MARK: Pages
+
+    private var page: some View {
+        ZStack {
+            // Kept mounted under every other page: its transcript is the
+            // most expensive thing here to build again.
+            QuietChatStep(depth: 0, slides: true) {
+                QuietChatPage(header: model.header, showAgent: { showsAgent = true }, showsFace: false)
+            }
+            .opacity(destination == .chat ? 1 : 0)
+            .allowsHitTesting(destination == .chat)
+            .accessibilityHidden(destination != .chat)
+            if destination == .chat {
+                Color.clear
+                    .allowsHitTesting(false)
+                    .navigationTitle(Text(verbatim: title))
+            } else {
+                other.background(QuietTheme.background.ignoresSafeArea())
+            }
+        }
+        .background(QuietTheme.background.ignoresSafeArea())
+    }
+
+    /// The chat, and what is going on.
+    private var title: String {
+        [model.header.chatTitle ?? model.sidebar.agentName, model.header.status.text]
+            .compactMap { $0 }.joined(separator: " — ")
+    }
+
+    @ViewBuilder
+    private var other: some View {
+        switch destination {
+        case .chat: EmptyView()
+        case .feed: QuietFeedPage(model: feed, editPrompt: { sheet = .feedPrompt }, showChat: { open(.chat) })
+        case .ideas: QuietIdeasPage(model: ideas, showChat: { open(.chat) })
+        case .goals:
+            QuietGoalsPage(showsAll: $showsAllGoals, start: { begin($0.starter) }, showChat: { open(.chat) })
+        case .library:
+            QuietLibraryPage(apps: apps, spaces: spaces, open: { open(.space($0)) }, showChat: { open(.chat) },
+                             addSite: { open(.connectors) })
+        case .connectors: QuietConnectorsPage()
+        case .space(let space): QuietSpacePage(space: space, spaces: spaces, apps: apps)
+        }
+    }
+
+    // MARK: Toolbar
+
+    /// Untinted: a Mac fills a tinted toolbar button with its color.
+    @ToolbarContentBuilder
+    private var toolbar: some ToolbarContent {
+        if destination == .chat, !trail.stops.isEmpty {
+            ToolbarItem(placement: .topBarLeading) {
+                Button("Back", systemImage: "chevron.backward", action: goBack).help("Back").tint(nil)
+            }
+        }
+        ToolbarItemGroup(placement: .topBarTrailing) {
+            Group {
+                switch destination {
+                case .feed:
+                    Button("Feed prompt", systemImage: "slider.horizontal.3") { sheet = .feedPrompt }.help("Feed prompt")
+                case .goals:
+                    Menu("Create a goal", systemImage: "plus") {
+                        ForEach(QuietGoalTopic.allCases) { topic in
+                            Button("\(topic.emoji) \(topic.title)") { begin(topic.starter) }
+                        }
+                    }
+                    .menuIndicator(.hidden)
+                    .help("Create a goal")
+                    Button(showsAllGoals ? "Hide paused and done" : "Show paused and done",
+                           systemImage: showsAllGoals ? "eye.fill" : "eye") { showsAllGoals.toggle() }
+                        .help(showsAllGoals ? "Hide paused and done" : "Show paused and done")
+                case .space(let space):
+                    QuietSpaceMenu(space: space, spaces: spaces) { begin(space.askPrompt) }
+                case .chat:
+                    V2VoiceButton(context: .conversation, style: .toolbar)
+                default: EmptyView()
+                }
+            }
+            .tint(nil)
+        }
+        ToolbarItem(placement: .topBarTrailing) {
+            Button("New Chat", systemImage: "square.and.pencil") { compose(nil) }.help("New Chat").tint(nil)
+        }
+        ToolbarItem(placement: .topBarTrailing) {
+            Button("Agent", systemImage: "sidebar.trailing") { showsAgent.toggle() }
+                .help("Show or hide the agent").tint(nil)
+        }
+    }
+
+    // MARK: Going places
+
+    private var sidebarActions: QuietSidebar.Actions {
+        .init(
+            open: open,
+            openMainChat: openMainChat,
+            openChat: openChat,
+            togglePin: { id in appState.quietListedSession(id).map(appState.toggleSessionPinned) },
+            delete: { id in chatPendingDeletion = appState.quietListedSession(id) },
+            settings: { QuietMacWindow.settings.open(with: openWindow) },
+            search: { isSearching = true },
+            compose: compose,
+            switchAgent: switchAgent
+        )
+    }
+
+    private var menuActions: QuietMacActions {
+        .init(
+            place: destination, agents: model.sidebar.agents, showsAgent: showsAgent,
+            canGoBack: destination == .chat && !trail.stops.isEmpty,
+            open: { $0 == .chat ? openMainChat() : open($0) }, compose: compose, switchAgent: switchAgent,
+            toggleAgent: { showsAgent.toggle() }, search: { isSearching = true }, goBack: goBack
+        )
+    }
+
+    private func open(_ next: QuietDestination) {
+        hasLanded = true
+        destination = next
+    }
+
+    private func goBack() { trail.goBack(to: trail.stops.count - 1, in: appState) }
+
+    private func compose(_ agent: String?) {
+        trail.clear()
+        open(.chat)
+        if let agent { appState.startNewChat(inProfile: agent) } else { appState.startNewChat() }
+    }
+
+    private func switchAgent(_ agent: String) {
+        trail.clear()
+        open(.chat)
+        appState.quietSwitchAgent(to: agent)
+    }
+
+    /// A new side chat with these words waiting in the composer.
+    private func begin(_ words: String) {
+        trail.clear()
+        Task { await appState.quietStartChat(words, showChat: { open(.chat) }) }
+    }
+
+    private func openMainChat() {
+        trail.clear()
+        open(.chat)
+        appState.openQuietMainChat()
+    }
+
+    private func openChat(_ id: String) {
+        trail.clear()
+        open(.chat)
+        if let session = appState.quietListedSession(id) {
+            appState.openListedSession(session)
+        } else {
+            appState.requestOpenSession(id)
+        }
+    }
+
+    private func follow(_ link: QuietWidgetLink) {
+        switch link {
+        case .chat: openMainChat()
+        case .feed: open(.feed)
+        case .ideas: open(.ideas)
+        case .goals: open(.goals)
+        case .library: open(.library)
+        case .space(let id): open(spaces.pinned.first { $0.id == id }.map(QuietDestination.space) ?? .library)
+        }
+    }
+
+    private struct LaunchKey: Equatable {
+        let bot: String?
+        let phase: Bool
+    }
+
+    /// A launch opens on the main chat, unless a notification, a link or a
+    /// call already has somewhere to go.
+    private func landOnMainChat() {
+        guard !hasLanded, appState.quietMainBot != nil || appState.botModePhase == .gatewayUnsupported else { return }
+        hasLanded = true
+        guard !appState.hasPendingExplicitNavigation, !appState.isOpeningNotificationSession,
+              !appState.isVoiceCallScreenPresented else { return }
+        appState.openQuietMainChat()
+        #if DEBUG
+        if let place = QuietUITestFixture.place { destination = place }
+        #endif
+    }
+}
+#endif

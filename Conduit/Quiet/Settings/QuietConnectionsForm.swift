@@ -69,7 +69,7 @@ struct QuietConnectionsForm: View {
             }
             agentsSection
             phoneSection
-            healthSection
+            if !QuietMac.isMac || health.source.isAvailable { healthSection }
             locationSection
             webSection
         }
@@ -103,7 +103,9 @@ struct QuietConnectionsForm: View {
             Button("Stop, keep what's there") { turnOff(stop, delete: false) }
             Button("Cancel", role: .cancel) {}
         } message: { _ in
-            Text("Your agent can't use it anymore. Deleting also removes what this iPhone already sent.")
+            Text(QuietMac.isMac
+                ? "Your agent can't use it anymore. Deleting also removes what this Mac already sent."
+                : "Your agent can't use it anymore. Deleting also removes what this iPhone already sent.")
         }
     }
 
@@ -129,7 +131,8 @@ struct QuietConnectionsForm: View {
     private var phoneSection: some View {
         Section {
             ForEach(QuietPhoneShare.allCases.filter { share in
-                share.isBasic || share.isOn(in: choices)
+                if QuietMac.isMac, !share.isOnMac { return false }
+                return share.isBasic || share.isOn(in: choices)
                     || isServed(share.capability) && (share != .alarms || phone.alarmSource.isSupported)
             }) { share in
                 row(share.title, detail: share.detail, symbol: share.symbol, isOn: Binding(
@@ -143,7 +146,7 @@ struct QuietConnectionsForm: View {
             if phone.preferences.isOn { more("Details", .phone) }
             more("Shortcuts inbox", .shortcutInbox)
         } header: {
-            Text("This iPhone")
+            Text(QuietMac.isMac ? "This Mac" : "This iPhone")
         } footer: {
             if !isServed(AppState.phoneSyncCapability) {
                 Text(verbatim: missing)
@@ -160,7 +163,9 @@ struct QuietConnectionsForm: View {
             set: { everyone in
                 Haptics.selection()
                 run { try await appState.quietShareEveryone(everyone) } describe: { _ in
-                    String(localized: "Allow all contacts for this app in iOS Settings, then try again.")
+                    QuietMac.isMac
+                        ? String(localized: "Allow contacts for this app in System Settings, then try again.")
+                        : String(localized: "Allow all contacts for this app in iOS Settings, then try again.")
                 }
             }
         )) {
@@ -222,7 +227,10 @@ struct QuietConnectionsForm: View {
     private var locationSection: some View {
         Section {
             layerRow(.talking, title: String(localized: "While you talk"), symbol: "location")
-            layerRow(.background, title: String(localized: "In the background"), symbol: "location.circle")
+            // Nothing wakes a Mac app when the Mac moves.
+            if !QuietMac.isMac || location.settings.background {
+                layerRow(.background, title: String(localized: "In the background"), symbol: "location.circle")
+            }
             more("Places and details", .location)
         } header: {
             Text("Location")

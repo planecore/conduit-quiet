@@ -54,6 +54,14 @@ enum QuietPhoneShare: String, CaseIterable, Identifiable {
     }
 
     /// Always listed; the others only once the host serves them.
+    /// A Mac has this to share.
+    var isOnMac: Bool {
+        switch self {
+        case .calendar, .reminders, .contacts, .photos, .shortcuts: true
+        case .focus, .status, .alarms: false
+        }
+    }
+
     @MainActor var isBasic: Bool { capability == AppState.phoneSyncCapability }
 
     func isOn(in choices: PhoneSyncPreferences) -> Bool {

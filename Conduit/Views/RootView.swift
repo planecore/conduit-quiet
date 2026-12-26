@@ -946,7 +946,7 @@ struct MainView: View {
     private var sidebarLayoutContent: some View {
         if quietEnabled {
             // QUIET: the calm shell in place of upstream's.
-            QuietRootView()
+            QuietShell()
         } else if useV2Shell {
             // V2 opens on its first tab (Bots, until the user reorders the
             // tabs, issue 2084), or on the chat iOS closed it on in the

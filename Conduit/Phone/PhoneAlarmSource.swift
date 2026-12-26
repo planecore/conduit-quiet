@@ -13,7 +13,7 @@
 
 import Foundation
 import SwiftUI
-#if canImport(AlarmKit)
+#if canImport(AlarmKit) && !targetEnvironment(macCatalyst) // QUIET
 import AlarmKit
 #endif
 
@@ -85,7 +85,7 @@ enum PhoneAlarmSources {
         defaults: UserDefaults = .standard,
         hasAlarmKit: Bool? = nil
     ) -> PhoneAlarmSource {
-        #if canImport(AlarmKit)
+        #if canImport(AlarmKit) && !targetEnvironment(macCatalyst) // QUIET
         if #available(iOS 26.0, *), hasAlarmKit ?? alarmKitLoaded {
             return AlarmKitPhoneSource(defaults: defaults)
         }
@@ -126,7 +126,7 @@ final class UnsupportedPhoneAlarmSource: PhoneAlarmSource {
     func cancel(id: String) throws { throw PhoneAlarmError.unsupported }
 }
 
-#if canImport(AlarmKit)
+#if canImport(AlarmKit) && !targetEnvironment(macCatalyst) // QUIET
 /// AlarmKit needs a metadata type; Conduit's alarms carry none.
 @available(iOS 26.0, *)
 struct ConduitAlarmMetadata: AlarmMetadata {}
