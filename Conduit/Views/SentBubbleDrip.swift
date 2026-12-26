@@ -452,6 +452,8 @@ final class SentBubbleDripPlayer: NSObject {
     /// isn't laid out yet.
     @discardableResult
     func play(cell: UIView, origin: UIView?, in view: UIView, reduceMotion: Bool) -> Bool {
+        // QUIET: no drip, the message just comes up into its place
+        if QuietPreference.isOn { stop(); QuietSentMessage.arrive(cell, reduceMotion: reduceMotion); return true }
         if reduceMotion {
             stop()
             let fade = CABasicAnimation(keyPath: "opacity")
