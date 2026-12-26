@@ -88,6 +88,7 @@ struct QuietAgentPage: View {
         .listSectionSpacing(.compact)
         .quietFormBackground()
         .navigationBarTitleDisplayMode(.inline)
+        .toolbarVisibility(standsBeside ? .hidden : .automatic, for: .navigationBar)
         .toolbar {
             if !standsBeside {
                 ToolbarItem(placement: .confirmationAction) {

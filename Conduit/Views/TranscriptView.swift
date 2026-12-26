@@ -849,11 +849,12 @@ final class TranscriptCollectionView: UICollectionView, TranscriptScrollSurface 
     /// update is in flight, rather than being dropped as UIKit's (#4069).
     private var isScrollerWriting = false
     private var isInLayoutSubviews = false
+    private let quietWidth = QuietMacWidth() // QUIET
 
     override func layoutSubviews() {
         let wasInLayout = isInLayoutSubviews
         isInLayoutSubviews = true
-        super.layoutSubviews()
+        quietWidth.layOut(self) { super.layoutSubviews() } // QUIET
         // Restored before the scroller's pass: a write dropped inside
         // `layoutSubviews()` is followed by that pass, but one dropped during
         // the pass has no later layout coming, so it must ask for one.

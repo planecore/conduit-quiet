@@ -74,6 +74,12 @@ struct QuietAgentSettingPage: View {
     @EnvironmentObject private var appState: AppState
 
     var body: some View {
+        // A page opened beside a Mac's chat leaves the panel's styles behind.
+        page.quietPageControls()
+    }
+
+    @ViewBuilder
+    private var page: some View {
         switch setting {
         case .abilities: CapabilitiesView()
         case .servers: QuietServersPage()

@@ -5,6 +5,7 @@ import SwiftUI
 /// own page as an inspector, with the system's toolbar over them.
 struct QuietMacRootView: View {
     @EnvironmentObject private var appState: AppState
+    @Environment(\.scenePhase) private var scenePhase
     @StateObject private var model = QuietShellModel()
     @ObservedObject private var trail = QuietChatTrail.shared
     @ObservedObject private var main = QuietMacMain.shared
@@ -27,6 +28,7 @@ struct QuietMacRootView: View {
     @State private var spaces = QuietSpaces()
     @State private var widgets = QuietWidgetFeeding()
     @State private var showsAllGoals = false
+    @State private var columns = NavigationSplitViewVisibility.automatic
     @SceneStorage("quiet.mac.showsAgent") private var showsAgent = false
 
     @Environment(\.openWindow) private var openWindow
@@ -51,14 +53,14 @@ struct QuietMacRootView: View {
     }
 
     var body: some View {
-        NavigationSplitView {
+        NavigationSplitView(columnVisibility: $columns) {
             QuietMacSidebar(content: model.sidebar, destination: destination, actions: sidebarActions, spaces: spaces,
                             showAgent: { showsAgent = true },
                             query: $query, isSearching: $isSearching)
                 .navigationSplitViewColumnWidth(min: 200, ideal: 240, max: 340)
         } detail: {
             NavigationStack {
-                page
+                beside
                     .navigationBarTitleDisplayMode(.inline)
                     .quietMacControls()
                     .toolbar { toolbar }
@@ -66,13 +68,9 @@ struct QuietMacRootView: View {
                     .toolbarBackground(QuietTheme.background, for: .navigationBar)
                     .toolbarBackgroundVisibility(.visible, for: .navigationBar)
             }
-            .inspector(isPresented: $showsAgent) {
-                QuietAgentPage()
-                    .environment(\.quietStandsBeside, true)
-                    .quietMacControls()
-                    .inspectorColumnWidth(min: 280, ideal: 320, max: 420)
-            }
         }
+        // The page makes room for the sidebar, never goes under it.
+        .navigationSplitViewStyle(.balanced)
         .background { QuietMacWindowSize(minimum: QuietMacWindow.mainMinimum, isMain: true) }
         .tint(QuietTheme.accent)
         .environment(\.quietUsesNavigationTitles, true)
@@ -93,6 +91,20 @@ struct QuietMacRootView: View {
         ))
         .task(id: LaunchKey(bot: appState.quietMainBot?.name, phase: appState.botModePhase == .gatewayUnsupported)) {
             landOnMainChat()
+        }
+        #if DEBUG
+        .task {
+            guard QuietUITestFixture.movesPanels else { return }
+            let sidebar = { withAnimation { columns = columns == .detailOnly ? .all : .detailOnly } }
+            showsAgent = true
+            for step in [sidebar, { showsAgent = false }, sidebar, { showsAgent = true }] {
+                try? await Task.sleep(for: .seconds(4))
+                step()
+            }
+        }
+        #endif
+        .task(id: QuietReadAhead.Key(model.sidebar, isReady: appState.isConnected && scenePhase == .active)) {
+            await QuietReadAhead.shared.read(model.sidebar.sideChats, in: appState)
         }
         .onAppear {
             model.follow(appState)
@@ -150,6 +162,24 @@ struct QuietMacRootView: View {
 
     // MARK: Pages
 
+    /// The page, and the bot's own at its side. The page takes its new width
+    /// at once: laid out again on every frame, a chat falls behind the panel.
+    private var beside: some View {
+        ZStack(alignment: .trailing) {
+            page
+                .padding(.trailing, showsAgent ? QuietMacAgentPanel.width : 0)
+                .animation(nil, value: showsAgent)
+            if showsAgent {
+                QuietMacAgentPanel()
+                    .frame(width: QuietMacAgentPanel.width)
+                    .overlay(alignment: .leading) { QuietTheme.separator.frame(width: 1).ignoresSafeArea() }
+                    .transition(.move(edge: .trailing))
+            }
+        }
+        .animation(.easeOut(duration: 0.2), value: showsAgent)
+        .background(QuietTheme.background.ignoresSafeArea())
+    }
+
     private var page: some View {
         ZStack {
             // Kept mounted under every other page: its transcript is the
@@ -190,6 +220,7 @@ struct QuietMacRootView: View {
                              addSite: { open(.connectors) })
         case .connectors: QuietConnectorsPage()
         case .space(let space): QuietSpacePage(space: space, spaces: spaces, apps: apps)
+            .navigationTitle(Text(verbatim: space.name))
         }
     }
 
@@ -214,7 +245,6 @@ struct QuietMacRootView: View {
                             Button("\(topic.emoji) \(topic.title)") { begin(topic.starter) }
                         }
                     }
-                    .menuIndicator(.hidden)
                     .help("Create a goal")
                     Button(showsAllGoals ? "Hide paused and done" : "Show paused and done",
                            systemImage: showsAllGoals ? "eye.fill" : "eye") { showsAllGoals.toggle() }
@@ -228,18 +258,40 @@ struct QuietMacRootView: View {
         }
         if destination == .chat {
             // Two items: a Mac's toolbar leaves a button that came up
-            // dimmed that way, even once it can be used.
-            if canCall { ToolbarItem(placement: .topBarTrailing) { call } }
-            else { ToolbarItem(placement: .topBarTrailing) { call } }
+            // dimmed that way, even once it can be used. It draws its own
+            // circle: the toolbar's is as wide as the glyph makes it.
+            if #available(iOS 26, *) {
+                if canCall { ToolbarItem(placement: .topBarTrailing) { roundCall }.sharedBackgroundVisibility(.hidden) }
+                else { ToolbarItem(placement: .topBarTrailing) { roundCall }.sharedBackgroundVisibility(.hidden) }
+            } else {
+                if canCall { ToolbarItem(placement: .topBarTrailing) { call } }
+                else { ToolbarItem(placement: .topBarTrailing) { call } }
+            }
         }
         ToolbarItem(placement: .topBarTrailing) {
-            Button("New Chat", systemImage: "square.and.pencil") { compose(nil) }.help("New Chat").tint(nil)
+            newChatButton.help("New Chat").tint(nil)
         }
         // The face is a button's shape already.
         if #available(iOS 26, *) {
             ToolbarItem(placement: .topBarTrailing) { faceButton }.sharedBackgroundVisibility(.hidden)
         } else {
             ToolbarItem(placement: .topBarTrailing) { faceButton }
+        }
+    }
+
+    /// With this bot, or with another from its arrow.
+    @ViewBuilder
+    private var newChatButton: some View {
+        if model.sidebar.agents.count > 1 {
+            Menu("New Chat", systemImage: "square.and.pencil") {
+                QuietMenuItems {
+                    Section("New chat with") { QuietMacNewChatItems(agents: model.sidebar.agents, compose: compose) }
+                }
+            } primaryAction: {
+                compose(nil)
+            }
+        } else {
+            Button("New Chat", systemImage: "square.and.pencil") { compose(nil) }
         }
     }
 
@@ -254,6 +306,9 @@ struct QuietMacRootView: View {
     }
 
     private var call: some View { V2VoiceButton(context: .conversation, style: .toolbar).tint(nil) }
+
+    @available(iOS 26, *)
+    private var roundCall: some View { call.buttonStyle(QuietMacRoundButtonStyle()) }
 
     private var canCall: Bool {
         let inputs = V2VoiceButtonInputs(appState: appState, context: .conversation)
@@ -320,12 +375,14 @@ struct QuietMacRootView: View {
     private func openMainChat() {
         trail.clear()
         open(.chat)
+        model.show(.main)
         appState.openQuietMainChat()
     }
 
     private func openChat(_ id: String) {
         trail.clear()
         open(.chat)
+        model.show(.side(id))
         if let session = appState.quietListedSession(id) {
             appState.openListedSession(session)
         } else {
@@ -361,6 +418,12 @@ struct QuietMacRootView: View {
         #if DEBUG
         if let place = QuietUITestFixture.place { destination = place }
         if QuietUITestFixture.walksAgentPages { showsAgent = true }
+        if QuietUITestFixture.picksSideChat {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+                if let chat = model.sidebar.sideChats.last { openChat(chat.id) }
+            }
+        }
+        if QuietUITestFixture.scrollsUp { DispatchQueue.main.asyncAfter(deadline: .now() + 2) { QuietMacTestViews.scrollChatUp() } }
         if QuietUITestFixture.settingsPage != nil { QuietMacWindow.settings.open(with: openWindow) }
         #endif
     }

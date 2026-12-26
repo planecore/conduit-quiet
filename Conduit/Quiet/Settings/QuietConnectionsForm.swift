@@ -53,6 +53,7 @@ struct QuietConnectionsForm: View {
     @AppStorage(QuietEveryone.key) private var sharesEveryone = false
     @AppStorage(QuietEveryone.totalKey) private var contactTotal = 0
     @AppStorage(QuietArtifactSite.addressKey) private var siteAddress = ""
+    @Environment(\.quietStandsBeside) private var standsBeside
 
     var body: some View {
         Form {
@@ -77,7 +78,8 @@ struct QuietConnectionsForm: View {
         .contentMargins(.trailing, QuietTheme.pageMargin + sideInsets.trailing, for: .scrollContent)
         .onGeometryChange(for: EdgeInsets.self) { $0.safeAreaInsets } action: { sideInsets = $0 }
         .scrollContentBackground(.hidden)
-        .background(QuietTheme.background)
+        // In Settings, as its other pages.
+        .background(standsBeside ? QuietTheme.formBackground : QuietTheme.background)
         .disabled(isWorking)
         .task {
             location.readConfigIfNeeded()
@@ -117,8 +119,8 @@ struct QuietConnectionsForm: View {
 
     private var agentsSection: some View {
         Section {
-            more("MCP servers", .servers)
-            more("Skills, tools and plugins", .skills)
+            more("MCP servers", .servers, symbol: "point.3.connected.trianglepath.dotted")
+            more("Skills, tools and plugins", .skills, symbol: "hammer")
         } header: {
             Text("Your bots")
         } footer: {
@@ -143,8 +145,8 @@ struct QuietConnectionsForm: View {
                 if share == .contacts, share.isOn(in: phone.preferences) { people }
             }
             // Off, upstream's page shows a draft with switches already on.
-            if phone.preferences.isOn { more("Details", .phone) }
-            more("Shortcuts inbox", .shortcutInbox)
+            if phone.preferences.isOn { more("Details", .phone, symbol: "ellipsis.circle") }
+            more("Shortcuts inbox", .shortcutInbox, symbol: "tray")
         } header: {
             Text(QuietMac.isMac ? "This Mac" : "This iPhone")
         } footer: {
@@ -206,14 +208,14 @@ struct QuietConnectionsForm: View {
             ))
             .disabled(!canShare)
             if QuietHealthShare.isEverything(appState.healthSyncPreferences) {
-                more("Everything is shared", .health)
+                more("Everything is shared", .health, symbol: "checkmark.circle")
             } else {
                 Button("Allow all") {
                     Haptics.selection()
                     if isOn { shareAllHealth() } else { ask = .allHealth }
                 }
                 .disabled(!canShare)
-                if isOn { more("Details", .health) }
+                if isOn { more("Details", .health, symbol: "ellipsis.circle") }
             }
         } footer: {
             if !health.source.isAvailable {
@@ -231,7 +233,7 @@ struct QuietConnectionsForm: View {
             if !QuietMac.isMac || location.settings.background {
                 layerRow(.background, title: String(localized: "In the background"), symbol: "location.circle")
             }
-            more("Places and details", .location)
+            more("Places and details", .location, symbol: "mappin.and.ellipse")
         } header: {
             Text("Location")
         }
@@ -305,16 +307,8 @@ struct QuietConnectionsForm: View {
         .tint(QuietTheme.accent)
     }
 
-    private func more(_ title: LocalizedStringKey, _ page: QuietConnectionDetail) -> some View {
-        Button { detail = page } label: {
-            LabeledContent {
-                Image(systemName: "chevron.forward").font(.footnote.weight(.semibold))
-            } label: {
-                Text(title).foregroundStyle(QuietTheme.textPrimary)
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
+    private func more(_ title: LocalizedStringKey, _ page: QuietConnectionDetail, symbol: String) -> some View {
+        QuietSettingRow(title, symbol: symbol) { detail = page }
     }
 
     private func address(_ text: Binding<String>) -> some View {

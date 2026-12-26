@@ -43,6 +43,8 @@ struct QuietChatPage: View {
             return .handled
         })
         .readableChatColumn()
+        .quietPlainButtons()
+        .onChange(of: appState.chatRowsOnScreenKey, initial: true) { appState.quietDropStaleNotes() }
         .refreshesBotWork(profile: appState.activeProfile)
     }
 }

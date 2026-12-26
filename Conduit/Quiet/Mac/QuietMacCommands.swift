@@ -57,9 +57,7 @@ struct QuietMacCommands: Commands {
                 .keyboardShortcut("n")
             if let agents = actions?.agents, !agents.isEmpty {
                 Menu("New Chat With") {
-                    ForEach(agents) { agent in
-                        Button { actions?.compose(agent.id) } label: { Text(verbatim: agent.title) }
-                    }
+                    QuietMacNewChatItems(agents: agents) { actions?.compose($0) }
                 }
             }
         }

@@ -88,6 +88,7 @@ enum ReadableWidth {
         if systemGrowsTextStyles {
             return min(cap, max(base, (available * chatShare).rounded(.down)))
         }
+        if QuietPreference.isOn { return base } // QUIET: one width and one text size, beside a sidebar or not
         return min(base * macLineGrowth * macMaxTextScale, max(base, (available * macShare).rounded(.down)))
     }
 
@@ -129,6 +130,7 @@ enum ReadableWidth {
     ) -> (size: DynamicTypeSize, chatSteps: Int, text: ColumnText?) {
         guard let base else { return (size, 0, nil) }
         guard systemGrowsTextStyles else {
+            if QuietPreference.isOn { return (size, 0, ColumnText(base: size, scale: 1)) } // QUIET
             let scale = min(macMaxTextScale, max(1, column / (base * macLineGrowth)))
             // In twentieths, so a window drag re-lays the transcript a
             // few times rather than at every point.

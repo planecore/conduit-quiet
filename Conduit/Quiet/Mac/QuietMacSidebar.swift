@@ -19,7 +19,9 @@ struct QuietMacSidebar: View {
     @EnvironmentObject private var appState: AppState
 
     var body: some View {
-        Group {
+        // The bot stands under the list, not over it: no chat shows behind it,
+        // and it needs no color of its own.
+        VStack(spacing: 0) {
             if query.isEmpty {
                 list
             } else {
@@ -31,9 +33,10 @@ struct QuietMacSidebar: View {
                 .quietMacSourceList()
                 .buttonStyle(.plain)
             }
+            Divider()
+            agent
         }
         .searchable(text: $query, isPresented: $isSearching, placement: .sidebar, prompt: Text("Search"))
-        .safeAreaInset(edge: .bottom, spacing: 0) { agent }
         .task { await appState.runChatListPolling() }
     }
 
@@ -51,45 +54,68 @@ struct QuietMacSidebar: View {
         }
     }
 
+    /// One section whose headers are rows: a section's own stand as far apart
+    /// as an iPad's.
     private var list: some View {
         List(selection: selection) {
-            Section {
-                ForEach(QuietTab.allCases) { tab in
-                    Label { Text(tab.title) } icon: { QuietMacIcon(symbol: tab.symbol) }
-                        .badge(tab == .chat && content.mainChatIsUnread ? Text(verbatim: "●") : nil)
-                        .tag(Row.place(QuietDestination(tab)))
-                }
-            }
-            Section {
-                Label { Text("Library") } icon: { QuietMacIcon(symbol: "books.vertical") }.tag(Row.place(.library))
-                Label { Text("Connectors") } icon: { QuietMacIcon(symbol: "powerplug.portrait") }.tag(Row.place(.connectors))
-            }
-            if !spaces.pinned.isEmpty {
-                Section("Spaces") {
-                    ForEach(spaces.pinned) { space in
-                        Label { Text(verbatim: space.name) } icon: { QuietSpaceIcon(space: space) }
-                            .tag(Row.place(.space(space)))
-                            .contextMenu { QuietMenuItems { Button("Unpin", systemImage: "pin.slash") { spaces.toggle(space) } } }
+            ForEach(QuietTab.allCases) { tab in
+                Label {
+                    HStack {
+                        Text(tab.title)
+                        Spacer(minLength: 0)
+                        if tab == .chat, content.mainChatIsUnread { unreadDot }
                     }
-                    .onMove { spaces.move(from: $0, to: $1) }
+                } icon: {
+                    QuietMacIcon(symbol: tab.symbol)
                 }
+                    .tag(Row.place(QuietDestination(tab)))
             }
+            // The apps kept here lead, as on iPhone.
+            header("More")
+            ForEach(spaces.pinned) { space in
+                Label { Text(verbatim: space.name).lineLimit(1) } icon: { QuietMacSpaceIcon(space: space) }
+                    .tag(Row.place(.space(space)))
+                    .contextMenu { QuietMenuItems { Button("Unpin", systemImage: "pin.slash") { spaces.toggle(space) } } }
+            }
+            .onMove { spaces.move(from: $0, to: $1) }
+            Label { Text("Library") } icon: { QuietMacIcon(symbol: "books.vertical") }.tag(Row.place(.library))
+            Label { Text("Connectors") } icon: { QuietMacIcon(symbol: "powerplug.portrait") }.tag(Row.place(.connectors))
             if !content.sideChats.isEmpty {
-                Section("Side chats") {
-                    ForEach(content.sideChats) { chat in sideChat(chat) }
-                }
+                header("Side chats")
+                ForEach(content.sideChats) { chat in sideChat(chat) }
             }
         }
         .quietMacSourceList()
     }
 
+    private var unreadDot: some View {
+        Circle().fill(QuietTheme.accent).frame(width: 7, height: 7).accessibilityLabel(Text("Unread"))
+    }
+
+    private func header(_ title: LocalizedStringKey) -> some View {
+        Text(title)
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity, minHeight: 34, alignment: .bottomLeading)
+            .padding(.bottom, 3)
+            .listRowInsets(EdgeInsets(top: 0, leading: 8, bottom: 0, trailing: 8))
+            .selectionDisabled()
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    /// Its name alone, with a pin on one that is kept, as on iPhone.
     private func sideChat(_ chat: QuietSidebarContent.SideChat) -> some View {
-        Label {
+        HStack(spacing: 6) {
             Text(verbatim: chat.title).lineLimit(1).fontWeight(chat.isUnread ? .semibold : nil)
-        } icon: {
-            QuietMacIcon(symbol: chat.isPinned ? "pin" : "bubble.left")
+            Spacer(minLength: 0)
+            if chat.isPinned {
+                Image(systemName: "pin")
+                    .imageScale(.small)
+                    .foregroundStyle(.secondary)
+                    .accessibilityLabel(Text("Pinned"))
+            }
+            if chat.isUnread { unreadDot }
         }
-        .badge(chat.isUnread ? Text(verbatim: "●") : nil)
         .tag(Row.chat(chat.id))
         .help(Text(verbatim: chat.title))
         .contextMenu {
@@ -110,6 +136,9 @@ struct QuietMacSidebar: View {
                 if !content.agents.isEmpty {
                     QuietMacAgentPicker(agents: content.agents, switchAgent: actions.switchAgent)
                     Divider()
+                }
+                if content.agents.count > 1 {
+                    QuietMacNewChatMenu(agents: content.agents, compose: actions.compose)
                 }
                 if content.takesNewAgents {
                     Button("New Bot…", systemImage: "plus", action: actions.newAgent)
@@ -138,7 +167,28 @@ struct QuietMacSidebar: View {
         }
         .menuStyle(QuietMacMenuStyle())
         .padding(.horizontal, 8)
-        .padding(.bottom, 8)
+        .padding(.vertical, 6)
+    }
+}
+
+/// A new chat with any of the bots.
+struct QuietMacNewChatMenu: View {
+    let agents: [QuietSidebarContent.Agent]
+    let compose: (String?) -> Void
+
+    var body: some View {
+        Menu("New Chat With", systemImage: "square.and.pencil") { QuietMacNewChatItems(agents: agents, compose: compose) }
+    }
+}
+
+struct QuietMacNewChatItems: View {
+    let agents: [QuietSidebarContent.Agent]
+    let compose: (String?) -> Void
+
+    var body: some View {
+        ForEach(agents) { agent in
+            Button { compose(agent.id) } label: { Text(verbatim: agent.title) }
+        }
     }
 }
 

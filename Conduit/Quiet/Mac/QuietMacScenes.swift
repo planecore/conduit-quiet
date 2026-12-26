@@ -5,11 +5,13 @@ enum QuietMacWindow: String, Codable, Hashable {
     case settings, browser
 
     static let sceneID = "quiet-window"
-    static let mainMinimum = CGSize(width: 760, height: 480)
+    static let mainMinimum = CGSize(width: 880, height: 520)
     static let mainSize: CGSize = {
         #if DEBUG
         // Opens as small as it goes, for a look at that.
         if ProcessInfo.processInfo.arguments.contains("-QUIET_UI_TEST_NARROW") { return mainMinimum }
+        let width = UserDefaults.standard.double(forKey: "QUIET_UI_TEST_WIDTH")
+        if width > 0 { return CGSize(width: width, height: 900) }
         #endif
         return CGSize(width: 1080, height: 740)
     }()
@@ -93,6 +95,35 @@ struct QuietMacIcon: View {
     }
 }
 
+/// An app's own icon in a source list, at the size of the ones beside it.
+struct QuietMacSpaceIcon: View {
+    let space: QuietSpace
+
+    @ObservedObject private var covers = QuietAppCovers.shared
+    @State private var icon: UIImage?
+
+    private var revision: Int { space.url.flatMap { covers.revisions[$0.absoluteString] } ?? 0 }
+
+    var body: some View {
+        Group {
+            if let emoji = space.emoji {
+                Text(verbatim: emoji)
+            } else if let icon {
+                Image(uiImage: icon).resizable().scaledToFit()
+                    .frame(width: 18, height: 18)
+                    .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+            } else {
+                QuietMacIcon(symbol: space.symbol)
+            }
+        }
+        .accessibilityHidden(true)
+        .task(id: revision) {
+            guard space.kind == .app, space.emoji == nil, let url = space.url else { return }
+            icon = await covers.loadIcon(url)
+        }
+    }
+}
+
 /// A menu in a page keeps the look its page gave it: the Mac idiom would
 /// draw each one as a gray pop-up button.
 struct QuietMacMenuStyle: MenuStyle {
@@ -103,6 +134,57 @@ struct QuietMacMenuStyle: MenuStyle {
             .menuIndicator(.hidden)
     }
 }
+
+/// A switch at its row's end, outside a form too.
+struct QuietMacSwitchStyle: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack {
+            configuration.label
+            Spacer(minLength: 12)
+            Toggle(configuration).toggleStyle(.switch).labelsHidden()
+        }
+    }
+}
+
+/// A toolbar's button as a circle, as tall as the toolbar's own.
+@available(iOS 26, *)
+struct QuietMacRoundButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .frame(width: 36, height: 36)
+            .contentShape(Circle())
+            .glassEffect(.regular.interactive(), in: .circle)
+            .opacity(configuration.isPressed ? 0.7 : 1)
+    }
+}
+
+#if DEBUG
+@MainActor
+enum QuietMacTestViews {
+    static func first<Controller: UIViewController>(_ type: Controller.Type) -> Controller? {
+        func find(_ controller: UIViewController) -> Controller? {
+            (controller as? Controller) ?? controller.children.lazy.compactMap(find).first
+        }
+        return windows.lazy.compactMap(\.rootViewController).compactMap(find).first
+    }
+
+    /// The chat, scrolled up a page.
+    static func scrollChatUp() {
+        func find(_ view: UIView) -> TranscriptCollectionView? {
+            (view as? TranscriptCollectionView) ?? view.subviews.lazy.compactMap(find).first
+        }
+        guard let chat = windows.lazy.compactMap(find).first,
+              let scroller = (chat.delegate as? TranscriptViewController)?.scroller else { return }
+        scroller.userDragBegan()
+        chat.contentOffset.y -= 420
+        scroller.userDragEnded()
+    }
+
+    private static var windows: [UIWindow] {
+        UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
+    }
+}
+#endif
 
 extension View {
     /// What every Mac window's content shares.

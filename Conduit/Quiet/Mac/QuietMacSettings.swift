@@ -105,21 +105,26 @@ private struct QuietMacGeneral: View {
                 }
             }
             Section {
-                Picker("Theme", selection: $appState.themePreference) {
+                Picker(selection: $appState.themePreference) {
                     Text("System").tag(ThemePreference.system)
                     Text("Light").tag(ThemePreference.light)
                     Text("Dark").tag(ThemePreference.dark)
+                } label: {
+                    QuietSettingLabel(title: "Theme", symbol: "circle.lefthalf.filled")
                 }
             }
             QuietSyncSection(controller: appState.syncedPreferences)
             QuietLockSection()
             Section {
-                Toggle("Use full Conduit UI", isOn: Binding(get: { !quietEnabled }, set: { quietEnabled = !$0 }))
+                Toggle(isOn: Binding(get: { !quietEnabled }, set: { quietEnabled = !$0 })) {
+                    QuietSettingLabel(title: "Use full Conduit UI", symbol: "square.grid.2x2")
+                }
             } footer: {
                 Text("Every feature, in the full app's own layout.")
             }
         }
         .formStyle(.grouped)
+        .listSectionSpacing(.compact)
         .quietFormBackground()
         .navigationTitle("General")
         .navigationDestination(isPresented: $showsAgents) { QuietAgentPicker() }
