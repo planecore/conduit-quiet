@@ -60,10 +60,21 @@ Apple delivers a push only from a relay that holds a key of the team that signed
              - "127.0.0.1:9120:9120"
 
    Leave `APNS_ORIGIN` out for a build from TestFlight, with `QUIET_PUSH_ENVIRONMENT = production`.
-4. `docker compose up -d --build`, with https in front of port 9120. The iPhone and Hermes both have to reach it.
+   With the reverse proxy in Docker too, drop `ports` and put the relay on the proxy's network instead. The proxy then
+   forwards to `http://conduit-push:9120`:
+
+       networks:
+         pangolin:
+           name: <the proxy's network>
+           external: true
+
+   `TRUST_PROXY` is the number of proxies in front of the relay: 1 unless told, `"2"` for cloudflared and then nginx
+   proxy manager.
+4. `docker compose up -d --build`, with https in front of port 9120. The iPhone and Hermes both have to reach it, so
+   no sign-in page goes in front. It needs Compose v2: the older `docker-compose` doesn't find `compose.yaml`.
 5. In the app: Settings, Notifications, the relay's address, Save, then turn them on.
 
-The relay started here with that setting and a throwaway key. No push has been sent through it.
+Pushes arrive this way on a physical iPhone Duo with a build Xcode installed. The TestFlight setting hasn't been tried.
 
 ## Bring in upstream's updates
 
