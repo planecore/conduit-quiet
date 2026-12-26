@@ -53,6 +53,10 @@ struct QuietRootView: View {
         }
     }
 
+    /// A chat picked in the menu, opening behind the slide.
+    @State private var comingChat: Task<Void, Never>?
+    /// Nearly the whole slide: any earlier and the opening stalls it midway.
+    private static let slideHeadStart: Duration = .milliseconds(280)
     private var motion: Animation { QuietTheme.motion(reduceMotion: reduceMotion) }
 
     /// Nothing covers the open chat. The drawer only moves it aside: a part
@@ -710,25 +714,41 @@ struct QuietRootView: View {
         }
     }
 
-    private func openMainChat() {
+    /// Closes the menu, then opens the chat: the opening keeps the main
+    /// thread busy, and the menu would stand still under the finger until
+    /// it was through.
+    private func leaveMenu(then opening: @escaping @MainActor () -> Void) {
+        comingChat?.cancel()
         trail.clear()
+        let slides = drawer.isOut
         open(.chat)
-        model.show(.main)
-        appState.openQuietMainChat()
+        guard slides else { return opening() }
+        comingChat = Task {
+            try? await Task.sleep(for: Self.slideHeadStart)
+            if !Task.isCancelled { opening() }
+        }
+    }
+
+    private func openMainChat() {
+        leaveMenu {
+            model.show(.main)
+            appState.openQuietMainChat()
+        }
     }
 
     private func openChat(_ id: String) {
-        trail.clear()
-        open(.chat)
-        model.show(.side(id))
-        if let session = appState.quietListedSession(id) {
-            appState.openListedSession(session)
-        } else {
-            appState.requestOpenSession(id)
+        leaveMenu {
+            model.show(.side(id))
+            if let session = appState.quietListedSession(id) {
+                appState.openListedSession(session)
+            } else {
+                appState.requestOpenSession(id)
+            }
         }
     }
 
     private func compose(_ agent: String?) {
+        comingChat?.cancel()
         trail.clear()
         open(.chat)
         if let agent { appState.startNewChat(inProfile: agent) } else { appState.startNewChat() }
