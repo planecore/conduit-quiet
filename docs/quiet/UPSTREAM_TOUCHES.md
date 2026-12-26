@@ -1,7 +1,7 @@
 # Upstream files Quiet changes
 
 Everything else Quiet adds is in `Conduit/Quiet/`, `ConduitWatch/Quiet/`, `ConduitWidgets/Quiet/`, `ConduitTests/Quiet/`,
-`Config/`, `docs/quiet/`, `host/`, `project.quiet.yml`, `scripts/quiet-sync-upstream.sh`, `Shared/DateOrder/QuietAppIdentity.swift`,
+`Config/`, `docs/quiet/`, `.github/README.md`, `host/`, `project.quiet.yml`, `scripts/quiet-sync-upstream.sh`, `Shared/DateOrder/QuietAppIdentity.swift`,
 `Shared/WatchVoice/QuietWatchWire.swift`, `Shared/Widgets/QuietWidgetData.swift` and the
 `QuietAppIconPreview` set in the app's asset catalog. Each edit below is marked `QUIET:` in the
 source, and does nothing while `quiet.enabled` is off, except the identity ones, which follow the bundle id, the two texts under
