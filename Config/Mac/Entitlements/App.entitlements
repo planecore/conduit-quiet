@@ -26,5 +26,14 @@
 	<array>
 		<string>$(AppIdentifierPrefix)$(QUIET_BUNDLE_ID)</string>
 	</array>
+	<key>com.apple.security.application-groups</key>
+	<array>
+		<string>group.$(QUIET_BUNDLE_ID).notifications</string>
+		<string>group.$(QUIET_BUNDLE_ID).launcher</string>
+	</array>
+	<key>com.apple.developer.aps-environment</key>
+	<string>$(QUIET_PUSH_ENVIRONMENT)</string>
+	<key>com.apple.developer.usernotifications.communication</key>
+	<true/>
 </dict>
 </plist>

@@ -53,12 +53,12 @@ enum WidgetAccessKeychain {
     static let service = "com.milim.relay.pulse-widget"
 
     private static func query(account: String) -> [String: Any] {
-        [
+        QuietAppIdentity.sharedKeychain([ // QUIET: a Mac shares it otherwise
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
             kSecAttrAccount as String: account,
             kSecAttrAccessGroup as String: accessGroup,
-        ]
+        ])
     }
 
     static func load<Item: Decodable>(account: String) -> Item? {

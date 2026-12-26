@@ -286,12 +286,12 @@ enum LocationKeychain {
     }
 
     private static func query(account: String) -> [String: Any] {
-        [
+        QuietAppIdentity.sharedKeychain([ // QUIET: a Mac shares it otherwise
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
             kSecAttrAccount as String: account,
             kSecAttrAccessGroup as String: NotificationE2E.appGroup,
-        ]
+        ])
     }
 
     private static func load(account: String) -> Data? {

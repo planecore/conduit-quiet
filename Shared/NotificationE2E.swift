@@ -403,11 +403,11 @@ struct KeychainE2EKeyStore: E2EKeyStoring {
     static let service = "com.milim.relay.e2e"
 
     private var baseQuery: [String: Any] {
-        [
+        QuietAppIdentity.sharedKeychain([ // QUIET: a Mac shares it otherwise
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: Self.service,
             kSecAttrAccessGroup as String: NotificationE2E.appGroup,
-        ]
+        ])
     }
 
     func records() -> [E2EKeyRecord] {

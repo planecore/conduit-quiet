@@ -43,7 +43,9 @@ struct ConduitWidgets: WidgetBundle {
         QuietFeedWidget()
         QuietGoalsWidget()
         QuietSpaceWidget()
+        #if !targetEnvironment(macCatalyst)
         QuietTurnActivity() // QUIET: for HermesTurnLiveActivity
+        #endif
         NewChatControl()
         TalkControl()
         VoiceMessageControl()

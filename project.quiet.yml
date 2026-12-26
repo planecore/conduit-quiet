@@ -16,6 +16,9 @@ settings:
     CODE_SIGN_STYLE: Automatic
     CODE_SIGN_IDENTITY: Apple Development
     CONDUIT_DEFAULT_RELAY_URL: $(QUIET_RELAY_URL)
+    # The Mac app's Keychain, App Groups and push need a team. A build
+    # without one names the Unsigned folder in here.
+    QUIET_MAC_ENTITLEMENTS: Config/Mac/Entitlements
   configs:
     Release:
       # File by file on every core, where upstream compiles each target whole
@@ -108,9 +111,7 @@ targets:
         GENERATE_INFOPLIST_FILE: NO
         INFOPLIST_FILE: Config/Mac/Info.plist
         ASSETCATALOG_COMPILER_APPICON_NAME: QuietAppIcon
-        # The Keychain's entitlement needs a team, so a build without one names the other file.
-        QUIET_MAC_ENTITLEMENTS: Config/Mac/ConduitMac.entitlements
-        CODE_SIGN_ENTITLEMENTS: $(QUIET_MAC_ENTITLEMENTS)
+        CODE_SIGN_ENTITLEMENTS: $(QUIET_MAC_ENTITLEMENTS)/App.entitlements
         ENABLE_HARDENED_RUNTIME: YES
         ENABLE_USER_SCRIPT_SANDBOXING: NO
         PROVISIONING_PROFILE_SPECIFIER: ""
@@ -121,3 +122,79 @@ targets:
       # Older macOS versions lack it; the app has stand-ins (QuietMacNoActivities.swift).
       - sdk: ActivityKit.framework
         weak: true
+      - target: ConduitMacNotifications
+      - target: ConduitMacWidgets
+  # The phone's own extensions, from the same files.
+  ConduitMacNotifications:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "18.0"
+    sources:
+      - path: ConduitNotificationService
+      - path: Shared
+        excludes:
+          - "WatchVoice/**"
+          - "GeminiLive/**"
+          - "GrokLive/**"
+          - "LocalLive/**"
+          - "Widgets/**"
+          - "Location/**"
+          - "ShareDraft/**"
+          - "Usage/**"
+          - "Markdown/**"
+      - path: Conduit/Localizable.xcstrings
+        buildPhase: resources
+      - path: Conduit/Resources/NotificationSounds
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_NAME: ConduitMacNotifications
+        PRODUCT_MODULE_NAME: ConduitNotificationService
+        PRODUCT_BUNDLE_IDENTIFIER: $(QUIET_BUNDLE_ID).NotificationService
+        INFOPLIST_FILE: ConduitNotificationService/Info.plist
+        CODE_SIGN_ENTITLEMENTS: $(QUIET_MAC_ENTITLEMENTS)/Notifications.entitlements
+        <<: &mac-extension
+          DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER: NO
+          SUPPORTS_MACCATALYST: YES
+          SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
+          TARGETED_DEVICE_FAMILY: "2,6"
+          ARCHS: arm64
+          GENERATE_INFOPLIST_FILE: NO
+          APPLICATION_EXTENSION_API_ONLY: YES
+          SKIP_INSTALL: YES
+          ENABLE_HARDENED_RUNTIME: YES
+          ENABLE_USER_SCRIPT_SANDBOXING: NO
+          PROVISIONING_PROFILE_SPECIFIER: ""
+  ConduitMacWidgets:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "18.0"
+    sources:
+      - path: ConduitWidgets
+        excludes:
+          - "Info.plist"
+          - "ConduitWidgets.entitlements"
+          - "Resources/**"
+          # A Mac has no Lock Screen cards.
+          - "HermesTurnLiveActivity.swift"
+          - "Quiet/QuietTurnActivity.swift"
+      - path: ConduitWidgets/Resources/Assets.xcassets
+        buildPhase: resources
+      - path: Conduit/Quiet/Mac/QuietMacNoActivities.swift
+      - path: Shared/Widgets
+      - path: Shared/Markdown
+      - path: Shared/Location/LocationHostClient.swift
+      - path: Shared/Usage
+      - path: Shared/DateOrder
+      - path: Shared/Notifications/NotificationAvatarFiles.swift
+      - path: Shared/NotificationE2E.swift
+      - path: Conduit/Localizable.xcstrings
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_NAME: ConduitMacWidgets
+        PRODUCT_MODULE_NAME: ConduitWidgets
+        PRODUCT_BUNDLE_IDENTIFIER: $(QUIET_BUNDLE_ID).widgets
+        INFOPLIST_FILE: ConduitWidgets/Info.plist
+        CODE_SIGN_ENTITLEMENTS: $(QUIET_MAC_ENTITLEMENTS)/Widgets.entitlements
+        <<: *mac-extension
