@@ -40,20 +40,26 @@ List them again after a merge:
 | `Conduit/Views/TranscriptView.swift`, `TranscriptModel.swift` | A row answers questions about its alignment without being laid out again; a streamed reply and the message it becomes change places in one pass; a Mac's chat takes a new width at once (`QuietMacWidth`) |
 | `Conduit/Services/TranscriptScroller.swift` | Keeps the reader's place when the rows they are on fold, or come back under another id; the last message stays over the keyboard as it opens |
 | `Conduit/Views/SheetAboveAll.swift`, `Conduit/Views/Components/PictureCopy.swift` | Menus in the text's color (`QuietMenuItems`), as the note's menu in `ChatView.swift` |
-| `Conduit/Views/Components/ComposerBar.swift` | One glass row: attach, field, and mic, Send or Stop; the mic records while held and dictates on a tap; a message being edited shows above the field (`QuietEditingBar`); the field stays under the recording bar, so the keyboard does too |
+| `Conduit/Views/Components/ComposerBar.swift` | One glass row: attach, field, and mic, Send or Stop; the mic records while held and dictates on a tap; a message being edited shows above the field (`QuietEditingBar`); the field stays under the recording bar, so the keyboard does too; a field left for another chat's goes at once |
 | `Conduit/Views/Components/ComposerVoiceMessageButton.swift`, `VoiceMessageBar.swift` | Only holding it records, from the touch on; plain, with white on the accent |
 | `Conduit/Voice/VoiceMessageRecorder.swift` | Recording starts before the words' recognizer is ready, which then hears it all |
 | `Conduit/Views/Components/ComposerPasteTextView.swift`, `ReturnKeyTextView.swift` | The caret's color, and its place in a Mac's empty field; one line of text sits in the middle of the field, whatever its size; no typing while a recording runs or goes out, with the keyboard kept |
 | `Conduit/Views/SentBubbleDrip.swift` | A sent message fades in and rises a little (`QuietSentMessage`) |
 | `Conduit/Views/Components/ReadableContentWidth.swift` | On a Mac the chat keeps one width and one text size, beside a sidebar or not |
-| `Conduit/Views/Components/MarkdownText.swift` | List markers in the text's color |
+| `Conduit/Views/Components/MarkdownText.swift`, `MarkdownProseRun.swift` | List markers in the text's color; bullets written flush under a numbered item stand inside it (`QuietFlushSubList`); a table's links as the rest; each marker carries its depth; four parser helpers lose `private` |
+| `Conduit/Views/Components/SelectableTextView.swift`, `SelectableTextCanvas.swift` | Links in the words' color over a dotted line (`QuietLinkStyle`); a nested marker under its parent's first letter (`QuietListIndent`); each paragraph on the side it reads from (`QuietTextSide`) |
+| `Conduit/Views/Components/MarkdownSelectionCoordinator.swift` | A selection's place is asked of the text view, which keeps its layout (`QuietSelectionGeometry`) |
+| `Conduit/Views/LiveVoiceCallJobs.swift`, `LiveVoiceStyleViews.swift`, `ChatSupportSheets.swift`, `VoiceChatCallTranscriptSheet.swift`, `ConnectionSetupView.swift`, `V2/V2ArtifactsViews.swift`, `V2/V2PagesViews.swift`, `Components/MarkupBlock.swift`, `HTMLPreviewBlock.swift`, `DesktopCardBlock.swift`, `ChatCards.swift`, `ChatBackgroundWorkDock.swift`, `AuthorityQueueRows.swift` | A sheet's Done is a plain X (`QuietDoneButton`) |
 
 ## State
 
 | File | Change |
 | --- | --- |
-| `Conduit/Services/AppState.swift` | `quietJobsFailed`; the device's light or dark look until one is picked |
+| `Conduit/Services/AppState.swift` | `quietJobsFailed`; the device's light or dark look until one is picked; a new chat takes the keyboard on a phone too |
 | `Conduit/Services/AppState+SessionControl.swift` | A chat's goal is noted for the Goals page |
+| `Conduit/Services/AppState+BotMode.swift` | The field says bot, not agent, while it checks |
+| `Conduit/Services/AppState+Session.swift` | A list refresh that missed doesn't put an error over the open chat's field while the list is here |
+| `Conduit/Views/Components/ComposerLayout.swift` | The Mac app counts as a Mac: its chats open ready to type, and the field keeps the keys after a send |
 | `Conduit/Services/AppState+SlashCommands.swift` | The chat goes back only as an edited message is sent, never when Edit is tapped (`QuietMessageEditing`) |
 | `Conduit/Services/AppState+Voice.swift`, `AppState+VoiceConversation.swift` | A tapped call's screen comes up before Hermes answers |
 | `Conduit/Services/AppState+ScheduledJobs.swift` | A failed read of scheduled jobs shows in the activity sheet, not the composer |
@@ -77,7 +83,7 @@ Quiet's shell answers `settingsDismissRequest`, so a shortcut's chat isn't left 
 | File | Change |
 | --- | --- |
 | `Conduit/Views/Login/LoginFlowModel.swift` | Face ID or Touch ID for opening the app starts off; Settings turns it on |
-| `Conduit/Views/Login/LoginScreens.swift` | No Scan Code on a Mac; "Require", not "Use", Face ID or Touch ID |
+| `Conduit/Views/Login/LoginScreens.swift` | No Scan Code on a Mac; no Join as guest; "Require", not "Use", Face ID or Touch ID |
 
 ## Mac
 

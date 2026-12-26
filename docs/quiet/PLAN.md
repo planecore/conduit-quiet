@@ -392,3 +392,11 @@ These replace what the sections above say where they differ.
   sent to Hermes and the names things are stored under.
 - **Settings changes bots too:** the bot in use, Change bot when there are others, and New bot. Its page stays open: the
   checkmark moves once Hermes has changed over, or a line says why it couldn't. New bot does go to the chat, to say hello.
+- The menu's swipe asks for a finger that clearly goes sideways, and over a space the page keeps only what it can
+  scroll or drag itself (`QuietPanStart`). A chat picked in the menu starts opening once the menu has mostly slid away.
+- Lists: markers in the words' color, each nested one under its parent's first letter (`QuietListIndent`), from the
+  right in right-to-left text (`QuietTextSide`). Links in the words' color over a dotted line. Neither depends on which
+  text engine draws them, so touching or dragging a message moves nothing.
+- Sheets close with an X; forms keep Cancel and Save. A new chat opens with the keyboard up; on a Mac every chat opens
+  with the cursor in its field.
+- Setup has no Join as guest: shared bots are hidden here.
