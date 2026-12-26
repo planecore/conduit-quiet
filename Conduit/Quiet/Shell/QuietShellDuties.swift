@@ -16,6 +16,10 @@ struct QuietShellDuties: ViewModifier {
         content
             .background { HermesInboxReader() }
             .modifier(QuietPreferenceSync())
+            #if DEBUG
+            .task { await QuietTouchedText.run() }
+            .task { await QuietFocusMeter.run(appState) }
+            #endif
             .onAppear(perform: watchTurns)
             .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
                 Task { await appState.quietSettleTurns() }

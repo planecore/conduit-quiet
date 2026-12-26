@@ -461,9 +461,17 @@ struct QuietSystemLine: View {
 }
 
 struct QuietEmptyChat: View {
+    @State private var keyboardIsUp = false
+
     var body: some View {
-        ContentUnavailableView("What's on your mind?", systemImage: "bubble.left")
-            .foregroundStyle(QuietTheme.textSecondary)
+        ContentUnavailableView {
+            // Over the keyboard there is no room for the picture: it would
+            // stand under the bot's name.
+            if keyboardIsUp { Text("What's on your mind?") } else { Label("What's on your mind?", systemImage: "bubble.left") }
+        }
+        .foregroundStyle(QuietTheme.textSecondary)
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboardIsUp = true }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboardIsUp = false }
     }
 }
 

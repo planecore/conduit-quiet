@@ -38,6 +38,9 @@ enum QuietUITestFixture {
     /// Ends the main chat on two pages the agent drew.
     private static var drawsPages: Bool { ProcessInfo.processInfo.arguments.contains("-QUIET_UI_TEST_PAGES") }
 
+    /// Ends the main chat on numbered lists with bullets under them.
+    private static var drawsLists: Bool { ProcessInfo.processInfo.arguments.contains("-QUIET_UI_TEST_LISTS") }
+
     private static var drawsHeavyPages: Bool { ProcessInfo.processInfo.arguments.contains("-QUIET_UI_TEST_HEAVY") }
 
     static let browserArgument = "-QUIET_UI_TEST_BROWSER"
@@ -60,7 +63,7 @@ enum QuietUITestFixture {
         defaults.set([profile], forKey: "conduit.knownProfiles.v1")
 
         let sessions = sideChats
-        let transcripts = [mainChat: mainMessages + (showsSteps ? steps : browses ? browsing : isWorking ? [approval] : asks ? [question] : drawsPages ? pages : []),
+        let transcripts = [mainChat: mainMessages + (showsSteps ? steps : browses ? browsing : isWorking ? [approval] : asks ? [question] : drawsPages ? pages : drawsLists ? lists : []),
                            longChat: longMessages]
         var operations = ChatResumeLifecycleOperations(
             loadCatalog: { _, _ in sessions },
@@ -90,6 +93,11 @@ enum QuietUITestFixture {
         operations.connectClient = { _ in try await Task.sleep(for: .milliseconds(600)) }
         operations.findBotChat = { _, _ in
             [BotChatLookupRow(id: mainChat, title: BotMode.canonicalChatTitle)]
+        }
+        operations.createSession = { _, _ in
+            try await Task.sleep(for: .milliseconds(400))
+            let id = "quiet-new-\(UUID().uuidString)"
+            return (id, id, nil)
         }
         let owner = Box()
         operations.sendPrompt = { _, _, _ in
@@ -317,6 +325,49 @@ enum QuietUITestFixture {
         @keyframes turn{to{transform:rotate(360deg)}}</style>
         <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:12px">\(String(repeating: "<div class=t></div>", count: 80))</div>
         """
+
+    private static var lists: [ChatMessage] {
+        [message("l1", .user, "הצגת רשימה", rowId: 10),
+         message("l2", .assistant, """
+         **רשימה לדוגמה:**
+
+         1. **פריט ראשון:**
+         - טקסט לדוגמה `code`, עם כמה מילים נוספות באותה שורה
+         - עוד טקסט לדוגמה, פסיק, ועוד פסיק
+         2. **פריט שני:** טקסט לדוגמה, ארוך מספיק כדי להמשיך לשורה הבאה ולבדוק איפה היא מתחילה.
+            - פריט פנימי
+              - פריט פנימי יותר
+         """, rowId: 11),
+         message("l3", .assistant, """
+         Here's an inline link: [Example](https://example.com). And one in a sentence: visit the [example website](https://example.com/a) to start.
+
+         1. **First part**
+         - A bullet written flush under it
+         2. **Second part**
+            - An indented bullet
+
+         | Page | Link |
+         | --- | --- |
+         | Guide | [Open it](https://example.com/guide) |
+         """, rowId: 12),
+         message("l4", .assistant, """
+         1. פריט א, עם מספר
+            - פריט ב, עם נקודה
+              1. פריט ג, עם מספר, וטקסט ארוך לדוגמה שממשיך לשורה הבאה ואמור להתחיל שם בדיוק מתחת למילה הראשונה
+              2. עוד פריט ג
+            - עוד פריט ב
+         2. עוד פריט א
+
+         ועכשיו להפך:
+
+         - פריט א, עם נקודה
+           1. פריט ב, עם מספר
+              - פריט ג, עם נקודה, וטקסט ארוך לדוגמה שממשיך לשורה הבאה ואמור להתחיל שם בדיוק מתחת למילה הראשונה
+              - עוד פריט ג
+           2. עוד פריט ב
+         - עוד פריט א
+         """, rowId: 13)]
+    }
 
     private static var pages: [ChatMessage] {
         [message("p1", .user, "How did practice go this week?", rowId: 10),

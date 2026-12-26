@@ -1317,6 +1317,7 @@ struct ComposerBar: View {
                 }
             )
             .id(editorIdentity)
+            .transition(.identity) // QUIET: the field left behind takes the cursor back while it fades
             .padding(.leading, 5)
             // Room for the expand icon, so the text wraps before it.
             .padding(.trailing, showsFullEditorButton ? 40 : 5)

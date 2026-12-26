@@ -811,7 +811,8 @@ final class AppState: ObservableObject {
     var newChatLaunchOrigin: NewChatLaunchOrigin = .widget
     /// A Mac has a keyboard at hand, so the app's own New Chat opens ready
     /// to type. Tests stand in for a Mac.
-    var newChatFocusesComposer = ProcessInfo.processInfo.isiOSAppOnMac
+    /// QUIET: and on a phone.
+    var newChatFocusesComposer = ProcessInfo.processInfo.isMacCatalystApp || QuietPreference.isOn
     var widgetSessionMutationRequestOverride: ((String, String, [String: Any]?) async throws -> [String: Any])?
     /// "host|profile" whose Hermes answered 404 for the mutation snapshot
     /// (older than the route): its writes skip the read until a write is

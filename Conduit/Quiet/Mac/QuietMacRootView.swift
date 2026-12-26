@@ -141,6 +141,7 @@ struct QuietMacRootView: View {
             }
         }
         .onChange(of: appState.activeSessionId) { _, id in trail.chatChanged(to: id) }
+        .modifier(QuietMacChatFocus(showsChat: destination == .chat))
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
             Task { await appState.quietRefreshEveryone() }
         }
