@@ -73,8 +73,8 @@ struct QuietNewAgent: View {
                 } header: {
                     Text("Starts with")
                 } footer: {
-                    Text(draft.cloneFrom.isEmpty ? "It starts with Hermes' own skills and no servers. Pick a model for it too."
-                                                 : "It gets the same skills, tools and servers. Its chats are its own.")
+                    Text(draft.cloneFrom.isEmpty ? "It starts with Hermes' own skills and no MCP servers. Pick a model for it too."
+                                                 : "It gets the same skills, tools and MCP servers. Its chats are its own.")
                 }
             }
             .disabled(isMaking)

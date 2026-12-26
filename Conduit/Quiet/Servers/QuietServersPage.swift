@@ -38,7 +38,7 @@ struct QuietServersPage: View {
             }
             ForEach(model.unread) { failure in
                 Label {
-                    Text("Couldn't read \(failure.agent)'s servers. \(failure.reason)")
+                    Text("Couldn't read \(failure.agent)'s MCP servers. \(failure.reason)")
                 } icon: {
                     Image(systemName: "exclamationmark.triangle")
                 }
@@ -56,7 +56,7 @@ struct QuietServersPage: View {
                     } description: {
                         Text("Add one to give your bots new tools.")
                     } actions: {
-                        Button("Add a server") { adds = true }
+                        Button("Add an MCP server") { adds = true }
                     }
                 } else {
                     ProgressView()
@@ -67,7 +67,7 @@ struct QuietServersPage: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
-                Button("Add a server", systemImage: "plus") { adds = true }.disabled(!model.isLoaded)
+                Button("Add an MCP server", systemImage: "plus") { adds = true }.disabled(!model.isLoaded)
             }
         }
         .navigationDestination(item: $opened) { QuietServerPage(name: $0, model: model) }
@@ -368,7 +368,7 @@ private struct QuietAddServerSheet: View {
             .scrollContentBackground(.hidden)
             .background(QuietTheme.background)
             .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .automatic))
-            .navigationTitle("Add a server")
+            .navigationTitle("Add an MCP server")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
         }
