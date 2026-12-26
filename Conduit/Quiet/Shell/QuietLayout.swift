@@ -43,6 +43,10 @@ struct QuietLayout: Equatable {
         !isDuo && !usesTabBar ? QuietTheme.controlDiameter + Self.railMargin : 0
     }
 
+    /// iOS stands the tab bar in the strip: the pages move for the drawer,
+    /// and the tab view under them stays (see QuietDrawerStack).
+    var pagesSlide: Bool { isDuo && !isUpright && !isOpen }
+
     var railTrailing: CGFloat {
         strip.map { $0.columnOuterMargin } ?? Self.railMargin
     }
@@ -57,10 +61,18 @@ struct QuietLayout: Equatable {
 struct QuietCardShape: Shape {
     var radius: CGFloat
     let insets: EdgeInsets
+    /// How far the card is out. Nil: the page itself, wherever it is.
+    var x: CGFloat?
+    /// All that the card leaves in sight (an even-odd fill). Without `x`
+    /// that is everything.
+    var isCutOut = false
 
-    var animatableData: CGFloat {
-        get { radius }
-        set { radius = newValue }
+    var animatableData: AnimatablePair<CGFloat, CGFloat> {
+        get { .init(radius, x ?? 0) }
+        set {
+            radius = newValue.first
+            if x != nil { x = newValue.second }
+        }
     }
 
     func path(in rect: CGRect) -> Path {
@@ -69,7 +81,12 @@ struct QuietCardShape: Shape {
             x: rect.minX - insets.leading, y: rect.minY - insets.top,
             width: rect.width + insets.leading + insets.trailing, height: rect.height + insets.top + insets.bottom
         )
-        return UnevenRoundedRectangle(topLeadingRadius: radius, bottomLeadingRadius: radius, style: .continuous).path(in: out)
+        let card = UnevenRoundedRectangle(topLeadingRadius: radius, bottomLeadingRadius: radius, style: .continuous)
+            .path(in: out.offsetBy(dx: x ?? 0, dy: 0))
+        guard isCutOut else { return card }
+        var path = Path(out)
+        if x != nil { path.addPath(card) }
+        return path
     }
 }
 

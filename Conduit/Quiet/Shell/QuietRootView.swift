@@ -196,7 +196,7 @@ struct QuietRootView: View {
             ? QuietComposerMetrics.tabBarMargin
             : QuietComposerMetrics.composerFoot(safeArea: window.safeAreaInsets.bottom)
         return QuietDrawerStack(
-            drawer: drawer, width: layout.drawerWidth, isOff: layout.isOpen, motion: motion,
+            drawer: drawer, width: layout.drawerWidth, isOff: layout.isOpen, pagesSlide: layout.pagesSlide, motion: motion,
             sidebar: { isShown in
                 // Up beside the clock: the bar's buttons are the page's.
                 sidebar(isShown: isShown, lift: layout.isUpright ? QuietAvatarHeader.navigationBarLift : 0)
@@ -229,7 +229,7 @@ struct QuietRootView: View {
             // its draft and its scroll position.
             Group {
                 if layout.isDuo {
-                    duoTabs(leading: sidebarWidth, isUpright: layout.isUpright, isOpen: layout.isOpen)
+                    duoTabs(layout, leading: sidebarWidth)
                 } else {
                     page.padding(.leading, sidebarWidth)
                 }
@@ -269,8 +269,9 @@ struct QuietRootView: View {
     /// its draft and its scroll position. It always spans the window, with the
     /// pages making room for the sidebar: iOS drops the tab bar from the strip
     /// when the tab view changes width.
-    private func duoTabs(leading: CGFloat, isUpright: Bool, isOpen: Bool) -> some View {
-        TabView(selection: tabSelection) {
+    private func duoTabs(_ layout: QuietLayout, leading: CGFloat) -> some View {
+        let (isUpright, isOpen) = (layout.isUpright, layout.isOpen)
+        return TabView(selection: tabSelection) {
             ForEach(QuietTab.allCases) { tab in
                 Tab(value: tab) {
                     let covers = destination.tab == nil && tab == lastTab
@@ -293,6 +294,7 @@ struct QuietRootView: View {
                         if covers { otherPage(destination) }
                     }
                     .padding(.leading, leading)
+                    .modifier(QuietPageSlide(drawer: drawer, width: layout.pagesSlide ? layout.drawerWidth : nil))
                     .background(QuietTheme.background.ignoresSafeArea())
                     .toolbarVisibility(covers ? .hidden : .automatic, for: .tabBar)
                 } label: {
