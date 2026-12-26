@@ -13,7 +13,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "When you share your calendar, Conduit sends the events you choose to your own Hermes server so your agent can answer questions about your schedule, and adds or changes events when you approve them. Nothing goes to Conduit's developer."
+            "value" : "When you share your calendar, Conduit sends the events you choose to your own Hermes server so your bot can answer questions about your schedule, and adds or changes events when you approve them. Nothing goes to Conduit's developer."
           }
         },
         "es" : {
@@ -102,7 +102,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Conduit adds events your Hermes agent suggests, when you approve them. It doesn't read your calendar with this access."
+            "value" : "Conduit adds events your Hermes bot suggests, when you approve them. It doesn't read your calendar with this access."
           }
         },
         "es" : {
@@ -369,7 +369,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "When you turn on Health sharing, Conduit reads the categories you choose and sends them directly to your own Hermes server so your agent can answer questions about your health. Nothing goes to Conduit's developer."
+            "value" : "When you turn on Health sharing, Conduit reads the categories you choose and sends them directly to your own Hermes server so your bot can answer questions about your health. Nothing goes to Conduit's developer."
           }
         },
         "es" : {
@@ -636,7 +636,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "When you share phone status, Conduit tells your own Hermes server whether you're walking, driving or still, so your agent can choose a good moment to reach you. Nothing goes to Conduit's developer."
+            "value" : "When you share phone status, Conduit tells your own Hermes server whether you're walking, driving or still, so your bot can choose a good moment to reach you. Nothing goes to Conduit's developer."
           }
         },
         "es" : {
@@ -903,7 +903,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "When you share reminders, Conduit sends the lists you choose to your own Hermes server so your agent can see what's on them, and adds or completes reminders when you approve them. Nothing goes to Conduit's developer."
+            "value" : "When you share reminders, Conduit sends the lists you choose to your own Hermes server so your bot can see what's on them, and adds or completes reminders when you approve them. Nothing goes to Conduit's developer."
           }
         },
         "es" : {
@@ -1170,7 +1170,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "When you turn on background sharing, Conduit tells your own Hermes server when you arrive at or leave your saved places, and where you are when your agent asks, at the detail you choose. Nothing goes to Conduit's developer."
+            "value" : "When you turn on background sharing, Conduit tells your own Hermes server when you arrive at or leave your saved places, and where you are when your bot asks, at the detail you choose. Nothing goes to Conduit's developer."
           }
         },
         "es" : {
@@ -1259,7 +1259,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "When you turn on location sharing, Conduit sends your location to your own Hermes server as you send a message or talk to Hermes, so your agent can answer questions about where you are. Nothing goes to Conduit's developer."
+            "value" : "When you turn on location sharing, Conduit sends your location to your own Hermes server as you send a message or talk to Hermes, so your bot can answer questions about where you are. Nothing goes to Conduit's developer."
           }
         },
         "es" : {
@@ -1348,7 +1348,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "When you let Hermes set alarms and timers, Conduit sets the ones your agent asks for, after you approve them unless you chose to add without asking."
+            "value" : "When you let Hermes set alarms and timers, Conduit sets the ones your bot asks for, after you approve them unless you chose to add without asking."
           }
         },
         "es" : {

@@ -54,7 +54,7 @@ struct QuietServersPage: View {
                     ContentUnavailableView {
                         Label("No MCP servers yet", systemImage: "puzzlepiece.extension")
                     } description: {
-                        Text("Add one to give your agents new tools.")
+                        Text("Add one to give your bots new tools.")
                     } actions: {
                         Button("Add a server") { adds = true }
                     }
@@ -101,7 +101,7 @@ struct QuietServersPage: View {
 enum QuietServerWords {
     static func who(_ names: [String], of total: Int) -> String {
         if names.isEmpty { return String(localized: "Off") }
-        if names.count == total { return total == 1 ? String(localized: "On") : String(localized: "All agents") }
+        if names.count == total { return total == 1 ? String(localized: "On") : String(localized: "All bots") }
         return names.formatted(.list(type: .and))
     }
 
@@ -147,7 +147,7 @@ private struct QuietServerPage: View {
         Form {
             Section {
                 if changeable.count > 1 {
-                    Toggle("All agents", isOn: Binding(
+                    Toggle("All bots", isOn: Binding(
                         get: { changeable.allSatisfy { model.status(name, $0.id).isOn } },
                         set: { set($0, changeable.map(\.id)) }
                     ))
@@ -182,7 +182,7 @@ private struct QuietServerPage: View {
                     Text("Comes with a plugin, and goes on and off with it.")
                         .font(.footnote).foregroundStyle(QuietTheme.textSecondary)
                 } else {
-                    Button(model.agents.count > 1 ? "Remove from all agents" : "Remove", role: .destructive) {
+                    Button(model.agents.count > 1 ? "Remove from all bots" : "Remove", role: .destructive) {
                         confirmsRemove = true
                     }
                 }
@@ -214,7 +214,7 @@ private struct QuietServerPage: View {
                 }
             }
         } message: {
-            Text("Your agents lose its tools. Its keys stay on your Hermes.")
+            Text("Your bots lose its tools. Its keys stay on your Hermes.")
         }
         .alert("Didn't work for everyone", isPresented: Binding(
             get: { failure != nil }, set: { if !$0 { failure = nil } }
@@ -291,7 +291,7 @@ private struct QuietServerKeysSheet: View {
                             .autocorrectionDisabled()
                     }
                 } footer: {
-                    Text("Each agent keeps its own keys on your Hermes. Leave one empty if it is already there.")
+                    Text("Each bot keeps its own keys on your Hermes. Leave one empty if it is already there.")
                 }
             }
             .scrollContentBackground(.hidden)
@@ -342,7 +342,7 @@ private struct QuietAddServerSheet: View {
             Form {
                 if model.agents.count > 1 {
                     Section("For") {
-                        Toggle("All agents", isOn: Binding(
+                        Toggle("All bots", isOn: Binding(
                             get: { chosen.count == model.agents.count },
                             set: { chosen = $0 ? Set(model.agents.map(\.id)) : [] }
                         ))

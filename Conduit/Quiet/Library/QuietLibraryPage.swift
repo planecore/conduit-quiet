@@ -93,7 +93,7 @@ struct QuietLibraryPage: View {
                     ContentUnavailableView {
                         Label("No Artifacts site yet", systemImage: "globe")
                     } description: {
-                        Text("With the Artifacts plugin your agent publishes pages and small apps on a site of yours, and they show up here.")
+                        Text("With the Artifacts plugin your bot publishes pages and small apps on a site of yours, and they show up here.")
                     } actions: {
                         QuietArtifactsSetup(showChat: showChat)
                         Button("Add address", action: addSite)

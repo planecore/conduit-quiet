@@ -332,7 +332,7 @@ struct QuietGoalsWidget: Widget {
             QuietGoalsView(goals: entry.data?.goals ?? []).containerBackground(.background, for: .widget)
         }
         .configurationDisplayName("Goals")
-        .description("What your agent keeps at, and how it's going.")
+        .description("What your bot keeps at, and how it's going.")
         .supportedFamilies([.systemMedium, .systemLarge])
     }
 }
@@ -394,7 +394,7 @@ private struct QuietGoalMark: View {
 // MARK: One agent
 
 struct QuietAgentChoice: AppEntity {
-    static let typeDisplayRepresentation = TypeDisplayRepresentation(name: "Agent")
+    static let typeDisplayRepresentation = TypeDisplayRepresentation(name: "Bot")
     static let defaultQuery = QuietAgentQuery()
     let id: String
     let name: String
@@ -410,9 +410,9 @@ struct QuietAgentQuery: EntityQuery {
 }
 
 struct QuietAgentConfiguration: WidgetConfigurationIntent {
-    static let title: LocalizedStringResource = "Agent"
+    static let title: LocalizedStringResource = "Bot"
     static let description = IntentDescription("Whose face the widget shows.")
-    @Parameter(title: "Agent") var agent: QuietAgentChoice?
+    @Parameter(title: "Bot") var agent: QuietAgentChoice?
 }
 
 struct QuietAgentEntry: TimelineEntry {
@@ -456,8 +456,8 @@ struct QuietAgentWidget: Widget {
             .accessibilityElement(children: .combine)
             .containerBackground(.background, for: .widget)
         }
-        .configurationDisplayName("Agent")
-        .description("One agent, a tap from its chat.")
+        .configurationDisplayName("Bot")
+        .description("One bot, a tap from its chat.")
         .supportedFamilies([.systemSmall])
     }
 }

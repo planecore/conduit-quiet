@@ -119,8 +119,8 @@ struct QuietBrowserPage: View {
             Button("Cancel", role: .cancel) {}
             Button("Install") { install() }
         } message: {
-            Text(QuietMac.isMac ? "This installs a small Hermes plugin on your host. It gives your agent's browser pages the size of this window."
-                : "This installs a small Hermes plugin on your host. It gives your agent's browser pages the size of your screen, and opens the keyboard when you tap a text field.")
+            Text(QuietMac.isMac ? "This installs a small Hermes plugin on your host. It gives your bot's browser pages the size of this window."
+                : "This installs a small Hermes plugin on your host. It gives your bot's browser pages the size of your screen, and opens the keyboard when you tap a text field.")
         }
         .alert("Couldn't install it", isPresented: Binding(get: { installError != nil }, set: { if !$0 { installError = nil } })) {
             Button("OK", role: .cancel) {}
@@ -161,7 +161,7 @@ struct QuietBrowserPage: View {
             ContentUnavailableView {
                 Label("The browser is closed", systemImage: "globe")
             } description: {
-                Text("It opens when your agent needs it.")
+                Text("It opens when your bot needs it.")
             } actions: {
                 Button("Try again") { viewer.open() }
             }

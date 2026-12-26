@@ -104,8 +104,8 @@ struct QuietConnectionsForm: View {
             Button("Cancel", role: .cancel) {}
         } message: { _ in
             Text(QuietMac.isMac
-                ? "Your agent can't use it anymore. Deleting also removes what this Mac already sent."
-                : "Your agent can't use it anymore. Deleting also removes what this iPhone already sent.")
+                ? "Your bot can't use it anymore. Deleting also removes what this Mac already sent."
+                : "Your bot can't use it anymore. Deleting also removes what this iPhone already sent.")
         }
     }
 
@@ -120,10 +120,10 @@ struct QuietConnectionsForm: View {
             more("MCP servers", .servers)
             more("Skills, tools and plugins", .skills)
         } header: {
-            Text("Your agents")
+            Text("Your bots")
         } footer: {
             if appState.quietTeam.count > 1 {
-                Text("MCP servers are for all your agents or the ones you choose. The rest is \(appState.quietAgentName)'s own.")
+                Text("MCP servers are for all your bots or the ones you choose. The rest is \(appState.quietAgentName)'s own.")
             }
         }
     }
@@ -151,7 +151,7 @@ struct QuietConnectionsForm: View {
             if !isServed(AppState.phoneSyncCapability) {
                 Text(verbatim: missing)
             } else {
-                Text("Goes only to your Hermes. Your agent asks before it changes anything, unless you choose otherwise.")
+                Text("Goes only to your Hermes. Your bot asks before it changes anything, unless you choose otherwise.")
             }
         }
     }
@@ -274,10 +274,10 @@ struct QuietConnectionsForm: View {
                     }
                 }
             } header: {
-                Text("Agent's browser")
+                Text("Bot's browser")
             } footer: {
                 if browserAddress.isEmpty {
-                    Text("Add the address of Camofox's viewer to watch your agent browse and take over.")
+                    Text("Add the address of Camofox's viewer to watch your bot browse and take over.")
                 } else if QuietBrowserAddress.url(browserAddress) == nil {
                     Text("Needs an address that starts with https.")
                 } else {
