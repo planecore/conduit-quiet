@@ -38,7 +38,7 @@ List them again after a merge:
 | `Conduit/Views/ChatActivityRows.swift` | The "Worked for" line without a card; three dots while working; row spacing; the browser card under a turn's steps; open steps without a card; the number of tools; a message in between counts as work |
 | `Conduit/Views/TranscriptLayout.swift` | Row spacing read when used rather than once; a finished reply starts at the height it had while streaming |
 | `Conduit/Views/TranscriptView.swift`, `TranscriptModel.swift` | A row answers questions about its alignment without being laid out again; a streamed reply and the message it becomes change places in one pass; a Mac's chat takes a new width at once (`QuietMacWidth`) |
-| `Conduit/Services/TranscriptScroller.swift` | Keeps the reader's place when the rows they are on fold, or come back under another id |
+| `Conduit/Services/TranscriptScroller.swift` | Keeps the reader's place when the rows they are on fold, or come back under another id; the last message stays over the keyboard as it opens |
 | `Conduit/Views/SheetAboveAll.swift`, `Conduit/Views/Components/PictureCopy.swift` | Menus in the text's color (`QuietMenuItems`), as the note's menu in `ChatView.swift` |
 | `Conduit/Views/Components/ComposerBar.swift` | One glass row: attach, field, and mic, Send or Stop; the mic records while held and dictates on a tap; a message being edited shows above the field (`QuietEditingBar`); the field stays under the recording bar, so the keyboard does too |
 | `Conduit/Views/Components/ComposerVoiceMessageButton.swift`, `VoiceMessageBar.swift` | Only holding it records, from the touch on; plain, with white on the accent |

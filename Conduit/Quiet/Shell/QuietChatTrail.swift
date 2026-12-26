@@ -84,6 +84,11 @@ final class QuietChatTrail: ObservableObject {
         if returning != nil { returning = nil }
     }
 
+    #if DEBUG
+    /// As if a work's chat had just been opened over the sample.
+    func stepIntoSample() { stops.append(Stop(sessionID: nil, picture: picture())) }
+    #endif
+
     private func picture() -> UIImage? {
         guard let page, page.window != nil, let root = page.quietPageView else { return nil }
         let frame = page.convert(page.bounds, to: root)

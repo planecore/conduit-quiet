@@ -24,6 +24,8 @@ extension QuietUITestFixture {
     /// `-QUIET_UI_TEST_SETTINGS general`: the Mac app opens Settings there.
     static var settingsPage: String? { isEnabled ? UserDefaults.standard.string(forKey: "QUIET_UI_TEST_SETTINGS") : nil }
 
+    /// `-QUIET_UI_TEST_NESTED`: a work's chat opens by itself, over the main one.
+    static var opensWork: Bool { isEnabled && has("-QUIET_UI_TEST_NESTED") }
     /// `-QUIET_UI_TEST_PANELS`: the Mac's sidebar and the bot's panel open and close by themselves.
     static var movesPanels: Bool { isEnabled && has("-QUIET_UI_TEST_PANELS") }
 

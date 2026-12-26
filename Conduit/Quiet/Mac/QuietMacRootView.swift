@@ -64,6 +64,7 @@ struct QuietMacRootView: View {
                     .navigationBarTitleDisplayMode(.inline)
                     .quietMacControls()
                     .toolbar { toolbar }
+                    .background { QuietMacBack(action: canGoBack ? goBack : nil).accessibilityHidden(true) }
                     // Words scroll under it, and would show between its own.
                     .toolbarBackground(QuietTheme.background, for: .navigationBar)
                     .toolbarBackgroundVisibility(.visible, for: .navigationBar)
@@ -93,6 +94,12 @@ struct QuietMacRootView: View {
             landOnMainChat()
         }
         #if DEBUG
+        .task {
+            guard QuietUITestFixture.opensWork, (try? await Task.sleep(for: .seconds(3))) != nil else { return }
+            trail.stepIntoSample()
+            try? await Task.sleep(for: .seconds(6))
+            goBack()
+        }
         .task {
             guard QuietUITestFixture.movesPanels else { return }
             let sidebar = { withAnimation { columns = columns == .detailOnly ? .all : .detailOnly } }
@@ -229,11 +236,6 @@ struct QuietMacRootView: View {
     /// Untinted: a Mac fills a tinted toolbar button with its color.
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
-        if canGoBack {
-            ToolbarItem(placement: .topBarLeading) {
-                Button("Back", systemImage: "chevron.backward", action: goBack).help("Back").tint(nil)
-            }
-        }
         ToolbarItemGroup(placement: .topBarTrailing) {
             Group {
                 switch destination {
@@ -268,8 +270,9 @@ struct QuietMacRootView: View {
                 else { ToolbarItem(placement: .topBarTrailing) { call } }
             }
         }
-        ToolbarItem(placement: .topBarTrailing) {
-            newChatButton.help("New Chat").tint(nil)
+        // A work's chat belongs to the one under it.
+        if !isInWork {
+            ToolbarItem(placement: .topBarTrailing) { newChatButton.help("New Chat").tint(nil) }
         }
         // The face is a button's shape already.
         if #available(iOS 26, *) {
@@ -348,7 +351,8 @@ struct QuietMacRootView: View {
         destination = next
     }
 
-    private var canGoBack: Bool { destination == .chat ? !trail.stops.isEmpty : returnsToChat }
+    private var isInWork: Bool { destination == .chat && !trail.stops.isEmpty }
+    private var canGoBack: Bool { isInWork || (destination != .chat && returnsToChat) }
 
     private func goBack() {
         if destination == .chat { trail.goBack(to: trail.stops.count - 1, in: appState) } else { open(.chat) }

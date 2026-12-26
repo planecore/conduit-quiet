@@ -360,6 +360,9 @@ These replace what the sections above say where they differ.
   the screen's rim. Scrolls, tables scrolled along, web pages, sliders, selections, recordings and pushed pages keep theirs.
 - **New chat** is in the chat's toolbar, after the call. Holding it offers the other bots. Holding the bot's picture
   switches. The bots there are ticked rows: a menu drops the title of a section that holds an inline picker.
+  A work's chat has no new chat button. On a Mac its Back is the page's own `backAction`: a Mac puts toolbar items after the title.
+- **The last message stays over the keyboard.** Upstream holds a reply at its start, also as the keyboard covers its end. In
+  Quiet, a chat whose end was on screen follows it up.
 - **A picked chat shows at once.** The shell reads the app's state three times a second, so a pick is shown until that
   state catches up, and the newest page of the first side chats is read ahead (`QuietReadAhead`).
 - **On a Mac** the sidebar has the phone's order, and the chat takes its new width in one step as a panel opens or closes.
