@@ -692,7 +692,14 @@ struct QuietRootView: View {
         hasLanded = true
         returnsToChat = false
         withAnimation(motion) { destination = next }
-        if drawer.isOut { setDrawer(open: false) }
+        guard drawer.isOut else { return }
+        guard next != .chat else { return setDrawer(open: false) }
+        // A page drawn for the first time in the slide itself starts where
+        // the slide ends. It takes its place on the card first.
+        Task {
+            try? await Task.sleep(for: .milliseconds(34))
+            setDrawer(open: false)
+        }
     }
 
     private func showChat() { open(.chat) }
