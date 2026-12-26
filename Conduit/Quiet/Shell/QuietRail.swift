@@ -1,33 +1,62 @@
 import SwiftUI
 
-/// The sidebar button's two lines, with a dot while something is unread.
-struct QuietSidebarGlyph: View {
-    let isUnread: Bool
-
+/// Something is unread behind the sidebar button: a dot on its rim. It lies
+/// over the glass, since iOS cuts what is inside to the glass's shape while
+/// it's pressed.
+struct QuietUnreadDot: View {
     var body: some View {
-        Image(systemName: "equal")
-            .font(.system(size: 24))
-            .overlay(alignment: .topTrailing) {
-                if isUnread {
-                    Circle()
-                        .fill(QuietTheme.accent)
-                        .frame(width: 8, height: 8)
-                        .offset(x: 10, y: -10)
-                }
-            }
+        Circle().fill(QuietTheme.accent).frame(width: 8, height: 8)
+    }
+
+    /// From the middle of a button this wide.
+    static func offset(diameter: CGFloat) -> CGSize {
+        CGSize(width: diameter * 0.4375, height: diameter * -0.29)
     }
 }
 
+/// The two lines that open the sidebar.
 struct QuietSidebarButton: View {
     let isUnread: Bool
+    /// The button's own glass, with the dot over it. Nil where the toolbar
+    /// draws the button.
+    let diameter: CGFloat?
     /// Asked here, so only the button draws again.
     let isShown: () -> Bool
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) { QuietSidebarGlyph(isUnread: isUnread) }
-            .accessibilityLabel(isShown() ? Text("Hide sidebar") : Text("Show sidebar"))
-            .accessibilityValue(isUnread ? Text("Unread messages") : Text(verbatim: ""))
+        Button(action: action) {
+            let lines = Image(systemName: "equal").font(.system(size: 24))
+            if let diameter {
+                lines
+                    .foregroundStyle(QuietTheme.textPrimary)
+                    .frame(width: diameter, height: diameter)
+                    .contentShape(Circle())
+                    .quietGlass(in: Circle())
+                    .overlay {
+                        if isUnread { QuietUnreadDot().offset(QuietUnreadDot.offset(diameter: diameter)) }
+                    }
+            } else {
+                lines
+            }
+        }
+        .modifier(QuietOwnGlassPress(isOn: diameter != nil))
+        .accessibilityLabel(isShown() ? Text("Hide sidebar") : Text("Show sidebar"))
+        .accessibilityValue(isUnread ? Text("Unread messages") : Text(verbatim: ""))
+    }
+}
+
+/// A button that is its own glass: the glass answers the press, so the button
+/// doesn't fade as well.
+private struct QuietOwnGlassPress: ViewModifier {
+    let isOn: Bool
+
+    private struct Style: ButtonStyle {
+        func makeBody(configuration: Configuration) -> some View { configuration.label }
+    }
+
+    func body(content: Content) -> some View {
+        if isOn { content.buttonStyle(Style()) } else { content }
     }
 }
 

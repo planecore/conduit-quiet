@@ -48,6 +48,9 @@ struct QuietLayout: Equatable {
         !isDuo && !usesTabBar ? QuietTheme.controlDiameter + Self.railMargin : 0
     }
 
+    /// The toolbar's buttons stand beside the clock.
+    var isInStrip: Bool { isDuo && !isUpright }
+
     /// iOS stands the tab bar in the strip: the pages move for the drawer,
     /// and the tab view under them stays (see QuietDrawerStack).
     var pagesSlide: Bool { isDuo && !isUpright && !isOpen }

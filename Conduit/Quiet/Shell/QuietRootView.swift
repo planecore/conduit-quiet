@@ -30,6 +30,8 @@ struct QuietRootView: View {
     @State private var spaces = QuietSpaces()
     @State private var widgets = QuietWidgetFeeding()
     @State private var showsAllGoals = false
+    /// The middle of the sidebar button in the Duo's strip.
+    @State private var stripButton: CGPoint?
     @SceneStorage("quiet.sidebarIsHidden") private var sidebarIsHidden = false
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -90,6 +92,7 @@ struct QuietRootView: View {
                 }
             }
             .tint(QuietTheme.textPrimary)
+            .overlay { stripDot(layout) }
             .overlay(alignment: .topTrailing) {
                 if !layout.isDuo, !layout.usesTabBar {
                     railButtons(layout)
@@ -244,8 +247,7 @@ struct QuietRootView: View {
             content: content().overlay(alignment: .topLeading) {
                 // Its toolbar can't slide: this one leaves with the page.
                 if layout.isUpright, drawer.isOut {
-                    QuietRailCircle { sidebarButton(layout) }
-                        .buttonStyle(.plain)
+                    sidebarButton(layout)
                         .padding(.leading, 20)
                         .offset(y: QuietAvatarHeader.uprightLift - 2)
                 }
@@ -414,7 +416,7 @@ struct QuietRootView: View {
 
     @ToolbarContentBuilder
     private func tabButtons(_ tab: QuietTab, layout: QuietLayout) -> some ToolbarContent {
-        ToolbarItem(placement: .topBarLeading) { sidebarButton(layout) }
+        sidebarItem(layout, placement: .topBarLeading)
         if tab == .chat {
             ToolbarItem(placement: .topBarTrailing) { V2VoiceButton(context: .conversation, style: .toolbar) }
             ToolbarItem(placement: .topBarTrailing) { newChatButton }
@@ -567,7 +569,7 @@ struct QuietRootView: View {
     @ToolbarContentBuilder
     private func stripButtons(_ layout: QuietLayout) -> some ToolbarContent {
         if layout.isDuo, !(layout.isUpright && drawer.isOut) {
-            ToolbarItem(placement: layout.isUpright ? .topBarLeading : .topBarTrailing) { sidebarButton(layout) }
+            sidebarItem(layout, placement: layout.isUpright ? .topBarLeading : .topBarTrailing)
             if #available(iOS 26, *) { ToolbarSpacer(.fixed, placement: .topBarTrailing) }
             if destination == .chat {
                 if layout.isOpen, !trail.stops.isEmpty {
@@ -597,7 +599,7 @@ struct QuietRootView: View {
 
     private func railButtons(_ layout: QuietLayout) -> some View {
         VStack(spacing: QuietTheme.controlGap) {
-            QuietRailCircle { sidebarButton(layout) }
+            sidebarButton(layout)
             if destination == .chat {
                 if layout.isOpen, !trail.stops.isEmpty { QuietRailCircle { backButton } }
                 QuietRailCircle { V2VoiceButton(context: .conversation, style: .capsule) }
@@ -615,9 +617,49 @@ struct QuietRootView: View {
         QuietNewChatButton(agents: model.sidebar.agents, compose: compose).labelStyle(.iconOnly)
     }
 
-    private func sidebarButton(_ layout: QuietLayout) -> some View {
+    /// The Duo's strip only takes buttons with the system's glass, so the dot
+    /// is laid over that one (`stripDot`). Elsewhere the button has its own.
+    @ToolbarContentBuilder
+    private func sidebarItem(_ layout: QuietLayout, placement: ToolbarItemPlacement) -> some ToolbarContent {
+        let diameter = layout.isDuo ? QuietTheme.controlDiameter : 44
+        if layout.isInStrip {
+            ToolbarItem(placement: placement) {
+                sidebarButton(layout, diameter: nil)
+                    .onGeometryChange(for: CGPoint.self) {
+                        let frame = $0.frame(in: .global)
+                        return CGPoint(x: frame.midX, y: frame.midY)
+                    } action: { stripButton = $0 }
+                    .onDisappear { stripButton = nil }
+            }
+        } else if #available(iOS 26, *) {
+            ToolbarItem(placement: placement) { sidebarButton(layout, diameter: diameter) }
+                .sharedBackgroundVisibility(.hidden)
+        } else {
+            ToolbarItem(placement: placement) { sidebarButton(layout, diameter: diameter) }
+        }
+    }
+
+    @ViewBuilder
+    private func stripDot(_ layout: QuietLayout) -> some View {
+        let isUnderPushedChat = destination == .chat && !layout.isOpen && !trail.stops.isEmpty
+        if layout.isInStrip, model.sidebar.hasUnread, !isUnderPushedChat, let stripButton {
+            GeometryReader { page in
+                let origin = page.frame(in: .global).origin
+                let rim = QuietUnreadDot.offset(diameter: QuietTheme.controlDiameter)
+                QuietUnreadDot()
+                    .position(x: stripButton.x - origin.x + rim.width, y: stripButton.y - origin.y + rim.height)
+            }
+            .ignoresSafeArea()
+            .environment(\.layoutDirection, .leftToRight)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
+    }
+
+    private func sidebarButton(_ layout: QuietLayout, diameter: CGFloat? = QuietTheme.controlDiameter) -> some View {
         QuietSidebarButton(
             isUnread: model.sidebar.hasUnread,
+            diameter: diameter,
             isShown: { layout.isOpen ? !sidebarIsHidden : drawer.isOpen }
         ) {
             if layout.isOpen {

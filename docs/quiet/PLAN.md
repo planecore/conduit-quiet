@@ -361,6 +361,9 @@ These replace what the sections above say where they differ.
 - **New chat** is in the chat's toolbar, after the call. Holding it offers the other bots. Holding the bot's picture
   switches. The bots there are ticked rows: a menu drops the title of a section that holds an inline picker.
   A work's chat has no new chat button. On a Mac its Back is the page's own `backAction`: a Mac puts toolbar items after the title.
+- **The unread dot** is laid over the sidebar button, on its rim. Inside a toolbar's glass iOS cuts it while the button is
+  pressed, and the system's own badge is larger and always red. The button has its own glass, except in the Duo's strip,
+  which only takes the system's: there the page draws the dot over it.
 - **The last message stays over the keyboard.** Upstream holds a reply at its start, also as the keyboard covers its end. In
   Quiet, a chat whose end was on screen follows it up.
 - **A picked chat shows at once.** The shell reads the app's state three times a second, so a pick is shown until that
