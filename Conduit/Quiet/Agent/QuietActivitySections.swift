@@ -85,6 +85,8 @@ struct QuietActivitySections: View {
                     Spacer(minLength: 0)
                     Text(jobs.count, format: .number).foregroundStyle(QuietTheme.textSecondary)
                 }
+                // The Mac's arrow stands right against it.
+                .padding(.leading, QuietMac.isMac ? 8 : 0)
                 .accessibilityElement(children: .combine)
             }
             .tint(QuietTheme.textSecondary)
@@ -113,7 +115,7 @@ struct QuietActivitySections: View {
     private func rowLabel(title: String, detail: String?, opens: Bool) -> some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: title).font(.body)
+                Text(verbatim: title).font(QuietMac.isMac ? .headline : .body)
                 if let detail, !detail.isEmpty {
                     Text(verbatim: detail)
                         .font(.subheadline)
@@ -129,6 +131,7 @@ struct QuietActivitySections: View {
                     .accessibilityHidden(true)
             }
         }
+        .padding(.vertical, QuietMac.isMac ? 6 : 0)
         .contentShape(Rectangle())
     }
 }

@@ -21,6 +21,11 @@ enum QuietTheme {
     static let warmCard = Color("Quiet/warmCard")
     /// Behind an app that has no picture yet; each app keeps its own.
     static let covers = ["Clay", "Sun", "Leaf", "Sea", "Sky", "Plum"].map { Color("Quiet/cover\($0)") }
+    /// The same one each time for the same words.
+    static func cover(for key: String) -> Color {
+        let sum = key.unicodeScalars.reduce(UInt32(5381)) { $0 &* 33 &+ $1.value }
+        return covers[Int(sum % UInt32(covers.count))]
+    }
 
     /// The accent handed to upstream's views, whatever Settings holds. The
     /// saved choice is never written, so the full UI keeps it.

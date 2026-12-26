@@ -231,10 +231,22 @@ struct QuietMacRootView: View {
         ToolbarItem(placement: .topBarTrailing) {
             Button("New Chat", systemImage: "square.and.pencil") { compose(nil) }.help("New Chat").tint(nil)
         }
-        ToolbarItem(placement: .topBarTrailing) {
-            Button("Bot", systemImage: "sidebar.trailing") { showsAgent.toggle() }
-                .help("Show or hide the bot").tint(nil)
+        // The face is a button's shape already.
+        if #available(iOS 26, *) {
+            ToolbarItem(placement: .topBarTrailing) { faceButton }.sharedBackgroundVisibility(.hidden)
+        } else {
+            ToolbarItem(placement: .topBarTrailing) { faceButton }
         }
+    }
+
+    /// Whose page it opens, rather than a panel's outline.
+    private var faceButton: some View {
+        Button { showsAgent.toggle() } label: {
+            QuietAgentPicture(identity: appState.quietAgentIdentity, diameter: 34)
+        }
+        .buttonStyle(.plain)
+        .help(showsAgent ? "Hide \(model.sidebar.agentName)" : "Show \(model.sidebar.agentName)")
+        .accessibilityLabel(Text(verbatim: model.sidebar.agentName))
     }
 
     private var call: some View { V2VoiceButton(context: .conversation, style: .toolbar).tint(nil) }
@@ -343,6 +355,7 @@ struct QuietMacRootView: View {
         appState.openQuietMainChat()
         #if DEBUG
         if let place = QuietUITestFixture.place { destination = place }
+        if QuietUITestFixture.walksAgentPages { showsAgent = true }
         if QuietUITestFixture.settingsPage != nil { QuietMacWindow.settings.open(with: openWindow) }
         #endif
     }

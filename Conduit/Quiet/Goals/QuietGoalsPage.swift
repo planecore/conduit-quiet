@@ -198,18 +198,34 @@ struct QuietGoalsPage: View {
                 .accessibilityAddTraits(.isHeader)
         }
         .quietRow(top: 12)
-        ForEach(QuietGoalTopic.allCases) { topic in
-            Button { start(topic) } label: {
-                HStack(spacing: 14) {
-                    Text(verbatim: topic.emoji).font(.title2).accessibilityHidden(true)
-                    Text(verbatim: topic.title).font(.body)
-                    Spacer(minLength: 0)
+        if QuietMac.isMac {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 130), spacing: 12)], spacing: 12) {
+                ForEach(QuietGoalTopic.allCases) { topic in
+                    Button { start(topic) } label: {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text(verbatim: topic.emoji).font(.system(size: 28)).accessibilityHidden(true)
+                            Text(verbatim: topic.title).font(.headline)
+                        }
+                        .quietMacCard(topic.cover.opacity(0.75))
+                    }
+                    .buttonStyle(.plain)
                 }
-                .frame(minHeight: 48)
-                .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
-            .quietRow()
+            .quietRow(top: 4, bottom: 20)
+        } else {
+            ForEach(QuietGoalTopic.allCases) { topic in
+                Button { start(topic) } label: {
+                    HStack(spacing: 14) {
+                        Text(verbatim: topic.emoji).font(.title2).accessibilityHidden(true)
+                        Text(verbatim: topic.title).font(.body)
+                        Spacer(minLength: 0)
+                    }
+                    .frame(minHeight: 48)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .quietRow()
+            }
         }
     }
 

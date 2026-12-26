@@ -70,7 +70,9 @@ struct QuietLeadingEmoji: View {
 
     var body: some View {
         Group {
-            if let emoji {
+            if QuietMac.isMac {
+                QuietEmojiTile(emoji: emoji, symbol: symbol)
+            } else if let emoji {
                 Text(verbatim: emoji).font(.system(size: size))
             } else {
                 Image(systemName: symbol)
@@ -81,6 +83,37 @@ struct QuietLeadingEmoji: View {
         }
         .frame(width: width)
         .accessibilityHidden(true)
+    }
+}
+
+/// An emoji on a colored tile of its own, as a Mac's icons are.
+struct QuietEmojiTile: View {
+    let emoji: String?
+    let symbol: String
+
+    var body: some View {
+        Group {
+            if let emoji {
+                Text(verbatim: emoji).font(.system(size: 21))
+            } else {
+                Image(systemName: symbol)
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundStyle(QuietTheme.textSecondary)
+            }
+        }
+        .frame(width: 38, height: 38)
+        .background(QuietTheme.cover(for: emoji ?? symbol), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+        .accessibilityHidden(true)
+    }
+}
+
+extension View {
+    /// A Mac page's items are cards; the iPhone's lie flat under a hairline.
+    func quietMacCard(_ fill: Color = QuietTheme.agentBubble.opacity(0.55)) -> some View {
+        padding(16)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background(fill, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 }
 

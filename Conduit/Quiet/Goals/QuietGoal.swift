@@ -1,4 +1,4 @@
-import Foundation
+import SwiftUI
 
 /// Something the agent keeps at for the person: a longer piece of work, a goal
 /// given to a chat, or a scheduled job the person counts as one.
@@ -145,6 +145,18 @@ enum QuietGoalTopic: String, CaseIterable, Identifiable {
         case .home: "🏠"
         case .work: "💼"
         case .travel: "🧭"
+        }
+    }
+
+    /// Behind its tile on a Mac.
+    var cover: Color {
+        switch self {
+        case .health: Color("Quiet/coverLeaf")
+        case .money: Color("Quiet/coverSun")
+        case .learning: Color("Quiet/coverSky")
+        case .home: Color("Quiet/coverClay")
+        case .work: Color("Quiet/coverSea")
+        case .travel: Color("Quiet/coverPlum")
         }
     }
 

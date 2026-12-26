@@ -37,17 +37,24 @@ struct QuietIdeasPage: View {
             if sections.isEmpty { empty.quietRow(top: 8) }
             ForEach(sections) { section in
                 VStack(alignment: .leading, spacing: 0) {
-                    QuietHairline()
+                    if !QuietMac.isMac { QuietHairline() }
                     Text(verbatim: section.title)
                         .font(.title2.bold())
                         .quietNaturalSide(of: section.title)
-                        .padding(.top, 20)
-                        .padding(.bottom, 4)
+                        .padding(.top, QuietMac.isMac ? 8 : 20)
+                        .padding(.bottom, QuietMac.isMac ? 10 : 4)
                         .accessibilityAddTraits(.isHeader)
                 }
                 .quietRow()
-                ForEach(section.ideas) { idea in
-                    row(idea, isLast: idea == section.ideas.last).quietRow()
+                if QuietMac.isMac {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 240), spacing: 12)], spacing: 12) {
+                        ForEach(section.ideas) { card($0) }
+                    }
+                    .quietRow(bottom: 16)
+                } else {
+                    ForEach(section.ideas) { idea in
+                        row(idea, isLast: idea == section.ideas.last).quietRow()
+                    }
                 }
             }
         }
@@ -101,33 +108,53 @@ struct QuietIdeasPage: View {
 
     private func row(_ idea: QuietIdea, isLast: Bool) -> some View {
         VStack(spacing: 0) {
-            Button { opened = idea } label: {
-                QuietItemLayout(emoji: idea.emoji, symbol: "calendar.badge.plus") {
-                    Text(verbatim: idea.title).font(.headline).quietNaturalSide(of: idea.title)
-                    if !idea.body.isEmpty {
-                        Text(verbatim: idea.body)
-                            .font(.body)
-                            .foregroundStyle(QuietTheme.textSecondary)
-                            .lineLimit(4)
-                            .quietNaturalSide(of: idea.body)
-                    }
-                    if let agent = agentName(idea) {
-                        Text(verbatim: agent)
-                            .font(.footnote)
-                            .foregroundStyle(QuietTheme.textSecondary)
-                            .quietNaturalSide(of: idea.title)
-                    }
-                }
-                .padding(.vertical, 16)
-                .contentShape(Rectangle())
+            button(idea) {
+                QuietItemLayout(emoji: idea.emoji, symbol: Self.symbol) { words(idea) }
+                    .padding(.vertical, 16)
+                    .contentShape(Rectangle())
             }
+            if !isLast { QuietHairline() }
+        }
+    }
+
+    /// A Mac's window has room for a few beside each other.
+    private func card(_ idea: QuietIdea) -> some View {
+        button(idea) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(verbatim: idea.emoji ?? "💡").font(.system(size: 30)).padding(.bottom, 4).accessibilityHidden(true)
+                words(idea)
+            }
+            .quietMacCard(QuietTheme.cover(for: idea.emoji ?? Self.symbol).opacity(0.75))
+        }
+    }
+
+    private static let symbol = "calendar.badge.plus"
+
+    private func button(_ idea: QuietIdea, @ViewBuilder label: () -> some View) -> some View {
+        Button { opened = idea } label: { label() }
             .buttonStyle(.plain)
             .contextMenu {
                 ForEach(QuietIdeaChoice.offered(for: idea)) { choice in
                     Button { choose(choice, idea) } label: { Label(choice.title, systemImage: choice.symbol) }
                 }
             }
-            if !isLast { QuietHairline() }
+    }
+
+    @ViewBuilder
+    private func words(_ idea: QuietIdea) -> some View {
+        Text(verbatim: idea.title).font(.headline).quietNaturalSide(of: idea.title)
+        if !idea.body.isEmpty {
+            Text(verbatim: idea.body)
+                .font(.body)
+                .foregroundStyle(QuietTheme.textSecondary)
+                .lineLimit(4)
+                .quietNaturalSide(of: idea.body)
+        }
+        if let agent = agentName(idea) {
+            Text(verbatim: agent)
+                .font(.footnote)
+                .foregroundStyle(QuietTheme.textSecondary)
+                .quietNaturalSide(of: idea.title)
         }
     }
 

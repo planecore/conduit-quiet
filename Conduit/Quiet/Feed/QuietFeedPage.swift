@@ -31,17 +31,21 @@ struct QuietFeedPage: View {
                 empty.quietRow(top: 24)
             }
             ForEach(items) { item in
-                VStack(spacing: 0) {
-                    QuietHairline()
-                    QuietFeedRow(
-                        item: item,
-                        isLiked: model.isLiked(item),
-                        like: { model.toggleLike(item, in: appState) },
-                        discuss: { discuss(item) }
-                    )
-                    .padding(.vertical, 18)
+                let row = QuietFeedRow(
+                    item: item,
+                    isLiked: model.isLiked(item),
+                    like: { model.toggleLike(item, in: appState) },
+                    discuss: { discuss(item) }
+                )
+                if QuietMac.isMac {
+                    row.quietMacCard().quietRow(bottom: 12)
+                } else {
+                    VStack(spacing: 0) {
+                        QuietHairline()
+                        row.padding(.vertical, 18)
+                    }
+                    .quietRow()
                 }
-                .quietRow()
             }
         }
         .refreshable { await model.load(appState) }

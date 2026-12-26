@@ -203,10 +203,7 @@ private struct QuietAppCover: View {
     }
 
     /// The same app has the same color at every launch.
-    static func tint(_ app: QuietSiteApp) -> Color {
-        let sum = app.name.unicodeScalars.reduce(UInt32(5381)) { $0 &* 33 &+ $1.value }
-        return QuietTheme.covers[Int(sum % UInt32(QuietTheme.covers.count))]
-    }
+    static func tint(_ app: QuietSiteApp) -> Color { QuietTheme.cover(for: app.name) }
 }
 
 /// A space beside its name in the sidebar: its emoji, the page's own icon,
