@@ -59,6 +59,7 @@ struct ComposerBar: View {
     /// agents, voice and a takeover (stage 3).
     private var writesToChatOnScreen: Bool { chat === appState }
     @Environment(\.quietComposerFoot) private var quietComposerFoot // QUIET
+    @ObservedObject private var quietEditing = QuietMessageEditing.shared // QUIET
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -796,6 +797,14 @@ struct ComposerBar: View {
             applyFocusRequest(chat.composerFocusRequest)
             focusOnOpen()
         }
+        // QUIET
+        .onReceive(quietEditing.$request) { message in
+            guard let message, writesToChatOnScreen else { return }
+            Task { @MainActor in
+                quietEditing.request = nil
+                beginQuietEdit(message)
+            }
+        }
         .onReceive(ComposerPaste.requests) { target in
             // ⌘V in the open chat's transcript is that chat's composer's.
             guard writesToChatOnScreen else { return }
@@ -1000,6 +1009,8 @@ struct ComposerBar: View {
                 DictationCorrectionOfferNotice(offer: $correctionOffer)
             }
 
+            if let quietEdit { QuietEditingBar(edit: quietEdit, cancel: endQuietEdit) } // QUIET
+
             if let replyReference {
                 quoteChips(replyReference)
                     .padding(.horizontal, 10)
@@ -1176,6 +1187,54 @@ struct ComposerBar: View {
         .padding(.trailing, restingHasTrailingControl ? 4 : (showsVoiceMessage ? 0 : 6))
         .padding(.vertical, rests && !showsVoiceMessage ? 6 : 0)
         .padding(.top, rests || showsVoiceMessage ? 0 : 6)
+    }
+
+    // QUIET: the message being changed in the chat this composer writes to
+    private var quietEdit: QuietMessageEditing.Edit? {
+        guard writesToChatOnScreen, let edit = quietEditing.edit, let loadedDraftKey,
+              edit.key == loadedDraftKey || chat.composerDraftKeysAreSameChat(edit.key, loadedDraftKey) else { return nil }
+        return edit
+    }
+
+    // QUIET: its words go in the field, and what was there waits
+    private func beginQuietEdit(_ message: ChatMessage) {
+        guard writesToChatOnScreen, let loadedDraftKey, quietEdit?.isSending != true else { return }
+        dictation.yieldToTyping()
+        quietEditing.begin(
+            message, key: loadedDraftKey,
+            keeping: ComposerDraft(text: text, attachments: attachments, replyReference: replyReference),
+            sameChat: quietEdit != nil
+        )
+        let quoted = ComposerReplyReference.restoring(message.content, authorName: appState.conversationAgentIdentity.name)
+        fillField(ComposerDraft(text: quoted?.message ?? message.content, attachments: [], replyReference: quoted?.reference))
+        Task { @MainActor in isFocused = true }
+    }
+
+    // QUIET
+    private func endQuietEdit() {
+        guard let kept = quietEditing.end() else { return }
+        dictation.yieldToTyping()
+        fillField(kept)
+        if kept.isEmpty { isFocused = false }
+    }
+
+    // QUIET: what waited while a message was changed, in its chat again
+    private func returnQuietDraft(_ draft: ComposerDraft, to key: ComposerDraftKey, dashboardID: UUID?) {
+        guard let dashboardID else { return fillField(draft) }
+        appState.composerRestoreRequests.append(
+            ComposerRestoreRequest(dashboardID: dashboardID, key: key, draft: draft, focuses: true, pending: nil)
+        )
+    }
+
+    // QUIET
+    private func fillField(_ draft: ComposerDraft) {
+        withAnimation(reduceMotion ? nil : ConduitMotion.response) {
+            suppressNextTextChangeSuggestions = text != draft.text
+            replaceComposerText(draft.text, cursorAtEnd: true)
+            attachments = draft.attachments
+            replyReference = draft.replyReference
+        }
+        isShowingSlashSuggestions = false
     }
 
     private func publishQuoteMarks() {
@@ -2312,6 +2371,12 @@ struct ComposerBar: View {
             SendTrace.shared.note("Held: nothing to send")
             return
         }
+        // QUIET: a changed message takes the old one's place, so it can't wait or join a reply
+        let quietEdit = self.quietEdit
+        if let quietEdit, quietEdit.isSending || chat.composerWaitsForChat || chat.turnState.isRunning {
+            Haptics.warning()
+            return
+        }
         if chat.composerWaitsForChat {
             queueUntilChatIsReady(trimmed)
             return
@@ -2368,6 +2433,7 @@ struct ComposerBar: View {
         let submittedBaseline = ComposerDraft(text: text, attachments: attachments, replyReference: replyReference)
         let baselineAtCollapse = loadedDraftContent
         let collapseID = collapsedSubmission.begin()
+        if quietEdit != nil { quietEditing.setSending(true) } // QUIET
 
         switch submittedAction {
         case .send: Haptics.medium()
@@ -2379,6 +2445,16 @@ struct ComposerBar: View {
         Task {
             defer { collapsedSubmission.finish(collapseID) }
             let didSubmit = await SendTrace.$sending.withValue(tap) {
+                // QUIET: the old message goes back first
+                if let quietEdit {
+                    let outcome = await appState.quietResend(quietEdit.message, as: outboundText, attachments: submittedAttachments)
+                    if outcome == .nothingChanged {
+                        quietEditing.setSending(false)
+                    } else if let kept = quietEditing.end(), !kept.isEmpty {
+                        returnQuietDraft(kept, to: submittedRestoreKey, dashboardID: submittedDashboardID)
+                    }
+                    return outcome == .sent
+                }
                 let didSubmit = await SentBubbleDeparture.$isUnderWay.withValue(true) {
                     await chat.submitComposer(
                         text: outboundText,

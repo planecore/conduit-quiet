@@ -688,11 +688,12 @@ extension AppState {
     /// `hermes dashboard` has no `session.mutate`: there the client takes
     /// the turns back with Hermes' own `/undo N` (HermesClient.rewindSession).
     /// False when the gateway's listener has no `session.mutate`.
-    private func rewindLastTurns(
+    func rewindLastTurns( // QUIET: not private
         retry: Bool,
         argument: String,
         editing: ChatMessage? = nil,
         editingConfirmsLaterTurns: Bool = false,
+        replacement: QuietReplacement? = nil, // QUIET: sent in the edited message's place
         client: HermesClient,
         sessionID: String,
         context: ComposerSubmissionContext
@@ -871,6 +872,7 @@ extension AppState {
             return true
         }
         let text = receipt.text ?? target.text ?? ""
+        replacement?.outcome = .tookBack // QUIET
         // /undo never touches files: Hermes names the files the undone
         // turns changed and the /rollback that restores them. Read now,
         // before the chat opens again, so no wait comes between that and
@@ -885,7 +887,7 @@ extension AppState {
         }
         // Taken back on Hermes: Edit and resend's words go back now, into
         // their own chat's draft, whatever happens to the reopen below.
-        if editing != nil, !text.isEmpty {
+        if editing != nil, replacement == nil, !text.isEmpty { // QUIET: the new words are the composer's
             putRewoundTextBack(text, key: editDraftKey, dashboardID: editDashboardID, authorName: editAuthorName)
         }
         // A chat left while the rewind ran keeps an /undo's or /retry's
@@ -931,6 +933,18 @@ extension AppState {
                 context: current
             )
             if !text.isEmpty, editing == nil { giveWordsBack() }
+            return true
+        }
+        // QUIET: the new words go out at once
+        if let replacement {
+            guard composerIsEnabled else { return true }
+            let sent = await SentBubbleDeparture.$isUnderWay.withValue(false) {
+                await performComposerSubmission(
+                    text: replacement.text, attachments: replacement.attachments, submissionContext: current,
+                    onBusy: nil, busyMode: chatBusyInputMode, runsSlashCommands: false
+                )
+            }
+            if sent { replacement.outcome = .sent }
             return true
         }
         if editing != nil {

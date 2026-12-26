@@ -2646,6 +2646,34 @@ final class AppStateSessionCompressTests: XCTestCase {
         )
     }
 
+    // QUIET: an edit in the composer takes the message back only when sent.
+    func testAnEditSentInQuietTakesTheMessageBackAndSendsTheNewWords() async throws {
+        var rewinds: [Int] = []
+        let harness = rewindHarness(reopens: true) { target, _ in rewinds.append(target) }
+        let earlier = ChatMessage(id: "u1", role: .user, content: "first ask", timestamp: "", rowId: 11)
+        harness.appState.messages = [earlier, ChatMessage(id: "u2", role: .user, content: "latest ask", timestamp: "", rowId: 17)]
+
+        let outcome = await harness.appState.quietResend(earlier, as: "better ask", attachments: [])
+
+        XCTAssertEqual(rewinds, [11])
+        XCTAssertNotEqual(outcome, .nothingChanged)
+        XCTAssertTrue(harness.appState.composerRestoreRequests.isEmpty, "the old words don't come back over the new")
+        XCTAssertTrue(harness.appState.messages.contains { $0.role == .user && $0.content == "better ask" })
+    }
+
+    func testAnEditHermesRefusesInQuietLeavesTheChatWhole() async throws {
+        var rewinds: [Int] = []
+        let harness = rewindHarness { target, _ in rewinds.append(target) }
+        let unknown = ChatMessage(id: "u9", role: .user, content: "never saved", timestamp: "")
+        harness.appState.messages = [unknown]
+
+        let outcome = await harness.appState.quietResend(unknown, as: "new words", attachments: [])
+
+        XCTAssertEqual(outcome, .nothingChanged)
+        XCTAssertEqual(rewinds, [])
+        XCTAssertEqual(harness.appState.messages.first, unknown)
+    }
+
     func testEditAndResendRefusalNamesNoSlashCommand() {
         XCTAssertEqual(
             AppState.editFailureNote(error: RpcError(code: 4001, message: "unsupported_command", reason: "unsupported_command")),

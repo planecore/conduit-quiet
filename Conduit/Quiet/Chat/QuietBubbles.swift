@@ -366,8 +366,6 @@ struct QuietUserWords: View {
 struct QuietMessageMenu: ViewModifier {
     let message: ChatMessage
 
-    @State private var confirmsEdit = false
-
     @Environment(\.chatRowState) private var rowState
     @Environment(\.chatRowActions) private var rowActions
 
@@ -382,49 +380,33 @@ struct QuietMessageMenu: ViewModifier {
                 RoundedRectangle(cornerRadius: QuietTheme.bubbleRadius, style: .continuous)
             )
             .contextMenu {
-                if let appState = rowActions?.appState {
-                    if message.role != .user, rowState.canReact(to: message) {
-                        ControlGroup {
-                            ForEach(MessageReaction.tapbacks.prefix(4), id: \.self) { emoji in
-                                Button(emoji) { Task { await appState.react(to: message.id, with: emoji) } }
+                QuietMenuItems {
+                    if let appState = rowActions?.appState {
+                        if message.role != .user, rowState.canReact(to: message) {
+                            ControlGroup {
+                                ForEach(MessageReaction.tapbacks.prefix(4), id: \.self) { emoji in
+                                    Button(emoji) { Task { await appState.react(to: message.id, with: emoji) } }
+                                }
+                            }
+                            .controlGroupStyle(.palette)
+                        }
+                        Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = text }
+                        Button("Reply", systemImage: "arrowshape.turn.up.left") {
+                            if message.role == .user {
+                                appState.quoteOwnMessageIntoComposer(message)
+                            } else {
+                                appState.replyInComposer(to: message)
                             }
                         }
-                        .controlGroupStyle(.palette)
-                    }
-                    Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = text }
-                    Button("Reply", systemImage: "arrowshape.turn.up.left") {
-                        if message.role == .user {
-                            appState.quoteOwnMessageIntoComposer(message)
-                        } else {
-                            appState.replyInComposer(to: message)
+                        .disabled(!rowState.canQuoteIntoComposer)
+                        if message.role == .user, UserMessageMoreMenu(message: message).canEdit {
+                            Button("Edit", systemImage: "pencil") { QuietMessageEditing.shared.request = message }
+                                .disabled(rowState.isBusy || rowState.isOffline || !rowState.canQuoteIntoComposer)
                         }
+                        ShareLink(item: text)
                     }
-                    .disabled(!rowState.canQuoteIntoComposer)
-                    if message.role == .user, UserMessageMoreMenu(message: message).canEdit {
-                        Button("Edit", systemImage: "pencil") { edit(in: appState) }
-                            .disabled(rowState.isBusy || rowState.isOffline || !rowState.canQuoteIntoComposer)
-                    }
-                    ShareLink(item: text)
                 }
             }
-            .confirmationDialog("Go back to this message?", isPresented: $confirmsEdit, titleVisibility: .visible) {
-                Button("Go back and edit", role: .destructive) { rewind(confirmed: true) }
-            } message: {
-                Text("Everything after it leaves the chat, and its words return to the composer for you to change and send.")
-            }
-    }
-
-    /// Hermes takes the message back with all that follows it. Asked first
-    /// when that includes something else the person sent.
-    private func edit(in appState: AppState) {
-        let later = appState.messages.drop { $0.id != message.id }.dropFirst()
-        if later.contains(where: { $0.role == .user }) { confirmsEdit = true } else { rewind(confirmed: false) }
-    }
-
-    private func rewind(confirmed: Bool) {
-        guard let appState = rowActions?.appState else { return }
-        Haptics.medium()
-        Task { await appState.editAndResend(message, confirmedLaterTurns: confirmed) }
     }
 }
 
