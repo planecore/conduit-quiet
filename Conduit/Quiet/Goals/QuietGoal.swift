@@ -34,7 +34,7 @@ struct QuietGoal: Identifiable, Equatable {
     init(_ job: CronJob, now: Date = Date()) {
         id = "job|\(job.id)"
         origin = .job(job)
-        title = job.displayName
+        title = QuietBackgroundJob.placeRule(job) ?? job.displayName
         status = Self.status(of: job, now: now)
         isTicked = !job.isActive
         canTick = !job.isFinished
@@ -63,6 +63,10 @@ struct QuietGoal: Identifiable, Equatable {
             failed ? String(localized: "Last run, \($0), didn't work.") : String(localized: "Last checked \($0).")
         } ?? String(localized: "Hasn't run yet.")
         guard job.isActive else { return "\(String(localized: "Paused.")) \(before)" }
+        if QuietBackgroundJob.placeRule(job) != nil {
+            let waits = String(localized: "Runs when you arrive at or leave a place.")
+            return last == nil ? waits : "\(waits) \(before)"
+        }
         guard let next = when(job.nextRunAt), next.0 > now else { return before }
         return "\(before) \(String(localized: "Next: \(next.1)."))"
     }

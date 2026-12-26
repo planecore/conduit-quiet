@@ -284,7 +284,10 @@ struct QuietGoalActions: View {
                    systemImage: isBackground ? "checkmark.square" : "gearshape") {
                 appState.quietMove(job, toBackground: !isBackground)
             }
-            Button("Delete", systemImage: "trash", role: .destructive, action: delete).tint(.red)
+            // A place rule goes with its place: the agent, or Settings > Location, removes both.
+            if QuietBackgroundJob.placeRule(job) == nil {
+                Button("Delete", systemImage: "trash", role: .destructive, action: delete).tint(.red)
+            }
         case .work(let item):
             if !item.sessionID.isEmpty { Button("Open chat", systemImage: "bubble", action: openChat) }
             if goal.canTick {
@@ -369,7 +372,9 @@ struct QuietGoalDetail: View {
 
     @ViewBuilder
     private func details(_ job: CronJob) -> some View {
-        if let when = CronScheduleText.describe(job, zoneLabel: nil) ?? job.scheduleDisplay {
+        // A place rule's schedule never comes; its line says what it waits for.
+        if QuietBackgroundJob.placeRule(job) == nil,
+           let when = CronScheduleText.describe(job, zoneLabel: nil) ?? job.scheduleDisplay {
             label("When", Text(verbatim: when))
         }
         if let prompt = job.prompt, !prompt.isEmpty {

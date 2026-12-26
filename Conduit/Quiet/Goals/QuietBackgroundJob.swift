@@ -20,8 +20,20 @@ enum QuietBackgroundJob {
         moved[job.id] ?? isUpkeep(job)
     }
 
-    /// A script without the agent, or anything more often than once an hour.
-    static func isUpkeep(_ job: CronJob) -> Bool { job.noAgent == true || isFrequent(job) }
+    /// A script without the agent, anything more often than once an hour, or
+    /// a place rule.
+    static func isUpkeep(_ job: CronJob) -> Bool { job.noAgent == true || isFrequent(job) || placeRule(job) != nil }
+
+    private static let placeRulePrefix = "Place rule: "
+
+    /// What a place rule does, for the job Conduit's plugin keeps for one. It
+    /// waits for the person to arrive somewhere or leave; its schedule, a
+    /// leap day, is only there because a job must have one.
+    static func placeRule(_ job: CronJob) -> String? {
+        guard let name = job.name, name.hasPrefix(placeRulePrefix) else { return nil }
+        let what = name.dropFirst(placeRulePrefix.count).trimmingCharacters(in: .whitespaces)
+        return what.isEmpty ? nil : what
+    }
 
     static func isFrequent(_ job: CronJob) -> Bool {
         if let minutes = job.schedule?.minutes, minutes > 0 { return minutes < 60 }
