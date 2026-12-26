@@ -104,6 +104,13 @@ final class TranscriptLayout: UICollectionViewLayout {
         pendingChanges.formUnion(changed)
     }
 
+    /// QUIET: the reply streaming in became the row `id`, as tall as it was
+    /// until it's measured; the next reply starts from nothing again.
+    func replyBecame(_ id: String?) {
+        becameReply = .some(id)
+    }
+    private var becameReply: String?? // QUIET
+
     /// The conversation and text size the heights belong to; a new one
     /// measures again, from the heights it measured before.
     func setScope(_ newScope: String) {
@@ -463,6 +470,11 @@ final class TranscriptLayout: UICollectionViewLayout {
             estimates[id] = nil
             measuredSinceChange.remove(id)
             if let index = indexByID[id] { markDirty(from: index) }
+        }
+        if let reply = becameReply { // QUIET
+            if let reply { estimates[reply] = heights[TranscriptRow.streamingID] }
+            heights[TranscriptRow.streamingID] = nil
+            becameReply = nil
         }
     }
 

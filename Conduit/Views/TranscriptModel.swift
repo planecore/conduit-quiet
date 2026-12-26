@@ -66,6 +66,12 @@ struct TranscriptRow: Identifiable, Equatable {
     static let emptyID = "transcript-empty"
     static let openingID = "transcript-opening"
     static let streamingID = "streaming"
+
+    /// QUIET: what the bot said, settled or cut off by a step.
+    var isWords: Bool {
+        guard case .message(let target) = kind else { return false }
+        return target.message.role == .assistant || target.message.role == .partial
+    }
     static let workingID = "typing"
     static let awaitingAgentsID = "awaiting-agents"
     static let pendingSendID = "pending-send"

@@ -397,7 +397,10 @@ final class QuietAdapterTests: XCTestCase {
         let turn = [words("u", "Look it up", .user), words("a", "Let me check."), step("s", "web_search"), words("b", "Here it is.")]
         XCTAssertEqual(folded(turn), ["a"])
         XCTAssertEqual(folded(Array(turn.prefix(3))), [], "nothing came after yet: the words are all there is")
-        XCTAssertEqual(folded([words("p", "Checking", .partial), step("s", "web_search")]), ["p"])
+        XCTAssertEqual(folded([words("p", "Checking", .partial), step("s", "web_search")]), [], "still being read")
+        XCTAssertEqual(folded([words("p", "Checking", .partial), step("s", "web_search"), words("b", "Here.")]), ["p"])
+        XCTAssertEqual(folded([words("p", "Checking", .partial), step("s", "web_search"), words("q", "One more", .partial),
+                               step("t", "web_search")]), [], "a second note doesn't fold the first")
         XCTAssertEqual(folded([words("a", "Done."), words("u", "Again", .user), step("s", "web_search"), words("b", "Done.")]), [],
                        "a reply isn't folded by the next turn's steps")
         var finished = words("a", "All done.")
@@ -497,6 +500,18 @@ final class QuietAdapterTests: XCTestCase {
         XCTAssertEqual(models.draft, pick)
         XCTAssertEqual(models.current.model, "small")
         XCTAssertNil(models.writing)
+    }
+
+    @MainActor func testCancellingAnEditGivesBackWhatWasBeingWritten() {
+        let editing = QuietMessageEditing()
+        let key = ComposerDraftKey(dashboard: nil, profile: "default", sessionID: "s1")
+        let first = ChatMessage(id: "u1", role: .user, content: "one", timestamp: "")
+        let second = ChatMessage(id: "u2", role: .user, content: "two", timestamp: "")
+        editing.begin(first, key: key, keeping: ComposerDraft(text: "my draft", attachments: []), sameChat: false)
+        editing.begin(second, key: key, keeping: ComposerDraft(text: "one", attachments: []), sameChat: true)
+        XCTAssertEqual(editing.edit?.message, second)
+        XCTAssertEqual(editing.end()?.text, "my draft", "not the first message's words")
+        XCTAssertNil(editing.edit)
     }
 
     func testOneLineSitsInTheMiddleOfTheMessageField() {

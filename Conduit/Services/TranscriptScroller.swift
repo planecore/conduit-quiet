@@ -176,9 +176,11 @@ final class TranscriptScroller: ObservableObject {
         struct Place: Equatable {
             let id: String
             let top: CGFloat
+            var words: String? // QUIET: what it says, for the same message under a new id
         }
 
         var places: [Place]
+        var above: [String] = [] // QUIET: rows over the screen, nearest first
     }
 
     /// A saved place to put the reader back at, asked for when the
@@ -240,6 +242,7 @@ final class TranscriptScroller: ObservableObject {
     private(set) var targetCache = ChatMessageScrollTargetCache()
     /// The targets' ids: which rows on screen are the chat's messages.
     private var targetIDs: Set<String> = []
+    private var quietWords: [String: String] = [:] // QUIET: what each message says, by id
     private(set) var restoration: Restoration?
     /// Bumped by each restoration asked for or dropped, and by a pause, so
     /// only the latest deadline acts.
@@ -785,6 +788,9 @@ final class TranscriptScroller: ObservableObject {
         defer { renderInputsMayHaveChanged() }
         if update != .unchanged {
             targetIDs = Set(targetCache.targets.map(\.id))
+            if QuietPreference.isOn { // QUIET
+                quietWords = Dictionary(targetCache.targets.map { ($0.id, $0.semanticID) }, uniquingKeysWith: { first, _ in first })
+            }
             noteLatestUserRow(arming: !isInitialSync && !followsProvisionalRows)
             if replyStartLandingPending {
                 schedule(0) { [weak self] in
@@ -1189,11 +1195,33 @@ final class TranscriptScroller: ObservableObject {
     /// anchor has it.
     private func offset(of anchor: Anchor, on surface: TranscriptScrollSurface) -> CGFloat? {
         for place in anchor.places {
-            if let frame = surface.frame(ofRow: place.id) {
+            // QUIET: nothing left of the screen's rows but the one over it:
+            // folded away, they leave the reader under it, not as far down as
+            // they were.
+            if place.id == anchor.above.first, quietHasFolded(anchor.places[0].id) { break }
+            if let frame = surface.frame(ofRow: place.id) ?? quietSuccessor(of: place).flatMap(surface.frame(ofRow:)) { // QUIET
                 return frame.minY - place.top - surface.insetTop
             }
         }
+        // QUIET
+        if let frame = anchor.above.lazy.compactMap(surface.frame(ofRow:)).first { return frame.maxY - surface.insetTop }
         return nil
+    }
+
+    /// QUIET: the row a row gone from the transcript became: the reply that
+    /// streamed in as its message, a message under the id Hermes keeps it by.
+    private func quietSuccessor(of place: Anchor.Place) -> String? {
+        guard QuietPreference.isOn else { return nil }
+        if place.id == TranscriptRow.streamingID {
+            return targetCache.targets.last { $0.message.role == .assistant || $0.message.role == .partial }?.id
+        }
+        guard let words = place.words else { return nil }
+        return targetCache.targets.last { $0.semanticID == words }?.id
+    }
+
+    /// QUIET: still one of the chat's messages, or words a reply replaced.
+    private func quietHasFolded(_ id: String) -> Bool {
+        QuietPreference.isOn && surface?.frame(ofRow: id) == nil && (targetIDs.contains(id) || id.hasPrefix("partial-"))
     }
 
     private func captureAnchor(on surface: TranscriptScrollSurface, choosing choice: AnchorChoice = .firstOnScreen) {
@@ -1232,6 +1260,12 @@ final class TranscriptScroller: ObservableObject {
             rows.append(rows.remove(at: index))
         }
         anchor = rows.isEmpty ? nil : Anchor(places: rows.map { Anchor.Place(id: $0.id, top: $0.minY - top) })
+        // QUIET: this runs on every scrolled frame, so only the rows near by.
+        if QuietPreference.isOn, anchor != nil {
+            for index in rows.indices { anchor?.places[index].words = quietWords[rows[index].id] }
+            anchor?.above = surface.rows(crossing: (top - 3 * surface.viewportHeight)...top)
+                .filter { $0.maxY <= top + 0.5 }.reversed().map(\.id)
+        }
     }
 
     /// The first of the chat's messages on screen, for the saved place.

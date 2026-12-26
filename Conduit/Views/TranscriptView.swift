@@ -153,6 +153,9 @@ final class TranscriptViewController: UIViewController, UICollectionViewDelegate
     /// and the old one waits here, hidden, until nothing is presented.
     private var parked: [UIHostingController<TranscriptCellRoot>] = []
     private let parkingView = UIView()
+    /// QUIET: a finished reply waiting to change places with its message.
+    private var replyWait: Task<Void, Never>?
+    private var replyWaitIsOver = false
     /// A pass is asked for after a row resized on its own (`rowResized`).
     private var passAsked = false
 
@@ -482,7 +485,23 @@ final class TranscriptViewController: UIViewController, UICollectionViewDelegate
     private func applyRows(_ rows: [TranscriptRow], redrawingAll: Bool) {
         // The model hands back the rows it holds while its input stays the
         // same, as on most of SwiftUI's updates: no row-by-row comparison.
+        replyWait?.cancel() // QUIET
         if hasAppliedRows, !redrawingAll, Self.sameStorage(rows, appliedRows) { return }
+        // QUIET: the reply's live row left, and the message it became is a
+        // pass behind (ChatView's onChange): both go in with that one, or the
+        // chat would be the reply shorter in between and lose the reader's place.
+        let replyLeft = QuietPreference.isOn && appliedRows.contains { $0.id == TranscriptRow.streamingID }
+            && !rows.contains { $0.id == TranscriptRow.streamingID }
+        if replyLeft, !redrawingAll, !replyWaitIsOver, appState.chatTranscriptRevision != scroller.renderedTranscriptRevision {
+            // No pass may follow when the message drew nothing new.
+            replyWait = Task { [weak self] in
+                guard (try? await Task.sleep(for: .milliseconds(250))) != nil, let self else { return }
+                self.replyWaitIsOver = true
+                self.applyRows(rows, redrawingAll: false)
+                self.replyWaitIsOver = false
+            }
+            return
+        }
         let changes = TranscriptChangeSet.between(appliedRows, rows)
         guard let dataSource else { return }
         guard !changes.isEmpty || !hasAppliedRows || redrawingAll else {
@@ -497,6 +516,7 @@ final class TranscriptViewController: UIViewController, UICollectionViewDelegate
         hasAppliedRows = true
         rowsByID = Dictionary(rows.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         layout.setRows(rows, changed: redrawn + changes.inserted)
+        if replyLeft { layout.replyBecame(rows.last { changes.inserted.contains($0.id) && $0.isWords }?.id) } // QUIET
         var snapshot = NSDiffableDataSourceSnapshot<Int, String>()
         snapshot.appendSections([0])
         snapshot.appendItems(rows.map(\.id), toSection: 0)

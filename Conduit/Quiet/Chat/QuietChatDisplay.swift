@@ -16,7 +16,9 @@ enum QuietChatDisplay {
     /// Folds what the agent said on the way to more work, where upstream's
     /// rule leaves it out: words a step followed while they were written, and
     /// words of a turn that went on to a step and then to a reply. The reply
-    /// itself, a question's or a board's lead-in and pictures stay.
+    /// itself, a question's or a board's lead-in and pictures stay. While the
+    /// last turn has no reply yet its words all stay: folding them as a step
+    /// begins would pull the chat out from under whoever is reading them.
     static func foldingInBetween(_ flags: [Bool], in messages: [ChatMessage]) -> [Bool] {
         var folded = flags
         var stepFollows = false
@@ -45,6 +47,18 @@ enum QuietChatDisplay {
                     let isDrawing = tool.status == .running && tool.name.lowercased() == RichCard.toolName
                     leadsIn = !folded[index] || isDrawing
                 }
+            }
+        }
+        let turn = (messages.lastIndex { $0.startsATurn }).map { $0 + 1 } ?? 0
+        let lastStep = messages.lastIndex { $0.role == .tool || $0.role == .reasoning } ?? -1
+        let isAnswered = messages.indices[turn...].contains { index in
+            let message = messages[index]
+            return message.role == .assistant && (message.turnDuration != nil || index > lastStep && message.aside == nil
+                && !folded[index] && message.content.contains { !$0.isWhitespace })
+        }
+        if !isAnswered {
+            for index in messages.indices[turn...] where messages[index].role == .assistant || messages[index].role == .partial {
+                folded[index] = false
             }
         }
         return folded

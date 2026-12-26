@@ -2820,4 +2820,67 @@ final class TranscriptScrollerTests: XCTestCase {
         scroller.explicitMessageRequested(id: GroupRoomTranscript.respondingID)
         XCTAssertEqual(surface.contentOffsetY, 1200)
     }
+
+    // MARK: - QUIET: a reader's row that goes away
+
+    private func inQuiet(_ body: () -> Void) {
+        UserDefaults.standard.set(true, forKey: QuietPreference.key)
+        defer { UserDefaults.standard.removeObject(forKey: QuietPreference.key) }
+        body()
+    }
+
+    private func change(_ scroller: TranscriptScroller, to messages: [ChatMessage]) {
+        scroller.transcriptChanged(messages: messages, transcriptRevision: 2, viewportTransitionGeneration: 1)
+    }
+
+    /// The reply fills the screen, and as it ends the row above it folds too.
+    func testAReaderInsideAReplyStaysThereAsItEndsInQuiet() {
+        inQuiet {
+            let (scroller, surface) = makeScroller()
+            surface.append("streaming", height: 4000)
+            surface.layOut()
+            surface.userScroll(to: 5500)
+            change(scroller, to: Self.messages(0..<9) + [ChatMessage(id: "reply", role: .assistant, content: "Long", timestamp: "")])
+            surface.replace("streaming", with: "reply", height: 4100)
+            surface.remove("m9")
+            surface.layOut()
+            XCTAssertEqual(scroller.mode, .browsing)
+            XCTAssertEqual(surface.contentOffsetY, 5100, "as far into the reply as before, a folded row higher")
+        }
+    }
+
+    /// Hermes' own rows take over from the ones the phone kept: other ids,
+    /// the same words.
+    func testAReaderStaysOnTheSameWordsUnderANewIdInQuiet() {
+        inQuiet {
+            let (scroller, surface) = makeScroller()
+            surface.userScroll(to: 1300)
+            var rows = Self.messages(0..<10)
+            for index in rows.indices {
+                let old = rows[index]
+                rows[index] = ChatMessage(id: "h\(index)", role: old.role, content: old.content, timestamp: old.timestamp)
+                surface.replace(old.id, with: "h\(index)")
+            }
+            change(scroller, to: rows)
+            surface.setHeight("h0", 100)
+            surface.layOut()
+            XCTAssertEqual(surface.contentOffsetY, 1000)
+        }
+    }
+
+    /// Everything on screen folds: the reader is left under the row that was
+    /// over it, not as far down the chat as they were.
+    func testAReaderInWordsThatFoldIsLeftWhereTheyWereInQuiet() {
+        inQuiet {
+            let (scroller, surface) = makeScroller()
+            surface.append("partial-1", height: 3000)
+            surface.append("m10", height: 3000)
+            surface.layOut()
+            surface.userScroll(to: 5000)
+            change(scroller, to: Self.messages(0..<11))
+            surface.remove("partial-1")
+            surface.layOut()
+            XCTAssertEqual(surface.contentOffsetY, 4000)
+        }
+    }
 }
