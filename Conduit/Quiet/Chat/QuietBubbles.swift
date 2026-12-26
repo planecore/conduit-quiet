@@ -461,17 +461,30 @@ struct QuietSystemLine: View {
 }
 
 struct QuietEmptyChat: View {
-    @State private var keyboardIsUp = false
+    /// A Duo's keyboard leaves about half as much room as another iPhone's.
+    @State private var isShort = false
 
     var body: some View {
-        ContentUnavailableView {
-            // Over the keyboard there is no room for the picture: it would
-            // stand under the bot's name.
-            if keyboardIsUp { Text("What's on your mind?") } else { Label("What's on your mind?", systemImage: "bubble.left") }
+        VStack(spacing: 14) {
+            Image(systemName: "bubble.left")
+                .font(.system(size: 48))
+                .foregroundStyle(QuietTheme.textSecondary.opacity(0.6))
+                .accessibilityHidden(true)
+            Text("What's on your mind?")
+                .font(.title2.bold())
+                .foregroundStyle(QuietTheme.textSecondary)
+                .multilineTextAlignment(.center)
         }
-        .foregroundStyle(QuietTheme.textSecondary)
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboardIsUp = true }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboardIsUp = false }
+        .frame(maxWidth: .infinity)
+        // The chat keeps 60 points over and under this. Without the room for
+        // them, it would scroll up under the bot's name.
+        .padding(.vertical, isShort ? -34 : 24)
+        .offset(y: isShort ? 7 : 0)
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { note in
+            guard let keyboard = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
+            isShort = keyboard.minY < 460
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in isShort = false }
     }
 }
 
