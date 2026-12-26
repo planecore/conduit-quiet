@@ -18,6 +18,9 @@ List them again after a merge:
 | `Conduit/Theme.swift` | A flat backdrop, with nothing drifting; `conduitAttention` and the fallback accent are Quiet's |
 | `Conduit/Cards/RichChartView.swift`, `Conduit/Cards/RichInfoCardViews.swift` | A chart's palette and the heat scale name the system's orange (see below) |
 | `Conduit/Views/AuxiliaryViews.swift` | Settings > Appearance: the switch back to Quiet, shown only in the full UI; named and palette oranges |
+| `Conduit/Views/LiveVoiceCallSheet.swift` | Live calls draw `QuietCallScreen`; the transcript leaves out its own status row |
+| `Conduit/Views/VoiceConversationSheet.swift` | Classic voice draws `QuietCallScreen` too |
+| `Conduit/Views/HealthSettingsViews.swift` | "Allow all" above the kinds of data |
 | `Conduit/Views/V2/V2VoiceButton.swift` | A plain button in toolbars, so the Duo's strip stacks it |
 
 ## Chat

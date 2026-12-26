@@ -316,13 +316,87 @@ final class QuietPagesTests: XCTestCase {
 
     func testAPageNamesItsPicture() throws {
         let page = try XCTUnwrap(URL(string: "https://example.com/news/1"))
-        func shown(_ html: String) -> String? { QuietPictures.shown(in: html, at: page)?.absoluteString }
+        func shown(_ html: String) -> String? { QuietPictures.read(html, at: page).picture?.absoluteString }
         XCTAssertEqual(shown(#"<head><META content="/a.jpg?x=1&amp;y=2" property="og:image"/>"#), "https://example.com/a.jpg?x=1&y=2")
         XCTAssertEqual(shown("<meta name='twitter:image' content='http://cdn.example.com/b.png'>"), "https://cdn.example.com/b.png")
         XCTAssertEqual(shown(#"<meta property="og:image:width" content="9"><meta property="og:image" content="https://example.com/c">"#),
                        "https://example.com/c")
         XCTAssertNil(shown(#"<meta property="og:title" content="A"><img src="/d.png">"#))
         XCTAssertNil(shown(#"<meta property="og:image" content="https://127.0.0.1/e.png">"#))
+    }
+
+    func testAllowAllIsEveryKindEachReadingAndAllHistory() {
+        XCTAssertEqual(QuietHealthShare.categories.count, HealthCategory.allCases.count)
+        XCTAssertFalse(QuietHealthShare.detailed.contains(.sleep))
+        var shared = HealthSyncPreferences()
+        shared.categories = QuietHealthShare.categories
+        shared.detailed = QuietHealthShare.detailed
+        shared.history = QuietHealthShare.history
+        XCTAssertFalse(QuietHealthShare.isEverything(shared), "off")
+        shared.destination = HealthSyncDestination(dashboardID: UUID(), profile: "default", host: "example.com")
+        XCTAssertTrue(QuietHealthShare.isEverything(shared))
+        shared.detailed.remove(.heart)
+        XCTAssertFalse(QuietHealthShare.isEverything(shared))
+    }
+
+    func testAPageSaysItsTitle() throws {
+        let page = try XCTUnwrap(URL(string: "https://example.com/a"))
+        func title(_ html: String) -> String? { QuietPictures.read(html, at: page).title }
+        XCTAssertEqual(title("<title>\n  One &amp; two &#8211; &#x5D0;&quot;\n</title>"), "One & two – א\"")
+        XCTAssertEqual(title(#"<title>Site</title><meta property="og:title" content="The page">"#), "The page")
+        XCTAssertEqual(title("<title>&amp;lt;b</title>"), "&lt;b")
+        XCTAssertNil(title("<title> </title>"))
+    }
+
+    func testAMessagesLinksAreReadOnceAndNotFromCode() {
+        func pages(_ text: String) -> [String] { QuietMessageLinks.pages(in: text).map(\.absoluteString) }
+        XCTAssertEqual(pages("See [this](https://example.com/a), https://example.com/b. And https://example.com/a"),
+                       ["https://example.com/a", "https://example.com/b"])
+        XCTAssertEqual(pages("קישור כאן: https://example.com/public/page/ ועוד"), ["https://example.com/public/page/"])
+        XCTAssertEqual(pages("[w](https://example.com/Swift_(bird))"), ["https://example.com/Swift_(bird)"])
+        XCTAssertEqual(pages("`https://example.com/a`\n```\nhttps://example.com/b\n```\n![p](https://example.com/c.png)"), [])
+        XCTAssertEqual(pages("http://example.com example.com https://10.0.0.1/x https://box.example.ts.net me@example.com"), [])
+        XCTAssertEqual(pages((1...5).map { "https://example.com/\($0)" }.joined(separator: "\n")).count, QuietMessageLinks.limit)
+    }
+
+    func testALinkFindsTheAppItIsIn() throws {
+        func app(_ name: String) throws -> QuietSiteApp {
+            QuietSiteApp(name: name, title: name, detail: "", isPublic: true,
+                         url: try XCTUnwrap(URL(string: "https://apps.example.com/\(name)/")), updated: nil)
+        }
+        let apps = try [app("trip"), app("trips")]
+        func found(_ link: String) -> String? { URL(string: link).flatMap { QuietArtifactSite.app(at: $0, among: apps)?.name } }
+        XCTAssertEqual(found("https://apps.example.com/trips"), "trips")
+        XCTAssertEqual(found("https://apps.example.com/public/trip/day/2?x=1"), "trip")
+        XCTAssertNil(found("https://apps.example.com/"))
+        XCTAssertNil(found("https://other.example.com/trip/"))
+    }
+
+    func testABodyOpensWithItsFirstParagraph() {
+        let words = QuietFeedWords(QuietFeedItem.words("A calm day.\n\nToday:\n- 19:00: Water [them](https://example.com)\n- Call\n\nThat's all"))
+        XCTAssertEqual(String(words.lead.characters), "A calm day.")
+        XCTAssertEqual(words.rest.count, 4)
+        XCTAssertEqual(words.rest.first, .heading("Today"))
+        guard case .line("19:00", let line) = words.rest[1], case .line(nil, _) = words.rest[2] else { return XCTFail("lines") }
+        XCTAssertEqual(String(line.characters), "Water them")
+        XCTAssertTrue(line.runs.contains { $0.link != nil })
+    }
+
+    func testOnlyTheLastMorningBriefIsInTheFeed() throws {
+        let cards = try [
+            XCTUnwrap(PulseCard(json: ["id": 1, "kind": "brief", "created_at": 1_000.0, "news": "Old"])),
+            XCTUnwrap(PulseCard(json: ["id": 2, "kind": "brief", "created_at": 2_000.0, "news": "New"])),
+        ]
+        XCTAssertEqual(QuietFeedItem.items(of: cards).map(\.plainBody), ["New"])
+    }
+
+    func testAPlaceRuleIsBackgroundWorkWithoutADate() {
+        let rule = CronJob(enabled: true, id: "j", name: "Place rule: First list", nextRunAt: "2028-02-29T04:00:00Z")
+        XCTAssertTrue(QuietBackgroundJob.isUpkeep(rule))
+        let goal = QuietGoal(rule)
+        XCTAssertEqual(goal.title, "First list")
+        XCTAssertEqual(goal.status, "Runs when you arrive at or leave a place.")
+        XCTAssertNil(QuietBackgroundJob.placeRule(CronJob(enabled: true, id: "k", name: "Place rules")))
     }
 
     func testTheFeedIsNewestFirstAndKeepsTheOrderOfWhatWasWrittenTogether() {
