@@ -372,6 +372,40 @@ final class QuietPagesTests: XCTestCase {
         XCTAssertNil(found("https://other.example.com/trip/"))
     }
 
+    /// The agent writes the site's public address, and the app reaches it by another.
+    @MainActor
+    func testALinkToTheSitesOtherAddressOpensAtOurs() throws {
+        let ours = try XCTUnwrap(URL(string: "https://apps.example.net"))
+        let data = Data("""
+        [{"name": "trip-plan", "title": "🏔️ The page [2026]", "url": "https://apps.example.com/public/trip-plan/", "public": true},
+         {"name": "notes", "title": "Notes", "url": "https://apps.example.com/notes/"}]
+        """.utf8)
+        let links = QuietAppLinks(site: .init(base: ours, apps: try QuietArtifactSite.decode(data, base: ours),
+                                              hosts: QuietArtifactSite.otherHosts(data, base: ours)))
+        func opened(_ link: String) -> String? { URL(string: link).flatMap(links.space(at:))?.url?.absoluteString }
+        XCTAssertEqual(opened("https://apps.example.com/public/trip-plan/"), "https://apps.example.net/public/trip-plan/")
+        XCTAssertEqual(opened("https://apps.example.net/public/trip-plan/day/2?x=1"), "https://apps.example.net/public/trip-plan/day/2?x=1")
+        XCTAssertEqual(opened("https://apps.example.com/share/notes/"), "https://apps.example.net/notes/")
+        // Made since the list was read.
+        XCTAssertEqual(opened("https://apps.example.com/new-one/"), "https://apps.example.net/new-one/")
+        for other in ["https://apps.example.com/", "https://apps.example.com/_login", "https://apps.example.com/share/abc/",
+                      "https://example.org/notes/", "https://apps.example.com/logo.png"] { XCTAssertNil(opened(other), other) }
+    }
+
+    @MainActor
+    func testAnAppsBareAddressReadsAsItsName() throws {
+        let base = try XCTUnwrap(URL(string: "https://apps.example.com"))
+        let app = QuietSiteApp(name: "trip", title: "The page [2026]", detail: "", isPublic: true,
+                               url: base.appending(path: "public/trip/"), updated: nil)
+        let links = QuietAppLinks(site: .init(base: base, apps: [app]))
+        let url = "https://apps.example.com/public/trip/", named = "[The page 2026](\(url))"
+        XCTAssertEqual(links.naming("קישור: \(url)\n\nIn short: done."), "קישור: \(named)\n\nIn short: done.")
+        XCTAssertEqual(links.naming("See **\(url)**, or (\(url))."), "See **\(named)**, or (\(named)).")
+        XCTAssertEqual(links.naming("It's at \(url)."), "It's at \(named).")
+        for kept in ["[here](\(url))", "`\(url)`", "```\n\(url)\n```", "<a href=\"\(url)\">x</a>", "https://apps.example.com/other/",
+                     "https://example.org/trip/"] { XCTAssertEqual(links.naming(kept), kept) }
+    }
+
     func testABodyOpensWithItsFirstParagraph() {
         let words = QuietFeedWords(QuietFeedItem.words("A calm day.\n\nToday:\n- 19:00: Water [them](https://example.com)\n- Call\n\nThat's all"))
         XCTAssertEqual(String(words.lead.characters), "A calm day.")
@@ -469,13 +503,13 @@ final class QuietPagesTests: XCTestCase {
             .merging(more) { $1 })!
     }
 
-    func testUpkeepStaysOutOfGoalsUnlessThePersonSaysSo() {
+    func testAScheduledJobIsAGoalOnlyWhenThePersonSaysSo() {
         func upkeep(_ expr: String? = nil, every minutes: Int? = nil, shown: String? = nil, noAgent: Bool? = nil) -> Bool {
             var job = self.job(next: 1, last: nil)
             job.schedule = expr != nil || minutes != nil ? CronSchedule(expr: expr, minutes: minutes) : nil
             job.scheduleDisplay = shown
             job.noAgent = noAgent
-            return QuietBackgroundJob.holds(job, moved: [:])
+            return QuietBackgroundJob.isUpkeep(job)
         }
         for often in ["*/5 * * * *", "* * * * *", "0,30 9-17 * * 1-5", "5/10 * * * *", "0-20/10 * * * *"] {
             XCTAssertTrue(upkeep(often), often)
@@ -489,6 +523,7 @@ final class QuietPagesTests: XCTestCase {
         XCTAssertTrue(upkeep("0 3 * * *", noAgent: true), "a script the agent has no part in")
 
         let job = self.job(next: 1, last: nil)
+        XCTAssertTrue(QuietBackgroundJob.holds(job, moved: [:]), "a job on a schedule is no goal by itself")
         XCTAssertTrue(QuietBackgroundJob.holds(job, moved: ["j": true]))
         var often = job
         often.schedule = CronSchedule(expr: "*/5 * * * *")
@@ -505,6 +540,42 @@ final class QuietPagesTests: XCTestCase {
         XCTAssertEqual(QuietGoal.shown(goals, kept: [], showsAll: false).hidden, 1)
         XCTAssertEqual(QuietGoal.shown(goals, kept: ["job|j"], showsAll: false).hidden, 0)
         XCTAssertEqual(QuietGoal.shown(goals, kept: [], showsAll: true).rows.count, 2)
+    }
+
+    private func goal(_ status: String, paused: String? = nil, last: String? = nil) -> SessionControlSnapshot.Goal {
+        .init(title: "Plan the move", status: status, turnsUsed: 3, maxTurns: 20, subgoals: ["Book a van"],
+              pausedReason: paused, lastReason: last)
+    }
+
+    func testAChatsGoalIsAGoal() {
+        func text(_ goal: SessionControlSnapshot.Goal) -> String { QuietGoal.status(of: QuietChatGoal(chat: "c", goal: goal)) }
+        XCTAssertEqual(text(goal("active")), "Working on it: 3 of 20 turns.")
+        XCTAssertEqual(text(goal("active", last: "Two vans to compare")), "Two vans to compare")
+        XCTAssertEqual(text(goal("paused", paused: "Out of turns")), "Paused. Out of turns")
+        XCTAssertEqual(text(goal("done", last: "x")), "Done.")
+        let goals = QuietGoal.all(jobs: [], work: [work("w", "running")], chats: [QuietChatGoal(chat: "c", goal: goal("active"))])
+        XCTAssertEqual(goals.map(\.id), ["work|w", "chat|c"])
+        XCTAssertEqual(goals[1].chat, "c")
+        XCTAssertEqual(goals[1].steps.map(\.text), ["Book a van"])
+    }
+
+    @MainActor
+    func testTheLastWordOnAChatsGoalIsKeptByAgent() throws {
+        let suite = "QuietChatGoalsTests"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let goals = QuietChatGoals(defaults: defaults)
+        XCTAssertTrue(goals.note(goal("active"), chat: "a", scope: "one"))
+        XCTAssertFalse(goals.note(goal("active"), chat: "a", scope: "one"), "nothing new")
+        XCTAssertTrue(goals.note(goal("active"), chat: "b", scope: "one"))
+        XCTAssertTrue(goals.note(goal("done"), chat: "a", scope: "one"))
+        XCTAssertFalse(goals.note(nil, chat: "c", scope: "one"))
+        let again = QuietChatGoals(defaults: defaults)
+        XCTAssertEqual(again.goals(in: "one").map(\.chat), ["b", "a"])
+        XCTAssertEqual(again.goals(in: "one").last?.isDone, true)
+        XCTAssertEqual(again.goals(in: "two"), [])
+        XCTAssertTrue(again.note(nil, chat: "a", scope: "one"))
+        XCTAssertEqual(again.goals(in: "one").map(\.chat), ["b"])
     }
 
     func testWorkSaysWhatItIsOnThenWhatCameOfIt() {

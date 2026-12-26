@@ -338,3 +338,37 @@ These replace what the sections above say where they differ.
 - **Settings and the browser have windows.** Settings is one window with pages at its side. The browser can stay beside the chat, so the chat still counts as being read.
 - **In the browser, a Mac's keys go straight to the page.** Its buttons are in the toolbar and don't hide.
 - **Side chats open in the main window only.** Upstream's separate chat windows draw its own interface.
+- **Notifications and widgets are upstream's extensions,** built for the Mac. On a Mac an extension shares the app's own
+  keychain group and an App Group that starts with the team's id, so `QuietAppIdentity` works both out.
+
+## 15. After the Mac
+
+- **Goals are what the agent is after:** its workstreams, and the goal a chat was given with `/goal`. Hermes reports a
+  chat's goal only while that chat is live and has no list of them, so the last word on each is kept on the device. A
+  scheduled job shows only when the person moves it there; the rest are under Scheduled in the activity sheet.
+- **Settings sync through the host's `conduit-prefs`,** with upstream's own engine and no change to the plugin. What
+  belongs to Quiet is in the default profile's map under `quiet.` keys: the theme, Library spaces, which jobs are goals,
+  the Artifacts, browser and relay addresses, and suggested replies. Passwords and the contacts shared never go there. One
+  switch turns this and upstream's sync on or off.
+- **Hold to record** is upstream's voice message button, in the mic's place. A tap still dictates.
+- **Pages stand still beside the drawer.** While it is out, a drawn HTML page in the chat is a picture of itself, so its
+  scripts and animations don't have to be composed again for each frame of the slide.
+- **A chat keeps its place as it opens.** The replies suggested under a message are kept while the app runs, and the
+  header's second line grows over the chat instead of pushing it.
+- **A link to an artifact opens as it does in the Library.** The site writes its own public address into every link,
+  whichever address the app reads it through. So the names it uses for itself are learned from its list, never typed in or
+  written in code, and a link to any of them opens at the address in Settings. In a message the bare address reads as the
+  app's name, and its card has the app's mark.
+- **One kind of row for the bot's settings,** the same behind its face and under Settings: the system's grouped rows, for
+  the model, thinking, speed and asking first as well.
+- **A new bot is made by upstream's own call,** `createBot`, with what Hermes already takes: a face or a photo, a name,
+  what it is for, a model, and whose settings to copy. It is offered in the bot's name menu, in Settings and in the Mac's
+  Bot menu, only while Hermes keeps more than one bot. Then Quiet moves to it, and it says hello if a model is ready.
+- **The left of two apps on a Duo** has its buttons on the side the drawer opens from. Its window reports no margin there,
+  since the clock is with the other app; only the views inside the bars do. So the strip is measured there, and the
+  drawer opens beside it.
+- **Models have names.** Hermes lists most of them by id alone, so where it sends no name one is read off the id: "Claude
+  Opus 4.5" for `claude-opus-4-5`. The id itself is always beneath, and search finds either.
+- **"Bot" is the word** in everything Quiet says, as in upstream. The code still says agent, and so do the instructions
+  sent to Hermes and the names things are stored under.
+- **Settings changes bots too:** the bot in use, Change bot when there are others, and New bot.

@@ -18,7 +18,7 @@ List them again after a merge:
 | --- | --- |
 | `Conduit/Views/RootView.swift` | `QuietShell` (`QuietRootView`, or `QuietMacRootView` on a Mac) in place of `V2Shell`; the older drawer shell's handlers stay off; upstream's crash-report offer stays off |
 | `Conduit/ConduitApp.swift` | Quiet's accent instead of the saved one, which is never written; Quiet's widget links; a tapped Live Activity settles its card; web links open in Safari's page inside the app (`QuietLinks`) |
-| `Conduit/Views/Components/HTMLPreviewBlock.swift` | Links in an agent's page open there too |
+| `Conduit/Views/Components/HTMLPreviewBlock.swift` | Links in an agent's page open there too; a page takes its bubble's whole width |
 | `Conduit/Views/ProviderSettingsViews.swift` | A provider's sign-in page still opens in Safari, with the code to type left in sight |
 | `Conduit/Theme.swift` | A flat backdrop, with nothing drifting; `conduitAttention` and the fallback accent are Quiet's |
 | `Conduit/Cards/RichChartView.swift`, `Conduit/Cards/RichInfoCardViews.swift` | A chart's palette and the heat scale name the system's orange (see below) |
@@ -37,7 +37,9 @@ List them again after a merge:
 | `Conduit/Cards/RichBoardCardViews.swift` | A board's follow-ups are the same dashed buttons |
 | `Conduit/Views/ChatActivityRows.swift` | The "Worked for" line without a card; three dots while working; row spacing; the browser card under a turn's steps; open steps without a card; the number of tools; a message in between counts as work |
 | `Conduit/Views/TranscriptLayout.swift` | Row spacing read when used rather than once |
-| `Conduit/Views/Components/ComposerBar.swift` | One glass row: attach, field, and mic, Send or Stop |
+| `Conduit/Views/TranscriptView.swift` | A row answers questions about its alignment without being laid out again |
+| `Conduit/Views/Components/ComposerBar.swift` | One glass row: attach, field, and mic, Send or Stop; the mic records while held and dictates on a tap |
+| `Conduit/Views/Components/ComposerVoiceMessageButton.swift`, `VoiceMessageBar.swift` | A tap can do something else; plain, with white on the accent |
 | `Conduit/Views/Components/ComposerPasteTextView.swift`, `ReturnKeyTextView.swift` | The caret's color; on a Mac, the smaller text sits in the middle of the field |
 | `Conduit/Views/Components/MarkdownText.swift` | List markers in the text's color |
 
@@ -46,6 +48,7 @@ List them again after a merge:
 | File | Change |
 | --- | --- |
 | `Conduit/Services/AppState.swift` | `quietJobsFailed`; the device's light or dark look until one is picked |
+| `Conduit/Services/AppState+SessionControl.swift` | A chat's goal is noted for the Goals page |
 | `Conduit/Services/AppState+ScheduledJobs.swift` | A failed read of scheduled jobs shows in the activity sheet, not the composer |
 | `Conduit/Services/AppState+SendMessage.swift` | A contact the message names is shared before it goes, where the host had no room for everyone |
 | `Conduit/Services/AppState+ResponseHaptics.swift`, `Haptics.swift` | Vibrates only as the reply's first words arrive: not for tools, thinking, errors or the end |
@@ -70,6 +73,8 @@ it answers yes, so upstream's own rules for a Mac hold.
 | --- | --- |
 | `Conduit/ConduitApp.swift` | The Mac's menus in place of upstream's shortcuts, its first window size, and the Settings and browser windows; the app delegate is a `UIResponder`, to take the document commands out of File |
 | `Conduit/Phone/PhoneAlarmSource.swift` | AlarmKit is left out on a Mac |
+| `ConduitWidgets/LauncherWidgets.swift` | `QuietTurnActivity` is left out on a Mac, which has no Live Activities |
+| `Shared/NotificationE2E.swift`, `Shared/Location/LocationSharedStore.swift`, `Shared/Widgets/PulseWidgetFeed.swift` | The keychain group a Mac's extensions share with the app |
 
 ## Lock Screen
 
@@ -101,6 +106,12 @@ Everyone in Contacts can be shared, not only people picked one by one, so two te
 | --- | --- |
 | `Conduit/Info.plist`, `Conduit/InfoPlist.xcstrings` | "the people you share with Hermes" in place of "only the people you pick", in all 14 languages |
 | `Conduit/Views/PhoneSettingsViews.swift` | The consent sheet says so too, and its buttons no longer cover the words |
+
+## Bots
+
+| File | Change |
+| --- | --- |
+| `Conduit/Info.plist`, `Conduit/InfoPlist.xcstrings` | "your bot" in place of "your agent" in the permission questions, in English |
 
 ## Identity
 

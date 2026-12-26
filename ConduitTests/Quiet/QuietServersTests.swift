@@ -18,7 +18,7 @@ final class QuietServersTests: XCTestCase {
         XCTAssertEqual(model.users(of: "git").map(\.id), ["ada", "bo"])
         XCTAssertEqual(model.status("files", "ada"), .off)
         XCTAssertEqual(model.status("files", "bo"), .absent)
-        XCTAssertEqual(QuietServerWords.who(["Ada", "Bo"], of: 2), "All agents")
+        XCTAssertEqual(QuietServerWords.who(["Ada", "Bo"], of: 2), "All bots")
         XCTAssertEqual(QuietServerWords.who([], of: 2), "Off")
     }
 

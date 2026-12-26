@@ -38,12 +38,13 @@ an M3 Pro; use the same folder again and it's shorter.
 ## The Mac app
 
 `ConduitMac` builds the same sources for the Mac, with Mac Catalyst in the Mac idiom. `Conduit/Quiet/Mac/` has its
-window, menus, Settings and browser windows; `Config/Mac/` its Info.plist and sandbox. To look at it, with no signing:
+window, menus, Settings and browser windows; `Config/Mac/` its Info.plists and sandboxes. `ConduitMacNotifications` and
+`ConduitMacWidgets` build upstream's notification and widget extensions for the Mac. To look at it, with no signing:
 
     xcodebuild build -project Conduit.xcodeproj -scheme ConduitMac -configuration Debug \
       -destination 'platform=macOS,variant=Mac Catalyst,arch=arm64' -derivedDataPath <folder> \
       CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= \
-      QUIET_MAC_ENTITLEMENTS=Config/Mac/ConduitMacUnsigned.entitlements
+      QUIET_MAC_ENTITLEMENTS=Config/Mac/Entitlements/Unsigned
     CONDUIT_UITEST=1 CONDUIT_HIDE_TIPS=1 \
       "<folder>/Build/Products/Debug-maccatalyst/Conduit Quiet.app/Contents/MacOS/Conduit Quiet" -QUIET_UI_TEST_CHATS \
       -CONDUIT_UI_TEST_CONNECTED_DASHBOARD https://quiet-ui-test.invalid
@@ -53,8 +54,7 @@ A build signed that way can't use the Keychain, so it can't keep a sign-in. For 
 `-configuration Release`. That registers the Mac with the team.
 
 A Mac has no Lock Screen cards, alarms, Apple Health, Focus or motion to share, no CarPlay or Watch, and no camera
-scanner for a sign-in code. The app leaves those out. Notifications and widgets aren't in it yet: each needs an
-extension of its own, signed for the Mac.
+scanner for a sign-in code. The app leaves those out. Notifications go through the same relay as the phone's.
 
 ## Notifications: your own relay
 
@@ -138,12 +138,14 @@ More arguments choose what it shows:
 | Argument | Shows |
 | --- | --- |
 | `-QUIET_UI_TEST_PLACE feed` | A page: `chat`, `feed`, `ideas`, `goals`, `library`, `connectors`, `space` |
-| `-QUIET_UI_TEST_STEPS` | Folded steps, reviews, a work and its result, a second agent |
+| `-QUIET_UI_TEST_STEPS` | Folded steps, reviews, a work and its result, a second bot |
 | `-QUIET_UI_TEST_WORKING`, `-QUIET_UI_TEST_QUESTION` | A reply under way; a question with choices |
 | `-QUIET_UI_TEST_WORKING -QUIET_UI_TEST_ENDS` | That reply, over after 25 seconds |
 | `-QUIET_UI_TEST_BROWSER`, `-QUIET_UI_TEST_BRIDGES` | The browser card; a host that serves every bridge |
 | `-QUIET_UI_TEST_DRAWER 1` | Opens and closes the sidebar by itself and logs how late its frames were |
-| `-QUIET_UI_TEST_PICTURE` | The agent with a see-through picture |
+| `-QUIET_UI_TEST_PAGES` | Two animated HTML pages in the main chat |
+| `-QUIET_UI_TEST_JUMPS 1` | Opens a long chat, a short one and the long one again, and logs each time the messages moved |
+| `-QUIET_UI_TEST_PICTURE` | The bot with a see-through picture |
 | `-QUIET_UI_TEST_EMPTY` | The pages before there is anything in them |
 | `-QUIET_UI_TEST_REAL_SITE` | The Library with no Artifacts site, and the offer to install the plugin |
 | `-QUIET_UI_TEST_ACTIVITY running` | A Live Activity, `running` or `finished` |

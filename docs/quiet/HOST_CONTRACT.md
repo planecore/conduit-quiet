@@ -63,6 +63,9 @@ Connectors; none is built in.
 The list was read signed in on 2026-12-25, on the Duo simulator. Quiet expects rows with `name`, `url`, `title`,
 `description`, `public` and `updated`.
 
+Its list names each app by the site's own public address, whatever address the list was read through. Quiet takes the
+site's other names from there, to open a link the agent sent at the address in Settings.
+
 ## The agent's browser
 
 The card in Chat reads the turn's own `browser_*` steps: `url`, `title`, `success`, `error`, and the

@@ -117,6 +117,43 @@ final class QuietAdapterTests: XCTestCase {
         XCTAssertEqual(pad.railInset, 60)
     }
 
+    @MainActor
+    func testRepliesOfferedBeforeAreKeptForTheNextVisit() {
+        let kept = QuietKeptReplies()
+        for index in 0...QuietKeptReplies.limit { kept.keep(["\(index)"], for: "m\(index)") }
+        XCTAssertNil(kept.replies["m0"])
+        XCTAssertEqual(kept.replies.count, QuietKeptReplies.limit)
+        kept.keep(["again"], for: "m1")
+        kept.keep(["new"], for: "new")
+        XCTAssertEqual(kept.replies["m1"], ["again"])
+        XCTAssertNil(kept.replies["m2"])
+    }
+
+    func testTheLeftOfTwoAppsKeepsItsStripBesideTheDrawer() {
+        // As iOS reports it: the window says nothing, the bars inside do.
+        let left = QuietLayout(size: CGSize(width: 469, height: 635),
+                               insets: EdgeInsets(top: 0, leading: 0, bottom: 34, trailing: 0), isPhone: true,
+                               isFoldable: true, leadingBar: 84)
+        XCTAssertNil(left.strip)
+        XCTAssertFalse(left.usesTabBar)
+        XCTAssertTrue(left.pagesSlide)
+        XCTAssertEqual(left.leadingStrip, 84)
+        // Some of the page stays in sight beside the drawer.
+        XCTAssertEqual(left.drawerWidth, 285)
+        let right = QuietLayout(size: CGSize(width: 382, height: 635),
+                                insets: EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 84), isPhone: true,
+                                isFoldable: true, leadingBar: 0)
+        XCTAssertEqual(right.leadingStrip, 0)
+
+        let insets = EdgeInsets(top: 0, leading: 84, bottom: 0, trailing: 0)
+        let room = CGRect(x: 84, y: 0, width: 382, height: 635)
+        let cut = QuietCardShape(radius: 0, insets: insets, x: 84 + 283, isCutOut: true, sparesStrip: true).path(in: room)
+        XCTAssertFalse(cut.contains(CGPoint(x: 40, y: 300), eoFill: true), "the strip")
+        XCTAssertTrue(cut.contains(CGPoint(x: 90, y: 300), eoFill: true), "the sidebar")
+        XCTAssertTrue(cut.contains(CGPoint(x: 360, y: 300), eoFill: true), "up to where the page starts")
+        XCTAssertFalse(cut.contains(CGPoint(x: 370, y: 300), eoFill: true), "the page")
+    }
+
     func testTheComposerStandsOnTheRailsFootAndOverTheKeyboard() {
         XCTAssertEqual(34 + QuietComposerMetrics.composerFoot(safeArea: 34), QuietComposerMetrics.railFoot(safeArea: 34))
         XCTAssertEqual(QuietComposerMetrics.composerFoot(safeArea: 336), QuietComposerMetrics.keyboardMargin)
@@ -427,5 +464,38 @@ final class QuietAdapterTests: XCTestCase {
             savedRelay: PushNotificationService.upstreamRelayURL.absoluteString, bundleID: own
         ))
         XCTAssertTrue(QuietNotificationsForm.canDeliver(savedRelay: "", bundleID: QuietAppIdentity.upstreamBundleID))
+    }
+
+    func testAModelsNameIsReadOffItsIdWhereHermesSendsNone() {
+        let names = [
+            "anthropic/claude-opus-4-5-20251101": "Claude Opus 4.5", "claude-3-5-sonnet": "Claude 3.5 Sonnet",
+            "gpt-5.1-codex": "GPT-5.1 Codex", "gpt-4o-2024-08-06": "GPT-4o", "o3-mini": "o3 Mini",
+            "meta/llama-3-3-70b-instruct:free": "Llama 3.3 70B Instruct (free)", "deepseek-v3.2": "DeepSeek V3.2",
+            "gemini-2.5-pro": "Gemini 2.5 Pro", "qwen3-max": "Qwen3 Max", "": ""
+        ]
+        for (id, name) in names { XCTAssertEqual(QuietModelName.title(id: id), name) }
+        XCTAssertEqual(QuietModelName.title(ModelInfo(id: "small", label: "Example Small", reasoningCapable: false)), "Example Small")
+        XCTAssertNil(QuietModelName.detail(id: "Custom", title: "Custom"))
+    }
+
+    @MainActor func testAModelIsFoundByTheNameShownAndByItsId() {
+        let row = ProviderInfo(name: "example", models: ["claude-opus-4-5", "gpt-5"].map {
+            ModelInfo(id: $0, label: nil, reasoningCapable: false)
+        })
+        for query in ["opus 4.5", "opus-4-5"] {
+            XCTAssertEqual(QuietModelSwitch.matches(query, in: [row]).map(\.model.id), ["claude-opus-4-5"], query)
+        }
+        XCTAssertTrue(QuietModelSwitch.matches(" ", in: [row]).isEmpty)
+    }
+
+    @MainActor func testAModelPickedForANewAgentIsOnlyKept() {
+        let row = ProviderInfo(name: "example", models: [ModelInfo(id: "small", label: nil, reasoningCapable: false)])
+        let pick = QuietModelSwitch.Pick(provider: row, model: row.models[0])
+        let models = QuietModelSwitch(isDraft: true)
+        XCTAssertEqual(models.current.model, "")
+        models.choose(pick)
+        XCTAssertEqual(models.draft, pick)
+        XCTAssertEqual(models.current.model, "small")
+        XCTAssertNil(models.writing)
     }
 }
