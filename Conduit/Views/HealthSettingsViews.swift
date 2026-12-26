@@ -227,6 +227,17 @@ struct HealthSettingsPage: View {
 
     private var categorySection: some View {
         ConduitSettingsSection(title: AppLocalization.string("What to share", table: .phone), symbol: "checklist", tint: .conduitAccent) {
+            if QuietPreference.isOn { // QUIET: everything at once
+                QuietHealthAllowAll(isEverything: QuietHealthShare.isEverything(
+                    categories: categories, detailed: detailed, history: history
+                )) {
+                    Haptics.selection()
+                    categories = QuietHealthShare.categories
+                    detailed = QuietHealthShare.detailed
+                    history = QuietHealthShare.history
+                    if preferences.isOn { applyIfOn() } else { showsConsent = true }
+                }
+            }
             ForEach(HealthCategory.allCases) { category in
                 VStack(alignment: .leading, spacing: 6) {
                     Toggle(isOn: categoryBinding(category)) {

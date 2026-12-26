@@ -19,12 +19,13 @@ struct QuietConnectionsForm: View {
 
     /// What waits for a yes, or for how to stop.
     private enum Ask: Identifiable {
-        case phone(PhoneSyncPreferences), health, location(LocationSharingController.Layer)
+        case phone(PhoneSyncPreferences), health, allHealth, location(LocationSharingController.Layer)
 
         var id: String {
             switch self {
             case .phone: "phone"
             case .health: "health"
+            case .allHealth: "allHealth"
             case .location(.talking): "talking"
             case .location(.background): "background"
             }
@@ -189,6 +190,7 @@ struct QuietConnectionsForm: View {
 
     private var healthSection: some View {
         let isOn = appState.healthSyncPreferences.isOn
+        let canShare = isOn || (health.source.isAvailable && isServed(AppState.healthSyncCapability))
         return Section {
             row(String(localized: "Health"), detail: nil, symbol: "heart", isOn: Binding(
                 get: { isOn },
@@ -197,10 +199,23 @@ struct QuietConnectionsForm: View {
                     if on { ask = .health } else { stop = .health }
                 }
             ))
-            .disabled(!isOn && !(health.source.isAvailable && isServed(AppState.healthSyncCapability)))
-            if isOn { more("Details", .health) }
+            .disabled(!canShare)
+            if QuietHealthShare.isEverything(appState.healthSyncPreferences) {
+                more("Everything is shared", .health)
+            } else {
+                Button("Allow all") {
+                    Haptics.selection()
+                    if isOn { shareAllHealth() } else { ask = .allHealth }
+                }
+                .disabled(!canShare)
+                if isOn { more("Details", .health) }
+            }
         } footer: {
-            if !health.source.isAvailable { Text("Apple Health isn't available on this device.") }
+            if !health.source.isAvailable {
+                Text("Apple Health isn't available on this device.")
+            } else if !QuietHealthShare.isEverything(appState.healthSyncPreferences) {
+                Text("Allow all shares every kind of health data, each reading, and all of your history.")
+            }
         }
     }
 
@@ -323,7 +338,7 @@ struct QuietConnectionsForm: View {
         switch ask {
         case .phone:
             PhoneSharingConsentSheet(profile: appState.activeProfile, host: host, accept: accept, cancel: cancel)
-        case .health:
+        case .health, .allHealth:
             HealthSharingConsentSheet(profile: appState.activeProfile, host: host, accept: accept, cancel: cancel)
         case .location:
             LocationSharingConsentSheet(
@@ -367,6 +382,7 @@ struct QuietConnectionsForm: View {
                     categories: [.activity, .heart, .sleep, .workouts], detailed: [], history: .default
                 )
             } describe: { HealthSyncEngine.describe($0) }
+        case .allHealth: shareAllHealth()
         case .location(let layer):
             guard let destination = appState.locationDestination else { return }
             run {
@@ -374,6 +390,14 @@ struct QuietConnectionsForm: View {
                 await appState.locationHostConnected()
             } describe: { UserFacingError.message(for: $0) }
         }
+    }
+
+    private func shareAllHealth() {
+        let isOn = appState.healthSyncPreferences.isOn
+        run {
+            let share = isOn ? appState.updateHealthSync : appState.turnOnHealthSync
+            try await share(QuietHealthShare.categories, QuietHealthShare.detailed, QuietHealthShare.history)
+        } describe: { HealthSyncEngine.describe($0) }
     }
 
     private func turnOff(_ stop: Stop, delete: Bool) {
