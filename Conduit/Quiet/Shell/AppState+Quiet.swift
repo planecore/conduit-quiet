@@ -82,9 +82,11 @@ extension AppState {
     }
 
     /// The agent's face, whichever chat is open.
-    var quietAgentIdentity: ConversationAgentIdentity {
-        guard let bot = quietMainBot else {
-            return .workspace(name: quietAgentName, photoURL: profileAvatarURL(for: activeProfile), profile: activeProfile)
+    var quietAgentIdentity: ConversationAgentIdentity { quietIdentity(of: activeProfile) }
+
+    func quietIdentity(of profile: String) -> ConversationAgentIdentity {
+        guard let bot = Self.linkedBot(named: profile, in: shownBotRoster) else {
+            return .workspace(name: profileDisplayName(profile), photoURL: profileAvatarURL(for: profile), profile: profile)
         }
         return ConversationAgentIdentity(name: bot.displayLabel, photoURL: nil, botFace: .init(
             name: bot.name, colorString: bot.shownColor, image: botAvatarImage(for: bot), starterFace: bot.starterFace

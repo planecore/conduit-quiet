@@ -116,6 +116,7 @@ struct LiveVoiceCallSheet: View {
     var body: some View {
         ZStack {
             ConduitBackdrop()
+            if QuietPreference.isOn, consent == nil { quietCall } else { // QUIET: the face, what is said and three buttons
             VStack(spacing: 0) {
                 header
                 if isMinimisable, consent == nil, let askFirstCaption {
@@ -144,6 +145,7 @@ struct LiveVoiceCallSheet: View {
             }
             // A wide window keeps the call to a readable column.
             .readableContentWidth(ReadableWidth.call)
+            } // QUIET
         }
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: showsTranscript)
         .interactiveDismissDisabled(waitsToStart)
@@ -222,6 +224,35 @@ struct LiveVoiceCallSheet: View {
         case .idle, .failed: return false
         case .connecting, .listening, .speaking, .muted, .ending: return true
         }
+    }
+
+    // QUIET: the call as Quiet draws it, over this sheet's own state.
+    private var quietCall: some View {
+        let line = Self.captionLines(from: transcript).last
+        return QuietCallScreen(
+            call: QuietCall(
+                profile: appState.liveCallHeaderProfile, phase: phase, status: statusText, note: note,
+                billing: billingBadge == .api ? billingBadge : nil,
+                caption: line, captionLabel: line.map(label(for:)) ?? "",
+                isMinimisable: isMinimisable, isSilenced: isSpeakerMuted, canSilence: canMute,
+                interrupt: canInterrupt ? onInterrupt : nil, silence: onToggleSpeaker,
+                close: { if waitsToStart { onEnd() } else { dismiss() } }, end: onEnd,
+                retry: phase == .failed ? onRetry : nil, modeSwitch: modeSwitch, jobs: jobs,
+                openChat: openAttachedChat, showsCamera: showsPhoto && canMute
+            ),
+            appState: appState, showsTranscript: $showsTranscript
+        ) {
+            QuietCallButton(title: Text(isMicrophoneMuted ? "Unmute" : "Mute"),
+                            symbol: isMicrophoneMuted ? "mic.slash.fill" : "mic.fill",
+                            isOn: isMicrophoneMuted, action: onToggleMute)
+                .disabled(!canMute)
+        } waiting: {
+            LiveVoiceWaitingPanel(jobs: jobs, scrollsWhenTall: dynamicTypeSize >= .xxLarge).environmentObject(appState)
+            LiveVoiceCallJobStrip(jobs: jobs, onSelectJob: selectJob, onSelectScreen: selectScreen)
+        } transcript: {
+            transcriptList
+        }
+        .readableContentWidth(ReadableWidth.call)
     }
 
     // MARK: Header
@@ -467,6 +498,7 @@ struct LiveVoiceCallSheet: View {
 
     private var transcriptList: some View {
         VStack(spacing: 10) {
+            if !QuietPreference.isOn { // QUIET: its bar says it
             HStack(spacing: 10) {
                 LiveVoiceOrb(phase: phase, animates: false)
                     .frame(width: 28, height: 28)
@@ -487,6 +519,7 @@ struct LiveVoiceCallSheet: View {
             .padding(.horizontal, 20)
             .padding(.top, 12)
             .accessibilityElement(children: .combine)
+            } // QUIET
 
             ScrollView {
                 LazyVStack(spacing: 10) {

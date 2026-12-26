@@ -486,6 +486,7 @@ extension VoiceConversationSheet {
     fileprivate var v2Body: some View {
         ZStack {
             ConduitBackdrop()
+            if QuietPreference.isOn, appState != nil { quietCall } else { // QUIET: the live calls' screen
             VStack(spacing: 0) {
                 v2Header
                 if showsTranscript {
@@ -506,6 +507,7 @@ extension VoiceConversationSheet {
             }
             // A wide window keeps the call to a readable column.
             .readableContentWidth(ReadableWidth.call)
+            } // QUIET
         }
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: showsTranscript)
         // VoiceOver hears the conversation change state, not every word.
@@ -528,6 +530,47 @@ extension VoiceConversationSheet {
                 .environmentObject(appState)
                 .foldAwareDetents([.medium, .large])
             }
+        }
+    }
+
+    // QUIET: classic voice as Quiet draws a call.
+    @ViewBuilder
+    private var quietCall: some View {
+        if let appState {
+            let line = controller.liveTranscript.isEmpty
+                ? v2CaptionLines.last : VoiceConversationTranscriptEntry(speaker: .user, text: controller.liveTranscript)
+            QuietCallScreen(
+                call: QuietCall(
+                    profile: profile, phase: callPhase, status: statusTitle,
+                    note: callPhase == .failed ? statusDetail : nil,
+                    caption: line, captionLabel: line.map(v2Label(for:)) ?? "",
+                    isMinimisable: false, isSilenced: controller.isOutputMuted, canSilence: true,
+                    interrupt: isInterruptAvailable ? { microphoneTapped() } : nil,
+                    silence: { controller.setOutputMuted(!controller.isOutputMuted) }, close: close, end: close,
+                    modeSwitch: modeSwitch, showsCamera: showsPhoto
+                ),
+                appState: appState, showsTranscript: $showsTranscript
+            ) {
+                if controller.isPushToTalkActive {
+                    VoicePushToTalkControl(controller: controller, botName: botName) { cancelling in
+                        QuietCallButtonFace(title: Text(verbatim: pushToTalkTitle(cancelling: cancelling)),
+                                            symbol: pushToTalkSymbol(cancelling: cancelling),
+                                            isOn: controller.isPushToTalkHeld && !cancelling,
+                                            look: cancelling ? .ends : .plain)
+                    }
+                } else {
+                    QuietCallButton(title: Text(verbatim: microphoneLabel),
+                                    symbol: microphoneIsActive || isInterruptAvailable ? "mic.fill" : "mic.slash.fill",
+                                    isOn: controller.isMicrophonePaused, action: microphoneTapped)
+                        .disabled(controller.state == .transcribing)
+                }
+            } waiting: {
+                if !approvals.isEmpty { approvalPanel }
+                v2JobStrip
+            } transcript: {
+                v2TranscriptList
+            }
+            .readableContentWidth(ReadableWidth.call)
         }
     }
 
