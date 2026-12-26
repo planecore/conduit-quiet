@@ -244,7 +244,10 @@ private final class PhoneWatchSessionProxy: NSObject, WCSessionDelegate {
 
     func session(_ session: WCSession, didReceiveMessage message: [String: Any], replyHandler: @escaping ([String: Any]) -> Void) {
         guard let decoded = WatchVoiceWire.decode(message) else {
-            replyHandler([:])
+            // QUIET: a chat, a message or a face Quiet's Watch app asks for.
+            WatchVoiceMain.async {
+                if !QuietWatchChats.shared.take(message, reply: replyHandler) { replyHandler([:]) }
+            }
             return
         }
         WatchVoiceMain.async { [weak self] in

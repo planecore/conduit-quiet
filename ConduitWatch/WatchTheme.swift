@@ -107,8 +107,10 @@ struct WatchBackdrop: View {
 
     var body: some View {
         ZStack {
-            Color(red: 0.045, green: 0.052, blue: 0.072)
-            if !isLuminanceReduced {
+            // QUIET: plain black.
+            let isQuiet = WatchLink.shared.isQuiet
+            isQuiet ? Color.black : Color(red: 0.045, green: 0.052, blue: 0.072)
+            if !isLuminanceReduced, !isQuiet {
                 RadialGradient(
                     colors: [accent.opacity(0.30), .clear],
                     center: UnitPoint(x: 0.2, y: 0),

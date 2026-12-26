@@ -191,7 +191,7 @@ final class WatchVoiceCall: ObservableObject {
         let stored = UserDefaults.standard.string(forKey: WatchVoiceEngine.storageKey).flatMap(WatchVoiceEngine.init(rawValue:))
         engine = stored ?? .geminiLive
         callEngine = stored ?? .geminiLive
-        startsOnOpen = UserDefaults.standard.object(forKey: Self.startsOnOpenKey) as? Bool ?? true
+        startsOnOpen = UserDefaults.standard.object(forKey: Self.startsOnOpenKey) as? Bool ?? false // QUIET: opens on the faces
         // Models publish before they change: read them once the change is in.
         for model in [direct.objectWillChange, bridge.objectWillChange] {
             model.sink { [weak self] _ in self?.queueRefresh() }.store(in: &cancellables)

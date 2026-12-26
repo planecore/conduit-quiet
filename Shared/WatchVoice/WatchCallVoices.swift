@@ -97,6 +97,8 @@ struct WatchPhoneContext: Codable, Equatable {
     /// an older iPhone app, and with a single bot: Home then shows its one
     /// button.
     var agents: [WatchAgent]? = nil
+    // QUIET: whether the iPhone runs Quiet's shell, which the Watch follows.
+    var quiet: Bool? = nil
 
     /// A bot the Watch can call: its profile, its name, and its picture as
     /// a small JPEG (WatchAgent.pictureSide px square), nil without one.

@@ -290,7 +290,8 @@ extension AppState {
             pluginAsk: PluginUpdateAsk.managedAsk,
             ringtone: HermesRingtoneStore().forAll.rawValue,
             botRingtones: HermesRingtoneStore().bots,
-            agents: watchAgents()
+            agents: watchAgents(),
+            quiet: QuietPreference.isOn // QUIET
         ))
     }
 

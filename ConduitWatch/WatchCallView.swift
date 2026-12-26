@@ -29,7 +29,7 @@ struct WatchCallView: View {
                     }
                     .tabViewStyle(.verticalPage)
                     .containerBackground(for: .tabView) { WatchBackdrop() }
-                    .navigationTitle(title)
+                    .navigationTitle(WatchLink.shared.isQuiet ? "" : title) // QUIET: the face says who
                     .navigationBarTitleDisplayMode(.inline)
                 }
             }
@@ -66,7 +66,17 @@ struct WatchCallControls: View {
     @EnvironmentObject private var call: WatchVoiceCall
     @Environment(\.isLuminanceReduced) private var isLuminanceReduced
 
+    // QUIET: Quiet's own page.
+    @ViewBuilder
     var body: some View {
+        if link.isQuiet {
+            QuietWatchCall(status: status, hint: hint, caption: currentLine, mood: mood, canMute: canMute, canTap: tapDoesSomething)
+        } else {
+            upstreamBody
+        }
+    }
+
+    private var upstreamBody: some View {
         VStack(spacing: 4) {
             WatchCallCaptions(current: currentLine)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)

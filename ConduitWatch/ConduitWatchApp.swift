@@ -53,14 +53,15 @@ struct WatchRootView: View {
     @EnvironmentObject private var link: WatchLink
 
     var body: some View {
-        let accent = WatchAccent.color(link.phoneContext?.accent)
+        let accent = link.isQuiet ? QuietWatchHome.blue : WatchAccent.color(link.phoneContext?.accent) // QUIET
         Group {
             if call.isPresenting {
                 WatchCallView()
                     .transition(.opacity)
             } else {
                 NavigationStack {
-                    WatchHomeView()
+                    // QUIET: the faces, unless the iPhone shows upstream's shell.
+                    if link.isQuiet { QuietWatchHome() } else { WatchHomeView() }
                 }
                 .transition(.opacity)
             }

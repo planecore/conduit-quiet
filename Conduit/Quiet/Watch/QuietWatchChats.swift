@@ -1,0 +1,195 @@
+import UIKit
+
+/// Answers Quiet's Watch app. Everything goes over the connection the app
+/// already has, as a shortcut's message does, so the host needs nothing new.
+@MainActor
+final class QuietWatchChats {
+    static let shared = QuietWatchChats()
+
+    private struct Recording {
+        var parts: [Int: Data] = [:]
+        let count: Int
+    }
+
+    private var recordings: [String: Recording] = [:]
+    private var sendings: [(id: String, state: QuietWatchWire.Sending)] = []
+    /// Asking Hermes for it takes a round trip, and the Watch asks often.
+    private var targets: [String: (chat: VoiceThreadTarget, at: Date)] = [:]
+
+    private var appState: AppState { AppStateRuntimeRegistry.shared.appState }
+
+    /// False when the message isn't one of these.
+    func take(_ message: [String: Any], reply: @escaping ([String: Any]) -> Void) -> Bool {
+        guard let request = QuietWatchWire.decode(QuietWatchWire.Request.self, from: message) else { return false }
+        let endBackground = BackgroundTaskHold.begin("conduit.quiet.watch")
+        Task {
+            reply(QuietWatchWire.encode(await answer(request)))
+            endBackground()
+        }
+        return true
+    }
+
+    private func answer(_ request: QuietWatchWire.Request) async -> QuietWatchWire.Answer {
+        switch request {
+        case .face(let agent): return .init(face: face(of: profile(agent)))
+        case .chat(let agent, let sending):
+            var answer = await chat(with: profile(agent))
+            answer.sending = sending.map { state(of: $0) ?? .failed(Self.lost) }
+            return answer
+        case .say(let agent, let id, let text):
+            begin(id) { try await self.send(text, to: self.profile(agent)) }
+        case .voice(let agent, let id, let part, let count, let data):
+            guard state(of: id) == nil, (1...20).contains(count), (0..<count).contains(part) else { break }
+            var recording = recordings[id] ?? Recording(count: count)
+            recording.parts[part] = data
+            recordings = [id: recording]
+            guard recording.parts.count == recording.count else { break }
+            recordings = [:]
+            let sound = (0..<count).reduce(into: Data()) { $0.append(recording.parts[$1] ?? Data()) }
+            begin(id) { try await self.send(sound: sound, to: self.profile(agent)) }
+        }
+        return .init()
+    }
+
+    private static var lost: String { String(localized: "That didn't reach your iPhone. Try again.") }
+
+    private func profile(_ agent: String) -> String { agent.isEmpty ? appState.activeProfile : agent }
+
+    // MARK: Sending
+
+    private func state(of id: String) -> QuietWatchWire.Sending? { sendings.first { $0.id == id }?.state }
+
+    /// Once for each id, however often the Watch sends it. The Watch asks how
+    /// it went with the chat: writing out a recording can outlast its wait.
+    private func begin(_ id: String, _ work: @escaping () async throws -> String?) {
+        guard state(of: id) == nil else { return }
+        sendings = [(id, .working)] + sendings.prefix(9)
+        let endBackground = BackgroundTaskHold.begin("conduit.quiet.watchSend")
+        Task {
+            defer { endBackground() }
+            let result: QuietWatchWire.Sending
+            do { result = .sent(heard: try await work()) } catch {
+                result = .failed((error as? LocalizedError)?.errorDescription ?? ShortcutSendError.notConnected.message)
+            }
+            if let index = sendings.firstIndex(where: { $0.id == id }) { sendings[index].state = result }
+        }
+    }
+
+    private func send(_ text: String, to profile: String, spoken: Bool = false) async throws -> String? {
+        guard let picked = picked(profile) else { throw ShortcutSendError.chatUnavailable }
+        let appState = appState
+        if appState.isSignedOutForBackgroundRun { throw ShortcutSendError.signInRequired }
+        let sender = ShortcutSender(backend: appState.makeShortcutSendBackend(
+            surface: TurnSurface(place: .watch, input: spoken ? .spoken : .typed)
+        ))
+        let request = ShortcutSendRequest(text: text, waitsForAnswer: false, chat: picked)
+        _ = try await sender.send(request, deadline: Date().addingTimeInterval(25))
+        return nil
+    }
+
+    private func send(sound: Data, to profile: String) async throws -> String? {
+        guard await appState.connectForBackgroundRun(deadline: Date().addingTimeInterval(20)) else {
+            throw ShortcutSendError.notConnected
+        }
+        let file = FileManager.default.temporaryDirectory.appending(path: "watch-\(UUID().uuidString).m4a")
+        defer { try? FileManager.default.removeItem(at: file) }
+        try sound.write(to: file, options: .completeFileProtectionUntilFirstUserAuthentication)
+        let heard = await appState.transcribeVoiceMessage(at: file).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !heard.isEmpty else {
+            throw ShortcutSendError(message: String(localized: "Couldn't make out the words. Try again."))
+        }
+        _ = try await send(heard, to: profile, spoken: true)
+        return heard
+    }
+
+    // MARK: Reading
+
+    private func picked(_ profile: String) -> ShortcutPickedChat? {
+        guard let dashboard = appState.activeDashboardID else { return nil }
+        // A bot's chat is found by its name when it is opened.
+        let reference = WidgetConversationReference(
+            kind: .bot, scopeProfile: profile, botName: profile, botLabel: nil, sessionID: profile, isUnverified: true
+        )
+        return ShortcutPickedChat(dashboardID: dashboard, reference: reference, title: nil)
+    }
+
+    private func chat(with profile: String) async -> QuietWatchWire.Answer {
+        guard await appState.connectForBackgroundRun(deadline: Date().addingTimeInterval(20)) else {
+            return .init(problem: ShortcutSendError.notConnected.message)
+        }
+        do {
+            let target = try await target(profile)
+            let session = target.storedSessionID ?? target.runtimeSessionID
+            guard let bridge = appState.dashboardTicketBridge, let client = appState.client else { throw ShortcutSendError.notConnected }
+            let path = AppState.sessionMessagesPath(
+                sessionId: session, profile: profile, query: PersistedTranscriptPagination.tailQuery(offset: 0)
+            )
+            async let page = bridge.readWithoutPage(path: path)
+            async let live = client.activeSessions(inProfile: appState.profilesMatch(profile, appState.activeProfile) ? nil : profile)
+            let rows = AppState.persistedMessageRows(in: try await page) ?? []
+            let messages = await Self.messages(rows)
+            let now = (try? await live)?.first { target.owns(sessionID: $0.runtimeSessionId) || target.owns(sessionID: $0.storedSessionId) }
+            return .init(messages: messages, isWorking: now?.isRunning == true, needsPhone: now?.status == "waiting")
+        } catch {
+            targets[profile] = nil
+            return .init(problem: (error as? ShortcutSendError)?.message ?? ShortcutSendError.notConnected.message)
+        }
+    }
+
+    private func target(_ profile: String) async throws -> VoiceThreadTarget {
+        let key = "\(appState.activeDashboardID?.uuidString ?? "")|\(profile)"
+        if let kept = targets[key], kept.at.timeIntervalSinceNow > -60 { return kept.chat }
+        guard let picked = picked(profile) else { throw ShortcutSendError.chatUnavailable }
+        let chat = try await appState.makeShortcutSendBackend().pickedChat(picked)
+        targets = [key: (chat, Date())]
+        return chat
+    }
+
+    private nonisolated static func messages(_ rows: [Any]) async -> [QuietWatchWire.Message] {
+        await Task.detached(priority: .userInitiated) {
+            shown(MessageNormalizer.normalizeMessages(rows.map(AnyCodable.from), imageScope: nil))
+        }.value
+    }
+
+    /// What was said, and the last words of each reply: a wrist has no room
+    /// for the steps between.
+    nonisolated static func shown(_ rows: [ChatMessage]) -> [QuietWatchWire.Message] {
+        var messages: [QuietWatchWire.Message] = []
+        for row in rows {
+            let isMine = row.role == .user
+            guard isMine || row.isAssistantReply else { continue }
+            var text = VoiceReadBack.plainSpeech(row.content).trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !text.isEmpty else { continue }
+            if text.count > QuietWatchWire.longestMessage { text = text.prefix(QuietWatchWire.longestMessage) + "…" }
+            if !isMine, messages.last?.isMine == false { messages.removeLast() }
+            messages.append(.init(id: row.id, isMine: isMine, text: text))
+        }
+        return messages.suffix(QuietWatchWire.shownMessages)
+    }
+
+    // MARK: Face
+
+    /// Square and as large as the Watch's screen, on the grey the app shows
+    /// see-through pictures on.
+    private func face(of profile: String) -> Data? {
+        guard let bot = AppState.linkedBot(named: profile, in: appState.shownBotRoster),
+              let picture = appState.botAvatarImage(for: bot)
+                ?? bot.faceLook.flatMap({ StarterFaces.image($0, color: bot.shownColor) }) else { return nil }
+        return Self.square(picture)
+    }
+
+    nonisolated static func square(_ picture: UIImage, side: CGFloat = 410) -> Data? {
+        guard picture.size.width > 0, picture.size.height > 0 else { return nil }
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        let image = UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: format).image { context in
+            UIColor(white: 0.17, alpha: 1).setFill()
+            context.fill(CGRect(x: 0, y: 0, width: side, height: side))
+            let fill = side / min(picture.size.width, picture.size.height)
+            let size = CGSize(width: picture.size.width * fill, height: picture.size.height * fill)
+            picture.draw(in: CGRect(x: (side - size.width) / 2, y: (side - size.height) / 2, width: size.width, height: size.height))
+        }
+        return [0.8, 0.6, 0.4, 0.2].lazy.compactMap { image.jpegData(compressionQuality: $0) }.first { $0.count <= QuietWatchWire.partSize }
+    }
+}

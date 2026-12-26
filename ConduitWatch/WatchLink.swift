@@ -62,6 +62,17 @@ final class WatchLink: ObservableObject {
         }
     }
 
+    // QUIET: Quiet's own requests (QuietWatchWire); nil when none came back.
+    func sendQuiet(_ payload: [String: Any], reply: @escaping ([String: Any]?) -> Void) {
+        let session = WCSession.default
+        guard session.activationState == .activated else { return reply(nil) }
+        session.sendMessage(payload, replyHandler: { answer in
+            WatchVoiceMain.async { reply(answer) }
+        }, errorHandler: { _ in
+            WatchVoiceMain.async { reply(nil) }
+        })
+    }
+
     // One running Watch call. Reconnects replace sockets, not this veto.
     @Published private(set) var memory: WatchMemoryAccess?
     @Published private(set) var preparingMemory = false

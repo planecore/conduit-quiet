@@ -1,0 +1,154 @@
+import SwiftUI
+import WatchKit
+
+/// The agents, a round face to a page. Opening one takes
+/// its face down into the bar under its chat.
+struct QuietWatchHome: View {
+    @EnvironmentObject private var link: WatchLink
+    @State private var selected = ""
+    @State private var opened: WatchPhoneContext.WatchAgent?
+    @State private var startsRecording = false
+    @State private var showsSettings = false
+
+    static let blue = Color(red: 0.16, green: 0.42, blue: 0.95)
+
+    private var agents: [WatchPhoneContext.WatchAgent] {
+        #if DEBUG
+        if let sample = QuietWatchSample.agents { return sample }
+        #endif
+        if let agents = link.phoneContext?.agents, !agents.isEmpty { return agents }
+        let name = link.phoneContext.flatMap { context in
+            context.activeDashboardID.flatMap { context.mainProfileNames?[$0] }
+        }
+        return [.init(profile: "", name: name ?? "Hermes")]
+    }
+
+    var body: some View {
+        ZStack {
+            TabView(selection: $selected) {
+                ForEach(agents) { agent in
+                    GeometryReader { proxy in
+                        let face = QuietWatchFace.frame(in: proxy.size)
+                        QuietWatchFace(agent: agent)
+                            .frame(width: face.width, height: face.height)
+                            .position(x: face.midX, y: face.midY)
+                    }
+                        .ignoresSafeArea()
+                        .contentShape(Rectangle())
+                        .onTapGesture { open(agent) }
+                        .accessibilityElement()
+                        .accessibilityLabel(Text(verbatim: agent.name))
+                        .accessibilityHint(Text("Opens the chat"))
+                        .accessibilityAddTraits(.isButton)
+                        .tag(agent.profile)
+                }
+            }
+            .tabViewStyle(.page(indexDisplayMode: .never))
+            .ignoresSafeArea()
+            if opened == nil {
+                buttons
+            }
+            if let opened {
+                QuietWatchChat(agent: opened, startsRecording: startsRecording) {
+                    self.opened = nil
+                }
+                .id(opened.profile)
+            }
+        }
+        .background(Color.black.ignoresSafeArea())
+        .toolbar {
+            if opened == nil {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("Settings", systemImage: "gearshape") { showsSettings = true }
+                        .labelStyle(.iconOnly)
+                }
+            }
+        }
+        .sheet(isPresented: $showsSettings) { NavigationStack { WatchSettingsView() } }
+        .onChange(of: agents.map(\.profile), initial: true) { _, profiles in
+            if !profiles.contains(selected) { selected = profiles.first ?? "" }
+        }
+        #if DEBUG
+        .onAppear {
+            if ProcessInfo.processInfo.arguments.contains("-quietWatchChat") { open(shown) }
+        }
+        #endif
+    }
+
+    private var shown: WatchPhoneContext.WatchAgent { agents.first { $0.profile == selected } ?? agents[0] }
+
+    private func open(_ agent: WatchPhoneContext.WatchAgent, recording: Bool = false) {
+        startsRecording = recording
+        opened = agent
+    }
+
+    private var buttons: some View {
+        VStack(spacing: 0) {
+            Spacer(minLength: 0)
+            HStack(alignment: .center) {
+                Button("Chat", systemImage: "message") { open(shown) }
+                Spacer(minLength: 4)
+                // A face alone doesn't tell two agents apart for everyone.
+                if agents.count > 1 {
+                    Text(verbatim: shown.name)
+                        .font(.footnote.weight(.semibold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                        .accessibilityHidden(true)
+                }
+                Spacer(minLength: 4)
+                Button("Talk", systemImage: "mic") { open(shown, recording: true) }
+            }
+            .buttonStyle(QuietWatchCircle())
+        }
+        .padding(.horizontal, 10)
+        .padding(.bottom, 8)
+        .ignoresSafeArea(.container, edges: .bottom)
+    }
+}
+
+struct QuietWatchCircle: ButtonStyle {
+    var fill = Color(white: 0.13)
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .labelStyle(.iconOnly)
+            .font(.system(size: 17, weight: .medium))
+            .foregroundStyle(.white)
+            .frame(width: 44, height: 44)
+            .background(fill, in: Circle())
+            .opacity(configuration.isPressed ? 0.6 : 1)
+    }
+}
+
+/// An agent's picture in a circle, or its letter on grey.
+struct QuietWatchFace: View {
+    let agent: WatchPhoneContext.WatchAgent
+    @ObservedObject private var faces = QuietWatchFaces.shared
+
+    /// Where it sits on a whole screen: clear of the edges, the clock and
+    /// the buttons at the foot.
+    static func frame(in screen: CGSize, foot: CGFloat = 60) -> CGRect {
+        let top: CGFloat = 32
+        let side = max(60, min(screen.width - 54, screen.height - top - foot))
+        return CGRect(x: (screen.width - side) / 2, y: top + (screen.height - top - foot - side) / 2, width: side, height: side)
+    }
+
+    var body: some View {
+        GeometryReader { proxy in
+            Group {
+                if let image = faces.face(agent) {
+                    Image(uiImage: image).resizable().scaledToFill()
+                } else {
+                    Text(verbatim: String(agent.name.trimmingCharacters(in: .whitespaces).prefix(1)).uppercased())
+                        .font(.system(size: proxy.size.width * 0.5, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.white)
+                }
+            }
+            .frame(width: proxy.size.width, height: proxy.size.height)
+            .background(Color(white: 0.17))
+            .clipShape(Circle())
+        }
+        .onAppear { faces.load(agent.profile) }
+    }
+}
