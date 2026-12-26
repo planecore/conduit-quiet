@@ -91,19 +91,20 @@ view so that only the window is in sight. noVNC still maps the touches. Nothing 
 reaches further shows at once; a smaller one after 3 seconds, and never while you're in control unless Quiet asked for
 it.
 
-**The page takes the screen's shape** with the small plugin in `host/quiet_browser`. Camofox can resize a page
+**The page takes the screen's shape** with the small plugin in `host/hermes-plugin-conduit-quiet-browser`. Camofox can resize a page
 (`POST /tabs/<id>/viewport`, from 1.19), but its control API has no sign-in and must stay on the server, so the app
 never calls it. The plugin adds two routes behind Hermes' own sign-in, both for the tabs of the chat they name:
 
 | Route | |
 | --- | --- |
-| `POST /api/plugins/quiet_browser/viewport` | `session_ids`, `width`, `height`. Quiet asks when the page opens and once a turn or a fold has settled, then sees from the picture how much of the window is toolbar, and asks again if needed, three times at most. When two devices show the same browser, one gives in after two rounds. The size stays after the page is closed |
-| `POST /api/plugins/quiet_browser/typing` | Whether a text field is selected: yes, no, or unknown (a field in another site's frame). Asked after a tap or Return while in control, to open or close the keyboard. It never says what is in the field |
+| `POST /api/plugins/hermes-plugin-conduit-quiet-browser/viewport` | `session_ids`, `width`, `height`. Quiet asks when the page opens and once a turn or a fold has settled, then sees from the picture how much of the window is toolbar, and asks again if needed, three times at most. When two devices show the same browser, one gives in after two rounds. The size stays after the page is closed |
+| `POST /api/plugins/hermes-plugin-conduit-quiet-browser/typing` | Whether a text field is selected: yes, no, or unknown (a field in another site's frame). Asked after a tap or Return while in control, to open or close the keyboard. It never says what is in the field |
 
 `VNC_RESOLUTION` can stay as it is: a window is never asked to be larger than the server's screen. Without the plugin
 the whole window shows, and the keyboard opens with its button. Hermes installs plugins from a git repository only, so
-the folder has a public copy, `planecore/quiet_browser`, and "Fit to screen" installs that one. A change to the folder
-has to be pushed there too. An older Hermes takes a new plugin's routes in at its next start only, and the app says so.
+the folder has a public copy, `planecore/hermes-plugin-conduit-quiet-browser`, and "Fit to screen" installs that one. A change to the folder
+has to be pushed there too. The plugin was called `quiet_browser` until 0.2.0, and the app still asks that name's
+routes where the new ones are missing. An older Hermes takes a new plugin's routes in at its next start only, and the app says so.
 
 noVNC's own toolbar is hidden. Keys go to its hidden text field, one at a time.
 

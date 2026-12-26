@@ -318,7 +318,7 @@ These replace what the sections above say where they differ.
 - **The browser's password** is asked once in the app and kept in the Keychain.
 - **The browser is cropped to its window**, wherever it is on the server's screen and whatever that screen's size.
 - **The browser's page takes the screen's shape**, also as it folds or turns, with a small plugin on the host
-  (`host/quiet_browser`). Its last picture, out of focus, covers the change. noVNC's toolbar is gone.
+  (`host/hermes-plugin-conduit-quiet-browser`). Its last picture, out of focus, covers the change. noVNC's toolbar is gone.
 - **The browser's buttons float** over the page and go after a few seconds; a tap anywhere brings them back. While in
   control that tap also reaches the page, so a button that has just appeared doesn't take presses for a moment. With
   VoiceOver or Switch Control they stay. A Duo keeps the clock and the way out in the strip at its side.

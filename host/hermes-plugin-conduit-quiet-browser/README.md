@@ -1,9 +1,9 @@
-# quiet_browser
+# hermes-plugin-conduit-quiet-browser
 
 A small Hermes plugin for Conduit Quiet. Without it the app still shows and
 controls the browser, as a whole desktop page with a keyboard button.
 
-It adds two routes under `/api/plugins/quiet_browser/`, behind Hermes' own
+It adds two routes under `/api/plugins/hermes-plugin-conduit-quiet-browser/`, behind Hermes' own
 sign-in, both for the tabs of the chat they name:
 
 - `POST viewport` gives the page the size of the phone's screen.
@@ -18,7 +18,12 @@ or an address through the plugin.
 In the app, open the agent's browser and tap "Fit to screen". Or on the Hermes
 host:
 
-    hermes plugins install planecore/quiet_browser --enable
+    hermes plugins install planecore/hermes-plugin-conduit-quiet-browser --enable
+
+It was called `quiet_browser` before. The app works with either one; to move,
+install this one and then:
+
+    hermes plugins remove quiet_browser
 
 Hermes keeps plugins per profile, so do it in each one that has its own.
 It reads `CAMOFOX_URL` and the rest of Camofox's settings from where

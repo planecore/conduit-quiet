@@ -69,8 +69,7 @@ struct QuietBrowserFit {
     }
 }
 
-/// Sends the size to the host's `quiet_browser` plugin (host/quiet_browser),
-/// for the open chat's browser only. Camofox's own port isn't for phones.
+/// Sends the size to the host's plugin (host/hermes-plugin-conduit-quiet-browser), for the open chat's browser only. Camofox's own port isn't for phones.
 @MainActor
 struct QuietBrowserSizer {
     enum Answer {
@@ -84,17 +83,32 @@ struct QuietBrowserSizer {
     let chats: [String]
     let profile: String
     let requester: DashboardJSONRequester?
-    var plugin: QuietBrowserPlugin?
+    var plugins: QuietHostPlugin.Manage?
+
+    /// The plugin's names, the one that answered last first: hosts that put
+    /// it in place before it was renamed still have the old one.
+    private static var names = [QuietHostPlugin.browser.name, "quiet_browser"]
 
     /// Whether there is anyone to ask.
     var isReachable: Bool { requester != nil && !chats.isEmpty }
 
     private func ask(_ route: String, _ values: [String: Any] = [:]) async throws -> [String: Any] {
         guard let requester, !chats.isEmpty else { throw DashboardTicketBridgeError.notReady }
-        return try await requester.requestJSON(
-            path: DashboardPath.withExplicitProfile("/api/plugins/quiet_browser/\(route)", profile: profile), method: "POST",
-            body: values.merging(["session_ids": chats]) { $1 }, timeoutMilliseconds: 12_000, maxResponseBytes: 64 * 1024
-        )
+        var missing: Error = DashboardTicketBridgeError.notReady
+        for name in Self.names {
+            do {
+                let answer = try await requester.requestJSON(
+                    path: DashboardPath.withExplicitProfile("/api/plugins/\(name)/\(route)", profile: profile),
+                    method: "POST", body: values.merging(["session_ids": chats]) { $1 },
+                    timeoutMilliseconds: 12_000, maxResponseBytes: 64 * 1024
+                )
+                if name != Self.names.first { Self.names.reverse() }
+                return answer
+            } catch DashboardTicketBridgeError.http(let status, let detail) where [404, 405].contains(status) {
+                missing = DashboardTicketBridgeError.http(status: status, detail: detail)
+            }
+        }
+        throw missing
     }
 
     /// Whether a text field is selected on the page; nil when it can't tell.
@@ -124,9 +138,7 @@ extension AppState {
         let profile = conversationIdentityProfile
         return QuietBrowserSizer(
             chats: chats, profile: profile, requester: isConnected ? dashboardTicketBridge : nil,
-            plugin: client.map { client in
-                QuietBrowserPlugin { try await client.managePlugins(action: $0, profile: profile, params: $1) }
-            }
+            plugins: quietPluginManager(profile: profile)
         )
     }
 }

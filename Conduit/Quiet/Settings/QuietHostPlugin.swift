@@ -1,0 +1,54 @@
+import Foundation
+
+/// A Hermes plugin Quiet can put in place itself, by Hermes' own installer.
+struct QuietHostPlugin {
+    enum State: Equatable { case missing, off, on }
+    struct Refused: LocalizedError {
+        let message: String?
+        var errorDescription: String? { message ?? String(localized: "Hermes didn't make the change.") }
+    }
+
+    let name: String
+    /// Where Hermes clones it from, as `owner/repository`: it installs from a
+    /// git repository only.
+    let source: String
+
+    /// `plugins.manage` for a profile.
+    typealias Manage = @MainActor (_ action: String, _ params: [String: Any]) async throws -> [String: Any]
+
+    /// Fits the agent's browser to the screen. A copy of the folder in host/.
+    static var browser: QuietHostPlugin {
+        let name = "hermes-plugin-conduit-quiet-browser"
+        #if DEBUG
+        if let sample = UserDefaults.standard.string(forKey: "quiet.browser.plugin") { return .init(name: name, source: sample) }
+        #endif
+        return .init(name: name, source: "planecore/\(name)")
+    }
+
+    /// The agent's own pages and small apps, on a site the person hosts.
+    static let artifacts = QuietHostPlugin(name: "artifacts", source: "planecore/hermes-plugin-artifacts")
+
+    @MainActor
+    func state(_ manage: Manage) async throws -> State {
+        let rows = try await manage("list", [:])["plugins"] as? [[String: Any]] ?? []
+        guard let row = rows.first(where: { $0["name"] as? String == name }) else { return .missing }
+        return row["runtime_status"] as? String == "enabled" ? .on : .off
+    }
+
+    /// Installs it and turns it on, or only turns it on when it is there.
+    @MainActor
+    func install(_ manage: Manage) async throws {
+        let answer = try await state(manage) == .missing
+            ? manage("install", ["identifier": source, "enable": true])
+            : manage("toggle", ["name": name, "enable": true])
+        if answer["ok"] as? Bool == false { throw Refused(message: answer["error"] as? String) }
+    }
+}
+
+extension AppState {
+    /// `plugins.manage` as `profile`; nil while there is no Hermes to ask.
+    func quietPluginManager(profile: String) -> QuietHostPlugin.Manage? {
+        guard isConnected, let client else { return nil }
+        return { try await client.managePlugins(action: $0, profile: profile, params: $1) }
+    }
+}
