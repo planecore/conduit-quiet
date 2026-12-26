@@ -96,17 +96,19 @@ struct QuietCallScreen<Microphone: View, Waiting: View, Transcript: View>: View 
 
     private func menu(camera: (() -> Void)?) -> some View {
         Menu {
-            if let camera { Button("Take a photo", systemImage: "camera", action: camera) }
-            Button(call.isSilenced ? "Turn sound on" : "Turn sound off",
-                   systemImage: call.isSilenced ? "speaker.wave.2" : "speaker.slash", action: call.silence)
-                .disabled(!call.canSilence)
-            if let jobs = call.jobs, call.isMinimisable { QuietCallAsksFirst(jobs: jobs) }
-            Section {
-                if let modeSwitch = call.modeSwitch { QuietCallModes(modeSwitch: modeSwitch) }
-                if VoiceAudioRouteNames.isAvailable {
-                    Button("Microphone and speaker", systemImage: "airpods") { showsDevices = true }
+            QuietMenuItems {
+                if let camera { Button("Take a photo", systemImage: "camera", action: camera) }
+                Button(call.isSilenced ? "Turn sound on" : "Turn sound off",
+                       systemImage: call.isSilenced ? "speaker.wave.2" : "speaker.slash", action: call.silence)
+                    .disabled(!call.canSilence)
+                if let jobs = call.jobs, call.isMinimisable { QuietCallAsksFirst(jobs: jobs) }
+                Section {
+                    if let modeSwitch = call.modeSwitch { QuietCallModes(modeSwitch: modeSwitch) }
+                    if VoiceAudioRouteNames.isAvailable {
+                        Button("Microphone and speaker", systemImage: "airpods") { showsDevices = true }
+                    }
+                    if let jobs = call.jobs, let openChat = call.openChat { QuietCallChat(jobs: jobs, open: openChat) }
                 }
-                if let jobs = call.jobs, let openChat = call.openChat { QuietCallChat(jobs: jobs, open: openChat) }
             }
         } label: {
             QuietCallBarGlyph(symbol: "ellipsis")
@@ -326,10 +328,12 @@ private struct QuietCallModes: View {
 
     var body: some View {
         Menu {
-            Picker("Voice", selection: Binding(
-                get: { modeSwitch.current }, set: { if modeSwitch.moves(to: $0) { modeSwitch.select($0) } }
-            )) {
-                ForEach(VoiceModeChoice.allCases) { Text(verbatim: $0.title).tag($0) }
+            QuietMenuItems {
+                Picker("Voice", selection: Binding(
+                    get: { modeSwitch.current }, set: { if modeSwitch.moves(to: $0) { modeSwitch.select($0) } }
+                )) {
+                    ForEach(VoiceModeChoice.allCases) { Text(verbatim: $0.title).tag($0) }
+                }
             }
         } label: {
             Label("Voice", systemImage: "waveform")

@@ -3988,7 +3988,7 @@ struct SystemBubble: View {
 
     var body: some View {
         if isLocalNote, let appState = rowActions?.appState {
-            bubble.contextMenu {
+            bubble.contextMenu { QuietMenuItems { // QUIET: the text's color
                 Button {
                     UIPasteboard.general.string = message.content
                 } label: {
@@ -4003,7 +4003,7 @@ struct SystemBubble: View {
                         Label("Remove", systemImage: "trash")
                     }
                 }
-            }
+            } } // QUIET
         } else {
             bubble
         }

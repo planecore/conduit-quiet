@@ -48,7 +48,9 @@ struct QuietSidebar: View {
                         spaceLabel(space)
                     }
                     .contextMenu {
-                        Button("Unpin", systemImage: "pin.slash") { spaces.toggle(space) }
+                        QuietMenuItems {
+                            Button("Unpin", systemImage: "pin.slash") { spaces.toggle(space) }
+                        }
                     }
                 }
                 .onMove { spaces.move(from: $0, to: $1) }
@@ -114,8 +116,10 @@ struct QuietSidebar: View {
             pinButton(chat).tint(QuietTheme.accent)
         }
         .contextMenu {
-            pinButton(chat)
-            deleteButton(chat)
+            QuietMenuItems {
+                pinButton(chat)
+                deleteButton(chat)
+            }
         }
     }
 
@@ -215,23 +219,25 @@ struct QuietSidebar: View {
             name.accessibilityAddTraits(.isHeader)
         } else {
             Menu {
-                if !content.agents.isEmpty {
-                    Picker("Bot", selection: Binding(
-                        get: { content.agents.first(where: \.isCurrent)?.id },
-                        set: { if let id = $0 { actions.switchAgent(id) } }
-                    )) {
-                        ForEach(content.agents) { agent in
-                            Label {
-                                Text(verbatim: agent.title)
-                            } icon: {
-                                if agent.isUnread { Image(systemName: "circle.fill").accessibilityLabel(Text("Unread")) }
+                QuietMenuItems {
+                    if !content.agents.isEmpty {
+                        Picker("Bot", selection: Binding(
+                            get: { content.agents.first(where: \.isCurrent)?.id },
+                            set: { if let id = $0 { actions.switchAgent(id) } }
+                        )) {
+                            ForEach(content.agents) { agent in
+                                Label {
+                                    Text(verbatim: agent.title)
+                                } icon: {
+                                    if agent.isUnread { Image(systemName: "circle.fill").accessibilityLabel(Text("Unread")) }
+                                }
+                                .tag(Optional(agent.id))
                             }
-                            .tag(Optional(agent.id))
                         }
                     }
-                }
-                if content.takesNewAgents {
-                    Button("New bot", systemImage: "plus", action: actions.newAgent)
+                    if content.takesNewAgents {
+                        Button("New bot", systemImage: "plus", action: actions.newAgent)
+                    }
                 }
             } label: {
                 HStack(spacing: 6) {
@@ -290,9 +296,11 @@ struct QuietSidebar: View {
             barButton("New side chat", symbol: "square.and.pencil") { actions.compose(nil) }
         } else {
             Menu {
-                Section("New chat with") {
-                    ForEach(content.agents) { agent in
-                        Button { actions.compose(agent.id) } label: { Text(verbatim: agent.title) }
+                QuietMenuItems {
+                    Section("New chat with") {
+                        ForEach(content.agents) { agent in
+                            Button { actions.compose(agent.id) } label: { Text(verbatim: agent.title) }
+                        }
                     }
                 }
             } label: {

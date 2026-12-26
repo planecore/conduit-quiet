@@ -244,15 +244,17 @@ struct QuietSpaceMenu: View {
 
     var body: some View {
         Menu("More", systemImage: "ellipsis") {
-            Button("Reload", systemImage: "arrow.clockwise") { spaces.reloads += 1 }
-            if let url = space.url {
-                Button("Open in Safari", systemImage: "safari") { QuietLinks.outside(url) }
-                QuietShareLink(url: url, isPrivate: !space.isPublic)
+            QuietMenuItems {
+                Button("Reload", systemImage: "arrow.clockwise") { spaces.reloads += 1 }
+                if let url = space.url {
+                    Button("Open in Safari", systemImage: "safari") { QuietLinks.outside(url) }
+                    QuietShareLink(url: url, isPrivate: !space.isPublic)
+                }
+                Button(spaces.isPinned(space) ? "Unpin" : "Pin", systemImage: spaces.isPinned(space) ? "pin.slash" : "pin") {
+                    spaces.toggle(space)
+                }
+                Button("Ask about this page", systemImage: "bubble", action: ask)
             }
-            Button(spaces.isPinned(space) ? "Unpin" : "Pin", systemImage: spaces.isPinned(space) ? "pin.slash" : "pin") {
-                spaces.toggle(space)
-            }
-            Button("Ask about this page", systemImage: "bubble", action: ask)
         }
     }
 }

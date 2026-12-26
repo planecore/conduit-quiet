@@ -120,7 +120,7 @@ struct QuietGoalsPage: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            Menu { actions(goal) } label: {
+            Menu { QuietMenuItems { actions(goal) } } label: {
                 Image(systemName: "ellipsis")
                     .rotationEffect(.degrees(90))
                     .foregroundStyle(QuietTheme.textSecondary)
@@ -360,9 +360,11 @@ struct QuietGoalDetail: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } }
                 ToolbarItem(placement: .primaryAction) {
                     Menu("More", systemImage: "ellipsis") {
-                        QuietGoalActions(goal: goal, toggle: toggle, run: run, openChat: {
-                            if let chat = goal.chat { openChat(chat) }
-                        }, delete: { asksDelete = true })
+                        QuietMenuItems {
+                            QuietGoalActions(goal: goal, toggle: toggle, run: run, openChat: {
+                                if let chat = goal.chat { openChat(chat) }
+                            }, delete: { asksDelete = true })
+                        }
                     }
                 }
             }

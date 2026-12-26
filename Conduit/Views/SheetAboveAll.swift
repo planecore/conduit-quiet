@@ -28,7 +28,7 @@ extension View {
     @ViewBuilder
     func conduitContextMenu<Items: View>(when shown: Bool, @ViewBuilder menuItems: () -> Items) -> some View {
         if shown {
-            contextMenu(menuItems: menuItems)
+            contextMenu { QuietMenuItems { menuItems() } } // QUIET: the text's color
         } else {
             self
         }
@@ -38,7 +38,7 @@ extension View {
     @ViewBuilder
     func conduitContextMenu<Value, Items: View>(for value: Value?, @ViewBuilder menuItems: (Value) -> Items) -> some View {
         if let value {
-            contextMenu { menuItems(value) }
+            contextMenu { QuietMenuItems { menuItems(value) } } // QUIET
         } else {
             self
         }

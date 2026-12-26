@@ -69,7 +69,7 @@ struct QuietMacSidebar: View {
                     ForEach(spaces.pinned) { space in
                         Label { Text(verbatim: space.name) } icon: { QuietSpaceIcon(space: space) }
                             .tag(Row.place(.space(space)))
-                            .contextMenu { Button("Unpin", systemImage: "pin.slash") { spaces.toggle(space) } }
+                            .contextMenu { QuietMenuItems { Button("Unpin", systemImage: "pin.slash") { spaces.toggle(space) } } }
                     }
                     .onMove { spaces.move(from: $0, to: $1) }
                 }
@@ -93,27 +93,31 @@ struct QuietMacSidebar: View {
         .tag(Row.chat(chat.id))
         .help(Text(verbatim: chat.title))
         .contextMenu {
-            Button(chat.isPinned ? "Unpin" : "Pin", systemImage: chat.isPinned ? "pin.slash" : "pin") {
-                actions.togglePin(chat.id)
+            QuietMenuItems {
+                Button(chat.isPinned ? "Unpin" : "Pin", systemImage: chat.isPinned ? "pin.slash" : "pin") {
+                    actions.togglePin(chat.id)
+                }
+                Divider()
+                Button("Delete…", systemImage: "trash", role: .destructive) { actions.delete(chat.id) }
             }
-            Divider()
-            Button("Delete…", systemImage: "trash", role: .destructive) { actions.delete(chat.id) }
         }
     }
 
     /// Who this is, the way to the others, and what belongs to them.
     private var agent: some View {
         Menu {
-            if !content.agents.isEmpty {
-                QuietMacAgentPicker(agents: content.agents, switchAgent: actions.switchAgent)
-                Divider()
+            QuietMenuItems {
+                if !content.agents.isEmpty {
+                    QuietMacAgentPicker(agents: content.agents, switchAgent: actions.switchAgent)
+                    Divider()
+                }
+                if content.takesNewAgents {
+                    Button("New Bot…", systemImage: "plus", action: actions.newAgent)
+                    Divider()
+                }
+                Button("About \(content.agentName)", systemImage: "sidebar.trailing", action: showAgent)
+                Button("Settings…", systemImage: "gearshape", action: actions.settings)
             }
-            if content.takesNewAgents {
-                Button("New Bot…", systemImage: "plus", action: actions.newAgent)
-                Divider()
-            }
-            Button("About \(content.agentName)", systemImage: "sidebar.trailing", action: showAgent)
-            Button("Settings…", systemImage: "gearshape", action: actions.settings)
         } label: {
             HStack(spacing: 8) {
                 QuietAgentFace(identity: appState.quietAgentIdentity, diameter: 26).accessibilityHidden(true)

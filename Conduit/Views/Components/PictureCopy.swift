@@ -96,7 +96,7 @@ struct PictureMenu: ViewModifier {
     func body(content: Content) -> some View {
         if copy != nil || description != nil {
             content
-                .contextMenu {
+                .contextMenu { QuietMenuItems { // QUIET: the text's color
                     if let copy {
                         Button(action: copy) {
                             Label(AppLocalization.string("Copy"), systemImage: "doc.on.doc")
@@ -112,7 +112,7 @@ struct PictureMenu: ViewModifier {
                             Label(AppLocalization.string("Copy Description"), systemImage: "text.quote")
                         }
                     }
-                }
+                } } // QUIET
                 .modifier(OptionalAccessibilityAction(name: AppLocalization.string("Copy"), action: copy))
         } else {
             content

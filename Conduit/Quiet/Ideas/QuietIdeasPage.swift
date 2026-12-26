@@ -134,8 +134,10 @@ struct QuietIdeasPage: View {
         Button { opened = idea } label: { label() }
             .buttonStyle(.plain)
             .contextMenu {
-                ForEach(QuietIdeaChoice.offered(for: idea)) { choice in
-                    Button { choose(choice, idea) } label: { Label(choice.title, systemImage: choice.symbol) }
+                QuietMenuItems {
+                    ForEach(QuietIdeaChoice.offered(for: idea)) { choice in
+                        Button { choose(choice, idea) } label: { Label(choice.title, systemImage: choice.symbol) }
+                    }
                 }
             }
     }

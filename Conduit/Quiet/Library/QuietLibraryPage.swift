@@ -207,8 +207,10 @@ struct QuietLibraryPage: View {
             }
             .buttonStyle(.plain)
             .contextMenu {
-                Button(spaces.isPinned(space) ? "Unpin" : "Pin",
-                       systemImage: spaces.isPinned(space) ? "pin.slash" : "pin") { spaces.toggle(space) }
+                QuietMenuItems {
+                    Button(spaces.isPinned(space) ? "Unpin" : "Pin",
+                           systemImage: spaces.isPinned(space) ? "pin.slash" : "pin") { spaces.toggle(space) }
+                }
             }
             QuietHairline()
         }

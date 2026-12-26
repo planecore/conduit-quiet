@@ -47,8 +47,10 @@ struct QuietAppsGrid: View {
         }
         .buttonStyle(QuietCardButtonStyle())
         .contextMenu {
-            Button(isPinned ? "Unpin" : "Pin", systemImage: isPinned ? "pin.slash" : "pin") { spaces.toggle(space) }
-            QuietShareLink(url: app.url, isPrivate: !app.isPublic)
+            QuietMenuItems {
+                Button(isPinned ? "Unpin" : "Pin", systemImage: isPinned ? "pin.slash" : "pin") { spaces.toggle(space) }
+                QuietShareLink(url: app.url, isPrivate: !app.isPublic)
+            }
         }
     }
 }
