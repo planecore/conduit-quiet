@@ -23,6 +23,10 @@ settings:
       SWIFT_COMPILATION_MODE: singlefile
 targets:
   Conduit:
+    sources:
+      # Open it with Icon Composer. The same icon is the Watch's.
+      - path: Config/QuietAppIcon.icon
+        buildPhase: resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(QUIET_BUNDLE_ID)
@@ -59,6 +63,10 @@ targets:
         CODE_SIGN_ENTITLEMENTS: Config/Entitlements/ConduitShareExtension.entitlements
         PROVISIONING_PROFILE_SPECIFIER: ""
   ConduitWatch:
+    sources:
+      # Open it with Icon Composer. The same icon is the Watch's.
+      - path: Config/QuietAppIcon.icon
+        buildPhase: resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(QUIET_BUNDLE_ID).watchkitapp

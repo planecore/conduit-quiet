@@ -280,7 +280,8 @@ once for dark. The page's own icon stands beside the name and in the sidebar. Ev
   has run 20 seconds, used three tools or is waiting for you. iOS lets an app start one only while it is on screen, so
   leaving a long task in its first seconds shows none; the notification at its end still comes. Works run in the
   plugin and never had one.
-- **The icon** is upstream's Conduit mark in blue, `#0058EA` to `#0082FE`.
+- **The icon** is upstream's Conduit mark as blue glass, `Config/QuietAppIcon.icon` (Icon Composer): on white, on black where the
+  Home Screen's icons are dark. The Watch has the white one.
 
 ## 12. Decided during Phase 4
 
