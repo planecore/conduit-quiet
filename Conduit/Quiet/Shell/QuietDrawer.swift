@@ -163,7 +163,7 @@ struct QuietPageSlide: ViewModifier {
     }
 }
 
-/// The swipe from the edge that opens the drawer.
+/// The swipe that opens the drawer.
 struct QuietDrawerSwipe: ViewModifier {
     let drawer: QuietDrawer
     let width: CGFloat
@@ -173,7 +173,7 @@ struct QuietDrawerSwipe: ViewModifier {
     @Environment(\.layoutDirection) private var layoutDirection
 
     func body(content: Content) -> some View {
-        content.gesture(QuietEdgePan(
+        content.gesture(QuietDrawerPan(
             isRightToLeft: layoutDirection == .rightToLeft,
             isEnabled: isEnabled && !drawer.isOpen
         ) { phase in

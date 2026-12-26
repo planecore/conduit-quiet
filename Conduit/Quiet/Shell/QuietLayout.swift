@@ -1,4 +1,5 @@
 import SwiftUI
+import WebKit
 
 /// How the window splits: three columns on a Duo's open screen and an iPad,
 /// content plus a drawer on a cover screen, and a system tab bar with
@@ -122,9 +123,10 @@ struct QuietSlide: GeometryEffect {
     }
 }
 
-/// The swipe in from the leading edge that opens the drawer. UIKit's own
-/// edge recognizer, so the transcript under it goes on scrolling.
-struct QuietEdgePan: UIGestureRecognizerRepresentable {
+/// The sideways swipe that opens the drawer, from anywhere on the page: iOS's
+/// own edge recognizer takes only touches that begin on the screen's rim.
+/// Whatever else the touch could be for goes first (`QuietPanStart`).
+struct QuietDrawerPan: UIGestureRecognizerRepresentable {
     enum Phase { case moved(CGFloat), ended(CGFloat, velocity: CGFloat) }
 
     let isRightToLeft: Bool
@@ -132,6 +134,32 @@ struct QuietEdgePan: UIGestureRecognizerRepresentable {
     let onChange: (Phase) -> Void
 
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        var isRightToLeft = false
+        private var start = QuietPanStart()
+
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+            guard let window = touch.window else { return false }
+            let point = touch.location(in: window)
+            start = QuietPanStart(
+                belongsToContent: QuietPanStart.belongsToContent(touch.view, at: point, in: window),
+                began: touch.timestamp
+            )
+            return !start.belongsToContent
+        }
+
+        func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+            guard let pan = gestureRecognizer as? UIPanGestureRecognizer else { return false }
+            let isTaken = VoiceMessageRecorder.shared.isActive || ChatTextSelection.isShowing
+                || MarkdownSelectionCoordinator.activeCoordinator?.isSelectionGestureActive == true
+            let moved = pan.translation(in: pan.view)
+            return !isTaken && start.opens(
+                moved == .zero ? pan.velocity(in: pan.view) : moved,
+                at: ProcessInfo.processInfo.systemUptime, isRightToLeft: isRightToLeft
+            )
+        }
+
+        /// A scroll waits until this knows it isn't one of its swipes: as
+        /// soon as the finger moves.
         func gestureRecognizer(
             _ gestureRecognizer: UIGestureRecognizer,
             shouldBeRequiredToFailBy other: UIGestureRecognizer
@@ -142,20 +170,21 @@ struct QuietEdgePan: UIGestureRecognizerRepresentable {
 
     func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
 
-    func makeUIGestureRecognizer(context: Context) -> UIScreenEdgePanGestureRecognizer {
-        let pan = UIScreenEdgePanGestureRecognizer()
-        pan.edges = isRightToLeft ? .right : .left
-        pan.isEnabled = isEnabled
+    func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
+        let pan = UIPanGestureRecognizer()
+        pan.maximumNumberOfTouches = 1
         pan.delegate = context.coordinator
+        context.coordinator.isRightToLeft = isRightToLeft
+        pan.isEnabled = isEnabled
         return pan
     }
 
-    func updateUIGestureRecognizer(_ pan: UIScreenEdgePanGestureRecognizer, context: Context) {
-        pan.edges = isRightToLeft ? .right : .left
+    func updateUIGestureRecognizer(_ pan: UIPanGestureRecognizer, context: Context) {
+        context.coordinator.isRightToLeft = isRightToLeft
         pan.isEnabled = isEnabled
     }
 
-    func handleUIGestureRecognizerAction(_ pan: UIScreenEdgePanGestureRecognizer, context: Context) {
+    func handleUIGestureRecognizerAction(_ pan: UIPanGestureRecognizer, context: Context) {
         let sign: CGFloat = isRightToLeft ? -1 : 1
         let moved = pan.translation(in: pan.view).x * sign
         switch pan.state {
@@ -164,5 +193,40 @@ struct QuietEdgePan: UIGestureRecognizerRepresentable {
         case .cancelled, .failed: onChange(.ended(0, velocity: 0))
         default: break
         }
+    }
+}
+
+/// How a touch began, and whether moving it opens the drawer.
+struct QuietPanStart {
+    var belongsToContent = false
+    var began: TimeInterval = 0
+
+    /// Held this long first, it is a hold: a menu, a selection, a recording.
+    static let longestRest: TimeInterval = 0.5
+
+    /// Out of the leading edge, and clearly more sideways than up or down.
+    func opens(_ movement: CGPoint, at now: TimeInterval, isRightToLeft: Bool) -> Bool {
+        let out = isRightToLeft ? -movement.x : movement.x
+        return !belongsToContent && now - began < Self.longestRest && out > abs(movement.y) * 1.2
+    }
+
+    /// Something under the finger moves sideways itself: a table scrolled
+    /// along, a slider, the field being typed in, a web page, or a page that
+    /// this swipe goes back from.
+    @MainActor
+    static func belongsToContent(_ touched: UIView?, at point: CGPoint, in window: UIWindow) -> Bool {
+        if SidewaysScrollTouch.holdsBackSwipe(under: touched, at: point, in: window) { return true }
+        var responder: UIResponder? = touched
+        while let current = responder {
+            switch current {
+            case is UISlider, is UISwitch, is UISegmentedControl, is UITextField, is WKWebView: return true
+            case let text as UITextView where text.isEditable && text.isFirstResponder: return true
+            case let stack as UINavigationController
+                where stack.viewControllers.count > 1 && stack.interactivePopGestureRecognizer?.isEnabled == true:
+                return true
+            default: responder = current.next
+            }
+        }
+        return false
     }
 }
