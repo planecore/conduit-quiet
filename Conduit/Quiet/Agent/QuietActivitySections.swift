@@ -27,7 +27,7 @@ struct QuietActivitySections: View {
                 section("Done") { ForEach(activity.done) { row($0) } }
             }
             background(activity.background)
-            waitingMessages
+            QuietWaitingMessages(store: appState.authorityQueue, appState: appState)
         }
     }
 
@@ -71,7 +71,7 @@ struct QuietActivitySections: View {
         }
     }
 
-    /// Folded until asked for: it runs all the time and wants nothing.
+    /// The jobs on a schedule, folded until asked for.
     @ViewBuilder
     private func background(_ jobs: [QuietGoal]) -> some View {
         if !jobs.isEmpty {
@@ -81,46 +81,20 @@ struct QuietActivitySections: View {
                 }
             } label: {
                 HStack {
-                    Text("Background").font(.body)
+                    Text("Scheduled").font(.body)
                     Spacer(minLength: 0)
                     Text(jobs.count, format: .number).foregroundStyle(QuietTheme.textSecondary)
                 }
-                .frame(minHeight: 44)
                 .accessibilityElement(children: .combine)
             }
             .tint(QuietTheme.textSecondary)
-            .quietListRow()
         }
-    }
-
-    /// Messages still waiting their turn stay in reach though Quiet has no
-    /// queue of its own. Nothing is drawn while none waits.
-    @ViewBuilder
-    private var waitingMessages: some View {
-        VStack(spacing: 0) {
-            AuthorityQueueDock(
-                store: appState.authorityQueue,
-                appState: appState,
-                openChatID: appState.activeSessionId
-            )
-        }
-        .listRowSeparator(.hidden)
-        .listRowBackground(Color.clear)
-        .listRowInsets(EdgeInsets())
     }
 
     // MARK: Rows
 
     private func section(_ title: LocalizedStringKey, @ViewBuilder content: () -> some View) -> some View {
-        Section {
-            content()
-                .quietListRow()
-        } header: {
-            Text(title)
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(QuietTheme.textSecondary)
-                .quietListHeader()
-        }
+        Section(title) { content().buttonStyle(.plain) }
     }
 
     @ViewBuilder
@@ -155,7 +129,21 @@ struct QuietActivitySections: View {
                     .accessibilityHidden(true)
             }
         }
-        .frame(minHeight: 44)
         .contentShape(Rectangle())
+    }
+}
+
+/// Upstream's list of messages still to be sent, and no row without any.
+private struct QuietWaitingMessages: View {
+    @ObservedObject var store: AuthorityQueueStore
+    let appState: AppState
+
+    var body: some View {
+        if !store.isEmpty {
+            AuthorityQueueDock(store: store, appState: appState, openChatID: appState.activeSessionId)
+                .listRowSeparator(.hidden)
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets())
+        }
     }
 }

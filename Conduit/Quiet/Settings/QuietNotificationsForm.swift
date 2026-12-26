@@ -6,7 +6,6 @@ struct QuietNotificationsForm: View {
     @ObservedObject var notifications: PushNotificationService
 
     @EnvironmentObject private var appState: AppState
-    @Environment(\.openURL) private var openURL
     @AppStorage(PushNotificationService.relayURLDefaultsKey) private var savedRelay = ""
     @State private var relay = ""
 
@@ -28,8 +27,8 @@ struct QuietNotificationsForm: View {
                 ))
                 .disabled(notifications.isWorking || notifications.isPairing || !notifications.isEnabled && !canDeliver)
                 if notifications.authorizationStatus == .denied {
-                    Button("Allow them in iPhone Settings") {
-                        if let url = URL(string: UIApplication.openNotificationSettingsURLString) { openURL(url) }
+                    Button(QuietMac.isMac ? "Allow them in System Settings" : "Allow them in iPhone Settings") {
+                        SystemSettings.open(.notifications)
                     }
                 }
             } footer: {
@@ -78,12 +77,12 @@ struct QuietNotificationsForm: View {
                 } else if !PushNotificationService.isValidRelayInput(relay) {
                     Text("Needs an address that starts with https.")
                 } else {
-                    Text("The server that sends to this iPhone, with your own Apple key.")
+                    Text(QuietMac.isMac ? "The server that sends to this Mac, with your own Apple key. The same one as your iPhone's."
+                                        : "The server that sends to this iPhone, with your own Apple key.")
                 }
             }
         }
-        .scrollContentBackground(.hidden)
-        .background(QuietTheme.background)
+        .quietFormBackground()
         .tint(QuietTheme.accent)
         .navigationTitle("Notifications")
         .navigationBarTitleDisplayMode(.inline)

@@ -1,9 +1,16 @@
 import PhotosUI
 import SwiftUI
 
-/// The agent's name and picture, saved where Hermes keeps them.
+/// The agent's name and picture, saved where Hermes keeps them, and in
+/// Settings everything else about it.
 struct QuietAgentForm: View {
+    var showsSettings = false
+
     @EnvironmentObject private var appState: AppState
+    @State private var models = QuietModelSwitch()
+    @State private var showsModels = false
+    @State private var pushed: QuietAgentSetting?
+    @State private var presented: QuietAgentSetting?
     @State private var name = ""
     @State private var picked: PhotosPickerItem?
     @State private var isSaving = false
@@ -13,35 +20,53 @@ struct QuietAgentForm: View {
     private var typed: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     var body: some View {
+        // Read here: a picker's label isn't on the main actor.
+        let identity = appState.quietAgentIdentity
         Form {
             Section {
-                VStack(spacing: 14) {
-                    QuietAgentFace(identity: appState.quietAgentIdentity, diameter: 96)
-                    PhotosPicker("Change picture", selection: $picked, matching: .images)
-                        .buttonStyle(.borderless)
+                PhotosPicker(selection: $picked, matching: .images) {
+                    QuietAgentFace(identity: identity, diameter: 96).quietPencil()
                 }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Change picture")
                 .frame(maxWidth: .infinity)
                 .listRowBackground(Color.clear)
             }
             Section {
-                TextField("Name", text: $name)
-                    .submitLabel(.done)
-                    .onSubmit(save)
+                LabeledContent {
+                    TextField("Name", text: $name)
+                        .multilineTextAlignment(.trailing)
+                        .submitLabel(.done)
+                        .onSubmit(save)
+                } label: {
+                    QuietSettingLabel(title: "Name", symbol: "person")
+                }
             } footer: {
                 if let failure { Text(verbatim: failure).foregroundStyle(QuietTheme.negative) }
             }
+            if showsSettings {
+                QuietModelSections(models: models) { showsModels = true }
+                QuietAgentSettings { setting in
+                    if setting.isSheet { presented = setting } else { pushed = setting }
+                }
+            }
         }
         .disabled(isSaving)
-        .scrollContentBackground(.hidden)
-        .background(QuietTheme.background)
+        .listSectionSpacing(.compact)
+        .quietFormBackground()
         .tint(QuietTheme.accent)
-        .navigationTitle("Your agent")
+        .navigationTitle(showsSettings ? Text(verbatim: appState.quietAgentName) : Text("Your bot"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
                 Button("Save", action: save).disabled(isSaving || typed.isEmpty || typed == appState.quietAgentName)
             }
         }
+        .navigationDestination(isPresented: $showsModels) { QuietModelList(models: models) }
+        .navigationDestination(item: $pushed) { QuietAgentSettingPage(setting: $0) }
+        .sheet(item: $presented) { QuietAgentSettingPage(setting: $0) }
+        .modifier(QuietModelConfirmation(models: models))
+        .task { if showsSettings { await models.follow(appState) } }
         .onAppear { name = appState.quietAgentName }
         .onChange(of: picked) { _, item in
             guard let item else { return }

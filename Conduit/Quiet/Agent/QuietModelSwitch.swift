@@ -40,6 +40,12 @@ final class QuietModelSwitch {
     private var switched: ModelPickerSwitchedRow?
     @ObservationIgnored private weak var appState: AppState?
 
+    /// For an agent still being made: a pick is only kept, nothing is sent.
+    @ObservationIgnored private let isDraft: Bool
+    var draft: Pick?
+
+    init(isDraft: Bool = false) { self.isDraft = isDraft }
+
     // MARK: Reading
 
     func follow(_ appState: AppState) async {
@@ -81,6 +87,7 @@ final class QuietModelSwitch {
 
     /// The model the chat runs, as the list names it.
     var current: ModelPickerSelection {
+        if isDraft { return draft?.selection ?? ModelPickerSelection(model: "", provider: "") }
         guard let route = appState?.modelRouteOnScreen else { return ModelPickerSelection(model: "", provider: "") }
         if let switched, switched.resolvedModel == route.model { return switched.selection }
         return ModelPickerSelection(model: route.model, provider: route.provider)
@@ -128,7 +135,14 @@ final class QuietModelSwitch {
     }
 
     static func matches(_ query: String, in providers: [ProviderInfo]) -> [Pick] {
-        modelSearchMatches(in: providers, query: query).map { Pick(provider: $0.provider, model: $0.model) }
+        let search = ModelSearchQuery(query)
+        guard !search.isEmpty else { return [] }
+        // Upstream's search, and the name Quiet shows.
+        return providers.flatMap { row in
+            row.models.filter {
+                search.matches([$0.id, $0.label, QuietModelName.title($0), row.name, row.displayName] + row.aliases)
+            }.map { Pick(provider: row, model: $0) }
+        }
     }
 
     // MARK: Changing
@@ -139,6 +153,11 @@ final class QuietModelSwitch {
     }
 
     func choose(_ pick: Pick, confirmed: Bool = false) {
+        if isDraft {
+            Haptics.selection()
+            draft = pick
+            return
+        }
         guard let appState, writing == nil, !appState.modelPickLocked, confirmed || !isCurrent(pick) else { return }
         note = nil
         failure = nil
@@ -267,13 +286,5 @@ extension AppState {
         if chatRuntimeState.contextMax == 0 || chatRuntimeState.contextIsBaseline {
             Task { await refreshContextUsage() }
         }
-    }
-}
-
-/// A model's name without its maker's path: "claude-opus" for
-/// "anthropic/claude-opus".
-enum QuietModelName {
-    static func short(_ id: String) -> String {
-        id.split(separator: "/").last.map(String.init) ?? id
     }
 }

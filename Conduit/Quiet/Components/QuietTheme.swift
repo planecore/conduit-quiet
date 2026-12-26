@@ -5,6 +5,8 @@ import SwiftUI
 /// background through the hooks listed in docs/quiet/UPSTREAM_TOUCHES.md.
 enum QuietTheme {
     static let background = Color("Quiet/background")
+    /// Behind the groups of a form.
+    static let formBackground = Color(uiColor: .systemGroupedBackground)
     static let agentBubble = Color("Quiet/surfaceAgentBubble")
     static let userBubble = Color("Quiet/surfaceUserBubble")
     static let selection = Color("Quiet/selection")
