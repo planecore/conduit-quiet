@@ -14,7 +14,8 @@ struct QuietSiteApp: Codable, Identifiable, Equatable {
     var id: String { name }
 }
 
-/// The artifacts site: `GET /_api/list` behind Cloudflare Access. Read only;
+/// The artifacts site (planecore/hermes-plugin-artifacts): `GET /_api/list`,
+/// behind Cloudflare Access, the site's own password or Tailscale. Read only;
 /// everything else stays in the site's own dashboard.
 enum QuietArtifactSite {
     static let addressKey = "quiet.artifacts.address"
@@ -47,6 +48,12 @@ enum QuietArtifactSite {
 
     static func isSignIn(host: String) -> Bool {
         host == "cloudflareaccess.com" || host.hasSuffix(".cloudflareaccess.com")
+    }
+
+    /// Cloudflare's sign-in, or the site's own.
+    static func isSignIn(_ url: URL, on site: String?) -> Bool {
+        guard let host = url.host() else { return false }
+        return isSignIn(host: host) || (host == site && url.path() == "/_login")
     }
 
     /// Newest first. Rows it can't read are left out. The site names itself in
@@ -84,7 +91,7 @@ enum QuietArtifactSite {
         return apps.first { app in
             let own = app.url.pathComponents.filter { $0 != "/" }
             return app.url.host() == link.host() && !own.isEmpty && folders.starts(with: own)
-        } ?? apps.first { $0.url.host() == link.host() && folders.first == "public" && folders.dropFirst().first == $0.name }
+        } ?? apps.first { $0.url.host() == link.host() && ["public", "share"].contains(folders.first) && folders.dropFirst().first == $0.name }
     }
 
     /// The site writes its times without a zone: they are Jerusalem's.
@@ -105,7 +112,7 @@ enum QuietArtifactSite {
         var request = URLRequest(url: base.appending(path: "_api/list"), timeoutInterval: 20)
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.httpShouldHandleCookies = false
-        if let cookie { request.setValue("\(QuietAccessCookie.name)=\(cookie)", forHTTPHeaderField: "Cookie") }
+        if let cookie { request.setValue(cookie, forHTTPHeaderField: "Cookie") }
         let session = URLSession(configuration: .ephemeral)
         defer { session.finishTasksAndInvalidate() }
         let (data, response) = try await session.data(for: request, delegate: NoRedirects())
@@ -131,27 +138,37 @@ enum QuietArtifactSite {
     )
 }
 
-/// Cloudflare Access's sign-in, on this device only.
+/// The site's sign-in, Cloudflare Access's or its own, on this device only:
+/// what the `Cookie` header says.
 enum QuietAccessCookie {
-    static let name = "CF_Authorization"
+    static let cloudflare = "CF_Authorization"
+    static let names = [cloudflare, "artifacts_session"]
     private static let kept = QuietSecrets(service: "com.matan.quiet.artifacts")
 
     /// The newest sign-in: the web pages renew theirs by themselves, and it
     /// is there even when the Keychain couldn't be written.
     @MainActor static func current(host: String) async -> String? {
-        value(in: await QuietArtifactSite.webStore.httpCookieStore.allCookies(), host: host) ?? load(host: host)
+        header(in: await QuietArtifactSite.webStore.httpCookieStore.allCookies(), host: host) ?? load(host: host)
     }
 
-    static func load(host: String) -> String? { kept[host] }
+    static func load(host: String) -> String? {
+        kept[host].map { kept in
+            // Kept before the site had a sign-in of its own: only the value.
+            names.contains { kept.hasPrefix("\($0)=") } ? kept : "\(cloudflare)=\(kept)"
+        }
+    }
     static func save(_ value: String, host: String) { kept[host] = value }
     static func delete(host: String) { kept[host] = nil }
 
-    /// The site's own cookie among the web view's, not the sign-in page's.
-    static func value(in cookies: [HTTPCookie], host: String, now: Date = Date()) -> String? {
-        cookies.first {
-            $0.name == name && !$0.value.isEmpty && ($0.expiresDate.map { $0 > now } ?? true)
-                && ($0.domain == host || $0.domain == ".\(host)")
-        }?.value
+    /// The site's own cookies among the web view's, not the sign-in page's.
+    static func header(in cookies: [HTTPCookie], host: String, now: Date = Date()) -> String? {
+        let found = names.compactMap { name in
+            cookies.first {
+                $0.name == name && !$0.value.isEmpty && ($0.expiresDate.map { $0 > now } ?? true)
+                    && ($0.domain == host || $0.domain == ".\(host)")
+            }
+        }
+        return found.isEmpty ? nil : found.map { "\($0.name)=\($0.value)" }.joined(separator: "; ")
     }
 }
 

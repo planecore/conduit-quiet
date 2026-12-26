@@ -70,7 +70,7 @@ enum QuietPictures {
         let page: Page
         switch await fetch(url, limit: pageLimit, isPage: true) {
         // A page behind Cloudflare's sign-in answers with that.
-        case .read(_, let end) where QuietArtifactSite.isSignIn(host: end.host() ?? ""): page = Page()
+        case .read(_, let end) where QuietArtifactSite.isSignIn(end, on: QuietArtifactSite.base()?.host()): page = Page()
         case .read(let data, let end): page = read(String(decoding: data, as: UTF8.self), at: end)
         case .nothing: page = Page()
         case .unanswered: return nil

@@ -148,7 +148,13 @@ final class QuietFeedModel: ObservableObject {
     @Published private(set) var hasLoaded = false
     private var scope: String?
 
-    func load(_ appState: AppState) async {
+    /// Only what the agents wrote: reading the rest marks it as seen.
+    func loadWritten(_ appState: AppState) async {
+        follow(appState)
+        await digest.load()
+    }
+
+    private func follow(_ appState: AppState) {
         let scope = appState.quietTeamScope
         if self.scope != scope {
             self.scope = scope
@@ -157,6 +163,11 @@ final class QuietFeedModel: ObservableObject {
             hasLoaded = false
         }
         digest.follow(appState.quietDigestSource, scope: scope)
+    }
+
+    func load(_ appState: AppState) async {
+        follow(appState)
+        let scope = appState.quietTeamScope
         async let written: Void = digest.load()
         async let noticed: Void = loadCards(appState, scope: scope)
         async let sent: Void = loadReports(appState, scope: scope)

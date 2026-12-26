@@ -78,7 +78,7 @@ struct QuietSiteWebView: UIViewRepresentable {
             guard let target = action.request.url else { return .cancel }
             guard action.targetFrame?.isMainFrame != false else { return .allow }
             if parent.isSignIn { return ["https", "about"].contains(target.scheme) ? .allow : .cancel }
-            if let host = target.host, QuietArtifactSite.isSignIn(host: host) {
+            if QuietArtifactSite.isSignIn(target, on: parent.url.host) {
                 parent.onSignedOut()
                 return .cancel
             }
@@ -105,10 +105,12 @@ struct QuietSiteWebView: UIViewRepresentable {
             webView.scrollView.refreshControl?.endRefreshing()
             showPageColor(webView)
             parent.onFailed(false)
-            guard parent.isSignIn, !isDone, let host = parent.url.host, webView.url?.host == host else { return }
+            guard parent.isSignIn, !isDone, let host = parent.url.host, webView.url?.host == host,
+                  // The site's own form, with an old sign-in still kept.
+                  webView.url?.path() != "/_login" else { return }
             Task {
                 let cookies = await webView.configuration.websiteDataStore.httpCookieStore.allCookies()
-                guard !isDone, let value = QuietAccessCookie.value(in: cookies, host: host) else { return }
+                guard !isDone, let value = QuietAccessCookie.header(in: cookies, host: host) else { return }
                 isDone = true
                 parent.onSignedIn(value)
             }
@@ -134,7 +136,7 @@ struct QuietSiteWebView: UIViewRepresentable {
     }
 }
 
-/// Cloudflare Access's own sign-in page, on this device only.
+/// The site's sign-in page, Cloudflare Access's or its own, on this device only.
 struct QuietSiteSignIn: View {
     let base: URL
     var title: LocalizedStringKey = "Sign in to your Artifacts"

@@ -65,7 +65,12 @@ struct QuietLibraryPage: View {
         .sheet(item: $openedPage) { appState.pageViewer($0) }
         .sheet(isPresented: $showsSite) {
             NavigationStack {
-                Group { if let base = apps.base { QuietSiteWebView(url: base) } }
+                Group { if let base = apps.base { 
+                    QuietSiteWebView(url: base, onSignedOut: {
+                        showsSite = false
+                        apps.asksSignIn = true
+                    })
+                } }
                     .ignoresSafeArea(edges: .bottom)
                     .navigationTitle("Artifacts")
                     .navigationBarTitleDisplayMode(.inline)
@@ -87,9 +92,13 @@ struct QuietLibraryPage: View {
                     ContentUnavailableView {
                         Label("No Artifacts site yet", systemImage: "globe")
                     } description: {
-                        Text("Add its address in Connectors, and your apps show up here.")
+                        Text("With the Artifacts plugin your agent publishes pages and small apps on a site of yours, and they show up here.")
                     } actions: {
+                        QuietArtifactsSetup(showChat: showChat)
                         Button("Add address", action: addSite)
+                            .buttonStyle(.bordered)
+                            .buttonBorderShape(.capsule)
+                            .tint(QuietTheme.textSecondary)
                     }
                 case .signedOut, .failed:
                     ContentUnavailableView {

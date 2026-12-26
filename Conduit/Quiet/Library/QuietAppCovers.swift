@@ -176,8 +176,9 @@ final class QuietCoverPainter: NSObject, WKNavigationDelegate {
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
         guard action.targetFrame?.isMainFrame != false else { return .allow }
-        guard let target = action.request.url, target.scheme == "https", target.host == host else {
-            finish(action.request.url?.host.map(QuietArtifactSite.isSignIn) == true ? .signedOut : .failed)
+        guard let target = action.request.url, target.scheme == "https", target.host == host,
+              !QuietArtifactSite.isSignIn(target, on: host) else {
+            finish(action.request.url.map { QuietArtifactSite.isSignIn($0, on: host) } == true ? .signedOut : .failed)
             return .cancel
         }
         return .allow
