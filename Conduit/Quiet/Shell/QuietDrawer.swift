@@ -180,7 +180,7 @@ struct QuietDrawerSwipe: ViewModifier {
             switch phase {
             case .moved(let distance): drawer.move(to: min(width, max(0, distance)))
             case .ended(let distance, let velocity):
-                drawer.set(open: velocity > 300 || (velocity > -300 && distance > width / 2), motion)
+                drawer.set(open: QuietPanStart.staysOpen(after: distance, velocity: velocity, width: width), motion)
             }
         })
     }

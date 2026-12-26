@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit.UIGestureRecognizerSubclass
 import WebKit
 
 /// How the window splits: three columns on a Duo's open screen and an iPad,
@@ -151,13 +152,11 @@ struct QuietDrawerPan: UIGestureRecognizerRepresentable {
         }
 
         func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-            guard let pan = gestureRecognizer as? UIPanGestureRecognizer else { return false }
+            guard let pan = gestureRecognizer as? QuietSidewaysPan else { return false }
             let isTaken = VoiceMessageRecorder.shared.isActive || ChatTextSelection.isShowing
                 || MarkdownSelectionCoordinator.activeCoordinator?.isSelectionGestureActive == true
-            let moved = pan.translation(in: pan.view)
             return !isTaken && start.opens(
-                moved == .zero ? pan.velocity(in: pan.view) : moved,
-                at: ProcessInfo.processInfo.systemUptime, isRightToLeft: isRightToLeft
+                pan.moved, at: ProcessInfo.processInfo.systemUptime, isRightToLeft: isRightToLeft
             )
         }
 
@@ -173,22 +172,27 @@ struct QuietDrawerPan: UIGestureRecognizerRepresentable {
 
     func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
 
-    func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
-        let pan = UIPanGestureRecognizer()
+    func makeUIGestureRecognizer(context: Context) -> QuietSidewaysPan {
+        let pan = QuietSidewaysPan()
         pan.maximumNumberOfTouches = 1
         pan.delegate = context.coordinator
         context.coordinator.isRightToLeft = isRightToLeft
+        pan.isRightToLeft = isRightToLeft
         pan.isEnabled = isEnabled
         return pan
     }
 
-    func updateUIGestureRecognizer(_ pan: UIPanGestureRecognizer, context: Context) {
+    func updateUIGestureRecognizer(_ pan: QuietSidewaysPan, context: Context) {
         context.coordinator.isRightToLeft = isRightToLeft
+        pan.isRightToLeft = isRightToLeft
         pan.isEnabled = isEnabled
     }
 
-    func handleUIGestureRecognizerAction(_ pan: UIPanGestureRecognizer, context: Context) {
+    func handleUIGestureRecognizerAction(_ pan: QuietSidewaysPan, context: Context) {
         let sign: CGFloat = isRightToLeft ? -1 : 1
+        // The page leaves from where it is, not from how far the finger had
+        // to go first.
+        if pan.state == .began { pan.setTranslation(.zero, in: pan.view) }
         let moved = pan.translation(in: pan.view).x * sign
         switch pan.state {
         case .began, .changed: onChange(.moved(moved))
@@ -199,34 +203,106 @@ struct QuietDrawerPan: UIGestureRecognizerRepresentable {
     }
 }
 
+/// A pan that keeps still until the finger has gone clearly sideways. A plain
+/// one begins after ten points, which a thumb covers while it scrolls or taps.
+/// It gives up the moment the finger goes another way, so a scroll that waits
+/// for it isn't held.
+final class QuietSidewaysPan: UIPanGestureRecognizer {
+    var isRightToLeft = false
+    private(set) var moved = CGPoint.zero
+    private var origin = CGPoint.zero
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+        super.touchesBegan(touches, with: event)
+        guard let touch = touches.first, numberOfTouches <= 1 else { return }
+        origin = touch.location(in: nil)
+        moved = .zero
+    }
+
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
+        if state == .possible, let touch = touches.first {
+            let point = touch.location(in: nil)
+            moved = CGPoint(x: point.x - origin.x, y: point.y - origin.y)
+            switch QuietPanStart.verdict(moved, isRightToLeft: isRightToLeft) {
+            case .wait: return
+            case .notOurs:
+                state = .failed
+                return
+            case .swipe: break
+            }
+        }
+        super.touchesMoved(touches, with: event)
+    }
+}
+
 /// How a touch began, and whether moving it opens the drawer.
 struct QuietPanStart {
+    enum Verdict { case wait, notOurs, swipe }
+
     var belongsToContent = false
     var began: TimeInterval = 0
 
     /// Held this long first, it is a hold: a menu, a selection, a recording.
     static let longestRest: TimeInterval = 0.5
+    /// How far out the finger goes before the page follows it.
+    static let distance: CGFloat = 24
+    /// A finger resting on the glass wanders this far.
+    static let slack: CGFloat = 8
+    /// How much more sideways than up or down it goes.
+    static let flatness: CGFloat = 2
+    /// The part of a web page, from its leading edge, where the swipe is the
+    /// drawer's. The rest is the page's own: its maps, charts and carousels.
+    static let webShare: CGFloat = 0.45
+    /// A web page with somewhere to go back to does so from its rim.
+    static let webBackEdge: CGFloat = 24
 
-    /// Out of the leading edge, and clearly more sideways than up or down.
-    func opens(_ movement: CGPoint, at now: TimeInterval, isRightToLeft: Bool) -> Bool {
+    /// Out of the leading edge, far enough and nearly level.
+    static func verdict(_ movement: CGPoint, isRightToLeft: Bool) -> Verdict {
         let out = isRightToLeft ? -movement.x : movement.x
-        return !belongsToContent && now - began < Self.longestRest && out > abs(movement.y) * 1.2
+        let across = abs(movement.y)
+        guard max(abs(out), across) > slack else { return .wait }
+        guard out > across * flatness else { return .notOurs }
+        return out >= distance ? .swipe : .wait
+    }
+
+    func opens(_ movement: CGPoint, at now: TimeInterval, isRightToLeft: Bool) -> Bool {
+        !belongsToContent && now - began < Self.longestRest
+            && Self.verdict(movement, isRightToLeft: isRightToLeft) == .swipe
+    }
+
+    /// Let go of, the drawer opens when the finger flicked it out, or had
+    /// taken it far enough and wasn't on its way back.
+    static func staysOpen(after distance: CGFloat, velocity: CGFloat, width: CGFloat) -> Bool {
+        if velocity > 500 { return distance > 24 }
+        return velocity > -200 && distance > width * 0.4
+    }
+
+    /// Whether a web page keeps a swipe that starts `lead` points from its
+    /// leading edge.
+    static func webKeeps(_ lead: CGFloat, width: CGFloat, canGoBack: Bool) -> Bool {
+        lead > width * webShare || (canGoBack && lead < webBackEdge)
     }
 
     /// Something under the finger moves sideways itself: a table scrolled
-    /// along, a slider, the field being typed in, a web page, or a page that
-    /// this swipe goes back from.
+    /// along, a slider, the field being typed in, the far side of a web page,
+    /// or a page that this swipe goes back from.
     @MainActor
     static func belongsToContent(_ touched: UIView?, at point: CGPoint, in window: UIWindow) -> Bool {
         if SidewaysScrollTouch.holdsBackSwipe(under: touched, at: point, in: window) { return true }
         var responder: UIResponder? = touched
         while let current = responder {
             switch current {
-            case is UISlider, is UISwitch, is UISegmentedControl, is UITextField, is WKWebView: return true
+            case is UISlider, is UISwitch, is UISegmentedControl, is UITextField: return true
             case let text as UITextView where text.isEditable && text.isFirstResponder: return true
             case let stack as UINavigationController
                 where stack.viewControllers.count > 1 && stack.interactivePopGestureRecognizer?.isEnabled == true:
                 return true
+            case let web as WKWebView:
+                let x = web.convert(point, from: window).x
+                let isRightToLeft = window.effectiveUserInterfaceLayoutDirection == .rightToLeft
+                if webKeeps(isRightToLeft ? web.bounds.width - x : x, width: web.bounds.width,
+                            canGoBack: web.allowsBackForwardNavigationGestures && web.canGoBack) { return true }
+                responder = current.next
             default: responder = current.next
             }
         }
