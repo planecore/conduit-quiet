@@ -40,10 +40,9 @@ struct QuietAvatarHeader: View {
                     }
                     .lineLimit(1)
                     .padding(.horizontal, 14)
-                    .padding(.top, 16)
-                    .padding(.bottom, 7)
+                    .padding(.vertical, 7)
                     .quietGlass(in: RoundedRectangle(cornerRadius: 20, style: .continuous), interactive: false)
-                    .padding(.top, -10)
+                    .padding(.top, -5)
                 }
                 .contentShape(Rectangle())
             }
