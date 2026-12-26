@@ -255,11 +255,13 @@ struct SilenceMarkerStreamFilter {
     }
 
     private var holds: [String: Hold] = [:]
+    private var quietReactions = QuietReactionReply.Live() // QUIET
 
     /// The events to deliver for `event`: none for a held delta, the held
     /// rest ahead of whatever ends a segment, and a turn's interim or final
     /// text without a marker.
     mutating func filter(_ event: StreamEvent) -> [StreamEvent] {
+        let event = quietReactions.filter(event) // QUIET
         switch event {
         case .messageStart(let sessionId):
             holds[sessionId] = nil
@@ -305,5 +307,6 @@ struct SilenceMarkerStreamFilter {
 
     mutating func reset() {
         holds = [:]
+        quietReactions = .init() // QUIET
     }
 }

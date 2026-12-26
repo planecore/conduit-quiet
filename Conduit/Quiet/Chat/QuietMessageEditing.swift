@@ -73,6 +73,39 @@ extension AppState {
     }
 }
 
+extension AppState {
+    /// Takes down the notes that say a message is waiting in the composer,
+    /// once it no longer is. They are saved with the chat, so an edit made
+    /// before Quiet had its own bar left one there for good.
+    func quietDropStaleNotes() {
+        for id in Self.quietStaleNotes(in: messages) { removeLocalNote(id: id) }
+    }
+
+    static func quietStaleNotes(in messages: [ChatMessage]) -> [String] {
+        // An edit's words wait in Quiet's bar, which says so itself.
+        let edited = [
+            AppLocalization.string("Took back your message."),
+            AppLocalization.string("Took back your message and everything after it. It's in the composer to edit."),
+            AppLocalization.string("Took back your message. It's in the composer to edit.")
+        ]
+        let undone = AppLocalization.string("Took back your last message. It's in the composer to edit.")
+        return messages.indices.compactMap { index in
+            let note = messages[index]
+            guard isLocalNote(note) else { return nil }
+            if edited.contains(note.content) { return note.id }
+            guard note.content.hasPrefix(undone) else { return nil }
+            let wroteAt = MessageTimestampFormatter.date(from: note.timestamp)
+            let wentOn = messages.enumerated().contains { place, message in
+                guard message.role == .user else { return false }
+                if place > index { return true }
+                guard let wroteAt, let sentAt = MessageTimestampFormatter.date(from: message.timestamp) else { return false }
+                return sentAt > wroteAt
+            }
+            return wentOn ? note.id : nil
+        }
+    }
+}
+
 /// Over the field while a message is being changed.
 struct QuietEditingBar: View {
     let edit: QuietMessageEditing.Edit

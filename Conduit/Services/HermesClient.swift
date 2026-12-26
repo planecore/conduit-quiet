@@ -7543,6 +7543,7 @@ enum MessageNormalizer {
             // then too. Its tool calls and commentary stay.
             if role == .assistant, !isToolResult, displayKind == nil {
                 rawContent = SilenceMarkers.shown(rawContent)
+                rawContent = QuietReactionReply.shown(rawContent, after: messages) // QUIET
             }
             // A refused turn stays the user's words, whatever they look like.
             let modelChange = isRefusedRow ? nil : modelChangeActivity(fromText: rawContent)
