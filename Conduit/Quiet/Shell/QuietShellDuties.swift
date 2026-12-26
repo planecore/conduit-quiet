@@ -16,6 +16,9 @@ struct QuietShellDuties: ViewModifier {
             .background { HermesInboxReader() }
             .modifier(QuietPreferenceSync())
             .onAppear(perform: watchTurns)
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+                Task { await appState.quietSettleTurns() }
+            }
             // `showSidebar` is upstream's word for "the chat is covered":
             // live rows stop redrawing and nothing in it counts as read.
             .onChange(of: chatIsVisible, initial: true) { _, visible in

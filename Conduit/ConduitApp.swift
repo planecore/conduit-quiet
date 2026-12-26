@@ -157,6 +157,7 @@ final class ConduitAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificat
                     completionHandler(.noData)
                     return
                 }
+                LiveTurnActivities.shared?.turnFinished(sessionIDs: Set([target.sessionId, target.durableSessionID].compactMap { $0 })) // QUIET
                 completionHandler(await AppStateRuntimeRegistry.shared.appState.prefetchBackgroundReply(target))
             }
             return
@@ -620,6 +621,7 @@ struct ConduitApp: App {
             .onOpenURL { url in
                 // The Shortcuts app back from a run Hermes asked for.
                 if PhoneShortcutRunner.shared.handle(url) { return }
+                if QuietPlaceRequests.shared.take(url) { return } // QUIET
                 if appState.routeWidgetLaunchURL(url) { return }
                 // A sign-in code tapped in another app (a Telegram chat with
                 // Hermes): Conduit asks before it signs in.

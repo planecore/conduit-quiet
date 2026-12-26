@@ -202,6 +202,7 @@ final class ProfileAppearanceStore {
     /// The Bots widget draws these copies (issue 3666).
     nonisolated static func reloadBotsWidget() {
         WidgetCenter.shared.reloadTimelines(ofKind: ConduitWidgetKind.bots)
+        QuietWidgetKind.withChats.forEach(WidgetCenter.shared.reloadTimelines) // QUIET
     }
 
     private func needsNotificationCopy(of url: URL, profile: String, dashboardID: UUID?) -> Bool {

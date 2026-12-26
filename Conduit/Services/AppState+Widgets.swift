@@ -18,6 +18,7 @@ extension AppState {
             let created = WidgetReloadDebouncer { botsChanged in
                 WidgetCenter.shared.reloadTimelines(ofKind: ConduitWidgetKind.native)
                 WidgetCenter.shared.reloadTimelines(ofKind: ConduitWidgetKind.character)
+                QuietWidgetKind.withChats.forEach(WidgetCenter.shared.reloadTimelines) // QUIET
                 if botsChanged {
                     WidgetCenter.shared.reloadTimelines(ofKind: ConduitWidgetKind.bots)
                 }

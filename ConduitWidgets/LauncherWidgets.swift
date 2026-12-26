@@ -36,15 +36,14 @@ struct CharacterLauncherWidget: Widget {
 @main
 struct ConduitWidgets: WidgetBundle {
     var body: some Widget {
-        NativeLauncherWidget()
-        CharacterLauncherWidget()
-        BotsWidget()
-        NeedsYouWidget()
-        PulseWidget()
-        UsageWidget()
-        InboxWidget()
-        LivePagesWidget()
-        HermesTurnLiveActivity()
+        // QUIET: these stand in for upstream's widgets, whose files stay.
+        QuietShortcutsWidget()
+        QuietChatsWidget()
+        QuietAgentWidget()
+        QuietFeedWidget()
+        QuietGoalsWidget()
+        QuietSpaceWidget()
+        QuietTurnActivity() // QUIET: for HermesTurnLiveActivity
         NewChatControl()
         TalkControl()
         VoiceMessageControl()

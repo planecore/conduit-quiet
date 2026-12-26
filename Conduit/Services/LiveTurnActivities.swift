@@ -315,10 +315,14 @@ final class LiveTurnActivities {
         }
         // QUIET: long turns get their activity as the person leaves.
         NotificationCenter.default.addObserver(forName: UIApplication.willResignActiveNotification, object: nil, queue: .main) { _ in
-            MainActor.assumeIsolated { QuietLongTurns.shared.leaving() }
+            MainActor.assumeIsolated {
+                QuietLongTurns.shared.leaving()
+                LiveTurnActivities.shared?.holdUntilRegistered()
+            }
         }
         NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated {
+                LiveTurnActivities.shared?.takeBackCards() // QUIET
                 LiveTurnActivities.shared?.registerUnregistered()
                 // Notifications turned on, another relay, another language.
                 LiveTurnActivities.shared?.syncStartToken()
@@ -907,6 +911,55 @@ final class LiveTurnActivities {
             Task { [weak self] in
                 await self?.register(token: token, for: id, sessionIDs: sessionIDs)
             }
+        }
+    }
+
+    // MARK: - QUIET
+
+    /// A card made as the person leaves gets its push token a moment later,
+    /// and until the relay has that, nothing can end it. iOS would suspend
+    /// Conduit first.
+    func holdUntilRegistered() {
+        guard running.values.contains(where: { $0.tokenInstallationID == nil }),
+              PushNotificationService.shared.installationID != nil else { return }
+        let endBackground = BackgroundTaskHold.begin("conduit.liveActivity.quietToken")
+        Task { [weak self] in
+            defer { endBackground() }
+            for _ in 0..<50 {
+                try? await Task.sleep(for: .milliseconds(500))
+                guard let self, self.running.values.contains(where: { $0.tokenInstallationID == nil }) else { return }
+            }
+        }
+    }
+
+    /// Back in the app there is nothing for the cards to tell, and one whose
+    /// end never came would stay. Their turns are held again (QuietLongTurns).
+    func takeBackCards() {
+        guard QuietPreference.isOn else { return }
+        adoptExisting()
+        for (id, entry) in running where entry.activity.attributes.sealed == nil {
+            let card = entry.activity.attributes
+            guard case .session(let linkID, let profile, _)? = ConduitAppLink(url: card.link) else { continue }
+            QuietLongTurns.shared.takeBack(
+                entry.sessionIDs, profile: profile, dashboardID: card.dashboardID, startedAt: card.startedAt,
+                state: entry.activity.content.state
+            ) { [weak self] startedAt, state in
+                self?.turnStarted(
+                    sessionIDs: entry.sessionIDs, primaryID: linkID, title: card.chatTitle, profile: profile,
+                    profileName: card.profileName, glowHex: card.glowHex, dashboardID: card.dashboardID,
+                    resuming: (startedAt, state)
+                )
+            }
+            finish(id, phase: .stopped, dismissal: .immediate)
+        }
+    }
+
+    /// A reply's notification woke Conduit in the background: its card is
+    /// finished, whether or not the relay's own word for it comes.
+    func turnFinished(sessionIDs: Set<String>) {
+        adoptExisting()
+        for id in matching(sessionIDs) {
+            finish(id, phase: .done, dismissal: .after(Date().addingTimeInterval(Self.dismissAfterEnd)))
         }
     }
 

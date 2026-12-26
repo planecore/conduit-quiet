@@ -6,6 +6,7 @@ struct QuietRootView: View {
     @EnvironmentObject private var appState: AppState
     @StateObject private var model = QuietShellModel()
     @ObservedObject private var trail = QuietChatTrail.shared
+    @ObservedObject private var requests = QuietPlaceRequests.shared
 
     @State private var destination = QuietDestination.chat
     /// The tab a page without one of its own opens over (regular iPhone).
@@ -23,6 +24,7 @@ struct QuietRootView: View {
     @State private var ideas = QuietIdeasModel()
     @State private var apps = QuietAppsModel()
     @State private var spaces = QuietSpaces()
+    @State private var widgets = QuietWidgetFeeding()
     @State private var showsAllGoals = false
     @SceneStorage("quiet.sidebarIsHidden") private var sidebarIsHidden = false
 
@@ -30,12 +32,12 @@ struct QuietRootView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     private enum Sheet: Identifiable {
-        case activity, search, settings, feedPrompt
+        case agent, search, settings, feedPrompt
         case upstreamSettings(ConduitAppLink.SettingsLink)
 
         var id: String {
             switch self {
-            case .activity: "activity"
+            case .agent: "agent"
             case .search: "search"
             case .settings: "settings"
             case .feedPrompt: "feedPrompt"
@@ -49,6 +51,12 @@ struct QuietRootView: View {
     /// Nothing covers the open chat. The drawer only moves it aside: a part
     /// of it stays in sight, and telling the app otherwise draws all of it.
     private var chatIsVisible: Bool { destination == .chat }
+
+    private var takesDrops: Bool {
+        ComposerBar.takesAttachments(composerIsEnabled: appState.composerIsEnabled,
+                                     composerWaitsForResync: appState.composerWaitsForResync)
+            && !appState.chatScreenAwaitsAnotherChat
+    }
 
     var body: some View {
         GeometryReader { proxy in
@@ -68,7 +76,7 @@ struct QuietRootView: View {
                             .toolbarBackground(.hidden, for: .navigationBar)
                             .toolbar(layout.isDuo ? .visible : .hidden, for: .navigationBar)
                             .toolbar { stripButtons(layout) }
-                            .modifier(QuietChatPush(depth: 0, isEnabled: layout.isDuo && !layout.isOpen) { depth in
+                            .modifier(QuietChatPush(depth: 0, isEnabled: layout.isDuo && !layout.isOpen && destination == .chat) { depth in
                                 pushedChat(layout, window: proxy, depth: depth)
                             })
                     }
@@ -111,7 +119,20 @@ struct QuietRootView: View {
         .task(id: LaunchKey(bot: appState.quietMainBot?.name, phase: appState.botModePhase == .gatewayUnsupported)) {
             landOnMainChat()
         }
-        .onAppear { model.follow(appState) }
+        .onAppear {
+            model.follow(appState)
+            widgets.follow(appState, feed: feed, spaces: spaces)
+            #if DEBUG
+            QuietSampleActivity.show()
+            #endif
+        }
+        .onChange(of: requests.link, initial: true) { _, link in
+            guard let link else { return }
+            requests.link = nil
+            sheet = nil
+            browserIsOpen = false
+            follow(link)
+        }
         #if DEBUG
         .task { await QuietDrawerMeter.shared.run { setDrawer(open: !drawer.isOpen) } }
         #endif
@@ -123,9 +144,15 @@ struct QuietRootView: View {
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
             Task { await appState.quietRefreshEveryone() }
         }
+        // Beside the chat's own target, which wins over it: a file let go
+        // on any other page goes to the chat's composer too.
+        .attachmentDropTarget(isEnabled: takesDrops) { files in
+            showChat()
+            appState.dropIntoComposer(files)
+        }
         .sheet(item: $sheet) { sheet in
             switch sheet {
-            case .activity: QuietActivitySheet()
+            case .agent: QuietAgentPage()
             case .search: QuietSearchSheet(chats: model.sidebar.sideChats, open: openChat)
             case .settings:
                 QuietSettingsSheet(channels: model.sidebar.channels) { chat in
@@ -251,7 +278,7 @@ struct QuietRootView: View {
                         Group {
                             if tab == .chat {
                                 QuietChatStep(depth: 0, slides: isOpen) {
-                                    QuietChatPage(header: model.header, showActivity: { sheet = .activity },
+                                    QuietChatPage(header: model.header, showAgent: { sheet = .agent },
                                                   lift: isUpright ? QuietAvatarHeader.uprightLift : 4)
                                 }
                             } else {
@@ -321,7 +348,7 @@ struct QuietRootView: View {
     private func tabRoot(_ tab: QuietTab) -> some View {
         if tab == .chat {
             QuietChatStep(depth: 0, slides: false) {
-                QuietChatPage(header: model.header, showActivity: { sheet = .activity },
+                QuietChatPage(header: model.header, showAgent: { sheet = .agent },
                               lift: QuietAvatarHeader.navigationBarLift)
             }
             .navigationBarTitleDisplayMode(.inline)
@@ -329,7 +356,7 @@ struct QuietRootView: View {
             otherPage(QuietDestination(tab))
                 .navigationBarTitleDisplayMode(.inline)
                 .modifier(QuietTopBar {
-                    QuietAvatarHeader(header: model.header, showActivity: { sheet = .activity })
+                    QuietAvatarHeader(header: model.header, showAgent: { sheet = .agent })
                         .padding(.top, QuietAvatarHeader.navigationBarLift)
                         // The page's title starts beside the name.
                         .padding(.bottom, typeSize.isAccessibilitySize ? 8 : -44)
@@ -387,8 +414,10 @@ struct QuietRootView: View {
         .accessibilityLabel(Text("Main chat"))
     }
 
+    /// The chat's tab comes back to the chat that was open. Tapped again
+    /// there, it goes to the main one.
     private func select(_ tab: QuietTab) {
-        if tab == .chat { openMainChat() } else { open(QuietDestination(tab)) }
+        if tab != .chat { open(QuietDestination(tab)) } else if destination == .chat { openMainChat() } else { showChat() }
     }
 
     /// A place with no tab of its own, pushed over the tab it was opened from.
@@ -405,7 +434,7 @@ struct QuietRootView: View {
             // Kept mounted under every other page: its transcript is the
             // most expensive thing here to build again.
             QuietChatStep(depth: 0, slides: true) {
-                QuietChatPage(header: model.header, showActivity: { sheet = .activity })
+                QuietChatPage(header: model.header, showAgent: { sheet = .agent })
             }
                 .opacity(destination == .chat ? 1 : 0)
                 .allowsHitTesting(destination == .chat)
@@ -421,7 +450,7 @@ struct QuietRootView: View {
         if place != .chat {
             otherPage(place)
                 .modifier(QuietTopBar {
-                    QuietAvatarHeader(header: model.header, showActivity: { sheet = .activity })
+                    QuietAvatarHeader(header: model.header, showAgent: { sheet = .agent })
                         .padding(.top, lift)
                         .padding(.bottom, 4)
                         .frame(maxWidth: .infinity)
@@ -450,7 +479,7 @@ struct QuietRootView: View {
     /// own Back and swipe.
     private func pushedChat(_ layout: QuietLayout, window: GeometryProxy, depth: Int) -> some View {
         QuietChatStep(depth: depth, slides: false) {
-            QuietChatPage(header: model.header, showActivity: { sheet = .activity },
+            QuietChatPage(header: model.header, showAgent: { sheet = .agent },
                           lift: layout.usesTabBar ? QuietAvatarHeader.navigationBarLift
                               : layout.isUpright ? QuietAvatarHeader.uprightLift : 4)
         }
@@ -545,7 +574,6 @@ struct QuietRootView: View {
 
     private func open(_ next: QuietDestination) {
         hasLanded = true
-        if next != .chat { trail.clear() }
         withAnimation(motion) { destination = next }
         if drawer.isOut { setDrawer(open: false) }
     }
@@ -556,6 +584,17 @@ struct QuietRootView: View {
     private func begin(_ words: String) {
         trail.clear()
         Task { await appState.quietStartChat(words, showChat: showChat) }
+    }
+
+    private func follow(_ link: QuietWidgetLink) {
+        switch link {
+        case .chat: openMainChat()
+        case .feed: open(.feed)
+        case .ideas: open(.ideas)
+        case .goals: open(.goals)
+        case .library: open(.library)
+        case .space(let id): open(spaces.pinned.first { $0.id == id }.map(QuietDestination.space) ?? .library)
+        }
     }
 
     private func openMainChat() {

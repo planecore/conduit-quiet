@@ -19,6 +19,9 @@ final class QuietLongTurns {
         let dashboardID: String?
         let startedAt: Date
         var state: State
+        /// Known to be going on. One whose card came back from the Lock Screen
+        /// may have ended meanwhile, until Hermes says otherwise.
+        var isConfirmed = true
         /// Starts its activity as if it had been there from the beginning.
         let start: (Date, State) -> Void
     }
@@ -45,6 +48,7 @@ final class QuietLongTurns {
         // An idle snapshot read just as the prompt went out can predate it.
         if LiveTurnActivities.isIdleSignal(event),
            Date().timeIntervalSince(turns[index].startedAt) < LiveTurnActivities.idleSignalGrace { return }
+        turns[index].isConfirmed = true
         guard let next = LiveTurnProgress.applying(event, to: turns[index].state) else { return }
         if next.turnPhase.isFinished { turns.remove(at: index) } else { turns[index].state = next }
     }
@@ -56,6 +60,8 @@ final class QuietLongTurns {
         func isMissing(_ turn: Turn) -> Bool {
             turn.profile == profile && turn.dashboardID == dashboardID && turn.sessionIDs.isDisjoint(with: liveSessionIDs)
         }
+        for index in turns.indices where turns[index].profile == profile && turns[index].dashboardID == dashboardID
+            && !turns[index].sessionIDs.isDisjoint(with: liveSessionIDs) { turns[index].isConfirmed = true }
         turns.removeAll { isMissing($0) && Date().timeIntervalSince($0.startedAt) > LiveTurnActivities.registryGrace }
         return turns.contains(where: isMissing)
     }
@@ -64,10 +70,39 @@ final class QuietLongTurns {
     /// case they come back and leave again.
     func leaving() {
         turns.removeAll { hasEnded($0.sessionIDs) }
-        let shown = turns.filter { Self.isWorthShowing($0.state, age: Date().timeIntervalSince($0.startedAt)) }
+        let shown = turns.filter { $0.isConfirmed && Self.isWorthShowing($0.state, age: Date().timeIntervalSince($0.startedAt)) }
         turns.removeAll { turn in shown.contains { $0.sessionIDs == turn.sessionIDs } }
         for turn in shown { turn.start(turn.startedAt, turn.state) }
     }
 
+    /// The person is back: the card leaves the Lock Screen, and the turn is
+    /// held again in case they go before it ends.
+    func takeBack(_ sessionIDs: Set<String>, profile: String?, dashboardID: String?, startedAt: Date, state: State,
+                  start: @escaping (Date, State) -> Void) {
+        guard !state.turnPhase.isFinished else { return }
+        turns.removeAll { !$0.sessionIDs.isDisjoint(with: sessionIDs) }
+        turns.append(Turn(sessionIDs: sessionIDs, profile: profile, dashboardID: dashboardID, startedAt: startedAt,
+                          state: state, isConfirmed: false, start: start))
+    }
+
+    /// The agents whose turns still have to be asked about.
+    var unconfirmedProfiles: Set<String> { Set(turns.filter { !$0.isConfirmed }.compactMap(\.profile)) }
+
     func clear() { turns = [] }
+}
+
+extension AppState {
+    /// Asks Hermes which of the turns that were on the Lock Screen still
+    /// run, whichever agent they are of.
+    func quietSettleTurns() async {
+        for _ in 0..<20 where !isConnected { try? await Task.sleep(for: .milliseconds(500)) }
+        guard isConnected, let client else { return }
+        let dashboard = activeDashboardID?.uuidString
+        for profile in QuietLongTurns.shared.unconfirmedProfiles {
+            guard let rows = try? await client.activeSessions(inProfile: profile), client === self.client else { continue }
+            _ = QuietLongTurns.shared.reconcile(
+                liveSessionIDs: Self.liveTurnSessionIDs(rows), profile: profile, dashboardID: dashboard
+            )
+        }
+    }
 }
