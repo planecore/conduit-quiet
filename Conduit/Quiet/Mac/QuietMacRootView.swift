@@ -70,7 +70,7 @@ struct QuietMacRootView: View {
                     .inspectorColumnWidth(min: 280, ideal: 320, max: 420)
             }
         }
-        .background { QuietMacWindowSize(minimum: CGSize(width: 760, height: 480), isMain: true) }
+        .background { QuietMacWindowSize(minimum: QuietMacWindow.mainMinimum, isMain: true) }
         .tint(QuietTheme.accent)
         .environment(\.quietUsesNavigationTitles, true)
         .environment(\.quietComposerFoot, 16)
@@ -205,12 +205,16 @@ struct QuietMacRootView: View {
                         .help(showsAllGoals ? "Hide paused and done" : "Show paused and done")
                 case .space(let space):
                     QuietSpaceMenu(space: space, spaces: spaces) { begin(space.askPrompt) }
-                case .chat:
-                    V2VoiceButton(context: .conversation, style: .toolbar)
                 default: EmptyView()
                 }
             }
             .tint(nil)
+        }
+        if destination == .chat {
+            // Two items: a Mac's toolbar leaves a button that came up
+            // dimmed that way, even once it can be used.
+            if canCall { ToolbarItem(placement: .topBarTrailing) { call } }
+            else { ToolbarItem(placement: .topBarTrailing) { call } }
         }
         ToolbarItem(placement: .topBarTrailing) {
             Button("New Chat", systemImage: "square.and.pencil") { compose(nil) }.help("New Chat").tint(nil)
@@ -219,6 +223,13 @@ struct QuietMacRootView: View {
             Button("Agent", systemImage: "sidebar.trailing") { showsAgent.toggle() }
                 .help("Show or hide the agent").tint(nil)
         }
+    }
+
+    private var call: some View { V2VoiceButton(context: .conversation, style: .toolbar).tint(nil) }
+
+    private var canCall: Bool {
+        let inputs = V2VoiceButtonInputs(appState: appState, context: .conversation)
+        return inputs.returnsToCall || inputs.needsSetup || inputs.canStartCallOnceSynced
     }
 
     // MARK: Going places

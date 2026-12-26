@@ -5,7 +5,15 @@ enum QuietMacWindow: String, Codable, Hashable {
     case settings, browser
 
     static let sceneID = "quiet-window"
-    static let mainSize = CGSize(width: 1080, height: 740)
+    static let mainMinimum = CGSize(width: 760, height: 480)
+    static let mainSize: CGSize = {
+        #if DEBUG
+        // Opens as small as it goes, for a look at that.
+        if ProcessInfo.processInfo.arguments.contains("-QUIET_UI_TEST_NARROW") { return mainMinimum }
+        #endif
+        return CGSize(width: 1080, height: 740)
+    }()
+
     /// Opens the window, or brings it forward.
     @MainActor
     func open(with openWindow: OpenWindowAction) {

@@ -130,7 +130,9 @@ struct ComposerPasteTextView: UIViewRepresentable {
         view.backgroundColor = .clear
         view.textColor = .label
         view.tintColor = QuietPreference.isOn ? UIColor(QuietTheme.accent) : .systemOrange // QUIET
-        view.textContainerInset = UIEdgeInsets(top: 8, left: 9, bottom: 8, right: 9)
+        // QUIET: a Mac's smaller body text sits in the middle of its line
+        let edge = QuietMac.isMac ? max(8, (Self.minimumHeight - ceil(UIFont.preferredFont(forTextStyle: .body).lineHeight)) / 2) : 8
+        view.textContainerInset = UIEdgeInsets(top: edge, left: 9, bottom: edge, right: 9)
         view.textContainer.lineFragmentPadding = 0
         // Keep long pasted prompts usable without letting the composer cover its
         // own action controls. Short messages retain the same compact height.

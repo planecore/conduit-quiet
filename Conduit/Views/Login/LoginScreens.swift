@@ -196,7 +196,9 @@ struct LoginAddressStep: View {
         .accessibilityIdentifier("\(prefix).paste")
     }
 
-    private var addressScanCodeButton: some View {
+    @ViewBuilder private var addressScanCodeButton: some View {
+        // QUIET: a Mac has no code scanner
+        if !QuietMac.isMac {
         // A sign-in code from Hermes, or an address on another screen.
         Button {
             Haptics.selection()
@@ -211,6 +213,7 @@ struct LoginAddressStep: View {
         .tint(.conduitAccent)
         .disabled(flow.isWorking)
         .accessibilityIdentifier("\(prefix).scan")
+        }
     }
 
     private var addressHermesCloudButton: some View {

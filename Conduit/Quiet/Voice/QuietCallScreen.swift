@@ -91,8 +91,7 @@ struct QuietCallScreen<Microphone: View, Waiting: View, Transcript: View>: View 
         }
         .buttonStyle(.plain)
         .padding(.horizontal, QuietTheme.pageMargin)
-        // Under the window's own buttons.
-        .padding(.top, QuietMac.isMac ? 44 : 18)
+        .padding(.top, 18)
     }
 
     private func menu(camera: (() -> Void)?) -> some View {

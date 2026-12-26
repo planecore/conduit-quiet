@@ -38,7 +38,7 @@ List them again after a merge:
 | `Conduit/Views/ChatActivityRows.swift` | The "Worked for" line without a card; three dots while working; row spacing; the browser card under a turn's steps; open steps without a card; the number of tools; a message in between counts as work |
 | `Conduit/Views/TranscriptLayout.swift` | Row spacing read when used rather than once |
 | `Conduit/Views/Components/ComposerBar.swift` | One glass row: attach, field, and mic, Send or Stop |
-| `Conduit/Views/Components/ComposerPasteTextView.swift`, `ReturnKeyTextView.swift` | The caret's color |
+| `Conduit/Views/Components/ComposerPasteTextView.swift`, `ReturnKeyTextView.swift` | The caret's color; on a Mac, the smaller text sits in the middle of the field |
 | `Conduit/Views/Components/MarkdownText.swift` | List markers in the text's color |
 
 ## State
@@ -57,6 +57,7 @@ List them again after a merge:
 | File | Change |
 | --- | --- |
 | `Conduit/Views/Login/LoginFlowModel.swift` | Face ID or Touch ID for opening the app starts off; Settings turns it on |
+| `Conduit/Views/Login/LoginScreens.swift` | No Scan Code on a Mac |
 
 ## Mac
 

@@ -61,7 +61,7 @@ struct QuietMacCommands: Commands {
                 }
             }
         }
-        CommandGroup(after: .textEditing) {
+        CommandGroup(after: .pasteboard) {
             Button("Search Chats") { act { $0.search() } }
                 .keyboardShortcut("f")
         }
