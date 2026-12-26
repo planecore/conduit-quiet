@@ -219,26 +219,8 @@ struct QuietSidebar: View {
             name.accessibilityAddTraits(.isHeader)
         } else {
             Menu {
-                QuietMenuItems {
-                    if !content.agents.isEmpty {
-                        Picker("Bot", selection: Binding(
-                            get: { content.agents.first(where: \.isCurrent)?.id },
-                            set: { if let id = $0 { actions.switchAgent(id) } }
-                        )) {
-                            ForEach(content.agents) { agent in
-                                Label {
-                                    Text(verbatim: agent.title)
-                                } icon: {
-                                    if agent.isUnread { Image(systemName: "circle.fill").accessibilityLabel(Text("Unread")) }
-                                }
-                                .tag(Optional(agent.id))
-                            }
-                        }
-                    }
-                    if content.takesNewAgents {
-                        Button("New bot", systemImage: "plus", action: actions.newAgent)
-                    }
-                }
+                QuietBotItems(bots: .init(agents: content.agents, switchAgent: actions.switchAgent,
+                                          newAgent: content.takesNewAgents ? actions.newAgent : nil))
             } label: {
                 HStack(spacing: 6) {
                     name
@@ -270,48 +252,24 @@ struct QuietSidebar: View {
         HStack(spacing: 10) {
             barButton("Settings", symbol: "gearshape", action: actions.settings)
             Button(action: actions.search) {
-                Text("Search")
-                    .lineLimit(1)
-                    .font(.body)
-                    .foregroundStyle(QuietTheme.textSecondary)
-                    .padding(.horizontal, 18)
-                    .frame(maxWidth: .infinity, minHeight: QuietTheme.controlDiameter, alignment: .leading)
+                HStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass").accessibilityHidden(true)
+                    Text("Search").lineLimit(1)
+                }
+                .font(.body)
+                .foregroundStyle(QuietTheme.textSecondary)
+                .padding(.horizontal, 16)
+                .frame(maxWidth: .infinity, minHeight: QuietTheme.controlDiameter, alignment: .leading)
                 .contentShape(Capsule())
             }
             .buttonStyle(.plain)
             .quietGlass(in: Capsule())
-            compose
         }
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         .padding(.horizontal, 20)
         .padding(.top, 20)
         .padding(.bottom, foot)
         .background { QuietScrollFade(edge: .bottom) }
-    }
-
-    /// A new chat with the agent in use; held, with any of them.
-    @ViewBuilder
-    private var compose: some View {
-        if content.agents.isEmpty {
-            barButton("New side chat", symbol: "square.and.pencil") { actions.compose(nil) }
-        } else {
-            Menu {
-                QuietMenuItems {
-                    Section("New chat with") {
-                        ForEach(content.agents) { agent in
-                            Button { actions.compose(agent.id) } label: { Text(verbatim: agent.title) }
-                        }
-                    }
-                }
-            } label: {
-                QuietRailCircle { Image(systemName: "square.and.pencil") }
-            } primaryAction: {
-                actions.compose(nil)
-            }
-            .buttonStyle(.plain)
-            .menuOrder(.fixed)
-            .accessibilityLabel(Text("New side chat"))
-        }
     }
 
     private func barButton(_ title: LocalizedStringKey, symbol: String, action: @escaping () -> Void) -> some View {

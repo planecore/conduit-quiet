@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The agent's floating face at the top of the chat, its name on a glass
 /// pill over the face's foot, and the status line. Tapping it opens the
-/// agent's page.
+/// agent's page, and holding it switches to another.
 struct QuietAvatarHeader: View {
     let header: QuietShellModel.Header
     let showAgent: () -> Void
@@ -21,19 +21,20 @@ struct QuietAvatarHeader: View {
 
     var body: some View {
         if let identity = header.identity {
-            Button(action: showAgent) {
-                QuietAvatarLabel(identity: identity, line: line, diameter: Self.diameter)
-                .contentShape(Rectangle())
+            // The button lies over the face, not around it: iOS makes one
+            // piece of glass of a menu's whole label, the face with the pill.
+            QuietAvatarLabel(identity: identity, line: line, diameter: Self.diameter)
+            .accessibilityHidden(true)
+            .overlay {
+                QuietBotButton(action: showAgent) { Color.clear.contentShape(Rectangle()) }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(Text(verbatim: identity.name))
+                    .accessibilityValue(Text(verbatim: line ?? ""))
+                    .accessibilityHint(Text("Shows what is going on and the model. Touch and hold to switch bots."))
             }
             .frame(maxWidth: 260)
-            .buttonStyle(.plain)
             .dynamicTypeSize(...DynamicTypeSize.accessibility2)
             .animation(QuietTheme.motion(reduceMotion: reduceMotion), value: line)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(Text(verbatim: identity.name))
-            .accessibilityValue(Text(verbatim: line ?? ""))
-            .accessibilityHint(Text("Shows what is going on and the model"))
-            .accessibilityAddTraits(.isButton)
             .task(id: appState.quietMainBot?.name) {
                 if let bot = appState.quietMainBot { await appState.loadBotAvatarRetrying(bot) }
             }

@@ -4,6 +4,7 @@ import SwiftUI
 /// V2Shell does and takes over what that shell does for AppState.
 struct QuietRootView: View {
     @EnvironmentObject private var appState: AppState
+    @Environment(\.scenePhase) private var scenePhase
     @StateObject private var model = QuietShellModel()
     @ObservedObject private var trail = QuietChatTrail.shared
     @ObservedObject private var requests = QuietPlaceRequests.shared
@@ -129,6 +130,9 @@ struct QuietRootView: View {
         .task(id: LaunchKey(bot: appState.quietMainBot?.name, phase: appState.botModePhase == .gatewayUnsupported)) {
             landOnMainChat()
         }
+        .task(id: QuietReadAhead.Key(model.sidebar, isReady: appState.isConnected && scenePhase == .active)) {
+            await QuietReadAhead.shared.read(model.sidebar.sideChats, in: appState)
+        }
         .onAppear {
             model.follow(appState)
             widgets.follow(appState, feed: feed, spaces: spaces)
@@ -191,6 +195,10 @@ struct QuietRootView: View {
             }
         }
         .environment(\.quietBrowserIsOpen, $browserIsOpen)
+        .environment(\.quietBots, .init(
+            agents: model.sidebar.agents, switchAgent: { switchAgent(to: $0) },
+            newAgent: model.sidebar.takesNewAgents ? { sheet = .newAgent } : nil
+        ))
         .fullScreenCover(isPresented: $browserIsOpen) {
             if let base = QuietBrowserAddress.base() {
                 let sizer = QuietSampleSizer.sizer(base) ?? appState.quietBrowserSizer
@@ -405,6 +413,7 @@ struct QuietRootView: View {
         ToolbarItem(placement: .topBarLeading) { sidebarButton(layout) }
         if tab == .chat {
             ToolbarItem(placement: .topBarTrailing) { V2VoiceButton(context: .conversation, style: .toolbar) }
+            ToolbarItem(placement: .topBarTrailing) { newChatButton }
         } else if tab == .feed || tab == .goals {
             ToolbarItem(placement: .topBarTrailing) { contextButton(QuietDestination(tab)) }
         }
@@ -445,7 +454,7 @@ struct QuietRootView: View {
 
     /// The way back to the agent from a page that has no face at its top.
     private func agentButton(diameter: CGFloat) -> some View {
-        Button(action: openMainChat) {
+        QuietBotButton(action: openMainChat) {
             QuietAgentPicture(identity: model.header.identity, diameter: diameter)
         }
         .accessibilityLabel(Text("Main chat"))
@@ -538,6 +547,8 @@ struct QuietRootView: View {
         .toolbarVisibility(.hidden, for: .tabBar)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) { V2VoiceButton(context: .conversation, style: .toolbar) }
+            if !layout.usesTabBar, #available(iOS 26, *) { ToolbarSpacer(.fixed, placement: .topBarTrailing) }
+            ToolbarItem(placement: .topBarTrailing) { newChatButton }
         }
     }
 
@@ -564,6 +575,8 @@ struct QuietRootView: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     V2VoiceButton(context: .conversation, style: .toolbar).modifier(QuietDimsBesideDrawer(drawer: drawer))
                 }
+                if #available(iOS 26, *) { ToolbarSpacer(.fixed, placement: .topBarTrailing) }
+                ToolbarItem(placement: .topBarTrailing) { newChatButton.modifier(QuietDimsBesideDrawer(drawer: drawer)) }
             } else if destination.hasContextButton {
                 ToolbarItem(placement: .topBarTrailing) {
                     contextButton(destination).modifier(QuietDimsBesideDrawer(drawer: drawer))
@@ -584,12 +597,17 @@ struct QuietRootView: View {
             if destination == .chat {
                 if layout.isOpen, !trail.stops.isEmpty { QuietRailCircle { backButton } }
                 QuietRailCircle { V2VoiceButton(context: .conversation, style: .capsule) }
+                QuietRailCircle { newChatButton }
             } else if destination.hasContextButton {
                 QuietRailCircle { contextButton(destination) }
                 if destination.isSpace { QuietRailCircle { wayBack(diameter: 34) } }
             }
         }
         .buttonStyle(.plain)
+    }
+
+    private var newChatButton: some View {
+        QuietNewChatButton(agents: model.sidebar.agents, compose: compose).labelStyle(.iconOnly)
     }
 
     private func sidebarButton(_ layout: QuietLayout) -> some View {
@@ -648,17 +666,25 @@ struct QuietRootView: View {
     private func openMainChat() {
         trail.clear()
         open(.chat)
+        model.show(.main)
         appState.openQuietMainChat()
     }
 
     private func openChat(_ id: String) {
         trail.clear()
         open(.chat)
+        model.show(.side(id))
         if let session = appState.quietListedSession(id) {
             appState.openListedSession(session)
         } else {
             appState.requestOpenSession(id)
         }
+    }
+
+    private func compose(_ agent: String?) {
+        trail.clear()
+        open(.chat)
+        if let agent { appState.startNewChat(inProfile: agent) } else { appState.startNewChat() }
     }
 
     private struct LaunchKey: Equatable {
@@ -694,11 +720,7 @@ struct QuietRootView: View {
                 delete: { id in chatPendingDeletion = appState.quietListedSession(id) },
                 settings: { sheet = .settings },
                 search: { sheet = .search },
-                compose: { agent in
-                    trail.clear()
-                    open(.chat)
-                    if let agent { appState.startNewChat(inProfile: agent) } else { appState.startNewChat() }
-                },
+                compose: compose,
                 switchAgent: { switchAgent(to: $0) },
                 newAgent: { sheet = .newAgent }
             ),
