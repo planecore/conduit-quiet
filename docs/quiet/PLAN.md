@@ -394,7 +394,7 @@ These replace what the sections above say where they differ.
   checkmark moves once Hermes has changed over, or a line says why it couldn't. New bot does go to the chat, to say hello.
 - The menu's swipe asks for a finger that clearly goes sideways, and over a space the page keeps only what it can
   scroll or drag itself (`QuietPanStart`). A chat picked in the menu starts opening once the menu has mostly slid away.
-  Any other page is put on the card first, then slides back with it.
+  A page drawn for the first time then starts at the card's edge and slides back with it.
 - Lists: markers in the words' color, each nested one under its parent's first letter (`QuietListIndent`), from the
   right in right-to-left text (`QuietTextSide`). Links in the words' color over a dotted line. Neither depends on which
   text engine draws them, so touching or dragging a message moves nothing.

@@ -340,7 +340,7 @@ struct QuietRootView: View {
                         if covers { otherPage(destination) }
                     }
                     .padding(.leading, leading)
-                    .modifier(QuietPageSlide(drawer: drawer, width: layout.pagesSlide ? layout.drawerWidth : nil))
+                    .modifier(QuietPageSlide(drawer: drawer, width: layout.pagesSlide ? layout.drawerWidth : nil, motion: motion))
                     .background(QuietTheme.background.ignoresSafeArea())
                     .toolbarVisibility(covers ? .hidden : .automatic, for: .tabBar)
                 } label: {
@@ -692,14 +692,7 @@ struct QuietRootView: View {
         hasLanded = true
         returnsToChat = false
         withAnimation(motion) { destination = next }
-        guard drawer.isOut else { return }
-        guard next != .chat else { return setDrawer(open: false) }
-        // A page drawn for the first time in the slide itself starts where
-        // the slide ends. It takes its place on the card first.
-        Task {
-            try? await Task.sleep(for: .milliseconds(34))
-            setDrawer(open: false)
-        }
+        if drawer.isOut { setDrawer(open: false) }
     }
 
     private func showChat() { open(.chat) }

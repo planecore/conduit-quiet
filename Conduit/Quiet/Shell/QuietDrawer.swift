@@ -154,12 +154,21 @@ struct QuietPageSlide: ViewModifier {
     let drawer: QuietDrawer
     /// Nil where the whole tab view slides, or nothing does.
     let width: CGFloat?
+    let motion: Animation
 
     @Environment(\.layoutDirection) private var layoutDirection
+    /// A page drawn for the first time as the drawer closes would start where
+    /// the slide ends. It starts on the card's edge, and leaves with it.
+    @State private var hasStarted = false
 
     func body(content: Content) -> some View {
-        let x = width.map(drawer.offset) ?? 0
-        content.modifier(QuietSlide(x: layoutDirection == .rightToLeft ? -x : x).ignoredByLayout())
+        let x = width.map { hasStarted || !drawer.isOut ? drawer.offset($0) : $0 } ?? 0
+        content
+            .modifier(QuietSlide(x: layoutDirection == .rightToLeft ? -x : x).ignoredByLayout())
+            .onAppear {
+                guard !hasStarted else { return }
+                withAnimation(motion) { hasStarted = true }
+            }
     }
 }
 
