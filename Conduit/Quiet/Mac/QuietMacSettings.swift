@@ -55,6 +55,9 @@ struct QuietMacSettings: View {
                 .navigationTitle("Settings")
         }
         .tint(QuietTheme.accent)
+        #if DEBUG
+        .onAppear { if let name = QuietUITestFixture.settingsPage, let first = Page(rawValue: name) { page = first } }
+        #endif
     }
 
     @ViewBuilder
@@ -119,12 +122,7 @@ private struct QuietMacGeneral: View {
         .formStyle(.grouped)
         .quietFormBackground()
         .navigationTitle("General")
-        .navigationDestination(isPresented: $showsAgents) {
-            QuietAgentPicker { name in
-                showsAgents = false
-                appState.quietSwitchAgent(to: name)
-            }
-        }
+        .navigationDestination(isPresented: $showsAgents) { QuietAgentPicker() }
         .sheet(isPresented: $makesAgent) {
             QuietNewAgent { appState.quietSwitchAgent(to: $0, greets: $1) }
         }

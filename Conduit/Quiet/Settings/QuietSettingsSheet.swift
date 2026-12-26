@@ -8,8 +8,10 @@ struct QuietSettingsSheet: View {
     /// WhatsApp, Telegram and the like, once Hermes has chats from them.
     let channels: [QuietSidebarContent.Channel]
     let openChat: (SessionSummary) -> Void
-    /// Moves to another agent; one just made may say hello.
+    /// Moves to an agent just made, which may say hello.
     let meetAgent: (String, Bool) -> Void
+    /// Another agent is in use, and Settings stays open over it.
+    let changedAgent: () -> Void
 
     /// Where upstream's Settings opens: its Voice page, or its first one.
     private enum Upstream: Identifiable {
@@ -95,10 +97,7 @@ struct QuietSettingsSheet: View {
                 switch page {
                 case .agent: QuietAgentForm(showsSettings: true)
                 case .agents:
-                    QuietAgentPicker { name in
-                        dismiss()
-                        meetAgent(name, false)
-                    }
+                    QuietAgentPicker(changed: changedAgent)
                 case .notifications: QuietNotificationsForm(notifications: .shared)
                 case .channels: channelList
                 case .channel(let source):

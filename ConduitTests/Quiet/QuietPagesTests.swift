@@ -1005,4 +1005,37 @@ final class QuietPagesTests: XCTestCase {
             XCTAssertFalse(QuietLinks.staysInside(try XCTUnwrap(URL(string: link))), link)
         }
     }
+
+    // MARK: Changing bots
+
+    @MainActor private func changing(mint: @escaping @MainActor (String) async throws -> String) -> AppState {
+        let defaults = makeScratchDefaults("QuietChangingBots")
+        let operations = ChatResumeLifecycleOperations(
+            connectClient: { _ in }, loadCatalog: { _, _ in [] }, mintTicket: mint, refreshContext: { _, _ in }, loadProfiles: {},
+            loadBusyInputMode: { _ in }, loadProfileDisplayPreferences: {}, loadSlashCommands: {}
+        )
+        let appState = AppState(defaults: defaults, loadSavedConnection: false, clearSessionPresentationCache: {},
+                                chatResumeLifecycleOperations: operations)
+        appState.connection = HermesConnection(baseUrl: "https://127.0.0.1:1", ticket: "saved")
+        appState.isConnected = true
+        appState.showLogin = false
+        return appState
+    }
+
+    @MainActor func testChangingBotsSaysOnceTheOtherIsInUse() async {
+        let appState = changing { _ in "ticket" }
+        let failure = await appState.quietMove(to: "work")
+        XCTAssertNil(failure)
+        XCTAssertEqual(appState.activeProfile, "work")
+    }
+
+    @MainActor func testABotThatCantBeChangedToSaysWhyAndNothingOlder() async {
+        let appState = changing { _ in throw URLError(.notConnectedToInternet) }
+        let before = appState.activeProfile
+        appState.errorMessage = "Something older"
+        let failure = await appState.quietMove(to: "work")
+        XCTAssertNotNil(failure)
+        XCTAssertNotEqual(failure, "Something older")
+        XCTAssertEqual(appState.activeProfile, before)
+    }
 }

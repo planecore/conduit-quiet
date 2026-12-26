@@ -45,16 +45,33 @@ extension AppState {
     /// Moves all of Quiet to another agent, on its main chat. As upstream's
     /// own switches do, it waits for a call to end.
     func quietSwitchAgent(to name: String, greets: Bool = false) {
-        guard !Self.profilesMatch(name, activeProfile) else { return openQuietMainChat() }
-        let refusal = String(localized: "End the call to switch bots.")
-        guard !isCallEndingProfileSwitch else { return showSessionMutationNotice(refusal) }
-        let seen = chatViewportTransitionGeneration
         Task {
-            guard await switchProfile(to: name, reusing: nil, refusingCallsWith: refusal, navigationSeenAt: seen) else { return }
-            // Just made: its first words are about itself.
-            if greets, let bot = quietMainBot { return await openNewBotChat(for: bot, introduces: true) }
+            if let refusal = await quietMove(to: name, greets: greets), isCallEndingProfileSwitch {
+                showSessionMutationNotice(refusal)
+            }
+        }
+    }
+
+    /// Why it couldn't, or nil once the agent is in use.
+    func quietMove(to name: String, greets: Bool = false) async -> String? {
+        guard !Self.profilesMatch(name, activeProfile) else {
+            openQuietMainChat()
+            return nil
+        }
+        let refusal = String(localized: "End the call to switch bots.")
+        guard !isCallEndingProfileSwitch else { return refusal }
+        let seen = chatViewportTransitionGeneration
+        errorMessage = nil
+        guard await switchProfile(to: name, reusing: nil, refusingCallsWith: refusal, navigationSeenAt: seen) else {
+            return errorMessage ?? String(localized: "Couldn't change bots. Try again in a moment.")
+        }
+        // Just made: its first words are about itself.
+        if greets, let bot = quietMainBot {
+            await openNewBotChat(for: bot, introduces: true)
+        } else {
             openQuietMainChat()
         }
+        return nil
     }
 
     var quietSidebarContent: QuietSidebarContent {

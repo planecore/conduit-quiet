@@ -175,7 +175,12 @@ struct QuietRootView: View {
                 QuietSettingsSheet(channels: model.sidebar.channels) { chat in
                     open(.chat)
                     appState.openListedSession(chat)
-                } meetAgent: { switchAgent(to: $0, greets: $1) }
+                } meetAgent: {
+                    switchAgent(to: $0, greets: $1)
+                } changedAgent: {
+                    trail.clear()
+                    open(.chat)
+                }
             case .feedPrompt: QuietFeedPromptEditor(model: feed.digest)
             case .upstreamSettings(let link): QuietUpstreamSettings(link: link)
             }

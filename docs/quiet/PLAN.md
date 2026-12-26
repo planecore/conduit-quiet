@@ -351,8 +351,9 @@ These replace what the sections above say where they differ.
   the Artifacts, browser and relay addresses, and suggested replies. Passwords and the contacts shared never go there. One
   switch turns this and upstream's sync on or off.
 - **Hold to record** is upstream's voice message button, in the mic's place. A tap still dictates.
-- **Pages stand still beside the drawer.** While it is out, a drawn HTML page in the chat is a picture of itself, so its
-  scripts and animations don't have to be composed again for each frame of the slide.
+- **Pages stay live beside the drawer.** Standing a picture in for each while the drawer moves was tried and measured: on a
+  page with much to draw, taking the picture stops the app for 120 to 165 ms at every opening, and live pages cost 2. The
+  lag seen on a Duo over such a chat doesn't show in the simulator, so its cause has to be recorded on the phone.
 - **A chat keeps its place as it opens.** The replies suggested under a message are kept while the app runs, and the
   header's second line grows over the chat instead of pushing it.
 - **A link to an artifact opens as it does in the Library.** The site writes its own public address into every link,
@@ -371,4 +372,5 @@ These replace what the sections above say where they differ.
   Opus 4.5" for `claude-opus-4-5`. The id itself is always beneath, and search finds either.
 - **"Bot" is the word** in everything Quiet says, as in upstream. The code still says agent, and so do the instructions
   sent to Hermes and the names things are stored under.
-- **Settings changes bots too:** the bot in use, Change bot when there are others, and New bot.
+- **Settings changes bots too:** the bot in use, Change bot when there are others, and New bot. Its page stays open: the
+  checkmark moves once Hermes has changed over, or a line says why it couldn't. New bot does go to the chat, to say hello.

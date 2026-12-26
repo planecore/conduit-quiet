@@ -343,6 +343,7 @@ struct QuietMacRootView: View {
         appState.openQuietMainChat()
         #if DEBUG
         if let place = QuietUITestFixture.place { destination = place }
+        if QuietUITestFixture.settingsPage != nil { QuietMacWindow.settings.open(with: openWindow) }
         #endif
     }
 }
