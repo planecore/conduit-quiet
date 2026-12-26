@@ -54,6 +54,14 @@ final class QuietMessageTextTests: XCTestCase {
         XCTAssertEqual(QuietLinkStyle.attributes(.white)?[.foregroundColor] as? UIColor, .white)
     }
 
+    func testTheFeedsLinksLookTheSame() throws {
+        let text = QuietLinkStyle.styled(QuietFeedItem.words("[The full schedule](https://example.com) is out"))
+        let link = try XCTUnwrap(text.runs.first { $0.link != nil })
+        XCTAssertEqual(link.swiftUI.underlineStyle, QuietLinkStyle.line)
+        XCTAssertNotNil(link.swiftUI.foregroundColor)
+        XCTAssertNil(text.runs.first { $0.link == nil }?.swiftUI.underlineStyle)
+    }
+
     func testEachParagraphStandsOnTheSideItReadsFrom() {
         let indented = NSMutableParagraphStyle()
         indented.headIndent = 20

@@ -116,7 +116,7 @@ struct QuietFeedText: View {
     }
 
     private func paragraph(_ text: AttributedString) -> some View {
-        Text(text).quietNaturalSide(of: String(text.characters))
+        Text(QuietLinkStyle.styled(text)).quietNaturalSide(of: String(text.characters))
     }
 
     @ViewBuilder
@@ -139,7 +139,7 @@ struct QuietFeedText: View {
                 } else {
                     Text(verbatim: "•").foregroundStyle(QuietTheme.textSecondary).accessibilityHidden(true)
                 }
-                Text(text).font(.subheadline).quietNaturalSide(of: plain)
+                Text(QuietLinkStyle.styled(text)).font(.subheadline).quietNaturalSide(of: plain)
             }
             .environment(\.layoutDirection, QuietTextDirection.isRightToLeft(plain) == true ? .rightToLeft : .leftToRight)
             .accessibilityElement(children: .combine)
