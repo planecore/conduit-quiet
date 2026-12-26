@@ -62,7 +62,7 @@ Quiet reads and writes the same keys through the same plugin route, using upstre
 | Session search | **Keep**: Search |
 | Gateway chats (WhatsApp, Telegram…) | **Keep**: Channels |
 | Live voice, all providers | **Keep**: phone button; provider in Settings > Voice |
-| Dictation and voice messages | **Keep**: composer mic |
+| Voice messages | **Keep**: hold the composer mic. Dictation goes |
 | Pulse | **Keep**: Feed; suggestions in Ideas |
 | Inbox feeds | **Keep**: Feed |
 | Scheduled jobs | **Keep**: Goals; full editor is Advanced |
@@ -354,7 +354,15 @@ These replace what the sections above say where they differ.
   belongs to Quiet is in the default profile's map under `quiet.` keys: the theme, Library spaces, which jobs are goals,
   the Artifacts, browser and relay addresses, and suggested replies. Passwords and the contacts shared never go there. One
   switch turns this and upstream's sync on or off.
-- **Hold to record** is upstream's voice message button, in the mic's place. A tap still dictates.
+- **Hold to record** is upstream's voice message button, in the mic's place. Only holding it records; there is no dictating.
+  It records from the touch on: the words' recognizer joins once it is ready and hears what was said before it.
+- **The drawer opens by a swipe from anywhere on the page** (`QuietDrawerPan`). iOS's edge recognizer took only touches on
+  the screen's rim. Scrolls, tables scrolled along, web pages, sliders, selections, recordings and pushed pages keep theirs.
+- **New chat** is in the chat's toolbar, after the call. Holding it offers the other bots. Holding the bot's picture
+  switches. The bots there are ticked rows: a menu drops the title of a section that holds an inline picker.
+- **A picked chat shows at once.** The shell reads the app's state three times a second, so a pick is shown until that
+  state catches up, and the newest page of the first side chats is read ahead (`QuietReadAhead`).
+- **On a Mac** the sidebar has the phone's order, and the chat takes its new width in one step as a panel opens or closes.
 - **Pages stay live beside the drawer.** Standing a picture in for each while the drawer moves was tried and measured: on a
   page with much to draw, taking the picture stops the app for 120 to 165 ms at every opening, and live pages cost 2. The
   lag seen on a Duo over such a chat doesn't show in the simulator, so its cause has to be recorded on the phone.

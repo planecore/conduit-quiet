@@ -13,7 +13,7 @@ struct QuietLockSection: View {
         // A session signed in without a saved password has nothing to lock.
         if appState.quietHasSavedPassword, biometrics.isAvailable || isOn {
             Section {
-                Toggle(biometrics.kind == .touchID ? "Require Touch ID" : "Require Face ID", isOn: Binding(
+                Toggle(isOn: Binding(
                     get: { isOn },
                     set: { next in
                         isChanging = true
@@ -23,7 +23,10 @@ struct QuietLockSection: View {
                             isChanging = false
                         }
                     }
-                ))
+                )) {
+                    let isTouch = biometrics.kind == .touchID
+                    QuietSettingLabel(title: isTouch ? "Require Touch ID" : "Require Face ID", symbol: isTouch ? "touchid" : "faceid")
+                }
                 .disabled(isChanging)
             } footer: {
                 Text("To open the app. It also hides your chats in the app switcher.")

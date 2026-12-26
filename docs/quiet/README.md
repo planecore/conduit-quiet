@@ -148,6 +148,10 @@ More arguments choose what it shows:
 | `-QUIET_UI_TEST_STREAM 1` | A long turn as Hermes sends one, that many times, logging each time the messages moved |
 | `-QUIET_UI_TEST_SHORTCUT new` | Runs a shortcut, `new`, `voice` or `talk`; with `-QUIET_UI_TEST_SHORTCUT_AFTER 20`, that many seconds in |
 | `-QUIET_UI_TEST_WALK` | The Mac app opening every page of the bot's panel in turn, logging each |
+| `-QUIET_UI_TEST_PANELS` | The Mac's sidebar and the bot's panel closing and opening by themselves |
+| `-QUIET_UI_TEST_SCROLLED` | The Mac's chat scrolled up, with the way back to its end |
+| `-QUIET_UI_TEST_PICK` | The Mac app opening a side chat, as a click does |
+| `-QUIET_UI_TEST_WIDTH 1500` | The Mac's window that wide |
 | `-QUIET_UI_TEST_SETTINGS general` | The Mac app with its Settings window open on that page |
 | `-QUIET_UI_TEST_HEAVY` | With `-QUIET_UI_TEST_PAGES`: the same pages with far more to draw |
 | `-QUIET_UI_TEST_PICTURE` | The bot with a see-through picture |

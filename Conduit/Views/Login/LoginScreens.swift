@@ -590,7 +590,10 @@ struct LoginSignInOptionsCard: View {
             // the phone's sensor. A phone without one shows no row.
             if flow.biometrics.isAvailable {
                 LoginSwitchRow(
-                    title: flow.biometrics.kind == .touchID
+                    // QUIET: "Require", as Quiet's own setting says
+                    title: QuietPreference.isOn
+                        ? String(localized: flow.biometrics.kind == .touchID ? "Require Touch ID" : "Require Face ID")
+                        : flow.biometrics.kind == .touchID
                         ? AppLocalization.string("Use Touch ID", table: .connection)
                         : AppLocalization.string("Use Face ID", table: .connection),
                     detail: flow.biometrics.kind == .touchID

@@ -37,12 +37,15 @@ List them again after a merge:
 | `Conduit/Cards/RichBoardCardViews.swift` | A board's follow-ups are the same dashed buttons |
 | `Conduit/Views/ChatActivityRows.swift` | The "Worked for" line without a card; three dots while working; row spacing; the browser card under a turn's steps; open steps without a card; the number of tools; a message in between counts as work |
 | `Conduit/Views/TranscriptLayout.swift` | Row spacing read when used rather than once; a finished reply starts at the height it had while streaming |
-| `Conduit/Views/TranscriptView.swift`, `TranscriptModel.swift` | A row answers questions about its alignment without being laid out again; a streamed reply and the message it becomes change places in one pass |
+| `Conduit/Views/TranscriptView.swift`, `TranscriptModel.swift` | A row answers questions about its alignment without being laid out again; a streamed reply and the message it becomes change places in one pass; a Mac's chat takes a new width at once (`QuietMacWidth`) |
 | `Conduit/Services/TranscriptScroller.swift` | Keeps the reader's place when the rows they are on fold, or come back under another id |
 | `Conduit/Views/SheetAboveAll.swift`, `Conduit/Views/Components/PictureCopy.swift` | Menus in the text's color (`QuietMenuItems`), as the note's menu in `ChatView.swift` |
-| `Conduit/Views/Components/ComposerBar.swift` | One glass row: attach, field, and mic, Send or Stop; the mic records while held and dictates on a tap; a message being edited shows above the field (`QuietEditingBar`) |
-| `Conduit/Views/Components/ComposerVoiceMessageButton.swift`, `VoiceMessageBar.swift` | A tap can do something else; plain, with white on the accent |
-| `Conduit/Views/Components/ComposerPasteTextView.swift`, `ReturnKeyTextView.swift` | The caret's color; one line of text sits in the middle of the field, whatever its size |
+| `Conduit/Views/Components/ComposerBar.swift` | One glass row: attach, field, and mic, Send or Stop; the mic records while held and dictates on a tap; a message being edited shows above the field (`QuietEditingBar`); the field stays under the recording bar, so the keyboard does too |
+| `Conduit/Views/Components/ComposerVoiceMessageButton.swift`, `VoiceMessageBar.swift` | Only holding it records, from the touch on; plain, with white on the accent |
+| `Conduit/Voice/VoiceMessageRecorder.swift` | Recording starts before the words' recognizer is ready, which then hears it all |
+| `Conduit/Views/Components/ComposerPasteTextView.swift`, `ReturnKeyTextView.swift` | The caret's color, and its place in a Mac's empty field; one line of text sits in the middle of the field, whatever its size; no typing while a recording runs or goes out, with the keyboard kept |
+| `Conduit/Views/SentBubbleDrip.swift` | A sent message fades in and rises a little (`QuietSentMessage`) |
+| `Conduit/Views/Components/ReadableContentWidth.swift` | On a Mac the chat keeps one width and one text size, beside a sidebar or not |
 | `Conduit/Views/Components/MarkdownText.swift` | List markers in the text's color |
 
 ## State
@@ -57,6 +60,7 @@ List them again after a merge:
 | `Conduit/Services/AppState+SendMessage.swift` | A contact the message names is shared before it goes, where the host had no room for everyone |
 | `Conduit/Services/AppState+ResponseHaptics.swift`, `Haptics.swift` | Vibrates only as the reply's first words arrive: not for tools, thinking, errors or the end |
 | `Conduit/Services/AppState+FarChatSettings.swift` | Work folds to one row; a message sent mid-reply steers |
+| `Conduit/Services/HermesClient.swift`, `SilenceMarkers.swift` | No warning about an empty reply when the bot answered with a reaction (`QuietReactionReply`) |
 | `Conduit/CarPlay/AppStateRuntimeRegistry.swift` | Sample chats for simulator checks, DEBUG builds only |
 
 ## Shortcuts
@@ -73,7 +77,7 @@ Quiet's shell answers `settingsDismissRequest`, so a shortcut's chat isn't left 
 | File | Change |
 | --- | --- |
 | `Conduit/Views/Login/LoginFlowModel.swift` | Face ID or Touch ID for opening the app starts off; Settings turns it on |
-| `Conduit/Views/Login/LoginScreens.swift` | No Scan Code on a Mac |
+| `Conduit/Views/Login/LoginScreens.swift` | No Scan Code on a Mac; "Require", not "Use", Face ID or Touch ID |
 
 ## Mac
 
@@ -148,3 +152,4 @@ orange in the full UI. After a merge, a new palette that needs a real orange sho
 | `ConduitTests/InterfaceOrientationTests.swift`, `SecurityBoundaryTests.swift` | Find the app by `Bundle.main`, not upstream's bundle id |
 | `ConduitTests/WebKitNavigationPolicyConformanceTests.swift` | Lists Quiet's three web views, so their link rules are checked too |
 | `ConduitTests/AppStateSessionCompressTests.swift`, `GPTLiveVoiceTests.swift`, `TranscriptScrollerTests.swift` | Quiet's edits, tapped calls and kept places, beside the helpers they need |
+| `ConduitTests/VoiceMessageLockTests.swift` | Recording before the recognizer is ready, beside the fakes it needs |
