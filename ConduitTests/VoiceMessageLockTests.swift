@@ -35,6 +35,60 @@ final class VoiceMessageLockTests: XCTestCase {
         rig.recorder.cancel()
     }
 
+    // MARK: - QUIET: recording starts before the recognizer is ready
+
+    private func quietIsOn() {
+        UserDefaults.standard.set(true, forKey: "quiet.enabled")
+        addTeardownBlock { UserDefaults.standard.removeObject(forKey: "quiet.enabled") }
+    }
+
+    func testQuietRecordsBeforeTheRecognizerIsReadyAndItHearsEverything() async throws {
+        quietIsOn()
+        let gate = Gate()
+        let rig = Rig(makeRecognizerGate: gate)
+        await rig.recorder.start(sessionID: "chat-a")
+        XCTAssertEqual(rig.recorder.phase, .recording, "nothing waits for the recognizer")
+        rig.feed(seconds: 1)
+        gate.open()
+        try await Task.sleep(for: .milliseconds(100))
+        rig.feed(seconds: 1)
+
+        let stopped = await rig.recorder.stop()
+        let recording = try XCTUnwrap(stopped)
+        XCTAssertEqual(recording.transcript, "heard 96000 frames", "what was said before it was ready too")
+        rig.recorder.cancel()
+    }
+
+    func testQuietLettingGoBeforeTheRecognizerIsReadyKeepsTheWords() async throws {
+        quietIsOn()
+        let gate = Gate()
+        let rig = Rig(makeRecognizerGate: gate)
+        await rig.recorder.start(sessionID: "chat-a")
+        rig.feed(seconds: 1)
+        Task {
+            try? await Task.sleep(for: .milliseconds(200))
+            gate.open()
+        }
+        let stopped = await rig.recorder.stop()
+        let recording = try XCTUnwrap(stopped)
+        XCTAssertEqual(recording.transcript, "heard 48000 frames")
+        XCTAssertEqual(recording.duration, 1, accuracy: 0.001, "the wait isn't in the message")
+        rig.recorder.cancel()
+    }
+
+    func testQuietSendsTheAudioWhenTheRecognizerNeverComes() async throws {
+        quietIsOn()
+        let gate = Gate()
+        let rig = Rig(makeRecognizerGate: gate)
+        await rig.recorder.start(sessionID: "chat-a")
+        rig.feed(seconds: 1)
+        let stopped = await rig.recorder.stop()
+        let recording = try XCTUnwrap(stopped)
+        XCTAssertEqual(recording.transcript, "")
+        gate.open()
+        rig.recorder.cancel()
+    }
+
     // MARK: - Pause and resume
 
     func testPauseStopsCaptureAndResumeRecordsIntoTheSameMessage() async throws {

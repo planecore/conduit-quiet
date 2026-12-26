@@ -31,8 +31,8 @@ struct ComposerVoiceMessageButton: View {
     /// A press began (true) or ended (false), so the composer holds its
     /// layout under the finger meanwhile.
     var pressChanged: (Bool) -> Void = { _ in }
-    /// QUIET: what a tap does in place of recording.
-    var tapInstead: (() -> Void)?
+    /// QUIET: a tap does nothing; only holding it records.
+    var holdOnly = false
 
     /// How long a press lasts before it records while held.
     static let holdToRecordDelay: TimeInterval = 0.3
@@ -90,7 +90,6 @@ struct ComposerVoiceMessageButton: View {
     }
 
     private var label: String {
-        if !isLocked, tapInstead != nil { return String(localized: "Dictate") } // QUIET
         return isLocked
             ? AppLocalization.string("Send voice message", table: .voice)
             : AppLocalization.string("Record voice message", table: .voice)
@@ -112,7 +111,7 @@ struct ComposerVoiceMessageButton: View {
             .accessibilityLabel(label)
             .accessibilityHint(isLocked || !canAct
                 ? ""
-                : tapInstead != nil ? String(localized: "Types what you say. Touch and hold to record a voice message, and let go to send.") // QUIET
+                : holdOnly ? String(localized: "Touch and hold to record, and let go to send.") // QUIET
                 : AppLocalization.string("Records a voice message. Or touch and hold to record, and let go to send.", table: .voice))
             .accessibilityAction { tap() }
             .accessibilityIdentifier("composer.voiceMessage")
@@ -172,7 +171,6 @@ struct ComposerVoiceMessageButton: View {
             Task { await sendWhenStopped(take) }
             return
         }
-        if let tapInstead { return tapInstead() } // QUIET
         Haptics.medium()
         let session = sessionID
         Task { _ = await start(session) }
@@ -194,7 +192,8 @@ struct ComposerVoiceMessageButton: View {
                     releaseCancels = false
                     pressChanged(true)
                     Task { @MainActor in
-                        try? await Task.sleep(for: .seconds(Self.holdToRecordDelay))
+                        // QUIET: on touch; one too short to say anything is dropped
+                        if !holdOnly { try? await Task.sleep(for: .seconds(Self.holdToRecordDelay)) }
                         // Still the same press, and still down.
                         guard pressBegan == began, !recorder.isActive else { return }
                         Haptics.medium()
@@ -240,7 +239,7 @@ struct ComposerVoiceMessageButton: View {
         defer { pressChanged(false) }
         guard held else {
             // A tap, not a hold.
-            if !cancelled, canAct { tap() }
+            if !cancelled, canAct, !holdOnly || isLocked { tap() } // QUIET
             return
         }
         // The recording couldn't start (its reason is showing), or it was

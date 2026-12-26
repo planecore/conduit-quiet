@@ -1113,18 +1113,26 @@ struct ComposerBar: View {
     // QUIET: attach, the field, and one button: the mic, Send or Stop.
     private var quietFieldRow: some View {
         HStack(alignment: .bottom, spacing: 0) {
-            if showsVoiceMessage {
-                VoiceMessageBar(recorder: voiceMessages) {
-                    Task { await appState.sendRecordedVoiceMessage() }
+            // The field waits under a recording: taken away, it would take
+            // the keyboard with it.
+            ZStack(alignment: .bottom) {
+                HStack(alignment: .bottom, spacing: 0) {
+                    attachmentButton.conduitFixedGlyph()
+                    composerField.padding(.leading, -12)
                 }
-            } else {
-                attachmentButton.conduitFixedGlyph()
-                composerField.padding(.leading, -12)
+                .frame(height: showsVoiceMessage ? 44 : nil, alignment: .bottom)
+                .opacity(showsVoiceMessage ? 0 : 1)
+                .allowsHitTesting(!showsVoiceMessage)
+                .accessibilityHidden(showsVoiceMessage)
+                if showsVoiceMessage {
+                    VoiceMessageBar(recorder: voiceMessages) {
+                        Task { await appState.sendRecordedVoiceMessage() }
+                    }
+                }
             }
             Group {
-                if dictationHoldsSendSlot {
-                    ComposerDictationStopButton(dictation: dictation, glassNamespace: glassNamespace)
-                } else if showsMic && (micHoldsVoiceMessage || lookAction == .unavailable) {
+                // A voice message goes to the chat on screen only.
+                if showsMic && writesToChatOnScreen && (micHoldsVoiceMessage || lookAction == .unavailable) {
                     micButton
                 } else if !showsVoiceMessage {
                     composerActionButton
@@ -1267,6 +1275,7 @@ struct ComposerBar: View {
                 isFocused: $isFocused,
                 measuredHeight: $composerTextHeight,
                 enabled: chat.composerTakesText,
+                quietHoldsStill: QuietPreference.isOn && showsVoiceMessage, // QUIET
                 onPastedImage: { pastedImage in
                     handlePastedImage(pastedImage, editorIdentity: currentEditorIdentity)
                 },
@@ -1292,7 +1301,8 @@ struct ComposerBar: View {
                 // May lag one render behind fast typing; the safe
                 // failure mode is newline insertion, and
                 // submitFromReturnKey() re-checks the live gate.
-                canSubmitFromReturn: returnKeysReachChat && (ComposerReturnKey.canSubmit(action: action) || dictationHoldsSendSlot),
+                canSubmitFromReturn: returnKeysReachChat && !(QuietPreference.isOn && showsVoiceMessage) && ( // QUIET
+                    ComposerReturnKey.canSubmit(action: action) || dictationHoldsSendSlot),
                 onSubmitFromReturn: { submitFromReturnKey() },
                 suggestionKeys: suggestionKeys,
                 onUserEdit: {
@@ -3065,8 +3075,8 @@ struct ComposerBar: View {
     /// a chat beside it (the beside pane, a workstream, a chat window)
     /// dictates.
     private var micAction: ChatVoiceButtonAction {
-        // QUIET: held, it records a message whatever a tap does
-        QuietPreference.isOn && writesToChatOnScreen && !dictationIsUp ? .voiceMessage : Self.micAction(
+        // QUIET: held, it records a message; there is no dictating
+        QuietPreference.isOn ? .voiceMessage : Self.micAction(
             ChatVoiceButtonAction.resolved(profile: updates.inputs.chatVoiceButtonOverride, app: appChatVoiceButton),
             writesToChatOnScreen: writesToChatOnScreen
         )
@@ -3114,20 +3124,11 @@ struct ComposerBar: View {
                 },
                 sendWhenStopped: { take in _ = await appState.sendVoiceMessageWhenStopped(take: take) },
                 pressChanged: voiceMessagePressChanged,
-                tapInstead: quietMicTap // QUIET
+                holdOnly: QuietPreference.isOn // QUIET
             )
         } else {
             dictateButton
         }
-    }
-
-    // QUIET: a tap dictates, unless the person chose voice messages for it.
-    private var dictationIsUp: Bool { dictation.isCapturing || dictation.isStarting || dictation.isTranscribing }
-    private var quietMicTap: (() -> Void)? {
-        guard QuietPreference.isOn, ChatVoiceButtonAction.resolved(
-            profile: updates.inputs.chatVoiceButtonOverride, app: appChatVoiceButton
-        ) == .dictation else { return nil }
-        return { if canDictateFromComposer { beginDictation() } }
     }
 
     /// A press on the voice message mic holds the layout it began in until

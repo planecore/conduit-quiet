@@ -77,6 +77,7 @@ struct ComposerPasteTextView: UIViewRepresentable {
     @Binding var isFocused: Bool
     @Binding var measuredHeight: CGFloat
     let enabled: Bool
+    var quietHoldsStill = false // QUIET: keeps the keyboard and takes no words
     let onPastedImage: (PastedImage) -> Void
     let onPastedImageError: (String) -> Void
     let editorIdentity: UUID
@@ -195,7 +196,8 @@ struct ComposerPasteTextView: UIViewRepresentable {
         // bounds changes re-layout automatically through layoutSubviews.
         // Off under focus, the field keeps the composer's wish for it and
         // takes focus back once on again (issue 2208).
-        uiView.setTyping(enabled)
+        uiView.setTyping(enabled || quietHoldsStill) // QUIET: off, it drops the keyboard
+        QuietMac.alignCaret(in: uiView) // QUIET
         uiView.editorIdentity = editorIdentity
         uiView.onContentHeightChange = { height in
             context.coordinator.updateMeasuredHeight(height)
@@ -247,6 +249,7 @@ struct ComposerPasteTextView: UIViewRepresentable {
 
         func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
             guard isActive, !isApplyingProgrammaticState, let field = textView as? ReturnKeyTextView else { return true }
+            if parent.quietHoldsStill { return false } // QUIET
             return !field.divertsOversizedInsertion(text, replacing: range)
         }
 
@@ -259,6 +262,7 @@ struct ComposerPasteTextView: UIViewRepresentable {
             parent.onUserEdit?()
             lastTextReportedByUIKit = textView.text
             parent.text = textView.text
+            QuietMac.alignCaret(in: textView) // QUIET
             textView.scrollRangeToVisible(textView.selectedRange)
             textView.setNeedsLayout()
             flushPendingProgrammaticIfCompositionEnded(textView)

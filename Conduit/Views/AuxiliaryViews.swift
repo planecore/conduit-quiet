@@ -887,7 +887,7 @@ struct SettingsView: View {
                         setChoice: { appState.setVoiceTurnPause($0) }
                     ),
                     // Only V2 has the big button beside a chat.
-                    chatVoiceButton: V2ShellPreference.isOn ? ChatVoiceButtonSettingsModel(
+                    chatVoiceButton: V2ShellPreference.isOn && !QuietPreference.isOn ? ChatVoiceButtonSettingsModel( // QUIET
                         choice: ChatVoiceButtonAction.offeredChoice(appState.chatVoiceButtonOverride),
                         appChoice: ChatVoiceButtonAction.resolved(
                             profile: nil,
@@ -4306,6 +4306,7 @@ private struct AppearanceSettingsDetail: View {
 
                 // The composer's mic, keyboard up or down (issue 4082). A
                 // profile can choose its own in Settings > Voice.
+                if !QuietPreference.isOn { // QUIET: its mic only records
                 ConduitSettingsSection(title: AppLocalization.string("Chat voice button"), symbol: "mic.circle", tint: .conduitAccent) {
                     // A Mac calls from the chat's header (issue 1534).
                     if ChatVoiceButtonAction.liveCallInHeader() {
@@ -4329,6 +4330,7 @@ private struct AppearanceSettingsDetail: View {
                     ) {
                         Text("Tap").foregroundStyle(.secondary)
                     }
+                }
                 }
 
                 // A project's chats otherwise show only on its page.

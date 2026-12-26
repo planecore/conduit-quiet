@@ -193,6 +193,11 @@ final class VoiceMessageRecorder: ObservableObject {
         recording = nil
 
         let source = makeSource(audioCoordinator)
+        // QUIET: the bar shows before the microphone holds up the screen
+        if QuietPreference.isOn, source.usesMicrophone {
+            try? await Task.sleep(for: .milliseconds(20))
+            guard self.generation == generation else { return }
+        }
         if source.usesMicrophone {
             let granted = await authorize()
             guard self.generation == generation else { return }
@@ -202,7 +207,8 @@ final class VoiceMessageRecorder: ObservableObject {
             }
         }
         // Words are a bonus: without a recognizer the audio still goes.
-        let recognizer = try? await makeRecognizer(choice, words, hermesGateway)
+        // QUIET: recording doesn't wait for it; it joins below
+        let recognizer = QuietPreference.isOn ? nil : try? await makeRecognizer(choice, words, hermesGateway)
         guard self.generation == generation else {
             recognizer?.cancel()
             return
@@ -243,10 +249,44 @@ final class VoiceMessageRecorder: ObservableObject {
         }
         self.writer = writer
         sink.start(writer: writer, recognizer: recognizerInput)
+        if QuietPreference.isOn { joinRecognizer(choice, words, hermesGateway(), format: format) } // QUIET
         recordedBefore = 0
         stretchStartedAt = now()
         phase = .recording
         tick(generation: generation)
+    }
+
+    // QUIET: the words' recognizer can take a while to be ready. Until then
+    // the sink keeps what was said, and gives it all once it is.
+    private var joining: UInt64?
+    private func joinRecognizer(_ choice: DictationEngine, _ words: [String], _ gateway: HermesVoiceGateway?, format: AVAudioFormat) {
+        let generation = generation
+        joining = generation
+        sink.holdForRecognizer()
+        Task {
+            let made = try? await makeRecognizer(choice, words, { gateway })
+            guard joining == generation, self.generation == generation else {
+                made?.cancel()
+                return
+            }
+            joining = nil
+            let input = try? made?.begin(format: format) { [weak self] update in
+                self?.receive(update, generation: generation)
+            }
+            if input != nil { recognizer = made } else { made?.cancel() }
+            sink.join(input)
+        }
+    }
+
+    /// Let go before the recognizer was ready: waited for, not for long.
+    private func waitForRecognizer() async {
+        guard let waited = joining else { return }
+        sink.setPaused(true)
+        source?.pause()
+        for _ in 0..<40 where joining == waited && generation == waited {
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        if joining == waited { joining = nil }
     }
 
     /// The time recorded so far, pauses left out.
@@ -311,6 +351,8 @@ final class VoiceMessageRecorder: ObservableObject {
         meter.elapsed = duration
         ticker?.cancel()
         ticker = nil
+        if duration >= Self.minimumDuration { await waitForRecognizer() } // QUIET
+        guard self.generation == generation else { return nil } // QUIET
         let writeFailed = sink.stop()
         stopAudio()
         releaseAudio()
@@ -687,6 +729,7 @@ private final class VoiceMessageAudioSink: @unchecked Sendable {
         var writeFailed = false
         /// Paused: buffers still arriving are dropped.
         var isPaused = false
+        var held: [AVAudioPCMBuffer]? // QUIET: said before the recognizer was ready
     }
 
     private let state = OSAllocatedUnfairLock<State>(uncheckedState: State())
@@ -698,6 +741,20 @@ private final class VoiceMessageAudioSink: @unchecked Sendable {
             state.peak = 0
             state.writeFailed = false
             state.isPaused = false
+            state.held = nil // QUIET
+        }
+    }
+
+    // QUIET
+    func holdForRecognizer() {
+        state.withLockUnchecked { $0.held = [] }
+    }
+
+    func join(_ recognizer: (any DictationAudioInput)?) {
+        state.withLockUnchecked { state in
+            state.held?.forEach { recognizer?.append($0) }
+            state.held = nil
+            state.recognizer = recognizer
         }
     }
 
@@ -716,6 +773,7 @@ private final class VoiceMessageAudioSink: @unchecked Sendable {
             guard !state.isPaused else { return }
             if state.writer?.write(buffer) == false { state.writeFailed = true }
             state.recognizer?.append(buffer)
+            state.held?.append(buffer) // QUIET
             state.peak = max(state.peak, level)
         }
     }
@@ -743,6 +801,7 @@ private final class VoiceMessageAudioSink: @unchecked Sendable {
             state.recognizer?.end()
             state.recognizer = nil
             state.writer = nil
+            state.held = nil // QUIET
             state.peak = 0
             state.isPaused = false
             return state.writeFailed
