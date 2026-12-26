@@ -49,7 +49,7 @@ List them again after a merge:
 | `Conduit/Views/Components/MarkdownText.swift`, `MarkdownProseRun.swift` | List markers in the text's color; bullets written flush under a numbered item stand inside it (`QuietFlushSubList`); a table's links as the rest; each marker carries its depth; four parser helpers lose `private` |
 | `Conduit/Views/Components/SelectableTextView.swift`, `SelectableTextCanvas.swift` | Links in the words' color over a dotted line (`QuietLinkStyle`); a nested marker under its parent's first letter (`QuietListIndent`); each paragraph on the side it reads from (`QuietTextSide`) |
 | `Conduit/Views/Components/MarkdownSelectionCoordinator.swift` | A selection's place is asked of the text view, which keeps its layout (`QuietSelectionGeometry`) |
-| `Conduit/Views/LiveVoiceCallJobs.swift`, `LiveVoiceStyleViews.swift`, `ChatSupportSheets.swift`, `VoiceChatCallTranscriptSheet.swift`, `ConnectionSetupView.swift`, `V2/V2ArtifactsViews.swift`, `V2/V2PagesViews.swift`, `Components/MarkupBlock.swift`, `HTMLPreviewBlock.swift`, `DesktopCardBlock.swift`, `ChatCards.swift`, `ChatBackgroundWorkDock.swift`, `AuthorityQueueRows.swift` | A sheet's Done is a plain X (`QuietDoneButton`) |
+| `Conduit/Views/LiveVoiceCallJobs.swift`, `LiveVoiceStyleViews.swift`, `ChatSupportSheets.swift`, `VoiceChatCallTranscriptSheet.swift`, `ConnectionSetupView.swift`, `V2/V2ArtifactsViews.swift`, `V2/V2PagesViews.swift`, `Components/MarkupBlock.swift`, `HTMLPreviewBlock.swift`, `DesktopCardBlock.swift`, `ChatCards.swift`, `ChatBackgroundWorkDock.swift`, `AuthorityQueueRows.swift` | A sheet's Done is a plain X (`QuietDoneButton`); its buttons come once it is on screen (`QuietSheetToolbar`) |
 
 ## State
 

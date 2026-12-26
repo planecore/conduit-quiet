@@ -469,7 +469,7 @@ struct QuietConnectorsPage: View {
             NavigationStack {
                 QuietConnectionDetailPage(detail: page)
                     .navigationBarTitleDisplayMode(.inline)
-                    .toolbar {
+                    .quietSheetToolbar {
                         ToolbarItem(placement: .topBarTrailing) { QuietDoneButton { detail = nil } }
                     }
             }

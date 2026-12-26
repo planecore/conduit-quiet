@@ -578,7 +578,7 @@ struct PageViewerSheet: View {
             .turnsWithPhone()
             .navigationTitle(Text(verbatim: model.title))
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
+            .quietSheetToolbar /* QUIET */ {
                 ToolbarItem(placement: .cancellationAction) {
                     QuietDoneButton { dismiss() } /* QUIET */
                 }
@@ -728,7 +728,7 @@ private struct PresentedLivePage: View {
             .ignoresSafeArea(edges: .bottom)
             .navigationTitle(Text(verbatim: deck.title))
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
+            .quietSheetToolbar /* QUIET */ {
                 ToolbarItem(placement: .cancellationAction) { QuietDoneButton { dismiss() } /* QUIET */ }
             }
         }

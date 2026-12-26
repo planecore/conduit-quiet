@@ -89,7 +89,7 @@ struct QuietAgentPage: View {
         .quietFormBackground()
         .navigationBarTitleDisplayMode(.inline)
         .toolbarVisibility(standsBeside ? .hidden : .automatic, for: .navigationBar)
-        .toolbar {
+        .quietSheetToolbar {
             if !standsBeside {
                 ToolbarItem(placement: .topBarTrailing) {
                     QuietDoneButton(action: dismiss)

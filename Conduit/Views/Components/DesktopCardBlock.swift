@@ -311,7 +311,7 @@ struct DesktopCardSheet: View {
             }
             .navigationTitle(Text(verbatim: card.plugin))
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { QuietDoneButton { dismiss() } /* QUIET */ } }
+            .quietSheetToolbar /* QUIET */ { ToolbarItem(placement: .topBarTrailing) { QuietDoneButton { dismiss() } /* QUIET */ } }
         }
     }
 }

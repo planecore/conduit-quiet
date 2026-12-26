@@ -55,7 +55,7 @@ struct VoiceChatCallTranscriptSheet: View {
             }
             .navigationTitle(Text("Voice call"))
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
+            .quietSheetToolbar /* QUIET */ {
                 ToolbarItem(placement: .confirmationAction) {
                     QuietDoneButton { dismiss() } /* QUIET */
                 }

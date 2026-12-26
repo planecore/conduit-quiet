@@ -180,7 +180,7 @@ struct ChatArtifactsSheet: View {
             }
             .navigationTitle(tab == .made ? Text("In This Chat") : Text("Folder"))
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
+            .quietSheetToolbar /* QUIET */ {
                 ToolbarItem(placement: .topBarTrailing) {
                     QuietDoneButton { dismiss() } /* QUIET */
                 }

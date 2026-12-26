@@ -367,7 +367,7 @@ private struct PlanSheet: View {
             }
             .navigationTitle(Text("Tasks"))
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
+            .quietSheetToolbar /* QUIET */ {
                 ToolbarItem(placement: .topBarLeading) {
                     Button {
                         cards.setPinsPlan(!cards.pinsPlan)

@@ -352,7 +352,7 @@ private struct QuietCallDevices: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 .navigationTitle("Microphone and speaker")
                 .navigationBarTitleDisplayMode(.inline)
-                .toolbar { ToolbarItem(placement: .topBarTrailing) { QuietDoneButton { dismiss() } } }
+                .quietSheetToolbar { ToolbarItem(placement: .topBarTrailing) { QuietDoneButton { dismiss() } } }
         }
         .presentationDetents([.height(190), .medium])
     }

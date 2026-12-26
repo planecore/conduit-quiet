@@ -258,7 +258,7 @@ struct AuthorityQueueSheet: View {
             }
             .navigationTitle(Text(AppLocalization.string("Queued Messages", table: .chat)))
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
+            .quietSheetToolbar /* QUIET */ {
                 ToolbarItem(placement: .confirmationAction) {
                     QuietDoneButton { dismiss() } /* QUIET */
                 }

@@ -154,7 +154,7 @@ struct ConnectionSetupView: View {
             }
             .navigationTitle("Connection Setup")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
+            .quietSheetToolbar /* QUIET */ {
                 if flow.canGoBack {
                     ToolbarItem(placement: .topBarLeading) {
                         Button {

@@ -88,7 +88,7 @@ struct QuietSettingsSheet: View {
             .quietFormBackground()
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
+            .quietSheetToolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     QuietDoneButton { dismiss() }
                 }

@@ -396,8 +396,9 @@ These replace what the sections above say where they differ.
   scroll or drag itself (`QuietPanStart`). A chat picked in the menu starts opening once the menu has mostly slid away.
   A page drawn for the first time then starts at the card's edge and slides back with it.
 - Lists: markers in the words' color, each nested one under its parent's first letter (`QuietListIndent`), from the
-  right in right-to-left text (`QuietTextSide`). Links in the words' color over a dotted line. Neither depends on which
+  right in right-to-left text (`QuietTextSide`). Links in the words' color over a dotted line, in the feed too. Neither depends on which
   text engine draws them, so touching or dragging a message moves nothing.
-- Sheets close with an X; forms keep Cancel and Save. A new chat opens with the keyboard up; on a Mac every chat opens
+- Sheets close with an X, always the button at the corner; forms keep Cancel and Save. A sheet gets its buttons once it is
+  on screen (`QuietSheetToolbar`): iOS showed them in the bar of the page behind for a moment. A new chat opens with the keyboard up; on a Mac every chat opens
   with the cursor in its field.
 - Setup has no Join as guest: shared bots are hidden here.

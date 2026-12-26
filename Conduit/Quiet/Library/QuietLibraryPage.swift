@@ -75,7 +75,7 @@ struct QuietLibraryPage: View {
                     .ignoresSafeArea(edges: .bottom)
                     .navigationTitle("Artifacts")
                     .navigationBarTitleDisplayMode(.inline)
-                    .toolbar { ToolbarItem(placement: .topBarTrailing) { QuietDoneButton { showsSite = false } } }
+                    .quietSheetToolbar { ToolbarItem(placement: .topBarTrailing) { QuietDoneButton { showsSite = false } } }
             }
         }
     }

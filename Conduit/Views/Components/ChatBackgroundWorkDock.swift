@@ -249,7 +249,7 @@ private struct ChatBackgroundWorkSheet: View {
             }
             .navigationTitle(Text(AppLocalization.string("Background work", table: .chat)))
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
+            .quietSheetToolbar /* QUIET */ {
                 ToolbarItem(placement: .confirmationAction) {
                     QuietDoneButton { dismiss() } /* QUIET */
                 }

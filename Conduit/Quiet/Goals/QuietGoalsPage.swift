@@ -5,6 +5,10 @@ struct QuietGoalsPage: View {
     /// The checkbox's or chevron's column, which grows with the text.
     @ScaledMetric(relativeTo: .headline) private var scaledLeadingSize: CGFloat = 32
     private var leadingSize: CGFloat { min(scaledLeadingSize, 44) }
+    /// Every mark is centered in one column, and all the words start after it.
+    @ScaledMetric(relativeTo: .headline) private var scaledMark: CGFloat = 22
+    private var markSize: CGFloat { min(scaledMark, 36) }
+    private var wordsStart: CGFloat { markSize + 12 }
 
     @Binding var showsAll: Bool
     let start: (QuietGoalTopic) -> Void
@@ -38,7 +42,7 @@ struct QuietGoalsPage: View {
                 ForEach(shown.rows) { goal in
                     row(goal).quietRow(bottom: 20)
                     if expanded.contains(goal.id) {
-                        ForEach(goal.steps) { step($0).quietRow(bottom: 14) }
+                        ForEach(goal.steps) { step($0).quietRow(bottom: 18) }
                     }
                 }
                 if shown.hidden > 0 {
@@ -96,11 +100,13 @@ struct QuietGoalsPage: View {
     }
 
     private var tracking: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 0) {
             Circle()
                 .fill(QuietTheme.positive.opacity(0.2))
                 .frame(width: 22, height: 22)
                 .overlay { Circle().fill(QuietTheme.positive).frame(width: 9, height: 9) }
+                .frame(width: markSize)
+                .frame(width: wordsStart, alignment: .leading)
                 .accessibilityHidden(true)
             Text("Tracking")
                 .font(.headline)
@@ -112,7 +118,7 @@ struct QuietGoalsPage: View {
     // MARK: Rows
 
     private func row(_ goal: QuietGoal) -> some View {
-        HStack(alignment: .top, spacing: 12) {
+        HStack(alignment: .top, spacing: 0) {
             if goal.steps.isEmpty { box(goal) } else { disclosure(goal) }
             Button { opened = goal } label: {
                 VStack(alignment: .leading, spacing: 4) {
@@ -133,7 +139,9 @@ struct QuietGoalsPage: View {
                 Image(systemName: "ellipsis")
                     .rotationEffect(.degrees(90))
                     .foregroundStyle(QuietTheme.textSecondary)
-                    .frame(width: 32, height: leadingSize)
+                    // The dots stand at the end of the row, not their box.
+                    .frame(width: 4)
+                    .frame(width: 32, height: leadingSize, alignment: .trailing)
                     .contentShape(Rectangle())
             }
             .accessibilityLabel(Text("More for \(goal.title)"))
@@ -144,7 +152,7 @@ struct QuietGoalsPage: View {
         Button { toggle(goal) } label: {
             QuietCheckbox(isOn: goal.isTicked)
                 .opacity(busy.contains(goal.id) || !goal.canTick ? 0.5 : 1)
-                .frame(width: leadingSize, height: leadingSize, alignment: .leading)
+                .frame(width: wordsStart, height: leadingSize, alignment: .leading)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -165,7 +173,8 @@ struct QuietGoalsPage: View {
                 .dynamicTypeSize(...DynamicTypeSize.accessibility2)
                 .foregroundStyle(QuietTheme.textSecondary)
                 .rotationEffect(.degrees(isOpen ? 90 : 0))
-                .frame(width: leadingSize, height: leadingSize, alignment: .leading)
+                .frame(width: markSize)
+                .frame(width: wordsStart, height: leadingSize, alignment: .leading)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -180,7 +189,7 @@ struct QuietGoalsPage: View {
                 .foregroundStyle(step.isDone ? QuietTheme.textSecondary : QuietTheme.textPrimary)
                 .quietNaturalSide(of: step.text)
         }
-        .padding(.leading, 44)
+        .padding(.leading, wordsStart)
         .accessibilityElement(children: .combine)
         .accessibilityValue(step.isDone ? Text("Done") : Text(verbatim: ""))
     }
@@ -224,8 +233,13 @@ struct QuietGoalsPage: View {
         } else {
             ForEach(QuietGoalTopic.allCases) { topic in
                 Button { start(topic) } label: {
-                    HStack(spacing: 14) {
-                        Text(verbatim: topic.emoji).font(.title2).accessibilityHidden(true)
+                    HStack(spacing: 0) {
+                        Text(verbatim: topic.emoji)
+                            .font(.title3)
+                            .fixedSize()
+                            .frame(width: markSize)
+                            .frame(width: wordsStart, alignment: .leading)
+                            .accessibilityHidden(true)
                         Text(verbatim: topic.title).font(.body)
                         Spacer(minLength: 0)
                     }
@@ -335,6 +349,7 @@ struct QuietGoalDetail: View {
     @EnvironmentObject private var appState: AppState
     @Environment(\.dismiss) private var dismiss
     @State private var asksDelete = false
+    @State private var hasBar = false
     @State private var failed = false
 
     private var goal: QuietGoal {
@@ -364,9 +379,17 @@ struct QuietGoalDetail: View {
             }
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
+            .environment(\.defaultMinListRowHeight, 1)
+            .quietSheetMargins()
             .background(QuietTheme.background)
-            .toolbar {
-                ToolbarItem(placement: .primaryAction) {
+            .onGeometryChange(for: Bool.self) { $0.safeAreaInsets.top > 30 } action: { hasBar = $0 }
+            .quietSheetToolbar {
+                // Last in a bar, first in a Duo's strip: always at the corner.
+                if !hasBar {
+                    ToolbarItem(placement: .topBarTrailing) { QuietDoneButton { dismiss() } }
+                    if #available(iOS 26, *) { ToolbarSpacer(.fixed, placement: .topBarTrailing) }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
                     Menu("More", systemImage: "ellipsis") {
                         QuietMenuItems {
                             QuietGoalActions(goal: goal, toggle: toggle, run: run, openChat: {
@@ -375,7 +398,10 @@ struct QuietGoalDetail: View {
                         }
                     }
                 }
-                ToolbarItem(placement: .topBarTrailing) { QuietDoneButton { dismiss() } }
+                if hasBar {
+                    if #available(iOS 26, *) { ToolbarSpacer(.fixed, placement: .topBarTrailing) }
+                    ToolbarItem(placement: .topBarTrailing) { QuietDoneButton { dismiss() } }
+                }
             }
         }
         .foregroundStyle(QuietTheme.textPrimary)
@@ -466,7 +492,7 @@ struct QuietGoalDetail: View {
             }
             .accessibilityElement(children: .combine)
             .accessibilityValue(step.isDone ? Text("Done") : Text(verbatim: ""))
-            .quietRow(bottom: 14)
+            .quietRow(bottom: 18)
         }
     }
 

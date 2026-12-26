@@ -286,7 +286,7 @@ struct WorkspaceSheet: View {
             .navigationTitle(Text("Folder"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(.hidden, for: .navigationBar)
-            .toolbar {
+            .quietSheetToolbar /* QUIET */ {
                 ToolbarItem(placement: .topBarTrailing) {
                     QuietDoneButton { dismiss() } /* QUIET */
                 }
@@ -937,7 +937,7 @@ private struct DelegateAgentTailSheet: View {
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(.hidden, for: .navigationBar)
-            .toolbar {
+            .quietSheetToolbar /* QUIET */ {
                 ToolbarItem(placement: .confirmationAction) { QuietDoneButton { dismiss() } /* QUIET */ }
             }
         }

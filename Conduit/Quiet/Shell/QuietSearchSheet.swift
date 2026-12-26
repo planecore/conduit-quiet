@@ -24,7 +24,7 @@ struct QuietSearchSheet: View {
             .searchable(text: $query, isPresented: $isFocused, placement: .navigationBarDrawer(displayMode: .always))
             .navigationTitle("Search")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
+            .quietSheetToolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     QuietDoneButton { dismiss() }
                 }

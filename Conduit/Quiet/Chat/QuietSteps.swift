@@ -243,10 +243,11 @@ struct QuietStepSheet<Content: View>: View {
                     .padding(.horizontal, QuietTheme.pageMargin)
                     .padding(.vertical, 12)
             }
+            .quietSheetMargins()
             .background(QuietTheme.background)
             .navigationTitle(Text(verbatim: title))
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
+            .quietSheetToolbar {
                 ToolbarItem(placement: .topBarTrailing) { QuietDoneButton { dismiss() } }
             }
         }

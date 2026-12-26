@@ -258,12 +258,13 @@ private struct QuietIdeaDetail: View {
                 .padding(.horizontal, QuietTheme.pageMargin)
             }
             .scrollBounceBehavior(.basedOnSize)
+            .quietSheetMargins()
             .onScrollGeometryChange(for: CGFloat.self) { geometry in
                 geometry.contentSize.height + geometry.contentInsets.top
             } action: { _, fitting in
                 height = fitting
             }
-            .toolbar {
+            .quietSheetToolbar {
                 ToolbarItem(placement: .topBarTrailing) { QuietDoneButton { dismiss() } }
             }
         }

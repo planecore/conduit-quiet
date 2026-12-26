@@ -318,7 +318,7 @@ struct LiveVoiceInstructionsPreview: View {
             }
             .navigationTitle(AppLocalization.string("What Conduit sends", table: .voice))
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
+            .quietSheetToolbar /* QUIET */ {
                 ToolbarItem(placement: .confirmationAction) {
                     QuietDoneButton { dismiss() } /* QUIET */
                 }

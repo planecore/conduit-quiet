@@ -335,7 +335,7 @@ struct LiveVoiceScreenCardSheet: View {
             }
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
+            .quietSheetToolbar /* QUIET */ {
                 ToolbarItem(placement: .confirmationAction) {
                     QuietDoneButton { dismiss() } /* QUIET */
                 }
@@ -381,7 +381,7 @@ struct LiveVoiceJobResultSheet: View {
             .onChange(of: jobs.jobs.first { $0.id == jobID }) { _, current in
                 if let current { lastSeen = current }
             }
-            .toolbar {
+            .quietSheetToolbar /* QUIET */ {
                 ToolbarItem(placement: .confirmationAction) {
                     QuietDoneButton { dismiss() } /* QUIET */
                 }
