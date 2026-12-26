@@ -1953,11 +1953,13 @@ struct MessageBubble: View, Equatable {
                 SystemBubble(message: message)
             }
         case .partial:
-            AssistantBubble(
+            if let step { // QUIET: words a step followed fold with it
+                ChatStepRow(message: message, placement: step, gatewayResolver: gatewayResolver)
+            } else { AssistantBubble(
                 message: message,
                 readAloudController: appState.messageReadAloudController,
                 gatewayResolver: gatewayResolver
-            )
+            ) }
         }
     }
 }

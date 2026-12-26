@@ -783,7 +783,7 @@ struct ChatStepGroup: Equatable {
                 && !(message.content.contains("::conduit-board") && !LineBoards.ids(in: message.content).isEmpty)
             if !flags[index] { answered = true }
         }
-        return flags
+        return QuietPreference.isOn ? QuietChatDisplay.foldingInBetween(flags, in: messages) : flags // QUIET
     }
 
     static func isStep(_ message: ChatMessage) -> Bool {
@@ -1082,7 +1082,7 @@ private struct ChatStepRowBody: View {
         live: Bool = false,
         gatewayResolver: GatewayMediaDataURLResolver? = nil
     ) -> some View {
-        if QuietPreference.isOn, message.role == .assistant { // QUIET: a plain line
+        if QuietPreference.isOn, message.role == .assistant || message.role == .partial { // QUIET: a plain line
             QuietProgressNote(message: message, gatewayResolver: gatewayResolver)
         } else if message.role == .assistant {
             ChatProgressNoteRow(message: message, gatewayResolver: gatewayResolver)
