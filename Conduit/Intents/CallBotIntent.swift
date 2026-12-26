@@ -37,7 +37,7 @@ struct CallBotIntent: AppIntent {
     }
 
     /// The dashboard in use's bots: the call connects to it.
-    @Parameter(title: "Profile", requestValueDialog: "Which bot should Conduit call?", optionsProvider: ConduitLocalProfileOptions())
+    @Parameter(title: "Bot", requestValueDialog: "Which bot should Conduit call?", optionsProvider: ConduitLocalProfileOptions()) // QUIET: "Bot", not "Profile"
     var profile: ConduitProfileEntity
 
     static var parameterSummary: some ParameterSummary {

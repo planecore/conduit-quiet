@@ -8,6 +8,7 @@ struct QuietShellDuties: ViewModifier {
     let showChat: () -> Void
     let openSettings: (ConduitAppLink.SettingsLink) -> Void
     let openHome: (QuietDestination) -> Void
+    let comeToChat: () -> Void
 
     @EnvironmentObject private var appState: AppState
 
@@ -55,6 +56,8 @@ struct QuietShellDuties: ViewModifier {
             .onChange(of: appState.activeRoomSurface?.room.roomID) { _, room in
                 if room != nil, !appState.isVoiceCallScreenPresented { showChat() }
             }
+            // A shortcut, a widget or a call takes the screen.
+            .onChange(of: appState.settingsDismissRequest) { _, _ in comeToChat() }
             .onChange(of: appState.settingsLinkRequest) { _, link in
                 guard let link else { return }
                 appState.settingsLinkRequest = nil

@@ -36,9 +36,11 @@ List them again after a merge:
 | `Conduit/Views/Components/PredictiveRow.swift` | Suggested replies leave the composer's strip; Quiet draws them in the last bubble |
 | `Conduit/Cards/RichBoardCardViews.swift` | A board's follow-ups are the same dashed buttons |
 | `Conduit/Views/ChatActivityRows.swift` | The "Worked for" line without a card; three dots while working; row spacing; the browser card under a turn's steps; open steps without a card; the number of tools; a message in between counts as work |
-| `Conduit/Views/TranscriptLayout.swift` | Row spacing read when used rather than once |
-| `Conduit/Views/TranscriptView.swift` | A row answers questions about its alignment without being laid out again |
-| `Conduit/Views/Components/ComposerBar.swift` | One glass row: attach, field, and mic, Send or Stop; the mic records while held and dictates on a tap |
+| `Conduit/Views/TranscriptLayout.swift` | Row spacing read when used rather than once; a finished reply starts at the height it had while streaming |
+| `Conduit/Views/TranscriptView.swift`, `TranscriptModel.swift` | A row answers questions about its alignment without being laid out again; a streamed reply and the message it becomes change places in one pass |
+| `Conduit/Services/TranscriptScroller.swift` | Keeps the reader's place when the rows they are on fold, or come back under another id |
+| `Conduit/Views/SheetAboveAll.swift`, `Conduit/Views/Components/PictureCopy.swift` | Menus in the text's color (`QuietMenuItems`), as the note's menu in `ChatView.swift` |
+| `Conduit/Views/Components/ComposerBar.swift` | One glass row: attach, field, and mic, Send or Stop; the mic records while held and dictates on a tap; a message being edited shows above the field (`QuietEditingBar`) |
 | `Conduit/Views/Components/ComposerVoiceMessageButton.swift`, `VoiceMessageBar.swift` | A tap can do something else; plain, with white on the accent |
 | `Conduit/Views/Components/ComposerPasteTextView.swift`, `ReturnKeyTextView.swift` | The caret's color; one line of text sits in the middle of the field, whatever its size |
 | `Conduit/Views/Components/MarkdownText.swift` | List markers in the text's color |
@@ -49,11 +51,22 @@ List them again after a merge:
 | --- | --- |
 | `Conduit/Services/AppState.swift` | `quietJobsFailed`; the device's light or dark look until one is picked |
 | `Conduit/Services/AppState+SessionControl.swift` | A chat's goal is noted for the Goals page |
+| `Conduit/Services/AppState+SlashCommands.swift` | The chat goes back only as an edited message is sent, never when Edit is tapped (`QuietMessageEditing`) |
+| `Conduit/Services/AppState+Voice.swift`, `AppState+VoiceConversation.swift` | A tapped call's screen comes up before Hermes answers |
 | `Conduit/Services/AppState+ScheduledJobs.swift` | A failed read of scheduled jobs shows in the activity sheet, not the composer |
 | `Conduit/Services/AppState+SendMessage.swift` | A contact the message names is shared before it goes, where the host had no room for everyone |
 | `Conduit/Services/AppState+ResponseHaptics.swift`, `Haptics.swift` | Vibrates only as the reply's first words arrive: not for tools, thinking, errors or the end |
 | `Conduit/Services/AppState+FarChatSettings.swift` | Work folds to one row; a message sent mid-reply steers |
 | `Conduit/CarPlay/AppStateRuntimeRegistry.swift` | Sample chats for simulator checks, DEBUG builds only |
+
+## Shortcuts
+
+Quiet's shell answers `settingsDismissRequest`, so a shortcut's chat isn't left under Settings or another page (`QuietShellDuties`).
+
+| File | Change |
+| --- | --- |
+| `Conduit/Intents/*.swift` | "Bot" in place of "Profile" in what a shortcut asks for |
+| `Conduit/Views/ScreenQuestionViews.swift` | Ask Hermes About Screen is put together by hand: the shared shortcut runs upstream's app |
 
 ## Sign-in
 
@@ -134,3 +147,4 @@ orange in the full UI. After a merge, a new palette that needs a real orange sho
 | --- | --- |
 | `ConduitTests/InterfaceOrientationTests.swift`, `SecurityBoundaryTests.swift` | Find the app by `Bundle.main`, not upstream's bundle id |
 | `ConduitTests/WebKitNavigationPolicyConformanceTests.swift` | Lists Quiet's three web views, so their link rules are checked too |
+| `ConduitTests/AppStateSessionCompressTests.swift`, `GPTLiveVoiceTests.swift`, `TranscriptScrollerTests.swift` | Quiet's edits, tapped calls and kept places, beside the helpers they need |

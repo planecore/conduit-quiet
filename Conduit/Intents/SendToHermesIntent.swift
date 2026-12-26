@@ -115,7 +115,7 @@ struct ShortcutSendError: LocalizedError, Equatable {
 
     /// The Profile set is another combined dashboard's.
     static var profileOnAnotherDashboard: ShortcutSendError {
-        ShortcutSendError(message: AppLocalization.string("That profile is on another Hermes dashboard. Switch to it in Conduit first, then run this again.", table: .phone))
+        ShortcutSendError(message: AppLocalization.string("That bot is on another Hermes dashboard. Switch to it in Conduit first, then run this again.", table: .phone))
     }
 
     /// The chat's runtime was gone and reopening it failed too: Hermes's
@@ -523,7 +523,7 @@ struct SendToHermesIntent: AppIntent {
     var chatName: String?
 
     /// The dashboard in use's profiles: a send goes out on it.
-    @Parameter(title: "Profile", optionsProvider: ConduitLocalProfileOptions())
+    @Parameter(title: "Bot", optionsProvider: ConduitLocalProfileOptions()) // QUIET: "Bot", not "Profile"
     var profile: ConduitProfileEntity?
 
     /// A chat to send to, picked from Conduit's chats. Wins over Chat Name

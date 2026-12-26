@@ -85,7 +85,11 @@ struct QuietMacRootView: View {
             chatIsVisible: destination == .chat,
             showChat: { open(.chat) },
             openSettings: { sheet = .upstreamSettings($0) },
-            openHome: { open($0) }
+            openHome: { open($0) },
+            comeToChat: {
+                sheet = nil
+                open(.chat)
+            }
         ))
         .task(id: LaunchKey(bot: appState.quietMainBot?.name, phase: appState.botModePhase == .gatewayUnsupported)) {
             landOnMainChat()
@@ -350,7 +354,8 @@ struct QuietMacRootView: View {
     private func landOnMainChat() {
         guard !hasLanded, appState.quietMainBot != nil || appState.botModePhase == .gatewayUnsupported else { return }
         hasLanded = true
-        guard !appState.hasPendingExplicitNavigation, !appState.isOpeningNotificationSession,
+        // A shortcut's or a widget's chat can be open by now.
+        guard !appState.hasPendingExplicitNavigation, !appState.isOpeningNotificationSession, appState.settingsDismissRequest == 0,
               !appState.isVoiceCallScreenPresented else { return }
         appState.openQuietMainChat()
         #if DEBUG

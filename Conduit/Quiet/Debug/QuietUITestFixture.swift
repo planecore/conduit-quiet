@@ -93,10 +93,10 @@ enum QuietUITestFixture {
         }
         let owner = Box()
         operations.sendPrompt = { _, _, _ in
-            Task { @MainActor in
+            if !QuietStreamSample.isOn { Task { @MainActor in
                 try? await Task.sleep(for: .seconds(1))
                 owner.appState?.turnState = .idle
-            }
+            } }
             return .accepted
         }
 
@@ -127,6 +127,18 @@ enum QuietUITestFixture {
             ))
             plugin.asksToUpdate = false
             appState.notifierPlugin = plugin
+        }
+        // `-QUIET_UI_TEST_SHORTCUT new|voice|talk`, as the Shortcuts app runs it,
+        // at once or `-QUIET_UI_TEST_SHORTCUT_AFTER` some seconds.
+        if let shortcut = UserDefaults.standard.string(forKey: "QUIET_UI_TEST_SHORTCUT") {
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(UserDefaults.standard.double(forKey: "QUIET_UI_TEST_SHORTCUT_AFTER")))
+                switch shortcut {
+                case "new": _ = try? await NewChatIntent().perform()
+                case "voice": _ = try? await StartVoiceMessageIntent().perform()
+                default: _ = try? await StartVoiceConversationIntent().perform()
+                }
+            }
         }
         if ProcessInfo.processInfo.arguments.contains(endsArgument) {
             Task { @MainActor in

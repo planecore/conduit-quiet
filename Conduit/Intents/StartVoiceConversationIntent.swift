@@ -7,7 +7,7 @@ import AppIntents
 import Foundation
 
 struct ConduitProfileEntity: AppEntity, Identifiable {
-    static let typeDisplayRepresentation = TypeDisplayRepresentation(name: "Conduit profile")
+    static let typeDisplayRepresentation = TypeDisplayRepresentation(name: "Bot") // QUIET: "Bot", not "Profile"
     static let defaultQuery = ConduitProfileEntityQuery()
 
     let id: String
@@ -114,7 +114,7 @@ struct StartVoiceConversationIntent: AppIntent {
         .foreground(.immediate)
     }
 
-    @Parameter(title: "Profile") var profile: ConduitProfileEntity?
+    @Parameter(title: "Bot") var profile: ConduitProfileEntity? // QUIET: "Bot", not "Profile"
 
     init() {}
 

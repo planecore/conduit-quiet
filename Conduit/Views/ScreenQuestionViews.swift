@@ -149,7 +149,10 @@ struct ScreenQuestionSettingsSection: View {
             .buttonStyle(.settings)
             .disabled(isOpeningShortcut)
             .accessibilityIdentifier("voice.screenQuestionAddShortcut")
-            Text("Opens Shortcuts. Tap Add Shortcut there.")
+            // QUIET: the shared shortcut runs upstream's app, so this one is made by hand
+            Text(QuietPreference.isOn
+                ? "Opens a new shortcut. Add Take Screenshot, then Ask Hermes About Screen, and name it Ask Hermes About Screen."
+                : "Opens Shortcuts. Tap Add Shortcut there.")
                 .scaledFont(.caption)
                 .foregroundStyle(.secondary)
         }
@@ -199,6 +202,7 @@ struct ScreenQuestionSettingsSection: View {
     }
 
     private func openShortcut() {
+        if QuietPreference.isOn, let new = URL(string: "shortcuts://create-shortcut") { return openURL(new) } // QUIET
         isOpeningShortcut = true
         shortcutTask?.cancel()
         shortcutTask = Task { @MainActor in

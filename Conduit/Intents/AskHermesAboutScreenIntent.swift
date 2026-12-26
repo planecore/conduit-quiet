@@ -140,7 +140,7 @@ struct AskHermesAboutScreenIntent: AppIntent {
     @Parameter(title: "Start with")
     var startWith: ScreenQuestionStartAppEnum?
 
-    @Parameter(title: "Profile")
+    @Parameter(title: "Bot") // QUIET: "Bot", not "Profile"
     var profile: ConduitProfileEntity?
 
     @Parameter(title: "Chat")

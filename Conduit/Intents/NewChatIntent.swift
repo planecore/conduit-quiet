@@ -29,7 +29,7 @@ struct NewChatIntent: AppIntent {
     }
 
     /// The profile to start it in; the one on screen when left empty.
-    @Parameter(title: "Profile") var profile: ConduitProfileEntity?
+    @Parameter(title: "Bot") var profile: ConduitProfileEntity? // QUIET: "Bot", not "Profile"
 
     init() {}
 

@@ -120,7 +120,11 @@ struct QuietRootView: View {
             chatIsVisible: chatIsVisible,
             showChat: showChat,
             openSettings: { sheet = .upstreamSettings($0) },
-            openHome: { open($0) }
+            openHome: { open($0) },
+            comeToChat: {
+                sheet = nil
+                open(.chat)
+            }
         ))
         .task(id: LaunchKey(bot: appState.quietMainBot?.name, phase: appState.botModePhase == .gatewayUnsupported)) {
             landOnMainChat()
@@ -151,6 +155,7 @@ struct QuietRootView: View {
         #if DEBUG
         .task { await QuietDrawerMeter.shared.run { setDrawer(open: !drawer.isOpen) } }
         .task { await QuietJumpMeter.shared.run(appState) }
+        .task { await QuietStreamSample.shared.run(appState) }
         #endif
         .onChange(of: appState.activeSessionId) { _, id in
             trail.chatChanged(to: id)
@@ -423,12 +428,14 @@ struct QuietRootView: View {
             Button("Feed prompt", systemImage: "slider.horizontal.3") { sheet = .feedPrompt }
         case .goals:
             Menu("More", systemImage: "ellipsis") {
-                Menu("Create a goal", systemImage: "plus") {
-                    ForEach(QuietGoalTopic.allCases) { topic in
-                        Button("\(topic.emoji) \(topic.title)") { begin(topic.starter) }
+                QuietMenuItems {
+                    Menu("Create a goal", systemImage: "plus") {
+                        ForEach(QuietGoalTopic.allCases) { topic in
+                            Button("\(topic.emoji) \(topic.title)") { begin(topic.starter) }
+                        }
                     }
+                    Toggle("Show paused and done", systemImage: "eye", isOn: $showsAllGoals)
                 }
-                Toggle("Show paused and done", systemImage: "eye", isOn: $showsAllGoals)
             }
         case .space(let space):
             QuietSpaceMenu(space: space, spaces: spaces) { begin(space.askPrompt) }
@@ -664,7 +671,8 @@ struct QuietRootView: View {
     private func landOnMainChat() {
         guard !hasLanded, appState.quietMainBot != nil || appState.botModePhase == .gatewayUnsupported else { return }
         hasLanded = true
-        guard !appState.hasPendingExplicitNavigation, !appState.isOpeningNotificationSession,
+        // A shortcut's or a widget's chat can be open by now.
+        guard !appState.hasPendingExplicitNavigation, !appState.isOpeningNotificationSession, appState.settingsDismissRequest == 0,
               !appState.isVoiceCallScreenPresented else { return }
         appState.openQuietMainChat()
         #if DEBUG
