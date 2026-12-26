@@ -3,7 +3,7 @@
 Everything else Quiet adds is in `Conduit/Quiet/`, `ConduitWatch/Quiet/`, `ConduitWidgets/Quiet/`, `ConduitTests/Quiet/`,
 `Config/`, `docs/quiet/`, `host/`, `project.quiet.yml`, `scripts/quiet-sync-upstream.sh`, `Shared/DateOrder/QuietAppIdentity.swift`,
 `Shared/WatchVoice/QuietWatchWire.swift`, `Shared/Widgets/QuietWidgetData.swift` and the
-`QuietAppIcon` sets in the two asset catalogs. Each edit below is marked `QUIET:` in the
+`QuietAppIconPreview` set in the app's asset catalog. Each edit below is marked `QUIET:` in the
 source, and does nothing while `quiet.enabled` is off, except the identity ones, which follow the bundle id, the two texts under
 Contacts, the widgets and the Live Activity's look, and a Watch app that opens without starting a call. The Watch follows the
 iPhone's switch.
@@ -17,7 +17,9 @@ List them again after a merge:
 | File | Change |
 | --- | --- |
 | `Conduit/Views/RootView.swift` | `QuietRootView` in place of `V2Shell`; the older drawer shell's handlers stay off; upstream's crash-report offer stays off |
-| `Conduit/ConduitApp.swift` | Quiet's accent instead of the saved one, which is never written; Quiet's widget links; a tapped Live Activity settles its card |
+| `Conduit/ConduitApp.swift` | Quiet's accent instead of the saved one, which is never written; Quiet's widget links; a tapped Live Activity settles its card; web links open in Safari's page inside the app (`QuietLinks`) |
+| `Conduit/Views/Components/HTMLPreviewBlock.swift` | Links in an agent's page open there too |
+| `Conduit/Views/ProviderSettingsViews.swift` | A provider's sign-in page still opens in Safari, with the code to type left in sight |
 | `Conduit/Theme.swift` | A flat backdrop, with nothing drifting; `conduitAttention` and the fallback accent are Quiet's |
 | `Conduit/Cards/RichChartView.swift`, `Conduit/Cards/RichInfoCardViews.swift` | A chart's palette and the heat scale name the system's orange (see below) |
 | `Conduit/Views/AuxiliaryViews.swift` | Settings > Appearance: the switch back to Quiet, shown only in the full UI; named and palette oranges; settings that do nothing in Quiet are hidden (`QuietHiddenSettings`); Settings can open on one page |

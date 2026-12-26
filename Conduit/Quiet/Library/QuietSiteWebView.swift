@@ -84,7 +84,7 @@ struct QuietSiteWebView: UIViewRepresentable {
             }
             // A link that leaves the site opens where links open.
             if action.navigationType == .linkActivated, target.host != parent.url.host {
-                if ["https", "http", "mailto", "tel"].contains(target.scheme) { await UIApplication.shared.open(target) }
+                if ["https", "http", "mailto", "tel"].contains(target.scheme) { QuietLinks.open(target) }
                 return .cancel
             }
             return .allow
@@ -96,7 +96,7 @@ struct QuietSiteWebView: UIViewRepresentable {
             if parent.isSignIn || target.host == parent.url.host {
                 webView.load(action.request)
             } else if target.scheme == "https" || target.scheme == "http" {
-                UIApplication.shared.open(target)
+                QuietLinks.open(target)
             }
             return nil
         }

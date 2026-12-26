@@ -601,6 +601,7 @@ struct ConduitApp: App {
                 if appState.routeComputerSignInLink(url) { return .handled }
                 // And a guest invite, on Join as guest's card.
                 if GuestApp.shared.openLink(url) { return .handled }
+                if QuietLinks.openInside(url) { return .handled } // QUIET: web pages, in the app
                 guard let link = ConduitAppLink(url: url) else {
                     // The scheme is registered, so the system would hand a
                     // conduit link Conduit can't read straight back to it.

@@ -1433,7 +1433,7 @@ private struct ProviderSignInView: View {
     let entry: ProviderEntry
     let account: ProviderEntry.AccountAccess
     let onSignedIn: () -> Void
-    @Environment(\.openURL) private var openURL
+    private let openURL = QuietLinks.outside // QUIET: the code to type stays in sight here, and Safari knows the person
     @State private var signIn: ProviderSignIn?
     @State private var starting = false
     @State private var error: String?

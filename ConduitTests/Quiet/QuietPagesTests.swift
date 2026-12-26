@@ -925,4 +925,13 @@ final class QuietPagesTests: XCTestCase {
         let size = try XCTUnwrap(UIImage(data: data)).size
         XCTAssertEqual(size.width, size.height)
     }
+
+    func testWebPagesStayInTheApp() throws {
+        for link in ["https://example.com/guide", "http://box.example:8443/app", "HTTPS://Example.com"] {
+            XCTAssertTrue(QuietLinks.staysInside(try XCTUnwrap(URL(string: link))), link)
+        }
+        for link in ["mailto:a@example.com", "tel:123", "conduit://new", "https://apps.apple.com/app/id1", "https://maps.apple.com/?q=x"] {
+            XCTAssertFalse(QuietLinks.staysInside(try XCTUnwrap(URL(string: link))), link)
+        }
+    }
 }
