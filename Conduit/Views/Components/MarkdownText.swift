@@ -1523,7 +1523,7 @@ enum InlineMarkdownContent {
             }
             // Underlined, as a text view's link attributes draw a link.
             if run.link != nil || attributes[.underlineStyle] != nil {
-                run[SwiftUIKeys.UnderlineStyleAttribute.self] = .single
+                run[SwiftUIKeys.UnderlineStyleAttribute.self] = run.link != nil && QuietPreference.isOn ? QuietLinkStyle.line : .single // QUIET
             }
             if attributes[.strikethroughStyle] != nil {
                 run[SwiftUIKeys.StrikethroughStyleAttribute.self] = .single
@@ -3931,6 +3931,8 @@ enum MarkdownParser {
             outlineNumbers[depth] = next
         }
 
+        var flushSubList = QuietFlushSubList() // QUIET
+
         while index < lines.count {
             let line = lines[index]
             let trimmed = line.trimmingCharacters(in: .whitespaces)
@@ -4084,7 +4086,10 @@ enum MarkdownParser {
             if unorderedItem(trimmed) != nil {
                 let indent = listIndent(line)
                 if blocks.last?.listDepth == nil { outlineNumbers = [:] }
-                let depth = listDepth(indent: indent, after: blocks.last, stack: &listIndents)
+                let depth = flushSubList.depth( // QUIET: bullets written flush under a numbered item
+                    listDepth(indent: indent, after: blocks.last, stack: &listIndents), indent: indent,
+                    after: blocks.last, at: index, in: lines
+                )
                 var items: [String] = []
                 // An item that is a Desktop card or a preview is the block's (#1522).
                 // An item indented deeper or shallower is a nested list's.
@@ -4100,7 +4105,9 @@ enum MarkdownParser {
                 var start = orderedNumber(trimmed)
                 let indent = listIndent(line)
                 if blocks.last?.listDepth == nil { outlineNumbers = [:] }
-                let depth = listDepth(indent: indent, after: blocks.last, stack: &listIndents)
+                let depth = flushSubList.numberedDepth( // QUIET
+                    listDepth(indent: indent, after: blocks.last, stack: &listIndents), indent: indent, after: blocks.last
+                )
                 // Back out of a sub-list, the parent list goes on counting
                 // ("1. A", its sub-list, "1. B" numbers B 2), as one list
                 // with the sub-list inside an item would.
@@ -4310,7 +4317,7 @@ enum MarkdownParser {
         return characters.count >= 3 && Set(characters).count == 1 && ["-", "*", "_"].contains(characters.first ?? " ")
     }
     /// A list item line's indent in columns, a tab counting as four.
-    private static func listIndent(_ line: String) -> Int {
+    static func listIndent(_ line: String) -> Int {
         var columns = 0
         for character in line {
             if character == " " { columns += 1 } else if character == "\t" { columns += 4 - columns % 4 } else { break }
@@ -4336,17 +4343,17 @@ enum MarkdownParser {
         stack.append(indent)
         return stack.count - 1
     }
-    private static func unorderedItem(_ value: String) -> String? {
+    static func unorderedItem(_ value: String) -> String? {
         guard value.count > 2, ["-", "*", "+"].contains(value.first ?? " "), value.dropFirst().first == " " else { return nil }
         return String(value.dropFirst(2))
     }
-    private static func orderedItem(_ value: String) -> String? {
+    static func orderedItem(_ value: String) -> String? {
         // CommonMark: one to nine ASCII digits, so anything else is text.
         guard let range = firstRange(of: orderedItemPattern, in: value) else { return nil }
         return String(value[range.upperBound...])
     }
     /// The number an ordered item is written with.
-    private static func orderedNumber(_ value: String) -> Int {
+    static func orderedNumber(_ value: String) -> Int {
         Int(value.prefix { $0.isASCII && $0.isNumber }) ?? 1
     }
     /// Whether `line` carries on the ordered list after its item `previous`:

@@ -533,7 +533,7 @@ struct SelectableTextView: UIViewRepresentable {
         textView.textContainer.lineBreakMode = maximumNumberOfLines > 0
             ? .byTruncatingTail
             : (wrapsLines ? .byWordWrapping : .byClipping)
-        textView.linkTextAttributes = [
+        textView.linkTextAttributes = QuietLinkStyle.attributes(linkColor) ?? [ // QUIET
             .foregroundColor: linkColor,
             .underlineStyle: NSUnderlineStyle.single.rawValue
         ]
@@ -583,6 +583,10 @@ struct SelectableTextView: UIViewRepresentable {
                     styledText.addAttribute(.foregroundColor, value: textColor, range: subrange)
                 }
             }
+        }
+        if wrapsLines, QuietPreference.isOn { // QUIET
+            QuietListIndent.align(styledText)
+            QuietTextSide.settle(styledText)
         }
         return styledText
     }
@@ -697,6 +701,7 @@ struct SelectableTextView: UIViewRepresentable {
         defaultColor: UIColor,
         linkColor: UIColor
     ) -> NSAttributedString {
+        let linkColor = QuietLinkStyle.color(linkColor) // QUIET
         let bridged = NSMutableAttributedString(
             string: String(value.characters),
             attributes: [

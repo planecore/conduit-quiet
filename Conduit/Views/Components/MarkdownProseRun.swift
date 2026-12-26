@@ -295,6 +295,7 @@ enum MarkdownProseRun {
         style.defaultTabInterval = textStart
 
         let prefix = NSMutableAttributedString(string: marker, attributes: markerAttributes)
+        prefix.addAttribute(QuietListIndent.depth, value: depth, range: NSRange(location: 0, length: prefix.length)) // QUIET
         var tabAttributes = markerAttributes
         tabAttributes[copiesAs] = " "
         prefix.append(NSAttributedString(string: "\t", attributes: tabAttributes))
@@ -318,7 +319,7 @@ enum MarkdownProseRun {
         let textColor = usesAccentSurface ? UIColor.white : UIColor(foregroundStyle)
         let markerColor = usesAccentSurface
             ? UIColor.white.withAlphaComponent(0.92)
-            : UIColor(Color.conduitAccent)
+            : UIColor(QuietPreference.isOn ? foregroundStyle : Color.conduitAccent) // QUIET
         func inline(_ source: String, font: UIFont) -> NSAttributedString {
             InlineMarkdownContent.bridged(
                 source: source,

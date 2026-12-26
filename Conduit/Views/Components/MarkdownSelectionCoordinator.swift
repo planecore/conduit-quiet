@@ -890,6 +890,7 @@ final class MarkdownSelectionCoordinator: ObservableObject {
             viewRect = CGRect(x: 0, y: 0, width: 2, height: lineHeight)
         } else {
             let offset = clamp(endpoint.offset, to: length)
+            if let caret = QuietSelectionGeometry.caret(at: offset, in: textView) { return textView.convert(caret, to: window) } // QUIET
             let characterIndex = offset > 0 ? offset - 1 : 0
             let glyphRange = textView.layoutManager.glyphRange(
                 forCharacterRange: NSRange(location: characterIndex, length: 1),
@@ -1096,6 +1097,7 @@ final class MarkdownSelectionCoordinator: ObservableObject {
         guard length > 0 else { return 0 }
 
         textView.layoutIfNeeded()
+        if let offset = QuietSelectionGeometry.offset(at: localPoint, in: textView) { return clamp(offset, to: length) } // QUIET
         _ = textView.layoutManager.glyphRange(for: textView.textContainer)
 
         let textContainerPoint = CGPoint(

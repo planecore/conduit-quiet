@@ -89,7 +89,7 @@ final class SelectableTextCanvas: UIView {
             self.font = font
             cachedNaturalSize = nil
         }
-        linkStyle.attributes = [
+        linkStyle.attributes = QuietLinkStyle.attributes(linkColor) ?? [ // QUIET
             .foregroundColor: linkColor,
             .underlineStyle: NSUnderlineStyle.single.rawValue
         ]
