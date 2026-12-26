@@ -1321,6 +1321,7 @@ final class CarPlayVoiceCoordinator {
         tabOrderObservation?.cancel()
         tabOrderObservation = nil
         shownTalk = nil
+        shownFaces = nil // QUIET
         shownVoice = nil
         stopKeepingChatsCurrent()
     }
@@ -1332,6 +1333,7 @@ final class CarPlayVoiceCoordinator {
         let listed = (shownChats?.pinned ?? []) + (shownChats?.recent ?? [])
         let chat = chosenChat ?? listed.first { $0.matches(attached) }
         let shortcuts = preferencesProvider().shortcuts
+        if QuietPreference.isOn { return showFaces(on: talk, continuing: chat, shortcuts: shortcuts, in: appState) } // QUIET
         if let shownTalk, shownTalk.chat == chat, shownTalk.shortcuts == shortcuts { return }
         shownTalk = (chat, shortcuts)
         talk.updateSections(CarPlayBrowseTemplateFactory.talkSections(
@@ -1339,6 +1341,57 @@ final class CarPlayVoiceCoordinator {
             shortcuts: shortcuts,
             handlers: makeBrowseHandlers()
         ))
+    }
+
+    // QUIET: the agents' faces, each a tap away from a call.
+    private var shownFaces: (faces: [QuietCar.Face], chat: CarPlayChatRow?, shortcuts: [CarPlayShortcut])?
+
+    private func showFaces(
+        on talk: CPListTemplate, continuing chat: CarPlayChatRow?, shortcuts: [CarPlayShortcut], in appState: AppState
+    ) {
+        let agents = Self.agents(in: appState)
+        listedAgents = agents.count > 1 ? agents : []
+        let shown = agents.count > 1 ? agents : [CarPlayAgent(dashboardID: nil, profile: appState.activeProfile)]
+        let faces = shown.enumerated().map { index, agent in
+            QuietCar.Face(index: index, name: Self.agentTitle(agent, in: appState), picture: Self.agentPicture(of: agent, in: appState))
+        }
+        if let shownFaces, shownFaces == (faces, chat, shortcuts) { return }
+        shownFaces = (faces, chat, shortcuts)
+        talk.updateSections(QuietCar.sections(
+            faces: faces, continuing: chat, shortcuts: shortcuts,
+            call: { [weak self, generation = connectionGeneration] index in
+                guard let self, self.isCurrent(generation) else { return }
+                self.callAgent(at: index)
+            },
+            handlers: makeBrowseHandlers()
+        ))
+    }
+
+    /// Picks the agent and calls it once the phone is on it.
+    private func callAgent(at index: Int) {
+        guard isConnected else { return }
+        guard listedAgents.indices.contains(index) else { return startNewVoiceChat() }
+        let agent = listedAgents[index]
+        let appState = lastBoundAppState ?? appStateProvider()
+        selectAgent(at: index)
+        func isReady() -> Bool {
+            if agent.dashboardID != nil, farAgent == agent { return true }
+            return farAgent == nil && appState.activeProfile == agent.profile && !appState.isProfileSwitching
+                && (agent.dashboardID == nil || agent.dashboardID == appState.activeDashboardID)
+        }
+        if isReady() { return startNewVoiceChat() }
+        returnToVoiceScreen()
+        forward(.processing)
+        let (generation, pick, request) = (connectionGeneration, agentPicks, voiceStartRequest)
+        Task { @MainActor [weak self] in
+            for _ in 0..<100 {
+                try? await Task.sleep(for: .milliseconds(150))
+                guard let self, self.isCurrent(generation), self.isConnected,
+                      self.agentPicks == pick, self.voiceStartRequest == request else { return }
+                if isReady() { return self.startNewVoiceChat() }
+            }
+            self?.forward(.error)
+        }
     }
 
     /// Voice: the voice modes, with the one in use marked, and the agents.
@@ -1357,6 +1410,7 @@ final class CarPlayVoiceCoordinator {
             picture: { Self.agentPicture(of: $0, in: appState) }
         )
         if let shownVoice, shownVoice.modes == modes, shownVoice.agents == agentRows { return }
+        if QuietPreference.isOn { refreshTalkTab(in: appState) } // QUIET: the faces follow the agents
         shownVoice = (modes, agentRows)
         voice.updateSections(CarPlayBrowseTemplateFactory.voiceSections(
             modes: modes,
@@ -1453,6 +1507,8 @@ final class CarPlayVoiceCoordinator {
         if let farAgent, farAgent.dashboardID != nil {
             return agentPicture(of: farAgent, in: appState)
         }
+        // QUIET: a drawn face where there is no picture.
+        if QuietPreference.isOn { return agentPicture(of: CarPlayAgent(dashboardID: nil, profile: appState.activeProfile), in: appState) }
         return .at(appState.profileAvatarURL(for: appState.activeProfile))
     }
 
@@ -1460,9 +1516,14 @@ final class CarPlayVoiceCoordinator {
     /// dashboard's agent, the profile's picture otherwise.
     static func agentPicture(of agent: CarPlayAgent, in appState: AppState) -> CarPlayVoicePicture? {
         if let dashboardID = agent.dashboardID {
-            return .at(appState.farAvatarURL(for: agent.profile, on: dashboardID))
+            return .at(appState.farAvatarURL(for: agent.profile, on: dashboardID)) ?? quietFace(of: agent, in: appState)
         }
-        return .at(appState.profileAvatarURL(for: agent.profile))
+        return .at(appState.profileAvatarURL(for: agent.profile)) ?? quietFace(of: agent, in: appState)
+    }
+
+    // QUIET: a drawn face where there is no picture.
+    private static func quietFace(of agent: CarPlayAgent, in appState: AppState) -> CarPlayVoicePicture? {
+        QuietPreference.isOn ? QuietCarFaces.picture(of: agent, in: appState) : nil
     }
 
     /// A conversation is starting on the phone (its Voice button, a live

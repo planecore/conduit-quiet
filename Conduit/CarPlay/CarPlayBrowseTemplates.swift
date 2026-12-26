@@ -352,7 +352,9 @@ struct CarPlayHome {
     /// root on its first tab, so with Choose a chat first on, Chats leads
     /// and End lands on it without showing Talk first.
     static func order(chatsFirst: Bool) -> [CarPlayHomeTab] {
-        chatsFirst ? [.chats, .talk, .jobs, .voice] : CarPlayHomeTab.allCases
+        // QUIET: the faces and the chats.
+        if QuietPreference.isOn { return chatsFirst ? QuietCar.tabs.reversed() : QuietCar.tabs }
+        return chatsFirst ? [.chats, .talk, .jobs, .voice] : CarPlayHomeTab.allCases
     }
 
     /// The lists in `order(chatsFirst:)`, for the tab bar.

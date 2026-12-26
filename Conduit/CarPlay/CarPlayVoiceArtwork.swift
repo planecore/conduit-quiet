@@ -204,6 +204,8 @@ enum CarPlayVoiceArtwork {
     private static func pictured(_ state: CarPlayVoiceState, photo: UIImage, scale: CGFloat) -> UIImage? {
         let palette = OrbPalette.for(state)
         let frame: (CGContext, CGFloat) -> Void = { context, phase in
+            // QUIET: the face, with a plain ring.
+            if QuietPreference.isOn { return QuietCarFaces.drawCall(state, photo: photo, phase: phase, side: side, in: context) }
             drawRing(state, palette: palette, phase: phase, in: context)
             drawPhoto(photo, in: context)
             drawBadge(palette: palette, in: context) { context in
