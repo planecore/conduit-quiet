@@ -43,6 +43,7 @@ struct QuietAgentMessage: View {
                         chatTextSize: chatTextSize
                     )
                     .equatable()
+                    QuietLinkCards(source: message.content).padding(.top, 12)
                     // Only the newest reply watches for suggestions: the
                     // store publishes on every keystroke.
                     if message.id == rowState.latestAssistantMessageID, let appState = rowActions?.appState {
@@ -340,6 +341,7 @@ struct QuietUserWords: View {
                 HugsIdealWidth {
                     MarkdownText(source: words)
                 }
+                if voice == nil { QuietLinkCards(source: words) }
             }
             if voice == nil { files }
         }

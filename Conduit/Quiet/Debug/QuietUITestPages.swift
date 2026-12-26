@@ -25,6 +25,35 @@ extension QuietUITestFixture {
 
     static let digestSource: QuietDigestSource? = isEnabled ? QuietSampleDigests(isEmpty: has(emptyArgument)) : nil
 
+    /// What the pages the sample chat links say of themselves.
+    @MainActor static func keepLinkedPages() {
+        let picture = URL(string: "https://example.com/picture.jpg")!
+        QuietPictures.keep(QuietSampleDigests.picture, for: picture)
+        QuietPictures.keep(.init(title: "Autumn bowls, batch 14", picture: picture), for: URL(string: "https://example.com/page/")!)
+        QuietPictures.keep(.init(title: "How to post a ceramic bowl so that it arrives as one bowl"), for: URL(string: "https://example.com/guide")!)
+    }
+
+    /// Two mornings' briefs, as Pulse hands them over.
+    static var pulseCards: [PulseCard]? {
+        guard isEnabled else { return nil }
+        guard !has(emptyArgument) else { return [] }
+        func brief(_ id: Int, hours: Double, _ summary: String, today: [String], open: [String]) -> PulseCard? {
+            PulseCard(json: [
+                "id": id, "kind": "brief", "level": "push", "created_at": Date().timeIntervalSince1970 - hours * 3_600,
+                "news": ([summary, "", "Today:"] + today.map { "- " + $0 } + ["", "Still open:"] + open.map { "- " + $0 })
+                    .joined(separator: "\n"),
+                "look": ["shape": "brief", "line": summary,
+                         "facts": ["summary": summary, "today": today, "open": open, "counts": ["held": 0]]],
+            ])
+        }
+        let open = ["Theo needs the glaze order by Thursday", "Nora hasn't said how many bowls she wants for the wedding, and it's in five weeks"]
+        return [
+            brief(1, hours: 2, "A quiet evening: six mugs to wrap, and one cat to apologise to.",
+                  today: ["19:00: Wrap the six mugs for the shop in Leith, and leave them by the door", "20:00: Cello, the slow version"], open: open),
+            brief(2, hours: 26, "Yesterday: one firing, no casualties.", today: ["10:30: Opened the kiln"], open: open),
+        ].compactMap { $0 }
+    }
+
     static var siteApps: [QuietSiteApp]? {
         guard isEnabled, !has(siteArgument) else { return nil }
         guard !has(emptyArgument) else { return [] }
@@ -58,6 +87,7 @@ extension QuietUITestFixture {
             job("j4", "Remind me to oil the bike", next: nil, last: -200, isOn: false),
             job("j5", "kiln-temperature", next: 0.05, last: -0.05, every: "*/5 * * * *"),
             job("j6", "shop-stock", next: 0.1, last: -0.1, every: "*/10 * * * *"),
+            job("j7", "Place rule: Leaving the studio: is the kiln off", next: 9_000, last: nil, every: "0 4 29 2 *"),
         ]
         let rows: [[String: Any]] = [
             ["ref": "w1", "kind": "workstream", "status": "running", "title": "Get Nora's wedding bowls out on time",
@@ -73,13 +103,13 @@ extension QuietUITestFixture {
         }
     }
 
-    private static func job(_ id: String, _ name: String, next: Double?, last: Double, isOn: Bool = true,
+    private static func job(_ id: String, _ name: String, next: Double?, last: Double?, isOn: Bool = true,
                             error: String? = nil, every: String = "0 8 * * *") -> CronJob {
         func time(_ hours: Double) -> String {
             ISO8601DateFormatter().string(from: Date(timeIntervalSinceNow: hours * 3_600))
         }
         return CronJob(
-            enabled: isOn, id: id, lastError: error, lastRunAt: time(last), name: name, nextRunAt: next.map(time),
+            enabled: isOn, id: id, lastError: error, lastRunAt: last.map(time), name: name, nextRunAt: next.map(time),
             prompt: "Look it up and tell me only when something changed.",
             schedule: CronSchedule(expr: every, kind: "cron")
         )
@@ -120,7 +150,7 @@ private final class QuietSampleDigests: QuietDigestSource {
     }
 
     /// Stands in for a picture from the web.
-    private static var picture: UIImage {
+    fileprivate static var picture: UIImage {
         UIGraphicsImageRenderer(size: CGSize(width: 1_200, height: 800)).image { page in
             UIColor(red: 0.16, green: 0.45, blue: 0.68, alpha: 1).setFill()
             page.fill(CGRect(x: 0, y: 0, width: 1_200, height: 800))

@@ -78,6 +78,15 @@ enum QuietArtifactSite {
         return parts.url
     }
 
+    /// The app whose own address, public or not, the link is in.
+    static func app(at link: URL, among apps: [QuietSiteApp]) -> QuietSiteApp? {
+        let folders = link.pathComponents.filter { $0 != "/" }
+        return apps.first { app in
+            let own = app.url.pathComponents.filter { $0 != "/" }
+            return app.url.host() == link.host() && !own.isEmpty && folders.starts(with: own)
+        } ?? apps.first { $0.url.host() == link.host() && folders.first == "public" && folders.dropFirst().first == $0.name }
+    }
+
     /// The site writes its times without a zone: they are Jerusalem's.
     static func date(_ raw: String) -> Date? {
         let formatter = DateFormatter()
@@ -164,9 +173,19 @@ final class QuietAppsModel: ObservableObject {
     init() { readKept() }
 
     private func readKept() {
-        guard let base, let data = try? Data(contentsOf: Self.file), let kept = try? JSONDecoder().decode(Kept.self, from: data),
-              kept.base == base else { return }
-        apps = kept.apps
+        if let base { apps = Self.kept(base) }
+    }
+
+    private static func kept(_ base: URL) -> [QuietSiteApp] {
+        guard let data = try? Data(contentsOf: file), let kept = try? JSONDecoder().decode(Kept.self, from: data),
+              kept.base == base else { return [] }
+        return kept.apps
+    }
+
+    /// The app a link leads to, by the list last read.
+    static func kept(at link: URL) -> QuietSiteApp? {
+        guard let base = QuietArtifactSite.base(), base.host() == link.host() else { return nil }
+        return QuietArtifactSite.app(at: link, among: kept(base))
     }
 
     func load() async {

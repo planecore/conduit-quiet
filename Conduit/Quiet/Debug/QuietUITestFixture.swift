@@ -283,7 +283,8 @@ enum QuietUITestFixture {
     }
 
     private static var mainMessages: [ChatMessage] {
-        [
+        MainActor.assumeIsolated { keepLinkedPages() }
+        return [
             message("m1", .user, "Morning! What's on today?", rowId: 1),
             message("m2", .tool, "", rowId: 2, tool: ToolActivity(
                 id: "t1", name: "calendar", input: "{\"day\":\"today\"}", output: "2 events", status: .complete, duration: 4
@@ -303,6 +304,12 @@ enum QuietUITestFixture {
             message("m6", .assistant, "Told him. He says seafoam is a state of mind, but he's leaving it off the order.", rowId: 6),
             message("m7", .user, "Remind me to get cat food on the way home", rowId: 7),
             message("m8", .assistant, "Will do, at six, when you pass the shop. The salmon one. Biscuit still hasn't forgiven us for the turkey.", rowId: 8),
+            message("m9", .assistant, """
+            The shop page is up: https://example.com/page/
+
+            - **New:** the autumn bowls, with your photos
+            - **For the packing:** [this guide](https://example.com/guide)
+            """, rowId: 9),
         ]
     }
 }

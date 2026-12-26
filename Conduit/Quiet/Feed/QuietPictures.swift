@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Pictures from the web for the Feed: the one an item came with, else the
-/// one the page it links shows for itself.
+/// Pictures from the web, for the Feed and the chat's links: the one an item
+/// came with, else the one the page it links shows for itself.
 @MainActor
 enum QuietPictures {
     /// What is known of an item's picture before anything is asked.
@@ -25,8 +25,13 @@ enum QuietPictures {
     private static let pictureLimit = 12 * 1024 * 1024
     private static let pageLimit = 768 * 1024
 
-    /// Which picture each page showed for itself; nil for none.
-    private static var ofPages: [URL: URL?] = [:]
+    /// What a page says of itself.
+    struct Page: Equatable {
+        var title: String?
+        var picture: URL?
+    }
+
+    private static var pages: [URL: Page] = [:]
     private static var refused: Set<URL> = []
     private static var kept: [URL: UIImage] = [:]
 
@@ -41,28 +46,37 @@ enum QuietPictures {
 
     static func known(image: URL?, page: URL?) -> Known {
         var isSure = true
-        for url in [image, page.flatMap { ofPages[$0] ?? nil }].compactMap({ $0 }) {
+        for url in [image, page.flatMap { pages[$0]?.picture }].compactMap({ $0 }) {
             if let picture = kept[url] ?? BoundedRemoteImage.cachedImage(url, maxPixelSize: maxPixelSize) {
                 return .picture(picture)
             }
             if !refused.contains(url) { isSure = false }
         }
-        if let page, ofPages[page] == nil { isSure = false }
+        if let page, pages[page] == nil { isSure = false }
         return isSure ? .none : .unknown
     }
 
     static func picture(image: URL?, page: URL?) async -> UIImage? {
         if let image, let picture = await load(image) { return picture }
         guard let page, !Task.isCancelled else { return nil }
-        if ofPages[page] == nil {
-            switch await fetch(page, limit: pageLimit, isPage: true) {
-            case .read(let data, let url): ofPages[page] = .some(shown(in: String(decoding: data, as: UTF8.self), at: url))
-            case .nothing: ofPages[page] = .some(nil)
-            case .unanswered: return nil
-            }
-        }
-        guard let own = ofPages[page] ?? nil, own != image else { return nil }
+        guard let own = await self.page(page)?.picture, own != image else { return nil }
         return await load(own)
+    }
+
+    /// Nil when it didn't answer, or isn't on the open web.
+    static func page(_ url: URL) async -> Page? {
+        if let page = pages[url] { return page }
+        guard address(url.absoluteString) != nil else { return nil }
+        let page: Page
+        switch await fetch(url, limit: pageLimit, isPage: true) {
+        // A page behind Cloudflare's sign-in answers with that.
+        case .read(_, let end) where QuietArtifactSite.isSignIn(host: end.host() ?? ""): page = Page()
+        case .read(let data, let end): page = read(String(decoding: data, as: UTF8.self), at: end)
+        case .nothing: page = Page()
+        case .unanswered: return nil
+        }
+        pages[url] = page
+        return page
     }
 
     private static func load(_ url: URL) async -> UIImage? {
@@ -112,8 +126,8 @@ enum QuietPictures {
         return data.isEmpty ? .nothing : .read(Data(data), response.url ?? url)
     }
 
-    /// The picture a page names for links to it.
-    nonisolated static func shown(in html: String, at page: URL) -> URL? {
+    /// The title and picture a page names for links to it.
+    nonisolated static func read(_ html: String, at page: URL) -> Page {
         var found: [String: String] = [:]
         for tag in html.matches(of: /<meta\s[^>]*>/.ignoresCase()) {
             var values: [String: String] = [:]
@@ -123,8 +137,14 @@ enum QuietPictures {
             guard let name = (values["property"] ?? values["name"])?.lowercased(), found[name] == nil,
                   let content = values["content"]?.trimmingCharacters(in: .whitespacesAndNewlines), !content.isEmpty
             else { continue }
-            found[name] = content.replacingOccurrences(of: "&amp;", with: "&")
+            found[name] = plain(content)
         }
+        let title = found["og:title"] ?? found["twitter:title"]
+            ?? html.firstMatch(of: /<title[^>]*>([^<]*)</.ignoresCase()).map { plain(String($0.output.1)) }
+        return Page(title: title.flatMap { $0.isEmpty ? nil : String($0.prefix(200)) }, picture: picture(in: found, at: page))
+    }
+
+    private nonisolated static func picture(in found: [String: String], at page: URL) -> URL? {
         for name in ["og:image:secure_url", "og:image", "og:image:url", "twitter:image", "twitter:image:src"] {
             guard let content = found[name], let url = URL(string: content, relativeTo: page)?.absoluteURL,
                   var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { continue }
@@ -134,8 +154,21 @@ enum QuietPictures {
         return nil
     }
 
+    /// Text as a reader sees it: its character codes read, on one line.
+    private nonisolated static func plain(_ html: String) -> String {
+        html.replacing(/&(?:#(\d{1,7})|#[xX]([0-9a-fA-F]{1,6})|(quot|apos|lt|gt|nbsp|amp));/) { match in
+            if let name = match.output.3 {
+                return ["quot": "\"", "apos": "'", "lt": "<", "gt": ">", "nbsp": " ", "amp": "&"][String(name)] ?? ""
+            }
+            let code = match.output.1.flatMap { UInt32($0) } ?? match.output.2.flatMap { UInt32($0, radix: 16) }
+            return code.flatMap(Unicode.Scalar.init).map { String(Character($0)) } ?? ""
+        }
+        .split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    }
+
     #if DEBUG
     static func keep(_ picture: UIImage, for url: URL) { kept[url] = picture }
+    static func keep(_ page: Page, for url: URL) { pages[url] = page }
     #endif
 }
 
