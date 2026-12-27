@@ -57,7 +57,7 @@ struct QuietMacCommands: Commands {
                 .keyboardShortcut("n")
             if let agents = actions?.agents, !agents.isEmpty {
                 Menu("New Chat With") {
-                    QuietMacNewChatItems(agents: agents) { actions?.compose($0) }
+                    QuietMacNewChatItems(agents: agents, inMenuBar: true) { actions?.compose($0) }
                 }
             }
         }

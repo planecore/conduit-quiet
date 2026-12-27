@@ -3,7 +3,10 @@ import SwiftUI
 /// The agent's own page, behind its face: what it needs and does, the model
 /// it runs on, and the ways into everything else about it.
 struct QuietAgentPage: View {
-    private enum Page: Hashable { case looks, models, setting(QuietAgentSetting), answer(QuietJobAnswer) }
+    private enum Page: Hashable, Identifiable {
+        case looks, models, setting(QuietAgentSetting), answer(QuietJobAnswer)
+        var id: Self { self }
+    }
 
     @EnvironmentObject private var appState: AppState
     @Environment(\.dismiss) private var dismissPage
@@ -12,6 +15,9 @@ struct QuietAgentPage: View {
     /// One at a time, and no path: beside a Mac's chat, a path of its own
     /// gets mixed up with the window's and stops the app.
     @State private var page: Page?
+    /// Beside a Mac's chat a page is a sheet. Pushed there it took the
+    /// chat's place, and the window's toolbar lost buttons on the way back.
+    @State private var sheetPage: Page?
     @ObservedObject private var requests = QuietPlaceRequests.shared
     @State private var models = QuietModelSwitch()
     @State private var opened: QuietGoal?
@@ -32,13 +38,23 @@ struct QuietAgentPage: View {
             }
         }
         .sheet(item: $presented) { QuietAgentSettingPage(setting: $0) }
+        .sheet(item: $sheetPage) { page in
+            NavigationStack {
+                content(of: page)
+                    .navigationBarTitleDisplayMode(.inline)
+                    .quietSheetToolbar {
+                        ToolbarItem(placement: .topBarTrailing) { QuietDoneButton { sheetPage = nil } }
+                    }
+            }
+            .tint(QuietTheme.accent)
+        }
         .modifier(QuietModelConfirmation(models: models))
         .onChange(of: requests.answer, initial: true) { _, answer in
             guard let answer else { return }
             requests.answer = nil
             opened = nil
             presented = nil
-            page = .answer(answer)
+            show(.answer(answer))
         }
         .task { await models.follow(appState) }
         .task { await appState.loadCronJobs() }
@@ -61,9 +77,10 @@ struct QuietAgentPage: View {
             for setting in [nil] + QuietAgentSetting.allCases.map(Optional.some) {
                 try? await Task.sleep(for: .seconds(2))
                 NSLog("QUIET-WALK \(setting?.rawValue ?? "models")")
-                if let setting { open(setting) } else { page = .models }
+                if let setting { open(setting) } else { show(.models) }
                 try? await Task.sleep(for: .seconds(4))
                 page = nil
+                sheetPage = nil
                 presented = nil
             }
             NSLog("QUIET-WALK done")
@@ -72,7 +89,11 @@ struct QuietAgentPage: View {
     #endif
 
     private func open(_ setting: QuietAgentSetting) {
-        if setting.isSheet { presented = setting } else { page = .setting(setting) }
+        if setting.isSheet { presented = setting } else { show(.setting(setting)) }
+    }
+
+    private func show(_ next: Page) {
+        if standsBeside { sheetPage = next } else { page = next }
     }
 
     @ViewBuilder
@@ -84,6 +105,7 @@ struct QuietAgentPage: View {
         case .answer(let answer):
             QuietAnswerPage(answer: answer) {
                 self.page = nil
+                sheetPage = nil
                 dismiss()
                 QuietChatTrail.shared.willOpen(in: appState)
                 appState.openWorkstream(session: answer.id, profile: answer.profile ?? appState.activeProfile)
@@ -95,9 +117,9 @@ struct QuietAgentPage: View {
     private var root: some View {
         List {
             face
-            QuietActivitySections(part: .needsYou, close: { dismiss() }, opened: $opened) { page = .answer($0) }
-            QuietModelSections(models: models) { page = .models }
-            QuietActivitySections(part: .rest, close: { dismiss() }, opened: $opened) { page = .answer($0) }
+            QuietActivitySections(part: .needsYou, close: { dismiss() }, opened: $opened) { show(.answer($0)) }
+            QuietModelSections(models: models) { show(.models) }
+            QuietActivitySections(part: .rest, close: { dismiss() }, opened: $opened) { show(.answer($0)) }
             QuietAgentSettings(open: open)
         }
         .listStyle(.insetGrouped)
@@ -118,7 +140,7 @@ struct QuietAgentPage: View {
 
     private var face: some View {
         VStack(spacing: 12) {
-            Button { page = .looks } label: {
+            Button { show(.looks) } label: {
                 QuietAgentFace(identity: appState.quietAgentIdentity, diameter: 112)
                     .quietPencil()
             }

@@ -34,7 +34,6 @@ struct QuietMacSettings: View {
 
     @EnvironmentObject private var appState: AppState
     @State private var page: Page? = .general
-    @State private var detail: QuietConnectionDetail?
     #if DEBUG
     @MainActor private static var startedWalk = false
     #endif
@@ -58,7 +57,6 @@ struct QuietMacSettings: View {
         // SwiftUI keeps the detail column's pushed destination even when its
         // stack changes. Start a fresh column for each sidebar selection.
         .id(page)
-        .onChange(of: page) { _, _ in detail = nil }
         .tint(QuietTheme.accent)
         #if DEBUG
         .onAppear { if let name = QuietUITestFixture.settingsPage, let first = Page(rawValue: name) { page = first } }
@@ -72,11 +70,8 @@ struct QuietMacSettings: View {
                 guard (try? await Task.sleep(for: .seconds(1.3))) != nil else { return }
                 NSLog("QUIET-SETTINGS %@", next.rawValue)
                 page = next
-                if next == .connections {
-                    guard (try? await Task.sleep(for: .seconds(1))) != nil else { return }
-                    NSLog("QUIET-SETTINGS servers")
-                    detail = .servers
-                }
+                // Connections opens its servers by itself then (QuietMacConnections).
+                if next == .connections { guard (try? await Task.sleep(for: .seconds(1))) != nil else { return } }
             }
             NSLog("QUIET-SETTINGS done")
         }
@@ -86,7 +81,6 @@ struct QuietMacSettings: View {
     @ViewBuilder
     private func detail(of page: Page, channels: [SessionSource]) -> some View {
         switch page {
-        case .voice: QuietUpstreamSettings(link: .voice).id(page)
         case .everything: QuietUpstreamSettings().id(page)
         default:
             NavigationStack {
@@ -94,16 +88,37 @@ struct QuietMacSettings: View {
                 case .agent: QuietAgentForm(showsSettings: true)
                 case .channels: QuietMacChannels(channels: channels)
                 case .notifications: QuietNotificationsForm(notifications: .shared)
-                case .connections:
-                    QuietConnectionsForm(phone: appState.phoneSync, health: appState.healthSync,
-                                         location: .shared, detail: $detail)
-                        .navigationTitle("Connections")
-                        .navigationDestination(item: $detail) { QuietConnectionDetailPage(detail: $0) }
+                case .connections: QuietMacConnections()
+                // Voice alone, at the stack's root: opened as a link it came
+                // as a page pushed over all of upstream's settings, with a
+                // Back to them, and was pushed in the pass that made its stack.
+                case .voice: QuietUpstreamSettings(page: .voice).navigationTitle("Voice")
                 default: QuietMacGeneral()
                 }
             }
             .id(page)
         }
+    }
+}
+
+/// Connections, with the page one of its rows opens. The page is its own to
+/// keep: it goes with it when another of Settings' pages is chosen.
+private struct QuietMacConnections: View {
+    @EnvironmentObject private var appState: AppState
+    @State private var detail: QuietConnectionDetail?
+
+    var body: some View {
+        QuietConnectionsForm(phone: appState.phoneSync, health: appState.healthSync, location: .shared, detail: $detail)
+            .navigationTitle("Connections")
+            .navigationDestination(item: $detail) { QuietConnectionDetailPage(detail: $0) }
+            #if DEBUG
+            .task {
+                guard QuietUITestFixture.settingsPage == "walk",
+                      (try? await Task.sleep(for: .seconds(0.8))) != nil else { return }
+                NSLog("QUIET-SETTINGS servers")
+                detail = .servers
+            }
+            #endif
     }
 }
 

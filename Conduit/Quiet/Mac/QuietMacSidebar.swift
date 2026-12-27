@@ -183,11 +183,15 @@ struct QuietMacNewChatMenu: View {
 
 struct QuietMacNewChatItems: View {
     let agents: [QuietSidebarContent.Agent]
+    /// The menu bar names each of its items by its title, and leaves out a
+    /// whole menu that repeats one: the Bot menu lists the same bots. An
+    /// unseen character keeps these apart.
+    var inMenuBar = false
     let compose: (String?) -> Void
 
     var body: some View {
         ForEach(agents) { agent in
-            Button { compose(agent.id) } label: { Text(verbatim: agent.title) }
+            Button { compose(agent.id) } label: { Text(verbatim: agent.title + (inMenuBar ? "\u{200B}" : "")) }
         }
     }
 }

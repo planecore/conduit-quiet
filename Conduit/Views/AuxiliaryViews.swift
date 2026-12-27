@@ -110,6 +110,8 @@ struct ContextSheet: View {
                 }
             }
             .navigationTitle("Context")
+            // QUIET: a way to close it where nothing is there to swipe (a Mac)
+            .modifier(QuietMacSheetClose { dismiss() })
         }
         // The open chat's glow: a Bot Chat's is its bot's.
         .environment(\.settingsGlowTint, appState.profileGlowTint(appState.conversationIdentityProfile))

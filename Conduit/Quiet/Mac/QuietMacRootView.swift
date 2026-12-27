@@ -266,15 +266,14 @@ struct QuietMacRootView: View {
             .tint(nil)
         }
         if destination == .chat {
-            // Two items: a Mac's toolbar leaves a button that came up
-            // dimmed that way, even once it can be used. It draws its own
+            // One item, never disabled (QuietMacToolbar): a Mac's toolbar
+            // leaves a button that came up dimmed that way, and taking it
+            // out and in again blinks at every message. It draws its own
             // circle: the toolbar's is as wide as the glyph makes it.
             if #available(iOS 26, *) {
-                if canCall { ToolbarItem(placement: .topBarTrailing) { roundCall }.sharedBackgroundVisibility(.hidden) }
-                else { ToolbarItem(placement: .topBarTrailing) { roundCall }.sharedBackgroundVisibility(.hidden) }
+                ToolbarItem(placement: .topBarTrailing) { roundCall }.sharedBackgroundVisibility(.hidden)
             } else {
-                if canCall { ToolbarItem(placement: .topBarTrailing) { call } }
-                else { ToolbarItem(placement: .topBarTrailing) { call } }
+                ToolbarItem(placement: .topBarTrailing) { call }
             }
         }
         // A work's chat belongs to the one under it.
@@ -319,11 +318,6 @@ struct QuietMacRootView: View {
 
     @available(iOS 26, *)
     private var roundCall: some View { call.buttonStyle(QuietMacRoundButtonStyle()) }
-
-    private var canCall: Bool {
-        let inputs = V2VoiceButtonInputs(appState: appState, context: .conversation)
-        return inputs.returnsToCall || inputs.needsSetup || inputs.canStartCallOnceSynced
-    }
 
     // MARK: Going places
 

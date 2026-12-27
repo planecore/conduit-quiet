@@ -342,13 +342,14 @@ struct V2VoiceButtonContent: View, Equatable {
                 .menuIndicator(.hidden)
             // QUIET: a Duo's strip stacks only plain bar buttons
             } else if style == .toolbar, QuietPreference.isOn {
-                Button(action: tap) { face }
+                Button { if looksAvailable || !QuietMacToolbar.keepsButtonsEnabled { tap() } } label: { face }
             } else {
                 Button(action: tap) { face }
                     .buttonStyle(PressableButtonStyle())
             }
         }
-        .disabled(!looksAvailable)
+        // QUIET: a Mac's toolbar keeps a button dimmed that was ever disabled
+        .disabled(!looksAvailable && !(style == .toolbar && QuietMacToolbar.keepsButtonsEnabled))
         // Per chat: another chat opening mid-wait gets its own time.
         .task(id: [AnyHashable(waitsForResync), AnyHashable(inputs.chatOnScreen)]) {
             resyncOutlastedGrace = false
