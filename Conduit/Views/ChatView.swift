@@ -616,14 +616,20 @@ struct ChatView: View {
             // (`chatRowsOnScreen`), and Hermes' rows replace them by id in
             // the same update, so the chat isn't laid out again when they
             // land (#1533).
-            .opacity(appState.showsPendingNewChat || awaitsAnotherChat ? 0 : 1)
+            // QUIET: the chat left stays in sight for a moment first
+            .opacity(appState.showsPendingNewChat || (awaitsAnotherChat && !QuietPreference.isOn)
+                     || QuietComingChat.shared.isComing ? 0 : 1)
+            .modifier(QuietLeftChatHold(
+                awaits: QuietPreference.isOn && awaitsAnotherChat && !appState.showsPendingNewChat,
+                skipsGrace: appState.isOpeningNotificationSession
+            ))
             // Hidden, the chat left takes no touches either: a blind tap
             // where its approval card sat would answer it (issue 4354).
             .allowsHitTesting(!awaitsAnotherChat)
             .overlay {
-                if appState.showsPendingNewChat {
+                if appState.showsPendingNewChat || QuietComingChat.shared.isNew { // QUIET: at the tap
                     PendingNewChatView()
-                } else if awaitsAnotherChat {
+                } else if awaitsAnotherChat, !QuietPreference.isOn { // QUIET: QuietLeftChatHold shows it
                     ChatOpeningStatus(skipsGrace: appState.isOpeningNotificationSession)
                         .padding(.top, 12)
                         .frame(maxHeight: .infinity, alignment: .top)

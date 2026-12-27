@@ -496,10 +496,14 @@ extension AppState {
         var rows: [BotChatLookupRow] = []
         var lookupConfirmedMissing = false
         do {
-            if let findBotChat = chatResumeLifecycleOperations.findBotChat {
+            // QUIET: the last answer opens it at once, and is checked behind it
+            if let kept = quietKeptMainChatLookup(bot, client: client, epoch: epoch) {
+                rows = kept
+            } else if let findBotChat = chatResumeLifecycleOperations.findBotChat {
                 rows = try await findBotChat(client, bot.name)
             } else {
                 rows = try await client.findBotChatSession(profile: bot.name)
+                quietKeepMainChatLookup(rows, bot: bot, client: client, epoch: epoch) // QUIET
             }
         } catch {
             guard botOpenFenceIsCurrent(epoch: epoch, client: client) else { return false }

@@ -150,3 +150,71 @@ final class QuietNewsTests: XCTestCase {
         XCTAssertEqual(false, appState.quietIsThrough(chat, target: news, deliveredAt: Date(timeIntervalSinceNow: 5)))
     }
 }
+
+/// A bot's main chat opens from the last answer about where it is.
+@MainActor
+final class QuietMainChatLookupTests: XCTestCase {
+    private func bot(_ chat: String?, tip: String? = nil) -> BotProfile {
+        BotProfile(name: chat == "another" ? "sorrel" : "juniper", botTitle: nil, displayName: "Juniper", profileDescription: "",
+                   model: nil, provider: nil, hasAvatar: false, isPinned: false, isHiddenByMeta: false, appearanceColor: nil,
+                   canonicalSession: chat.map { BotCanonicalSession(id: $0, resolvedID: tip, lastActive: nil, preview: nil) },
+                   lastActive: nil)
+    }
+
+    private func client() -> HermesClient {
+        HermesClient(connection: HermesConnection(baseUrl: "https://127.0.0.9:1", ticket: "test"), profile: "default")
+    }
+
+    private let row = BotChatLookupRow(id: "root", resolvedID: "tip", title: BotMode.canonicalChatTitle)
+
+    func testTheLastAnswerIsKeptForTheSameChatOnTheSameHermes() {
+        let lookup = QuietMainChatLookup(), hermes = client()
+        XCTAssertNil(lookup.answer(for: bot("root"), client: hermes, epoch: 1))
+        lookup.keep([row], for: bot("root"), client: hermes, epoch: 1)
+        XCTAssertEqual(lookup.answer(for: bot("root"), client: hermes, epoch: 1), [row])
+        // Another list of bots, another Hermes, or a chat that moved on: asked again.
+        XCTAssertNil(lookup.answer(for: bot("root"), client: hermes, epoch: 2))
+        XCTAssertNil(lookup.answer(for: bot("root"), client: client(), epoch: 1))
+        XCTAssertNil(lookup.answer(for: bot("root", tip: "newer"), client: hermes, epoch: 1))
+        XCTAssertNil(lookup.answer(for: bot("another"), client: hermes, epoch: 1))
+    }
+
+    func testAnAnswerThatOpensNoChatIsNotKept() {
+        let lookup = QuietMainChatLookup(), hermes = client()
+        lookup.keep([], for: bot(nil), client: hermes, epoch: 1)
+        XCTAssertNil(lookup.answer(for: bot(nil), client: hermes, epoch: 1))
+        lookup.keep([BotChatLookupRow(id: "stray", title: "Some other chat")], for: bot(nil), client: hermes, epoch: 1)
+        XCTAssertNil(lookup.answer(for: bot(nil), client: hermes, epoch: 1))
+        lookup.keep([row], for: bot("root"), client: hermes, epoch: 1)
+        lookup.forget(bot("root"))
+        XCTAssertNil(lookup.answer(for: bot("root"), client: hermes, epoch: 1))
+    }
+
+    func testTheChatAnAnswerOpensIsTheOneUpstreamOpens() {
+        XCTAssertEqual(QuietMainChatLookup.chat(in: [row], for: bot("root")), ["root", "tip"])
+        XCTAssertNil(QuietMainChatLookup.chat(in: [], for: bot("root")))
+    }
+}
+
+/// Where a sent message stops.
+@MainActor
+final class QuietSentMessageStopTests: XCTestCase {
+    private var before: Any?
+
+    override func setUp() {
+        before = UserDefaults.standard.object(forKey: QuietPreference.key)
+        UserDefaults.standard.set(true, forKey: QuietPreference.key)
+    }
+
+    override func tearDown() {
+        UserDefaults.standard.set(before, forKey: QuietPreference.key)
+    }
+
+    func testASentMessageStopsWhereUpstreamStopsItOnAPhone() {
+        // A row's gap under a Mac's toolbar; on a phone the gap that clears
+        // the lines under the bot's name, with Quiet on or off.
+        XCTAssertEqual(TranscriptScroller.replyStartTopGap, QuietMac.isMac ? TranscriptLayout.rowGap : 37)
+        UserDefaults.standard.set(false, forKey: QuietPreference.key)
+        XCTAssertEqual(TranscriptScroller.replyStartTopGap, 37, "upstream's own stop, with Quiet off")
+    }
+}

@@ -56,7 +56,7 @@ struct QuietRootView: View {
     /// A chat picked in the menu, opening behind the slide.
     @State private var comingChat: Task<Void, Never>?
     /// Nearly the whole slide: any earlier and the opening stalls it midway.
-    private static let slideHeadStart: Duration = .milliseconds(280)
+    private static let slideHeadStart: Duration = .milliseconds(200)
     private var motion: Animation { QuietTheme.motion(reduceMotion: reduceMotion) }
 
     /// Nothing covers the open chat. The drawer only moves it aside: a part
@@ -181,6 +181,9 @@ struct QuietRootView: View {
         #endif
         .onChange(of: appState.activeSessionId) { _, id in
             trail.chatChanged(to: id)
+            QuietComingChat.shared.arrived()
+            // The name over the page, without waiting for the next reading.
+            model.read()
             // A chat opened from outside, such as a notification.
             if drawer.isOpen { setDrawer(open: false) }
         }
@@ -724,12 +727,18 @@ struct QuietRootView: View {
     /// Closes the menu, then opens the chat: the opening keeps the main
     /// thread busy, and the menu would stand still under the finger until
     /// it was through.
-    private func leaveMenu(then opening: @escaping @MainActor () -> Void) {
+    private func leaveMenu(to chat: QuietChatPick, then opening: @escaping @MainActor () -> Void) {
         comingChat?.cancel()
         trail.clear()
         let slides = drawer.isOut
         open(.chat)
         guard slides else { return opening() }
+        // The one left isn't uncovered as the menu goes, and the name over
+        // the page is the new one's from the start.
+        if model.sidebar.openChat != chat {
+            QuietComingChat.shared.begin()
+            model.show(chat)
+        }
         comingChat = Task {
             try? await Task.sleep(for: Self.slideHeadStart)
             if !Task.isCancelled { opening() }
@@ -737,14 +746,14 @@ struct QuietRootView: View {
     }
 
     private func openMainChat() {
-        leaveMenu {
+        leaveMenu(to: .main) {
             model.show(.main)
             appState.openQuietMainChat()
         }
     }
 
     private func openChat(_ id: String) {
-        leaveMenu {
+        leaveMenu(to: .side(id)) {
             model.show(.side(id))
             if let session = appState.quietListedSession(id) {
                 appState.openListedSession(session)
@@ -756,6 +765,13 @@ struct QuietRootView: View {
 
     private func compose(_ agent: String?) {
         comingChat?.cancel()
+        // The chat left goes at the tap, not when Hermes has the new one.
+        // A new chat already has nothing to take away, and stays in sight.
+        if appState.activeSessionId != nil, !appState.messages.isEmpty {
+            QuietComingChat.shared.begin(new: true)
+        } else {
+            QuietComingChat.shared.arrived()
+        }
         trail.clear()
         open(.chat)
         if let agent { appState.startNewChat(inProfile: agent) } else { appState.startNewChat() }
