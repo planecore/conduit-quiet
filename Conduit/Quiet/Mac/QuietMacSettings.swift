@@ -36,11 +36,9 @@ struct QuietMacSettings: View {
     @State private var page: Page? = .general
     @State private var detail: QuietConnectionDetail?
 
-    private var pages: [Page] {
-        Page.allCases.filter { $0 != .channels || !appState.quietSidebarContent.channels.isEmpty }
-    }
-
     var body: some View {
+        let channels = QuietSidebarContent.listedChannels(appState.chatListRows.sessions) { appState.sessionCategory(for: $0) }
+        let pages = Page.allCases.filter { $0 != .channels || !channels.isEmpty }
         NavigationSplitView {
             List(pages, selection: $page) { page in
                 Label { Text(page.title) } icon: { QuietMacIcon(symbol: page.symbol) }
@@ -49,7 +47,7 @@ struct QuietMacSettings: View {
             .toolbar(removing: .sidebarToggle)
             .navigationSplitViewColumnWidth(min: 200, ideal: 200, max: 200)
         } detail: {
-            detail(of: page ?? .general)
+            detail(of: page ?? .general, channels: channels)
                 .quietMacControls()
                 .environment(\.quietStandsBeside, true)
                 .navigationTitle("Settings")
@@ -80,7 +78,7 @@ struct QuietMacSettings: View {
     }
 
     @ViewBuilder
-    private func detail(of page: Page) -> some View {
+    private func detail(of page: Page, channels: [SessionSource]) -> some View {
         switch page {
         case .voice: QuietUpstreamSettings(link: .voice).id(page)
         case .everything: QuietUpstreamSettings().id(page)
@@ -88,7 +86,7 @@ struct QuietMacSettings: View {
             NavigationStack {
                 switch page {
                 case .agent: QuietAgentForm(showsSettings: true)
-                case .channels: QuietMacChannels()
+                case .channels: QuietMacChannels(channels: channels)
                 case .notifications: QuietNotificationsForm(notifications: .shared)
                 case .connections:
                     QuietConnectionsForm(phone: appState.phoneSync, health: appState.healthSync,
@@ -155,17 +153,18 @@ private struct QuietMacGeneral: View {
 
 /// The chats people started with the agent in other apps.
 private struct QuietMacChannels: View {
+    let channels: [SessionSource]
     @EnvironmentObject private var appState: AppState
 
     var body: some View {
         Form {
             Section {
-                ForEach(appState.quietSidebarContent.channels) { channel in
+                ForEach(channels, id: \.self) { source in
                     NavigationLink {
-                        QuietChannelPage(source: channel.source) { appState.openListedSession($0) }
+                        QuietChannelPage(source: source) { appState.openListedSession($0) }
                             .environment(\.quietUsesNavigationTitles, true)
                     } label: {
-                        Label { Text(verbatim: channel.source.label) } icon: { Image(systemName: channel.source.iconName) }
+                        Label { Text(verbatim: source.label) } icon: { Image(systemName: source.iconName) }
                     }
                 }
             } footer: {

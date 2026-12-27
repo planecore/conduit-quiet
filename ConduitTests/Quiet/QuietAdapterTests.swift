@@ -33,6 +33,14 @@ final class QuietAdapterTests: XCTestCase {
         XCTAssertEqual(rows.sideChats.map(\.id), ["a"])
     }
 
+    func testSettingsListsTheSameChannelsAsTheSidebar() {
+        let chats = [chat("w", .whatsapp), chat("t", .telegram), chat("old", .discord, archived: true),
+                     chat("a"), chat("t2", .telegram), chat("cron", .cron)]
+        let channels = QuietSidebarContent.listedChannels(chats, category: { $0.source })
+        XCTAssertEqual(channels, split(chats).channels.map(\.source))
+        XCTAssertEqual(channels, [.telegram, .whatsapp])
+    }
+
     func testScheduledRunsArchivedAndNestedChatsAreLeftOut() {
         let rows = split([chat("cron", .cron), chat("old", archived: true), chat("child"), chat("a")], children: ["child"])
         XCTAssertEqual(rows.sideChats.map(\.id), ["a"])

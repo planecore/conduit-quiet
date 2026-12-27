@@ -58,6 +58,15 @@ struct QuietSidebarContent: Equatable {
     /// Hermes' chat platforms, which Settings lists as channels.
     static let channelSources: [SessionSource] = [.discord, .telegram] + SessionSource.gatewayPlatforms
 
+    /// Settings only needs the source names, in the sidebar's order.
+    static func listedChannels(_ sessions: [SessionSummary], category: (SessionSummary) -> SessionSource) -> [SessionSource] {
+        var sources = Set<SessionSource>()
+        for session in sessions where !session.isArchived {
+            sources.insert(category(session))
+        }
+        return channelSources.filter(sources.contains)
+    }
+
     /// Rows nobody opened as a chat: scheduled runs, background jobs.
     private static let hiddenSources: Set<SessionSource> = [.cron, .voiceJob, .webhook]
 
