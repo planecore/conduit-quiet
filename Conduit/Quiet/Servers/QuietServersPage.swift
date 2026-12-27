@@ -67,7 +67,7 @@ struct QuietServersPage: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
-                Button("Add an MCP server", systemImage: "plus") { adds = true }.disabled(!model.isLoaded)
+                Button("Add an MCP server", systemImage: "plus") { adds = true }.disabled(!model.isLoaded).tint(nil)
             }
         }
         .navigationDestination(item: $opened) { QuietServerPage(name: $0, model: model) }
