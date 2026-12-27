@@ -24,7 +24,7 @@ struct QuietAgentPage: View {
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
         .sheet(item: $opened) { goal in
-            QuietGoalDetail(goalID: goal.id, kept: goal) { chat in
+            QuietGoalDetail(appState: appState, kept: goal) { chat in
                 opened = nil
                 dismiss()
                 QuietChatTrail.shared.willOpen(in: appState)

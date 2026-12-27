@@ -77,7 +77,7 @@ struct QuietGoalsPage: View {
         .refreshable { await load() }
         .task(id: appState.quietPageKey) { await load() }
         .sheet(item: $opened) { goal in
-            QuietGoalDetail(goalID: goal.id, kept: goal, openChat: {
+            QuietGoalDetail(appState: appState, kept: goal, openChat: {
                 opened = nil
                 open($0)
             })
@@ -196,7 +196,7 @@ struct QuietGoalsPage: View {
 
     @ViewBuilder
     private func actions(_ goal: QuietGoal) -> some View {
-        QuietGoalActions(goal: goal, toggle: { toggle(goal) }, run: { run(goal) }, openChat: {
+        QuietGoalActions(appState: appState, goal: goal, toggle: { toggle(goal) }, run: { run(goal) }, openChat: {
             if let chat = goal.chat { open(chat) }
         }, delete: {
             if case .job(let job) = goal.origin { pendingDeletion = job }
@@ -303,7 +303,7 @@ struct QuietCheckbox: View {
 
 /// The one menu a goal has, in its row and on its page.
 struct QuietGoalActions: View {
-    @EnvironmentObject private var appState: AppState
+    let appState: AppState
     let goal: QuietGoal
     let toggle: () -> Void
     let run: () -> Void
@@ -342,18 +342,18 @@ struct QuietGoalActions: View {
 
 /// A goal by itself: how it goes, and what each run came to.
 struct QuietGoalDetail: View {
-    let goalID: String
+    // On a Mac the goal sheet can open without the presenting view's environment.
+    @ObservedObject var appState: AppState
     let kept: QuietGoal
     let openChat: (String) -> Void
 
-    @EnvironmentObject private var appState: AppState
     @Environment(\.dismiss) private var dismiss
     @State private var asksDelete = false
     @State private var hasBar = false
     @State private var failed = false
 
     private var goal: QuietGoal {
-        (appState.quietGoals + appState.quietBackgroundJobs).first { $0.id == goalID } ?? kept
+        (appState.quietGoals + appState.quietBackgroundJobs).first { $0.id == kept.id } ?? kept
     }
 
     private var isBackground: Bool {
@@ -392,7 +392,7 @@ struct QuietGoalDetail: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu("More", systemImage: "ellipsis") {
                         QuietMenuItems {
-                            QuietGoalActions(goal: goal, toggle: toggle, run: run, openChat: {
+                            QuietGoalActions(appState: appState, goal: goal, toggle: toggle, run: run, openChat: {
                                 if let chat = goal.chat { openChat(chat) }
                             }, delete: { asksDelete = true })
                         }
