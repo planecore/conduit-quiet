@@ -97,6 +97,10 @@ struct ComposerBar: View {
     /// subtree — a `@State` store here would die with the draft it holds).
     private var draftStore: ComposerDraftStore { appState.composerDraftStore }
     @State private var editorIdentity = UUID()
+    /// QUIET: the field itself, which a send leaves in place. Made anew with
+    /// `editorIdentity` at every send, the field with the keyboard was taken
+    /// away under it, and the keyboard went in one frame with the chat after it.
+    @State private var quietFieldIdentity = UUID()
     /// Generation of intentional composer text replacements. Every program
     /// path that replaces the composer content routes through
     /// `replaceComposerText(_:)` and advances this, so the UIKit editor
@@ -994,7 +998,8 @@ struct ComposerBar: View {
             }
 
             if updates.inputs.isCheckingSend {
-                sendingNotice
+                // QUIET: only for a send that takes a while
+                if QuietPreference.isOn { QuietPatient { sendingNotice } } else { sendingNotice }
             }
 
             if let takeover = shownTakeover {
@@ -1316,7 +1321,7 @@ struct ComposerBar: View {
                     dictation.yieldToTyping()
                 }
             )
-            .id(editorIdentity)
+            .id(QuietPreference.isOn ? quietFieldIdentity : editorIdentity) // QUIET
             .transition(.identity) // QUIET: the field left behind takes the cursor back while it fades
             .padding(.leading, 5)
             // Room for the expand icon, so the text wraps before it.
@@ -2437,14 +2442,23 @@ struct ComposerBar: View {
         let submittedDraftBucket = draftStore.submissionBucket(for: submittedDraftKey, chatID: submittedRestoreKey.sessionID)
         let submissionContext = chat.composerSubmissionContext()
         let submittedDraftContent = ComposerDraft(text: text, attachments: attachments, replyReference: replyReference)
+        // QUIET: on a phone the keyboard stays until the message is in the
+        // chat. Going at the tap, the chat followed it down, and then went
+        // up after the message.
+        let quietHoldsKeyboard = QuietPreference.isOn && isFocused && !fromFullEditor && !ComposerLayout.keepsFocusAfterSend()
         rotateAttachmentGeneration()
-        collapseSubmittedDraft(clearingReply: submittedReply != nil, keepingFocus: wasTyping, fromFullEditor: fromFullEditor)
+        let quietHeldField = editorIdentity
+        collapseSubmittedDraft(
+            clearingReply: submittedReply != nil, keepingFocus: wasTyping, fromFullEditor: fromFullEditor,
+            quietHoldsKeyboard: quietHoldsKeyboard
+        )
         // Unlike submittedDraftContent, capture what the collapse left in the
         // field (including a reply kept for the next message), not what we sent.
         let submittedBaseline = ComposerDraft(text: text, attachments: attachments, replyReference: replyReference)
         let baselineAtCollapse = loadedDraftContent
         let collapseID = collapsedSubmission.begin()
         if quietEdit != nil { quietEditing.setSending(true) } // QUIET
+        QuietKeptReplies.shared.sendBegan() // QUIET: the suggested replies don't come back as the field empties
 
         switch submittedAction {
         case .send: Haptics.medium()
@@ -2454,7 +2468,11 @@ struct ComposerBar: View {
         }
 
         Task {
-            defer { collapsedSubmission.finish(collapseID) }
+            defer {
+                collapsedSubmission.finish(collapseID)
+                QuietKeptReplies.shared.sendEnded() // QUIET
+                if quietHoldsKeyboard { quietLetKeyboardGo(quietHeldField) } // QUIET
+            }
             let didSubmit = await SendTrace.$sending.withValue(tap) {
                 // QUIET: the old message goes back first
                 if let quietEdit {
@@ -2975,8 +2993,15 @@ struct ComposerBar: View {
     /// multiline field while the keyboard's safe area is already animating.
     /// `keepingFocus`: the user was typing (in the field or the full
     /// editor), which on a Mac or a hardware keyboard carries on.
-    private func collapseSubmittedDraft(clearingReply: Bool, keepingFocus: Bool, fromFullEditor: Bool) {
-        endInput(keepingFocus: keepingFocus, fromFullEditor: fromFullEditor)
+    private func collapseSubmittedDraft(
+        clearingReply: Bool, keepingFocus: Bool, fromFullEditor: Bool, quietHoldsKeyboard: Bool = false
+    ) {
+        // QUIET: held, it goes once the message is in the chat (quietLetKeyboardGo)
+        if quietHoldsKeyboard {
+            isShowingSlashSuggestions = false
+        } else {
+            endInput(keepingFocus: keepingFocus, fromFullEditor: fromFullEditor)
+        }
         let updates = {
             replaceComposerText("")
             attachments = []
@@ -3344,6 +3369,21 @@ struct ComposerBar: View {
     private func dismissComposer() {
         isFocused = false
         isShowingSlashSuggestions = false
+    }
+
+    /// QUIET: the keyboard a send held goes now that its message is in the
+    /// chat, with room under it: the message stays where it stopped while
+    /// the keyboard leaves. It stays for words typed meanwhile, and a send
+    /// that failed, whose words are back in the field.
+    private func quietLetKeyboardGo(_ field: UUID) {
+        Task { @MainActor in
+            // Past the message's move to the top (TranscriptScroller's
+            // latestAnimationDuration): going during it, the keyboard cut
+            // the move short and the message finished it in steps.
+            try? await Task.sleep(for: .milliseconds(450))
+            guard editorIdentity == field, isFocused, text.isEmpty, attachments.isEmpty else { return }
+            dismissComposer()
+        }
     }
 
     /// A send or Stop: on a Mac or with a hardware keyboard the field keeps
@@ -3771,6 +3811,7 @@ struct ComposerBar: View {
         isShowingSlashSuggestions = false
         rotateAttachmentGeneration()
         editorIdentity = UUID()
+        quietFieldIdentity = UUID() // QUIET: another chat's field is another field
         loadDraft(for: destinationKey)
         composerTextHeight = restingTextHeight
         isFocused = false

@@ -62,6 +62,7 @@ struct QuietSuggestedReplies: View {
     @ObservedObject var store: PredictiveStore
     let appState: AppState
 
+    @ObservedObject private var kept = QuietKeptReplies.shared
     @AppStorage(Predictive.repliesKey) private var isOn = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.chatRowState) private var rowState
@@ -95,7 +96,7 @@ struct QuietSuggestedReplies: View {
 
     var body: some View {
         let current = Self.shown(store, for: messageID, isOn: isOn)
-        let replies = current.isEmpty && mayHold ? held : current
+        let replies = kept.sending > 0 ? [] : current.isEmpty && mayHold ? held : current
         Group {
             if !replies.isEmpty {
                 QuietQuickReplies(
@@ -125,12 +126,19 @@ struct QuietSuggestedReplies: View {
 
 /// The replies last offered under each message, for as long as the app runs.
 @MainActor
-final class QuietKeptReplies {
+final class QuietKeptReplies: ObservableObject {
     static let shared = QuietKeptReplies()
     static let limit = 40
 
     private(set) var replies: [String: [String]] = [:]
     private var order: [String] = []
+    /// Messages on their way out. The field is empty at once and the chat
+    /// only hears of the message a moment later: in between, the replies
+    /// offered before it would show again.
+    @Published private(set) var sending = 0
+
+    func sendBegan() { sending += 1 }
+    func sendEnded() { sending = max(0, sending - 1) }
 
     func keep(_ texts: [String], for messageID: String) {
         order.removeAll { $0 == messageID }
