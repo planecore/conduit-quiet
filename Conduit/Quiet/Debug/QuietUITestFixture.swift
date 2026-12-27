@@ -18,7 +18,7 @@ enum QuietUITestFixture {
 
     private static let profile = "default"
     private static let mainChat = "quiet-ui-test-main"
-    private static let dashboardID = UUID(uuidString: "5C1E6E0B-7E3A-4B53-9C3C-9A1E70000001")!
+    static let dashboardID = UUID(uuidString: "5C1E6E0B-7E3A-4B53-9C3C-9A1E70000001")!
 
     static var isEnabled: Bool {
         ProcessInfo.processInfo.environment["CONDUIT_UITEST"] == "1"

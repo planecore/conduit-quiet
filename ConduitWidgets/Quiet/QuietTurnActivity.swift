@@ -29,13 +29,15 @@ struct QuietTurnActivity: Widget {
                     .accessibilityHidden(false)
                     .accessibilityLabel(Text(verbatim: turn.name))
             } compactTrailing: {
-                Image(systemName: turn.symbol)
-                    .foregroundStyle(QuietWidgetStyle.accent)
-                    .accessibilityLabel(Text(verbatim: turn.status))
+                QuietTurnGlance(turn: turn)
             } minimal: {
-                Image(systemName: turn.symbol)
-                    .foregroundStyle(QuietWidgetStyle.accent)
-                    .accessibilityLabel(Text(verbatim: turn.status))
+                if turn.isAtWork {
+                    turn.face(22)
+                        .accessibilityHidden(false)
+                        .accessibilityLabel(Text(verbatim: "\(turn.name), \(turn.status)"))
+                } else {
+                    QuietTurnGlance(turn: turn)
+                }
             }
             .widgetURL(context.attributes.card.link)
             .keylineTint(QuietWidgetStyle.accent)
@@ -83,8 +85,33 @@ private struct QuietTurn {
         }
     }
 
+    /// Under way, with nothing asked of the person.
+    var isAtWork: Bool { !isLost && !state.turnPhase.isFinished && !state.turnPhase.waitsOnUser }
+
     func face(_ size: CGFloat) -> some View {
         QuietWidgetFace(profile: card.profile, dashboardID: card.dashboardID, name: name, size: size)
+    }
+}
+
+/// The time so far while it works, then a sign of how it stands.
+private struct QuietTurnGlance: View {
+    let turn: QuietTurn
+
+    var body: some View {
+        Group {
+            if turn.isAtWork {
+                // As wide as the time will be: on its own it takes all there is.
+                Text(verbatim: "00:00")
+                    .hidden()
+                    .overlay { QuietTurnTime(turn: turn) }
+                    .font(.caption.weight(.medium).monospacedDigit())
+            } else {
+                Image(systemName: turn.symbol)
+            }
+        }
+        .foregroundStyle(QuietWidgetStyle.accent)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: turn.status))
     }
 }
 
@@ -161,7 +188,7 @@ private struct QuietTurnTime: View {
         }
         .multilineTextAlignment(.trailing)
         .lineLimit(1)
-        .minimumScaleFactor(0.75)
+        .minimumScaleFactor(0.6)
         .environment(\.locale, HermesTurnCopy.locale(turn.attributes.language))
     }
 }

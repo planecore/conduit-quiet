@@ -1,3 +1,4 @@
+import ImageIO
 import SwiftUI
 import UIKit
 import WidgetKit
@@ -29,10 +30,25 @@ struct QuietWidgetFace: View {
     let size: CGFloat
 
     @Environment(\.widgetRenderingMode) private var renderingMode
+    @Environment(\.displayScale) private var displayScale
 
     private var picture: UIImage? {
         (NotificationAvatars.picture(profile: profile, dashboardID: dashboardID)
-            ?? NotificationAvatars.picture(profile: profile, dashboardID: dashboardID, root: QuietWidgetData.faces)).flatMap(UIImage.init(data:))
+            ?? NotificationAvatars.picture(profile: profile, dashboardID: dashboardID, root: QuietWidgetData.faces)).flatMap { Self.fitted($0, to: size, scale: displayScale) }
+    }
+
+    /// No more pixels than are drawn: the Dynamic Island leaves out a picture
+    /// larger than its place, and the circle stays empty.
+    static func fitted(_ data: Data, to size: CGFloat, scale: CGFloat) -> UIImage? {
+        let scale = max(1, scale)
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: max(1, Int((size * scale).rounded(.down))),
+        ]
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        return UIImage(cgImage: image, scale: scale, orientation: .up)
     }
 
     var body: some View {
