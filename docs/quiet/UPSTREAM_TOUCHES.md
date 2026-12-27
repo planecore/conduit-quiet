@@ -22,25 +22,26 @@ List them again after a merge:
 | `Conduit/Views/ProviderSettingsViews.swift` | A provider's sign-in page still opens in Safari, with the code to type left in sight |
 | `Conduit/Theme.swift` | A flat backdrop, with nothing drifting; `conduitAttention` and the fallback accent are Quiet's |
 | `Conduit/Cards/RichChartView.swift`, `Conduit/Cards/RichInfoCardViews.swift` | A chart's palette and the heat scale name the system's orange (see below) |
-| `Conduit/Views/AuxiliaryViews.swift` | Settings > Appearance: the switch back to Quiet, shown only in the full UI; named and palette oranges; settings that do nothing in Quiet are hidden (`QuietHiddenSettings`); one page of Settings can stand by itself |
+| `Conduit/Views/AuxiliaryViews.swift` | Settings > Appearance: the switch back to Quiet, shown only in the full UI; the Context sheet has an X on a Mac (`QuietMacSheetClose`); named and palette oranges; settings that do nothing in Quiet are hidden (`QuietHiddenSettings`); one page of Settings can stand by itself |
 | `Conduit/Views/LiveVoiceCallSheet.swift` | Live calls draw `QuietCallScreen`; the transcript leaves out its own status row |
 | `Conduit/Views/VoiceConversationSheet.swift` | Classic voice draws `QuietCallScreen` too |
 | `Conduit/Views/HealthSettingsViews.swift` | "Allow all" above the kinds of data |
-| `Conduit/Views/V2/V2VoiceButton.swift` | A plain button in toolbars, so the Duo's strip stacks it |
+| `Conduit/Views/V2/V2VoiceButton.swift` | A plain button in toolbars, so the Duo's strip stacks it; never disabled in a Mac's toolbar, which would keep it dimmed (`QuietMacToolbar`) |
 
 ## Chat
 
 | File | Change |
 | --- | --- |
-| `Conduit/Views/ChatView.swift` | Quiet's rows for agent, user, steering, system, streaming, approval and empty states; flat cards; text size and font; the docks above the composer that the activity sheet covers are hidden; a question with choices is a bubble with dashed buttons (`QuietQuestionMessage`); thinking, tools, reviews, delegated work and a model change are one small line each (`QuietSteps.swift`); a work's result is said by the agent; what the agent says between steps folds with them |
+| `Conduit/Views/ChatView.swift` | Quiet's rows for agent, user, steering, system, streaming, approval and empty states; the chat left stays in sight a moment while another is on its way (`QuietLeftChatHold`); on a phone it isn't drawn while the menu slides off the one picked (`QuietComingChat`); flat cards; text size and font; the docks above the composer that the activity sheet covers are hidden; a question with choices is a bubble with dashed buttons (`QuietQuestionMessage`); thinking, tools, reviews, delegated work and a model change are one small line each (`QuietSteps.swift`); a work's result is said by the agent; what the agent says between steps folds with them |
 | `Conduit/Views/Components/PredictiveRow.swift` | Suggested replies leave the composer's strip; Quiet draws them in the last bubble |
 | `Conduit/Cards/RichBoardCardViews.swift` | A board's follow-ups are the same dashed buttons |
 | `Conduit/Views/ChatActivityRows.swift` | The "Worked for" line without a card; three dots while working; row spacing; the browser card under a turn's steps; open steps without a card; the number of tools; a message in between counts as work |
 | `Conduit/Views/TranscriptLayout.swift` | Row spacing read when used rather than once; a finished reply starts at the height it had while streaming |
 | `Conduit/Views/TranscriptView.swift`, `TranscriptModel.swift` | A row answers questions about its alignment without being laid out again; a streamed reply and the message it becomes change places in one pass; a Mac's chat takes a new width at once (`QuietMacWidth`) |
-| `Conduit/Services/TranscriptScroller.swift` | Keeps the reader's place when the rows they are on fold, or come back under another id; the last message stays over the keyboard as it opens |
+| `Conduit/Services/TranscriptScroller.swift` | Keeps the reader's place when the rows they are on fold, or come back under another id; the last message stays over the keyboard as it opens; on a Mac a sent message stops a row's gap under the toolbar, with nothing of the one before it left in sight |
+| `Conduit/Views/TranscriptView.swift` | The room under a sent message is laid out in the pass that adds the message, so it isn't drawn once at the end first |
 | `Conduit/Views/SheetAboveAll.swift`, `Conduit/Views/Components/PictureCopy.swift` | Menus in the text's color (`QuietMenuItems`), as the note's menu in `ChatView.swift` |
-| `Conduit/Views/Components/ComposerBar.swift` | One glass row: attach, field, and mic, Send or Stop; the mic records while held and dictates on a tap; a message being edited shows above the field (`QuietEditingBar`); the field stays under the recording bar, so the keyboard does too; a field left for another chat's goes at once |
+| `Conduit/Views/Components/ComposerBar.swift` | One glass row: attach, field, and mic, Send or Stop; the mic records while held and dictates on a tap; a message being edited shows above the field (`QuietEditingBar`); the field stays under the recording bar, so the keyboard does too; a field left for another chat's goes at once; a send leaves the field itself in place, so the keyboard slides away, and tells `QuietKeptReplies` it is on its way; "Sending…" shows only for a send that takes a while (`QuietPatient`); on a phone the keyboard goes once the sent message is in the chat, not at the tap |
 | `Conduit/Views/Components/ComposerVoiceMessageButton.swift`, `VoiceMessageBar.swift` | Only holding it records, from the touch on; plain, with white on the accent |
 | `Conduit/Voice/VoiceMessageRecorder.swift` | Recording starts before the words' recognizer is ready, which then hears it all |
 | `Conduit/Views/Components/ComposerPasteTextView.swift`, `ReturnKeyTextView.swift` | The caret's color, and its place in a Mac's empty field; one line of text sits in the middle of the field, whatever its size; no typing while a recording runs or goes out, with the keyboard kept |
@@ -69,7 +70,7 @@ List them again after a merge:
 | `Conduit/Services/HermesClient.swift`, `SilenceMarkers.swift` | No warning about an empty reply when the bot answered with a reaction (`QuietReactionReply`) |
 | `Conduit/CarPlay/AppStateRuntimeRegistry.swift` | Sample chats for simulator checks, DEBUG builds only |
 | `Conduit/Services/PushNotificationService.swift` | A tapped or shown notification knows it is Pulse's by its sealed words (`isPulse`) |
-| `Conduit/Services/AppState+OpenChat.swift` | Pulse's notifications open the Feed and a job's its answer in the activity, at the tap and again once Hermes is there (`QuietTapPlace`) |
+| `Conduit/Services/AppState+OpenChat.swift` | A bot's main chat opens from where Hermes last said it is, and Hermes is asked behind it (`QuietMainChatLookup`); Pulse's notifications open the Feed and a job's its answer in the activity, at the tap and again once Hermes is there (`QuietTapPlace`) |
 | `Conduit/Services/AppState+AppIconBadge.swift` | The number counts only what Quiet shows as unread, and leaves out notifications seen in the Feed or the activity (`QuietNews`) |
 
 ## Shortcuts

@@ -402,3 +402,56 @@ These replace what the sections above say where they differ.
   on screen (`QuietSheetToolbar`): iOS showed them in the bar of the page behind for a moment. A new chat opens with the keyboard up; on a Mac every chat opens
   with the cursor in its field.
 - Setup has no Join as guest: shared bots are hidden here.
+
+## 16. After a day on a Mac with a real Hermes
+
+Found by sending messages and switching chats on the Mac app against a real Hermes, with its window recorded thirty times
+a second.
+
+- **A reply ends where it stood.** The line over a reply was 34 pt high while it worked and 28 once it had, so the reply
+  moved up 6 pt as it ended. Both are one height now. The reply's bubble is as wide as its words while it is written too:
+  a short one filled the row and then shrank.
+- **On a Mac a sent message stops at the top, alone.** Upstream leaves a line of the message before it in sight above; under
+  a Mac's toolbar it stops a row's gap from the top. A chat's first message stays where it is. The room under it is laid out in the pass that adds the
+  message, so a short move isn't drawn in two steps. On a phone the messages before it pass behind the bot's face, in sight,
+  as they do in Muse, and the sent one keeps upstream's gap, which clears the two lines under the bot's name.
+- **The main chat opens at once.** Opening it asked Hermes where it is and hid the chat until the answer, about 0.4 s of
+  empty page each time. The last answer is kept (`QuietMainChatLookup`) and used at once; Hermes is still asked, and the chat
+  is opened again only if the answer changed. Where there is no answer yet, the chat left stays in sight for up to 0.7 s
+  (`QuietLeftChatHold`) and is hidden under upstream's status only past that.
+- **A side chat's name doesn't blink.** Between the click and the chat's own row, the title fell back to the bot's name.
+- **The Mac's toolbar keeps its buttons.** The call button was taken out and put back whenever it could or couldn't be used,
+  which blinked at every message; it now stays, never disabled, and draws itself dimmed (`QuietMacToolbar`). A page opened
+  from the bot's panel is a sheet: pushed, it took the chat's place, and on the way back the toolbar lost the bot's button
+  with no other way to close the panel.
+- **The Bot menu is back.** The menu bar leaves out a whole menu when one of its items is named like an item elsewhere, and
+  the bots' names were in New Chat With and in Bot. An unseen character tells them apart.
+- **Mac Settings.** Voice is a page of its own, without a Back to all of upstream's settings. Connections keeps its own open
+  page, which goes with it. The Context sheet has an X.
+- **Not changed:** opening a chat still takes 0.25 to 0.35 s of the main thread, spread over SwiftUI building the rows
+  (about 22,000 updates, no single cause). The row in the sidebar and the title change first, so the click answers at once.
+  SwiftUI's "misplaced navigationDestination" warnings are logged as a Settings page with a pushed page is left; every link
+  was clicked and works. `onChange(of: ReceiverData)` is the system's own scroll edge effect.
+
+## 17. The same day on the Duo, both screens
+
+Found on the real Duo through Device Hub and iPhone Mirroring, and in the simulators with the on-screen keyboard.
+
+- **A send leaves the field in place.** Upstream makes the field anew at every send, to stop late callbacks reaching the
+  wrong draft. The field with the keyboard was taken away under it: the keyboard went in one frame, or went and came back
+  within a quarter of a second where it stays (a hardware keyboard, Device Hub). Quiet keys the field by its chat instead
+  (`quietFieldIdentity`); the token upstream guards with still turns at every send.
+- **On a phone the keyboard goes once the message is in the chat.** Going at the tap, the chat followed the keyboard down
+  and then went up after the message, about 0.3 s later. Now the message is drawn and stops under the bot's name first,
+  and stays there while the keyboard leaves. Over a keyboard the screen is short enough to make one line a "tall" message, which
+  stops by its foot: the stop is worked out for the screen without the keyboard, so it doesn't change as it goes.
+- **"Sending…" only for a slow send** (`QuietPatient`): shown for a quarter of a second at every send, it made the field a
+  line taller and shorter each time. The suggested replies don't come back between the field emptying and the message.
+- **A chat picked in the menu:** the menu slid off the chat left, which stood for a moment before the one picked took its
+  place. The one left isn't drawn meanwhile (`QuietComingChat`), the name over the page is the new one's from the tap, and
+  the chat opens 200 ms after the tap instead of 280. New Chat takes the old messages away at the tap and shows the empty
+  page at once, where it waited a third of a second for Hermes to make the chat.
+- **Measured on the Duo** (Time Profiler over typing, a send, a long reply, the menu, Feed, Ideas and two chat switches):
+  no stall of 250 ms or more; the main thread used 6.3 s of 77 s. A long reply's text was measured twice at every word
+  to hug its width; one over 600 bytes fills the row and is measured once.
+
