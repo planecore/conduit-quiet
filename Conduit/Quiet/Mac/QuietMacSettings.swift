@@ -35,9 +35,6 @@ struct QuietMacSettings: View {
     @EnvironmentObject private var appState: AppState
     @State private var page: Page? = .general
     @State private var detail: QuietConnectionDetail?
-    // The split view compares paths when swapping detail stacks. Match the
-    // path type used by Voice and All settings even on pages with no links.
-    @State private var path: [SettingsDestination] = []
 
     private var pages: [Page] {
         Page.allCases.filter { $0 != .channels || !appState.quietSidebarContent.channels.isEmpty }
@@ -57,6 +54,9 @@ struct QuietMacSettings: View {
                 .environment(\.quietStandsBeside, true)
                 .navigationTitle("Settings")
         }
+        // SwiftUI keeps the detail column's pushed destination even when its
+        // stack changes. Start a fresh column for each sidebar selection.
+        .id(page)
         .onChange(of: page) { _, _ in detail = nil }
         .tint(QuietTheme.accent)
         #if DEBUG
@@ -85,7 +85,7 @@ struct QuietMacSettings: View {
         case .voice: QuietUpstreamSettings(link: .voice).id(page)
         case .everything: QuietUpstreamSettings().id(page)
         default:
-            NavigationStack(path: $path) {
+            NavigationStack {
                 switch page {
                 case .agent: QuietAgentForm(showsSettings: true)
                 case .channels: QuietMacChannels()
