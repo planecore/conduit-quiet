@@ -8,6 +8,16 @@ struct QuietFeedPage: View {
     let showChat: () -> Void
 
     @EnvironmentObject private var appState: AppState
+    @ObservedObject private var requests = QuietPlaceRequests.shared
+    /// A tab stays built behind the others.
+    @State private var isShown = false
+
+    /// Pulse is known only once Hermes' plugin has answered, after the rest.
+    private struct Visit: Equatable {
+        let page: String
+        let hasPulse: Bool
+        let count: Int
+    }
 
     init(model: QuietFeedModel, editPrompt: @escaping () -> Void, showChat: @escaping () -> Void) {
         self.model = model
@@ -49,7 +59,14 @@ struct QuietFeedPage: View {
             }
         }
         .refreshable { await model.load(appState) }
-        .task(id: appState.quietPageKey) { await model.load(appState) }
+        .task(id: Visit(page: appState.quietPageKey, hasPulse: appState.showsPulseScreen, count: requests.feedVisits)) {
+            await model.load(appState)
+        }
+        .onAppear { isShown = true }
+        .onDisappear { isShown = false }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+            if isShown { Task { await model.load(appState) } }
+        }
         .alert("Couldn't start right now", isPresented: $digest.runFailed) {} message: {
             Text("What you asked for is kept, and will be written by itself in the morning.")
         }

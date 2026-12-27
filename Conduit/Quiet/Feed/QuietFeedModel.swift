@@ -185,7 +185,10 @@ final class QuietFeedModel: ObservableObject {
 
     private func loadCards(_ appState: AppState, scope: String) async {
         #if DEBUG
-        if let samples = QuietUITestFixture.pulseCards { return cards = samples }
+        if let samples = QuietUITestFixture.pulseCards {
+            cards = samples
+            return appState.quietSawFeed()
+        }
         #endif
         guard appState.showsPulseScreen, appState.isConnected else { return }
         guard let page = try? await appState.pulseClient.feed(
@@ -194,7 +197,8 @@ final class QuietFeedModel: ObservableObject {
         appState.applyPulseFeed(page)
         cards = page.cards
         // Seen here is seen there.
-        try? await appState.pulseClient.markSeen(nil)
+        guard (try? await appState.pulseClient.markSeen(nil)) != nil else { return }
+        appState.quietSawFeed()
     }
 
     private func loadReports(_ appState: AppState, scope: String) async {

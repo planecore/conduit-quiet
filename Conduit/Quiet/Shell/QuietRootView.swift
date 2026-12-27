@@ -154,6 +154,13 @@ struct QuietRootView: View {
             browserIsOpen = false
             follow(link)
         }
+        .onChange(of: requests.answer, initial: true) { _, answer in
+            // The bot's page takes it from there.
+            guard answer != nil else { return }
+            browserIsOpen = false
+            if drawer.isOut { setDrawer(open: false) }
+            sheet = .agent
+        }
         .onChange(of: requests.space) { _, space in
             guard let space else { return }
             requests.space = nil

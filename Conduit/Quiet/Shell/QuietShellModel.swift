@@ -24,10 +24,11 @@ final class QuietShellModel: ObservableObject {
         self.appState = appState
         // `objectWillChange` fires before a change lands; the throttle's
         // trailing edge reads the state after it.
-        watch = Publishers.Merge3(
+        watch = Publishers.Merge4(
             appState.objectWillChange.map { _ in () },
             appState.needsYou.objectWillChange.map { _ in () },
-            appState.botWork.objectWillChange.map { _ in () }
+            appState.botWork.objectWillChange.map { _ in () },
+            QuietNews.shared.objectWillChange.map { _ in () }
         )
         .throttle(for: .milliseconds(300), scheduler: DispatchQueue.main, latest: true)
         .sink { [weak self] in self?.read() }

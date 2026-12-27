@@ -123,6 +123,12 @@ struct QuietMacRootView: View {
             sheet = nil
             follow(link)
         }
+        .onChange(of: requests.answer, initial: true) { _, answer in
+            // The bot's page takes it from there.
+            guard answer != nil else { return }
+            sheet = nil
+            showsAgent = true
+        }
         .onChange(of: requests.space) { _, space in
             guard let space else { return }
             requests.space = nil

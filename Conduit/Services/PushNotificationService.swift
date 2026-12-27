@@ -73,6 +73,8 @@ struct ConduitNotificationTarget: Equatable, Identifiable {
     /// goes in `durableSessionID` with it. Nil for a push and for a link
     /// from outside the list.
     var listedRow: SessionSummary?
+    /// QUIET: Pulse's own push, by its sealed words (`QuietTapPlace`).
+    var isPulse = false
     var id: String { "\(dashboardID?.uuidString ?? "none"):\(relayGatewayID ?? "nogw"):\(profile ?? "default"):\(sessionId):\(type ?? "")" }
 
     /// The clarify request id a question's decision card answers, when it
@@ -2918,6 +2920,7 @@ final class PushNotificationService: ObservableObject {
             return
         }
         guard var target = Self.target(for: evaluation, userInfo: userInfo) else { return }
+        let isPulse = Self.quietIsPulse(userInfo, records: records) // QUIET: goes to the Feed
         if case .verified(let verified) = evaluation {
             // A sealed message routes once: a replay of it can't open
             // anything after the original was tapped.
@@ -2944,6 +2947,7 @@ final class PushNotificationService: ObservableObject {
         if let reply, ChatReplyNotifications.offersReply(type: target.type, sessionID: target.sessionId, roomID: target.roomID) {
             target.reply = reply
         }
+        target.isPulse = isPulse // QUIET
         retainRelayGatewayID(for: target)
         if case .verified = evaluation { persistEncryptedGatewayID(for: target) }
         route(target)
@@ -3697,7 +3701,11 @@ final class PushNotificationService: ObservableObject {
     /// chat is read (#1579): the extension's note on a sealed push, which
     /// outlives the envelope's day, else what the push itself routes to.
     static func readChatTarget(from userInfo: [AnyHashable: Any], records: [E2EKeyRecord]) -> ConduitNotificationTarget? {
-        if let note = ReadChatHint.read(userInfo) { return target(from: note) }
+        // QUIET: Pulse's is told apart, for the Feed to clear.
+        if let note = ReadChatHint.read(userInfo), var target = target(from: note) {
+            target.isPulse = quietIsPulse(userInfo, records: records)
+            return target
+        }
         return parseNotificationTarget(
             from: userInfo,
             records: records,

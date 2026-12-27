@@ -106,6 +106,7 @@ extension AppState {
         let records = PushNotificationService.e2eKeyStore.records()
         var counted: [AppIconBadge.Chat] = []
         var cleared: [[String]] = []
+        var unseen: [UNNotification] = [] // QUIET
         for notification in delivered {
             let userInfo = notification.request.content.userInfo
             guard let chat = AppIconBadge.chat(userInfo: userInfo, mode: mode) else { continue }
@@ -116,8 +117,9 @@ extension AppState {
                 deliveredAt: notification.date
             ) {
                 cleared.append(chat.ids)
-            }
+            } else { unseen.append(notification) } // QUIET
         }
+        quietNote(unseen, records: records) // QUIET: where each one leads
         await persistAppIconBadgeLedger(AppIconBadge.Ledger(known: known, cleared: cleared))
         await setAppIconBadge(
             AppIconBadge.count(known: known, delivered: counted, cleared: cleared, mode: mode),
@@ -166,6 +168,7 @@ extension AppState {
     /// `defaults` is the list's store (V2ShownUpdates' `.standard`), so the
     /// list and the number read the same Filter ▸ choices.
     func appIconBadgeKnownChats(mode: AppIconBadge.Mode, defaults: UserDefaults = .standard) -> [AppIconBadge.Chat] {
+        if QuietPreference.isOn { return quietBadgeChats(mode: mode) } // QUIET: only what Quiet shows
         var chats = appIconBadgeWaits.map { item in
             AppIconBadge.Chat(ids: item.sessionIDs + (item.roomID.map { ["room:\($0)"] } ?? []), waits: true)
         }
@@ -216,6 +219,8 @@ extension AppState {
         // A dashboard this phone keeps no list of, and a push it can't place, stay counted.
         switch ownership {
         case .route:
+            // QUIET: seen in the Feed or the activity, or unread nowhere.
+            if QuietPreference.isOn, let done = quietIsThrough(chat, target: target, deliveredAt: deliveredAt) { return done }
             // A held dot isn't a read: its reply's notification stays.
             if AppIconBadge.isRead(chat, rows: appIconBadgeRows.map {
                 (Self.ids($0), hasUnseenActivity($0))

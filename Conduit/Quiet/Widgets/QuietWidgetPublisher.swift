@@ -134,6 +134,22 @@ final class QuietPlaceRequests: ObservableObject {
     static let shared = QuietPlaceRequests()
     @Published var link: QuietWidgetLink?
     @Published var space: QuietSpace?
+    /// A job's answer to show; the bot's page takes it once it is up.
+    @Published var answer: QuietJobAnswer?
+    /// Each one has the Feed read again, open or not.
+    @Published var feedVisits = 0
+    /// A notification already followed, before Hermes was there.
+    var shownEarly: ConduitNotificationTarget?
+
+    func show(_ place: QuietTapPlace) {
+        switch place {
+        case .feed:
+            feedVisits += 1
+            link = .feed
+        case .ideas: link = .ideas
+        case .answer(let answer): self.answer = answer
+        }
+    }
 
     /// Whether the address was one of Quiet's own.
     func take(_ url: URL) -> Bool {

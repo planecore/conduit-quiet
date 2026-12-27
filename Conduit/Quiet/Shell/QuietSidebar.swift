@@ -38,7 +38,7 @@ struct QuietSidebar: View {
                         tab == .chat ? actions.openMainChat() : actions.open(QuietDestination(tab))
                     } label: {
                         rowLabel(Text(tab.title), symbol: tab.symbol,
-                                 isUnread: tab == .chat && content.mainChatIsUnread)
+                                 isUnread: content.isUnread(tab))
                     }
                 }
                 divider

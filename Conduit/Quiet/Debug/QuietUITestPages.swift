@@ -1,5 +1,6 @@
 #if DEBUG
 import UIKit
+import UserNotifications
 
 /// Samples for the pages beside the chat, under the same switch as
 /// QuietUITestFixture's chats.
@@ -119,6 +120,30 @@ extension QuietUITestFixture {
                      url: URL(string: "https://artifacts.example.com/\(name)/")!, updated: Date(timeIntervalSinceNow: -hours * 3_600))
     }
 
+    /// A job's answer and Pulse's news came and weren't opened.
+    static let newAnswerArgument = "-QUIET_UI_TEST_NEWS"
+    static var hasNews: Bool { isEnabled && has(newAnswerArgument) }
+
+    /// Takes notifications sent to a simulator, Pulse's from the chat `quiet-pulse`.
+    static let pushesArgument = "-QUIET_UI_TEST_PUSHES"
+
+    static func answer(_ run: String) -> String? {
+        guard isEnabled else { return nil }
+        return """
+        **Thursday at 14:00** just came free, because someone's vase exploded. Nobody was hurt, except the vase.
+
+        | Slot | Kiln | Price |
+        | --- | --- | --- |
+        | Thu 14:00 | The big one | £38 |
+        | Sat 09:00 | The small one | £22 |
+
+        1. Thursday fits all sixteen of Nora's bowls.
+        2. Saturday fits nine, and leaves you with the cat.
+
+        I haven't booked anything. Say the word and I'll take Thursday.
+        """
+    }
+
     static func addPages(to appState: AppState) {
         UserDefaults.standard.register(defaults: [Predictive.repliesKey: true])
         appState.predictiveSender = { _ in
@@ -138,6 +163,26 @@ extension QuietUITestFixture {
             job("j6", "shop-stock", next: 0.1, last: -0.1, every: "*/10 * * * *"),
             job("j7", "Place rule: Leaving the studio: is the kiln off", next: 9_000, last: nil, every: "0 4 29 2 *"),
         ]
+        appState.cronSessions = [("j1", 15.0), ("j2", 4.0), ("j3", 98.0)].map { job, hours in
+            SessionSummary(
+                id: "cron_\(job)_20270101_080000", alternateIds: [], title: "", model: "Hermes", updatedLabel: "",
+                lastActivityAt: Date().timeIntervalSince1970 - hours * 3_600, profile: "default", source: .cron,
+                isActive: false, isArchived: false
+            )
+        }
+        if has(pushesArgument) {
+            appState.pulseHomeChatID = "quiet-pulse"
+            Task { _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .badge, .sound]) }
+        }
+        if has(newAnswerArgument) {
+            var unseen = QuietNews.Unseen()
+            unseen.feed = true
+            unseen.answers = [QuietJobAnswer(
+                id: "cron_j2_20270101_080000", profile: "default", title: "Check if a kiln slot frees up",
+                date: Date(timeIntervalSinceNow: -4 * 3_600), opening: "Thursday at 14:00 just came free, because someone's vase exploded."
+            )]
+            QuietNews.shared.note(unseen)
+        }
         let rows: [[String: Any]] = [
             ["ref": "w1", "kind": "workstream", "status": "running", "title": "Get Nora's wedding bowls out on time",
              "session_id": "quiet-side-1", "updated_at": Date().timeIntervalSince1970 - 300, "manage": ["resolve"],

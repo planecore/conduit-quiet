@@ -16,6 +16,7 @@ struct QuietShellDuties: ViewModifier {
         content
             .background { HermesInboxReader() }
             .modifier(QuietPreferenceSync())
+            .task(id: "\(appState.quietPageKey)|\(appState.showsPulseScreen)") { await appState.quietReadPulse() }
             #if DEBUG
             .task { await QuietTouchedText.run() }
             .task { await QuietFocusMeter.run(appState) }
@@ -23,6 +24,7 @@ struct QuietShellDuties: ViewModifier {
             .onAppear(perform: watchTurns)
             .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
                 Task { await appState.quietSettleTurns() }
+                Task { await appState.quietReadPulse() }
             }
             // `showSidebar` is upstream's word for "the chat is covered":
             // live rows stop redrawing and nothing in it counts as read.

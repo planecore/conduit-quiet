@@ -63,7 +63,7 @@ struct QuietMacSidebar: View {
                     HStack {
                         Text(tab.title)
                         Spacer(minLength: 0)
-                        if tab == .chat, content.mainChatIsUnread { unreadDot }
+                        if content.isUnread(tab) { unreadDot }
                     }
                 } icon: {
                     QuietMacIcon(symbol: tab.symbol)

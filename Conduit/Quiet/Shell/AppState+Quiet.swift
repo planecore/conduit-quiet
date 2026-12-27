@@ -33,9 +33,11 @@ extension AppState {
     var quietAgents: [QuietSidebarContent.Agent] {
         let bots = shownBotRoster.filter { !$0.isHiddenByMeta || Self.profilesMatch($0.name, activeProfile) }
         guard bots.count > 1 else { return [] }
+        // Another one's questions and news show nowhere else in Quiet.
+        let calling = needsYou.items.filter { $0.roomID == nil }.map(\.profile) + QuietNews.shared.unseen.agents
         return bots.map { bot in
             .init(id: bot.name, title: bot.displayLabel, isCurrent: Self.profilesMatch(bot.name, activeProfile),
-                  isUnread: isBotChatUnread(bot))
+                  isUnread: isBotChatUnread(bot) || calling.contains { Self.profilesMatch($0, bot.name) })
         }
     }
 
@@ -93,6 +95,7 @@ extension AppState {
             takesNewAgents: quietTakesNewAgents,
             mainChatIsOpen: quietMainChatIsOpen,
             mainChatIsUnread: quietMainBot.map { self.isBotChatUnread($0) } ?? false,
+            feedIsUnread: pulseUnseen > 0 || QuietNews.shared.unseen.feed,
             channels: rows.channels,
             sideChats: rows.sideChats,
             isLoading: listed.isEmpty && isRefreshingSessionCatalog

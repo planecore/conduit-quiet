@@ -10,16 +10,21 @@ struct QuietActivitySections: View {
     /// Closes the page the sections are on, before another chat opens.
     let close: () -> Void
     @Binding var opened: QuietGoal?
+    let read: (QuietJobAnswer) -> Void
 
     @EnvironmentObject private var appState: AppState
+    @ObservedObject private var news = QuietNews.shared
     @State private var showsBackground = false
 
     var body: some View {
         let activity = appState.quietActivity
         switch part {
-        case .needsYou: needsYou(activity)
+        case .needsYou:
+            needsYou(activity)
+            answers("New answers", activity.newAnswers, isNew: true)
         case .rest:
             now(activity)
+            answers("Answers", activity.answers, isNew: false)
             if !activity.next.isEmpty {
                 section("Next") { ForEach(activity.next) { row($0) } }
             }
@@ -52,6 +57,26 @@ struct QuietActivitySections: View {
                 }
             }
         }
+    }
+
+    /// What scheduled jobs wrote, each to read where it is.
+    @ViewBuilder
+    private func answers(_ title: LocalizedStringKey, _ answers: [QuietJobAnswer], isNew: Bool) -> some View {
+        if !answers.isEmpty {
+            section(title) {
+                ForEach(answers) { answer in
+                    Button { read(answer) } label: {
+                        rowLabel(title: answer.title ?? String(localized: "Scheduled job"), detail: detail(answer),
+                                 opens: true, isNew: isNew)
+                    }
+                }
+            }
+        }
+    }
+
+    private func detail(_ answer: QuietJobAnswer) -> String? {
+        if let opening = answer.opening?.trimmingCharacters(in: .whitespacesAndNewlines), !opening.isEmpty { return opening }
+        return answer.date.map { CronScheduleText.runTimeText($0) }
     }
 
     @ViewBuilder
@@ -112,8 +137,11 @@ struct QuietActivitySections: View {
         }
     }
 
-    private func rowLabel(title: String, detail: String?, opens: Bool) -> some View {
+    private func rowLabel(title: String, detail: String?, opens: Bool, isNew: Bool = false) -> some View {
         HStack(spacing: 12) {
+            if isNew {
+                Circle().fill(QuietTheme.accent).frame(width: 8, height: 8).accessibilityLabel(Text("Unread"))
+            }
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: title).font(QuietMac.isMac ? .headline : .body)
                 if let detail, !detail.isEmpty {

@@ -3,7 +3,7 @@ import SwiftUI
 /// The agent's own page, behind its face: what it needs and does, the model
 /// it runs on, and the ways into everything else about it.
 struct QuietAgentPage: View {
-    private enum Page: Hashable { case looks, models, setting(QuietAgentSetting) }
+    private enum Page: Hashable { case looks, models, setting(QuietAgentSetting), answer(QuietJobAnswer) }
 
     @EnvironmentObject private var appState: AppState
     @Environment(\.dismiss) private var dismissPage
@@ -12,6 +12,7 @@ struct QuietAgentPage: View {
     /// One at a time, and no path: beside a Mac's chat, a path of its own
     /// gets mixed up with the window's and stops the app.
     @State private var page: Page?
+    @ObservedObject private var requests = QuietPlaceRequests.shared
     @State private var models = QuietModelSwitch()
     @State private var opened: QuietGoal?
     @State private var presented: QuietAgentSetting?
@@ -32,6 +33,13 @@ struct QuietAgentPage: View {
         }
         .sheet(item: $presented) { QuietAgentSettingPage(setting: $0) }
         .modifier(QuietModelConfirmation(models: models))
+        .onChange(of: requests.answer, initial: true) { _, answer in
+            guard let answer else { return }
+            requests.answer = nil
+            opened = nil
+            presented = nil
+            page = .answer(answer)
+        }
         .task { await models.follow(appState) }
         .task { await appState.loadCronJobs() }
         .task { await appState.refreshNeedsYou() }
@@ -73,15 +81,23 @@ struct QuietAgentPage: View {
         case .looks: QuietAgentForm()
         case .models: QuietModelList(models: models)
         case .setting(let setting): QuietAgentSettingPage(setting: setting)
+        case .answer(let answer):
+            QuietAnswerPage(answer: answer) {
+                self.page = nil
+                dismiss()
+                QuietChatTrail.shared.willOpen(in: appState)
+                appState.openWorkstream(session: answer.id, profile: answer.profile ?? appState.activeProfile)
+            }
+            .id(answer.id)
         }
     }
 
     private var root: some View {
         List {
             face
-            QuietActivitySections(part: .needsYou, close: { dismiss() }, opened: $opened)
+            QuietActivitySections(part: .needsYou, close: { dismiss() }, opened: $opened) { page = .answer($0) }
             QuietModelSections(models: models) { page = .models }
-            QuietActivitySections(part: .rest, close: { dismiss() }, opened: $opened)
+            QuietActivitySections(part: .rest, close: { dismiss() }, opened: $opened) { page = .answer($0) }
             QuietAgentSettings(open: open)
         }
         .listStyle(.insetGrouped)

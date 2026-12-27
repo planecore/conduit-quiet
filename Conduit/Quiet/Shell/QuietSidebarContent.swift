@@ -37,13 +37,22 @@ struct QuietSidebarContent: Equatable {
     var takesNewAgents = false
     var mainChatIsOpen = false
     var mainChatIsUnread = false
+    var feedIsUnread = false
     var channels: [Channel] = []
     var sideChats: [SideChat] = []
     /// The chat list hasn't arrived yet, so an empty list says nothing.
     var isLoading = false
 
     var hasUnread: Bool {
-        mainChatIsUnread || sideChats.contains(where: \.isUnread) || agents.contains { $0.isUnread && !$0.isCurrent }
+        mainChatIsUnread || feedIsUnread || sideChats.contains(where: \.isUnread) || agents.contains { $0.isUnread && !$0.isCurrent }
+    }
+
+    func isUnread(_ tab: QuietTab) -> Bool {
+        switch tab {
+        case .chat: mainChatIsUnread
+        case .feed: feedIsUnread
+        default: false
+        }
     }
 
     /// Hermes' chat platforms, which Settings lists as channels.

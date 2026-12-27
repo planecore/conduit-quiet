@@ -68,6 +68,9 @@ List them again after a merge:
 | `Conduit/Services/AppState+FarChatSettings.swift` | Work folds to one row; a message sent mid-reply steers |
 | `Conduit/Services/HermesClient.swift`, `SilenceMarkers.swift` | No warning about an empty reply when the bot answered with a reaction (`QuietReactionReply`) |
 | `Conduit/CarPlay/AppStateRuntimeRegistry.swift` | Sample chats for simulator checks, DEBUG builds only |
+| `Conduit/Services/PushNotificationService.swift` | A tapped or shown notification knows it is Pulse's by its sealed words (`isPulse`) |
+| `Conduit/Services/AppState+OpenChat.swift` | Pulse's notifications open the Feed and a job's its answer in the activity, at the tap and again once Hermes is there (`QuietTapPlace`) |
+| `Conduit/Services/AppState+AppIconBadge.swift` | The number counts only what Quiet shows as unread, and leaves out notifications seen in the Feed or the activity (`QuietNews`) |
 
 ## Shortcuts
 

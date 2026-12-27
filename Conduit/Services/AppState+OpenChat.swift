@@ -2245,6 +2245,11 @@ extension AppState {
                 return .opened
             }
         }
+        // QUIET: Pulse's news is in the Feed, a job's answer in the activity.
+        if quietOpens(target) {
+            traceStage = "quiet place"
+            return .opened
+        }
         if await opensPulseScreen(for: target) {
             traceStage = "pulse"
             return .opened
@@ -3023,6 +3028,7 @@ extension AppState {
             targetGatewayID: target.relayGatewayID,
             activeDashboardGatewayIDs: activeDashboardRelayGatewayIDs
         ) else { return }
+        if quietShowsEarly(target) { return } // QUIET: not to a chat
         if let notified = target.profile, notificationProfileID(notified) != activeProfile { return }
         guard !notificationTargetIsBotChat(target),
               listOnHandShowsOrdinaryChat(for: target, savedList: true) else { return }

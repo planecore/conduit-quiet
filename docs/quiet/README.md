@@ -158,4 +158,6 @@ More arguments choose what it shows:
 | `-QUIET_UI_TEST_PICTURE` | The bot with a see-through picture |
 | `-QUIET_UI_TEST_EMPTY` | The pages before there is anything in them |
 | `-QUIET_UI_TEST_REAL_SITE` | The Library with no Artifacts site, and the offer to install the plugin |
+| `-QUIET_UI_TEST_NEWS` | A job's answer and Pulse's news, not opened yet |
+| `-QUIET_UI_TEST_PUSHES` | Takes notifications from `simctl push`; Pulse's are from the chat `quiet-pulse` |
 | `-QUIET_UI_TEST_ACTIVITY running` | A Live Activity, `running` or `finished` |

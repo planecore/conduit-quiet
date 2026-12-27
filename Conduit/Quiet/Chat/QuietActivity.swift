@@ -37,14 +37,19 @@ struct QuietActivity: Equatable {
     var done: [Row] = []
     /// Upkeep the agent does by itself, apart from the rest.
     var background: [QuietGoal] = []
+    /// What jobs wrote: with a notification not opened yet, then the last of each.
+    var newAnswers: [QuietJobAnswer] = []
+    var answers: [QuietJobAnswer] = []
 
     /// Whether there is nothing to say but the upkeep.
     var isEmpty: Bool {
         approvals.isEmpty && waits.isEmpty && !chatIsWorking && now.isEmpty && next.isEmpty && done.isEmpty
+            && newAnswers.isEmpty && answers.isEmpty
     }
 
     static let nextLimit = 5
     static let doneLimit = 5
+    static let answersLimit = 5
 
     // MARK: Adapters
 
@@ -119,6 +124,31 @@ struct QuietActivity: Equatable {
         .map { Row(id: $0.1.id, title: $0.1.displayName, detail: CronScheduleText.runTimeText($0.0)) }
     }
 
+    /// Each job's last answer, newest first, without the Feed's and the
+    /// ideas' own jobs and what is listed as new.
+    static func answers(_ runs: [SessionSummary], jobs: [CronJob], new: [QuietJobAnswer]) -> [QuietJobAnswer] {
+        let digests = Set(jobs.filter { QuietDigestKind.of($0) != nil }.map(\.id))
+        let names = Dictionary(jobs.map { ($0.id, $0.displayName) }) { first, _ in first }
+        var known = Set(new.map { $0.jobID ?? $0.id })
+        return runs
+            .filter { !$0.isArchived && $0.id.hasPrefix("cron_") }
+            .sorted { ($0.lastActivityAt ?? 0) > ($1.lastActivityAt ?? 0) }
+            .compactMap { run -> QuietJobAnswer? in
+                let job = QuietJobAnswer.jobID(run: run.id)
+                if let job, digests.contains(job) { return nil }
+                guard known.insert(job ?? run.id).inserted else { return nil }
+                return QuietJobAnswer(id: run.id, profile: run.profile, title: job.flatMap { names[$0] } ?? title(run),
+                                      date: run.lastActivityAt.map(Date.init(timeIntervalSince1970:)))
+            }
+            .prefix(answersLimit).map { $0 }
+    }
+
+    /// Nil for a run Hermes gave no name but its own.
+    static func title(_ run: SessionSummary) -> String? {
+        let title = run.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        return title.isEmpty || title.hasPrefix("cron_") ? nil : title
+    }
+
     private static func row(_ item: BotWorkItem) -> Row {
         Row(
             id: item.ref,
@@ -141,7 +171,9 @@ extension AppState {
             now: QuietActivity.now(work),
             next: QuietActivity.next(quietJobs, after: Date()),
             done: QuietActivity.done(work),
-            background: quietBackgroundJobs
+            background: quietBackgroundJobs,
+            newAnswers: QuietNews.shared.unseen.answers,
+            answers: QuietActivity.answers(cronSessions, jobs: cronJobs, new: QuietNews.shared.unseen.answers)
         )
     }
 
