@@ -77,6 +77,11 @@ final class QuietShellModel: ObservableObject {
                 newHeader.chatTitle = newSidebar.sideChats.first(where: \.isOpen)?.title
             }
         }
+        // A side chat is open before its row is known as the one on screen:
+        // the sidebar's own name for it stands in, not the bot's.
+        if newHeader.chatTitle == nil, !newSidebar.mainChatIsOpen {
+            newHeader.chatTitle = newSidebar.sideChats.first(where: \.isOpen)?.title
+        }
         if header != newHeader { header = newHeader }
         if sidebar != newSidebar { sidebar = newSidebar }
     }

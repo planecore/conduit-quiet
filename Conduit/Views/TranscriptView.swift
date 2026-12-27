@@ -530,6 +530,12 @@ final class TranscriptViewController: UIViewController, UICollectionViewDelegate
         // the same frame (#3872).
         if attached {
             collectionViewDidLayout()
+            // QUIET: the room under a sent message is asked for in that
+            // pass and laid out in the next. Both now, or the message is
+            // drawn once at the end and then where it stays.
+            if QuietPreference.isOn, abs(scroller.replyRoomHeight - layout.appliedReserve) > 0.5 {
+                collectionView.layoutIfNeeded()
+            }
         }
         ResponsivenessSignposts.signposter.emitEvent(
             "Transcript rows",

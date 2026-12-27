@@ -55,7 +55,7 @@ struct QuietStepLine: View {
         .font(.footnote)
         .foregroundStyle(QuietTheme.textSecondary)
         .padding(.horizontal, QuietBubbleMetrics.horizontalPadding + QuietBubbleMetrics.rowInset)
-        .frame(minHeight: 34)
+        .frame(minHeight: QuietBubbleMetrics.stepLineHeight)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }

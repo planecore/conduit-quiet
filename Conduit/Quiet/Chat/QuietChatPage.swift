@@ -13,7 +13,6 @@ struct QuietChatPage: View {
     var showsFace = true
 
     @EnvironmentObject private var appState: AppState
-    @Environment(\.openURL) private var openURL
 
     var body: some View {
         Group {
@@ -36,16 +35,29 @@ struct QuietChatPage: View {
             }
         }
         .environment(\.v2ComposerRests, true)
-        // A work's chat goes over this one, with a way back.
-        .environment(\.openURL, OpenURLAction { url in
-            if case .session = ConduitAppLink(url: url) { QuietChatTrail.shared.willOpen(in: appState) }
-            openURL(url)
-            return .handled
-        })
+        .modifier(QuietChatLinks(appState: appState))
         .readableChatColumn()
         .quietPlainButtons()
         .onChange(of: appState.chatRowsOnScreenKey, initial: true) { appState.quietDropStaleNotes() }
         .refreshesBotWork(profile: appState.activeProfile)
+    }
+}
+
+/// A work's chat goes over this one, with a way back. Apart from the page:
+/// AppState publishes many times a second, and a new action each time
+/// would tell every row its environment changed.
+private struct QuietChatLinks: ViewModifier {
+    /// Read at the tap only.
+    let appState: AppState
+
+    @Environment(\.openURL) private var openURL
+
+    func body(content: Content) -> some View {
+        content.environment(\.openURL, OpenURLAction { [weak appState] url in
+            if case .session = ConduitAppLink(url: url), let appState { QuietChatTrail.shared.willOpen(in: appState) }
+            openURL(url)
+            return .handled
+        })
     }
 }
 

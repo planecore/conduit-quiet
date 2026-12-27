@@ -210,7 +210,14 @@ final class TranscriptScroller: ObservableObject {
     /// How far below the viewport's top the stop leaves the user's message:
     /// where a new chat's first message sits, so a new chat doesn't move at
     /// all (#1436).
-    static let replyStartTopGap: CGFloat = 37
+    /// QUIET: more under the chat than the field and a tab bar take is a keyboard.
+    static let quietRestingInset: CGFloat = 200
+    /// QUIET: the last bottom inset seen without one.
+    private var quietRestingSeen: CGFloat?
+    /// QUIET: on a Mac a row's gap, so nothing of the message before shows
+    /// under the toolbar. On a phone it passes behind the bot's face, and
+    /// the wider gap clears the lines under the bot's name.
+    static var replyStartTopGap: CGFloat { QuietMac.isMac && QuietPreference.isOn ? ChatStepStyle.transcriptRowSpacing : 37 }
     /// How long after the reader opens or closes a row the scroller checks
     /// whether they are still at the end: the row animates open with
     /// ConduitMotion.response (a 0.34 s spring).
@@ -454,6 +461,8 @@ final class TranscriptScroller: ObservableObject {
         surfaceCallbackDepth += 1
         defer { surfaceCallbackDepth -= 1 }
         guard let surface, !isPaused else { return }
+        // QUIET: what the field takes with no keyboard, for the stop a sent message has once it's gone
+        if surface.insetBottom < Self.quietRestingInset { quietRestingSeen = surface.insetBottom }
         let barChanged = lastInsetBottom.map { abs($0 - surface.insetBottom) > 0.5 } ?? false
         let quietKept = quietKeepEndOverBar(on: surface, was: lastInsetBottom) // QUIET
         lastInsetBottom = surface.insetBottom
@@ -1412,7 +1421,18 @@ final class TranscriptScroller: ObservableObject {
             return max(surface.minOffsetY, frame.minY - surface.insetTop - Self.replyStartTopGap)
         }
         guard let id = latestUserRowID, let frame = surface.frame(ofRow: id) else { return nil }
-        let visibleHeight = surface.viewportHeight - surface.insetTop - (insetBottom ?? surface.insetBottom)
+        // QUIET: a chat's first message has nothing over it to leave behind,
+        // and stays where it is (#1436, which the wider gap saw to).
+        if QuietMac.isMac, QuietPreference.isOn, frame.minY > 1, surface.rows(crossing: 0...(frame.minY - 1)).isEmpty {
+            return surface.minOffsetY
+        }
+        var bottom = insetBottom ?? surface.insetBottom
+        // QUIET: over a keyboard the screen is short enough to make one line
+        // a tall message, which stops by its foot; the keyboard then goes
+        // (ComposerBar.quietLetKeyboardGo) and the message came back down.
+        // The stop is the one it has without the keyboard.
+        if QuietPreference.isOn, !QuietMac.isMac { bottom = min(bottom, quietRestingSeen ?? Self.quietRestingInset) }
+        let visibleHeight = surface.viewportHeight - surface.insetTop - bottom
         let messageTop = frame.minY - surface.insetTop - Self.replyStartTopGap
         let messageTail = frame.maxY - surface.insetTop - visibleHeight / 3
         return max(surface.minOffsetY, messageTop, messageTail)

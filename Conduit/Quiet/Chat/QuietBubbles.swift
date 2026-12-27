@@ -12,6 +12,9 @@ enum QuietBubbleMetrics {
     static let agentTrailingGap: CGFloat = 20
     static let userLeadingGap: CGFloat = 48
     static let chipOverlap: CGFloat = 14
+    /// The small line over a reply, while it works and once it has: one
+    /// height, or the reply under it moves as it ends.
+    static let stepLineHeight: CGFloat = 34
 }
 
 // MARK: - Agent
@@ -144,10 +147,25 @@ struct QuietStreamingMessage: View {
     let active: Bool
     let gatewayMediaDataURL: (String) async -> String?
 
+    private static let hugsUnder = 600
+
+    private var words: some View {
+        StreamingText(text: text, active: active, gatewayMediaDataURL: gatewayMediaDataURL)
+    }
+
     var body: some View {
         HStack(spacing: 0) {
-            StreamingText(text: text, active: active, gatewayMediaDataURL: gatewayMediaDataURL)
-                .modifier(QuietAgentBubble())
+            // As wide as its words, as the reply it becomes: a short one
+            // doesn't fill the row and then shrink. A long one fills the row
+            // anyway, and isn't measured a second time at every word.
+            Group {
+                if text.utf8.count < Self.hugsUnder {
+                    HugsIdealWidth { words }
+                } else {
+                    words
+                }
+            }
+            .modifier(QuietAgentBubble())
             Spacer(minLength: QuietBubbleMetrics.agentTrailingGap)
         }
         .padding(.horizontal, QuietBubbleMetrics.rowInset)
@@ -284,7 +302,7 @@ struct QuietWorkedLabel: View {
         .font(.subheadline)
         .foregroundStyle(QuietTheme.textSecondary)
         .padding(.horizontal, QuietBubbleMetrics.horizontalPadding + QuietBubbleMetrics.rowInset)
-        .frame(minHeight: 28)
+        .frame(minHeight: QuietBubbleMetrics.stepLineHeight)
         .contentShape(Rectangle())
     }
 }
