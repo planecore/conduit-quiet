@@ -41,19 +41,23 @@ struct QuietMacSettings: View {
     }
 
     var body: some View {
-        NavigationSplitView {
+        // Voice and All settings bind a typed path. A split view reuses the
+        // detail column's path when switching pages and traps comparing it
+        // with an ordinary stack. Give each selection its own stack instead.
+        HStack(spacing: 0) {
             List(pages, selection: $page) { page in
                 Label { Text(page.title) } icon: { QuietMacIcon(symbol: page.symbol) }
             }
             .quietMacSourceList()
-            .toolbar(removing: .sidebarToggle)
-            .navigationSplitViewColumnWidth(min: 200, ideal: 200, max: 200)
-        } detail: {
+            .frame(width: 200)
+            Divider()
             detail(of: page ?? .general)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .quietMacControls()
                 .environment(\.quietStandsBeside, true)
                 .navigationTitle("Settings")
         }
+        .onChange(of: page) { _, _ in detail = nil }
         .tint(QuietTheme.accent)
         #if DEBUG
         .onAppear { if let name = QuietUITestFixture.settingsPage, let first = Page(rawValue: name) { page = first } }
