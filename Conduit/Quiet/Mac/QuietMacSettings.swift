@@ -35,6 +35,9 @@ struct QuietMacSettings: View {
     @EnvironmentObject private var appState: AppState
     @State private var page: Page? = .general
     @State private var detail: QuietConnectionDetail?
+    #if DEBUG
+    @MainActor private static var startedWalk = false
+    #endif
 
     var body: some View {
         let channels = QuietSidebarContent.listedChannels(appState.chatListRows.sessions) { appState.sessionCategory(for: $0) }
@@ -61,7 +64,9 @@ struct QuietMacSettings: View {
         .onAppear { if let name = QuietUITestFixture.settingsPage, let first = Page(rawValue: name) { page = first } }
         // Regression check for the split view comparing mismatched paths.
         .task {
-            guard QuietUITestFixture.settingsPage == "walk" else { return }
+            // Restored Settings windows must not start overlapping test runs.
+            guard QuietUITestFixture.settingsPage == "walk", !Self.startedWalk else { return }
+            Self.startedWalk = true
             for next in [Page.voice, .general, .connections, .voice, .everything, .agent,
                          .voice, .connections, .everything, .general, .voice, .notifications, .agent, .general] {
                 guard (try? await Task.sleep(for: .seconds(1.3))) != nil else { return }
@@ -69,6 +74,7 @@ struct QuietMacSettings: View {
                 page = next
                 if next == .connections {
                     guard (try? await Task.sleep(for: .seconds(1))) != nil else { return }
+                    NSLog("QUIET-SETTINGS servers")
                     detail = .servers
                 }
             }
