@@ -35,24 +35,24 @@ struct QuietMacSettings: View {
     @EnvironmentObject private var appState: AppState
     @State private var page: Page? = .general
     @State private var detail: QuietConnectionDetail?
+    // The split view compares paths when swapping detail stacks. Match the
+    // path type used by Voice and All settings even on pages with no links.
+    @State private var path: [SettingsDestination] = []
 
     private var pages: [Page] {
         Page.allCases.filter { $0 != .channels || !appState.quietSidebarContent.channels.isEmpty }
     }
 
     var body: some View {
-        // Voice and All settings bind a typed path. A split view reuses the
-        // detail column's path when switching pages and traps comparing it
-        // with an ordinary stack. Give each selection its own stack instead.
-        HStack(spacing: 0) {
+        NavigationSplitView {
             List(pages, selection: $page) { page in
                 Label { Text(page.title) } icon: { QuietMacIcon(symbol: page.symbol) }
             }
             .quietMacSourceList()
-            .frame(width: 200)
-            Divider()
+            .toolbar(removing: .sidebarToggle)
+            .navigationSplitViewColumnWidth(min: 200, ideal: 200, max: 200)
+        } detail: {
             detail(of: page ?? .general)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .quietMacControls()
                 .environment(\.quietStandsBeside, true)
                 .navigationTitle("Settings")
@@ -61,6 +61,21 @@ struct QuietMacSettings: View {
         .tint(QuietTheme.accent)
         #if DEBUG
         .onAppear { if let name = QuietUITestFixture.settingsPage, let first = Page(rawValue: name) { page = first } }
+        // Regression check for the split view comparing mismatched paths.
+        .task {
+            guard QuietUITestFixture.settingsPage == "walk" else { return }
+            for next in [Page.voice, .general, .connections, .voice, .everything, .agent,
+                         .voice, .connections, .everything, .general, .voice, .notifications, .agent, .general] {
+                guard (try? await Task.sleep(for: .seconds(1.3))) != nil else { return }
+                NSLog("QUIET-SETTINGS %@", next.rawValue)
+                page = next
+                if next == .connections {
+                    guard (try? await Task.sleep(for: .seconds(1))) != nil else { return }
+                    detail = .servers
+                }
+            }
+            NSLog("QUIET-SETTINGS done")
+        }
         #endif
     }
 
@@ -70,7 +85,7 @@ struct QuietMacSettings: View {
         case .voice: QuietUpstreamSettings(link: .voice).id(page)
         case .everything: QuietUpstreamSettings().id(page)
         default:
-            NavigationStack {
+            NavigationStack(path: $path) {
                 switch page {
                 case .agent: QuietAgentForm(showsSettings: true)
                 case .channels: QuietMacChannels()

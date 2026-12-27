@@ -154,6 +154,7 @@ More arguments choose what it shows:
 | `-QUIET_UI_TEST_PICK` | The Mac app opening a side chat, as a click does |
 | `-QUIET_UI_TEST_WIDTH 1500` | The Mac's window that wide |
 | `-QUIET_UI_TEST_SETTINGS general` | The Mac app with its Settings window open on that page |
+| `-QUIET_UI_TEST_SETTINGS walk` | Switches Mac Settings pages, including Voice to General and leaving MCP servers. Look for `QUIET-SETTINGS done` |
 | `-QUIET_UI_TEST_HEAVY` | With `-QUIET_UI_TEST_PAGES`: the same pages with far more to draw |
 | `-QUIET_UI_TEST_PICTURE` | The bot with a see-through picture |
 | `-QUIET_UI_TEST_EMPTY` | The pages before there is anything in them |
