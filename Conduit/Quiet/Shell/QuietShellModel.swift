@@ -41,11 +41,22 @@ final class QuietShellModel: ObservableObject {
     private static let pickHolds: TimeInterval = 4
 
     func show(_ chat: QuietChatPick) {
-        pick = (chat, .now.addingTimeInterval(Self.pickHolds))
-        read()
+        let until = Date.now.addingTimeInterval(Self.pickHolds)
+        pick = (chat, until)
+        // Highlight the row from the list already on screen. The next
+        // AppState publication reconciles it with the full catalog.
+        let selected = sidebar.opened(chat)
+        if selected != sidebar, selected.openChat == chat {
+            let title = selected.sideChats.first(where: \.isOpen)?.title
+            if header.chatTitle != title { header.chatTitle = title }
+            sidebar = selected
+        } else {
+            read()
+        }
         // One that never opened gives way to what did.
         Task { [weak self] in
             try? await Task.sleep(for: .seconds(Self.pickHolds + 0.1))
+            guard self?.pick?.until == until else { return }
             self?.read()
         }
     }
