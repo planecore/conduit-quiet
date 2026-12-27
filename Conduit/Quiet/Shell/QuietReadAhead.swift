@@ -62,9 +62,11 @@ final class QuietReadAhead {
             let asked = Date()
             let outcome = await appState.persistedTranscriptOutcome(sessionId: id, profile: profile, using: bridge, readsAhead: true)
             guard isCurrent() else { return }
-            reads[key] = activity
             guard case .hydrated(let page) = outcome,
                   appState.transcriptMatchesSession(page, requestedSessionId: id, resumedSessionId: id) else { continue }
+            // A failed read must remain eligible when the list changes
+            // or the connection returns, even if the chat hasn't changed.
+            reads[key] = activity
             cache.record(
                 dashboardID: dashboard, profile: profile, sessionID: id, identities: Set(session.nestingIDs),
                 title: session.title, messages: page.messages, sessions: appState.activeProfileSessions,
