@@ -17,7 +17,9 @@ List them again after a merge:
 | File | Change |
 | --- | --- |
 | `Conduit/Views/RootView.swift` | `QuietShell` (`QuietRootView`, or `QuietMacRootView` on a Mac) in place of `V2Shell`; the older drawer shell's handlers stay off; upstream's crash-report offer stays off |
-| `Conduit/ConduitApp.swift` | Quiet's accent instead of the saved one, which is never written; Quiet's widget links; a tapped Live Activity settles its card; web links open in Safari's page inside the app (`QuietLinks`) |
+| `Conduit/ConduitApp.swift` | Quiet's accent instead of the saved one, which is never written; Quiet's widget links; a tapped Live Activity settles its card; web links open in Safari's page inside the app (`QuietLinks`); a view (`ConduitRoot`) listens to AppState in the scenes' place, and the action that opens links is made once, so a change in AppState no longer draws every window whole |
+| `Conduit/Services/AppState+OneChatTwoDevices.swift` | The bots are read again when Hermes says chats moved, as upstream does only on Bots Home: Quiet shows their dots everywhere and tells a read by their times (`QuietBotReads`) |
+| `Conduit/Phone/PhoneSyncModels.swift`, `Conduit/Phone/PhoneSyncEngine.swift` | "Change without asking": this device's own switch that lets every change to the calendar, reminders, alarms and timers in without a card; the "Added" note stays for what was added |
 | `Conduit/Views/Components/HTMLPreviewBlock.swift` | Links in an agent's page open there too; a page takes its bubble's whole width |
 | `Conduit/Views/ProviderSettingsViews.swift` | A provider's sign-in page still opens in Safari, with the code to type left in sight |
 | `Conduit/Theme.swift` | A flat backdrop, with nothing drifting; `conduitAttention` and the fallback accent are Quiet's |
@@ -163,3 +165,4 @@ orange in the full UI. After a merge, a new palette that needs a real orange sho
 | `ConduitTests/WebKitNavigationPolicyConformanceTests.swift` | Lists Quiet's three web views, so their link rules are checked too |
 | `ConduitTests/AppStateSessionCompressTests.swift`, `GPTLiveVoiceTests.swift`, `TranscriptScrollerTests.swift` | Quiet's edits, tapped calls and kept places, beside the helpers they need |
 | `ConduitTests/VoiceMessageLockTests.swift` | Recording before the recognizer is ready, beside the fakes it needs |
+| `ConduitTests/PhoneSyncTests.swift` | "Change without asking", beside the fakes it needs |

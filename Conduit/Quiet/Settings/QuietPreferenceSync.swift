@@ -13,6 +13,8 @@ struct QuietPreferenceSync: ViewModifier {
 
     /// The dashboards where the switch was set, by Quiet or by the person.
     private static let settledKey = "quiet.preferenceSync.settled"
+    /// An answer from upstream's reads (`BotsReadSync`) this fresh is enough.
+    private static let readsAge: TimeInterval = 30
     private static let changes = NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
         .debounce(for: .seconds(2), scheduler: DispatchQueue.main)
 
@@ -36,7 +38,12 @@ struct QuietPreferenceSync: ViewModifier {
                 await appState.quietSyncSettings()
             }
             .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
-                Task { await appState.quietSyncSettings() }
+                Task {
+                    await appState.quietSyncSettings()
+                    // Upstream's own telling of reads, where the plugin has
+                    // it: it asks only while Bots Home shows.
+                    await appState.syncBotsReadEverywhere(maxAge: Self.readsAge)
+                }
             }
             // How far each bot was read waits for the bots.
             .onChange(of: appState.shownBotRoster.isEmpty) { _, isEmpty in
@@ -55,6 +62,7 @@ struct QuietPreferenceSync: ViewModifier {
                 while (try? await Task.sleep(for: QuietBotReads.asksEvery)) != nil {
                     guard appState.isSceneActive else { continue }
                     await appState.quietSyncSettings()
+                    await appState.syncBotsReadEverywhere(maxAge: Self.readsAge)
                 }
             }
     }
