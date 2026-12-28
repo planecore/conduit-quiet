@@ -73,12 +73,24 @@ struct QuietFeedWords: Equatable {
 /// The first words at a glance; the rest behind More.
 struct QuietFeedText: View {
     let words: QuietFeedWords
+    /// Opens the chat it was written from, for one that has it.
+    var showSource: (() -> Void)?
 
     @State private var isExpanded = false
     @State private var shownHeight: CGFloat = 0
     @State private var fullHeight: CGFloat = 0
 
     private static let glance = 3
+    /// The writer cut its words short: they end in an ellipsis.
+    private var endsCut: Bool {
+        let last: AttributedString? = switch words.rest.last {
+        case .line(_, let text)?, .text(let text)?: text
+        case .heading?: nil
+        case nil: words.lead
+        }
+        let end = String((last ?? AttributedString()).characters).trimmingCharacters(in: .whitespacesAndNewlines)
+        return end.hasSuffix("...") || end.hasSuffix("…")
+    }
     private var hasMore: Bool { !words.rest.isEmpty || fullHeight > shownHeight + 1 }
 
     var body: some View {
@@ -108,6 +120,18 @@ struct QuietFeedText: View {
                 }
                 .buttonStyle(.borderless)
                 // On the side the words read from.
+                .quietNaturalSide(of: String(words.lead.characters))
+            }
+            // All there is here, and the rest is in the chat it came from.
+            if let showSource, isExpanded || !hasMore, endsCut {
+                Button(action: showSource) {
+                    Label("Show in chat", systemImage: "bubble.left")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(QuietTheme.textPrimary)
+                        .frame(minHeight: 32)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless)
                 .quietNaturalSide(of: String(words.lead.characters))
             }
         }

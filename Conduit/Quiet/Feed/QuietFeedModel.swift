@@ -48,13 +48,14 @@ struct QuietFeedItem: Identifiable, Equatable {
     /// answer (Ideas has those).
     init?(_ card: PulseCard) {
         guard !card.isCleared, !card.isHeld, !card.isProposal else { return nil }
-        let (emoji, title) = QuietEmoji.leading(of: card.title.isEmpty ? card.heading : card.title)
+        let said = Self.withoutNotice(card.title.isEmpty ? card.heading : card.title, card.formattedNews)
+        let (emoji, title) = QuietEmoji.leading(of: said.title)
         id = "pulse|\(card.id)"
         origin = .pulse(card)
         self.emoji = emoji ?? (card.isMorningBrief ? "☀️" : nil)
         symbol = card.isNoticed ? "eye" : "bell"
         self.title = title
-        body = card.formattedNews
+        body = said.body
         why = card.why.isEmpty ? nil : card.why
         source = card.chatTitle.isEmpty ? String(localized: "Noticed for you") : card.chatTitle
         date = card.updatedAt ?? card.createdAt ?? .distantPast
@@ -65,13 +66,14 @@ struct QuietFeedItem: Identifiable, Equatable {
     }
 
     init(_ row: FeedReportRow) {
-        let (emoji, title) = QuietEmoji.leading(of: row.report.title)
+        let said = Self.withoutNotice(row.report.title, Self.words(row.report.body))
+        let (emoji, title) = QuietEmoji.leading(of: said.title)
         id = "report|\(row.id)"
         origin = .report(row)
         self.emoji = emoji
         symbol = row.report.severity == .info ? "tray" : "exclamationmark.triangle"
         self.title = title
-        var words = Self.words(row.report.body)
+        var words = said.body
         for link in row.report.links {
             if !words.characters.isEmpty { words += AttributedString("\n") }
             var text = AttributedString(link.title)
@@ -108,6 +110,30 @@ struct QuietFeedItem: Identifiable, Equatable {
             markdown: markdown.trimmingCharacters(in: .whitespacesAndNewlines),
             options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)
         )) ?? AttributedString(markdown)
+    }
+
+    /// Hermes says so in the reply's first line when another model answered
+    /// for the one that was down, and whoever wrote the item took that line
+    /// for its title. The words under it open the item instead.
+    static func withoutNotice(_ title: String, _ body: AttributedString) -> (title: String, body: AttributedString) {
+        var body = body
+        // The same note at the head of the words goes too.
+        while let line = firstLine(of: body), isNotice(line.words) { body = line.rest }
+        guard isNotice(title), let line = firstLine(of: body) else { return (title, body) }
+        return (line.words, line.rest)
+    }
+
+    static func isNotice(_ line: String) -> Bool {
+        line.drop { !$0.isLetter }.lowercased().hasPrefix("provider fallback:")
+    }
+
+    private static func firstLine(of body: AttributedString) -> (words: String, rest: AttributedString)? {
+        let characters = body.characters
+        guard let start = characters.firstIndex(where: { !$0.isWhitespace }) else { return nil }
+        let end = characters[start...].firstIndex(where: \.isNewline) ?? characters.endIndex
+        let words = String(characters[start..<end]).trimmingCharacters(in: .whitespaces)
+        let rest = end == characters.endIndex ? AttributedString() : AttributedString(body[characters.index(after: end)...])
+        return (words, rest)
     }
 
     /// What Discuss puts in the composer.

@@ -45,7 +45,8 @@ struct QuietFeedPage: View {
                     item: item,
                     isLiked: model.isLiked(item),
                     like: { model.toggleLike(item, in: appState) },
-                    discuss: { discuss(item) }
+                    discuss: { discuss(item) },
+                    showSource: source(of: item)
                 )
                 if QuietMac.isMac {
                     row.quietMacCard().quietRow(bottom: 12)
@@ -94,6 +95,23 @@ struct QuietFeedPage: View {
         }
     }
 
+    /// The chat an item was written from, where it says all of it: Pulse
+    /// keeps its own words short, and cuts them where they run long.
+    private func source(of item: QuietFeedItem) -> (() -> Void)? {
+        guard case .pulse(let card) = item.origin, appState.pulseCardHasChat(card) else { return nil }
+        return {
+            if card.chatID.hasPrefix("cron_") {
+                // A job's run is a chat nobody lists: its answer is in the activity.
+                let answer = QuietJobAnswer(id: card.chatID, profile: card.profile.isEmpty ? nil : card.profile,
+                                            title: item.title, date: item.date)
+                QuietPlaceRequests.shared.show(.answer(answer))
+            } else {
+                appState.openPulseCardChat(card)
+                showChat()
+            }
+        }
+    }
+
     private func discuss(_ item: QuietFeedItem) {
         Task {
             if case .report(let row) = item.origin {
@@ -138,6 +156,7 @@ private struct QuietFeedRow: View {
     let isLiked: Bool?
     let like: () -> Void
     let discuss: () -> Void
+    var showSource: (() -> Void)?
 
     @State private var showsSource = false
 
@@ -148,7 +167,7 @@ private struct QuietFeedRow: View {
                 .quietNaturalSide(of: item.title)
                 .accessibilityAddTraits(.isHeader)
             if !item.body.characters.isEmpty {
-                QuietFeedText(words: item.words).id(item.id)
+                QuietFeedText(words: item.words, showSource: showSource).id(item.id)
             }
             if item.image != nil || item.page != nil {
                 QuietFeedPicture(image: item.image, page: item.page).id(item.id)
@@ -216,6 +235,14 @@ private struct QuietFeedRow: View {
                     Text(item.date, format: .dateTime.day().month().hour().minute())
                         .font(.footnote)
                         .foregroundStyle(QuietTheme.textSecondary)
+                    if let showSource {
+                        Button("Show in chat", systemImage: "bubble.left") {
+                            showsSource = false
+                            showSource()
+                        }
+                        .font(.subheadline.weight(.medium))
+                        .padding(.top, 4)
+                    }
                 }
                 .padding(16)
                 .frame(maxWidth: 280, alignment: .leading)
