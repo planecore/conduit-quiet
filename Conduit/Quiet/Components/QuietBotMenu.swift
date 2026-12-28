@@ -12,6 +12,16 @@ struct QuietBotSwitcher {
     var isUseful: Bool { agents.count > 1 || newAgent != nil }
 }
 
+/// The same when it offers the same: the shell makes the actions anew each
+/// time it is drawn, and they do the same thing. Without this every drawing
+/// of the shell is a new environment to all the views under it, the open
+/// chat's rows included.
+extension QuietBotSwitcher: Equatable {
+    static func == (old: QuietBotSwitcher, new: QuietBotSwitcher) -> Bool {
+        old.agents == new.agents && (old.newAgent == nil) == (new.newAgent == nil)
+    }
+}
+
 extension EnvironmentValues {
     /// What holding the bot's picture offers.
     @Entry var quietBots: QuietBotSwitcher?

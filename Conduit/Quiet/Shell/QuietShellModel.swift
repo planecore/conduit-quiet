@@ -4,8 +4,12 @@ import SwiftUI
 /// What the shell shows of AppState, worked out a few times a second at most
 /// and published only when it changes. AppState publishes far more often
 /// than that while a reply streams.
-@MainActor
-final class QuietShellModel: ObservableObject {
+///
+/// Each part is followed by itself (`@Observable`): the status line changes
+/// all through a turn, and only the face that shows it is drawn again, not
+/// the shell with every page in it.
+@MainActor @Observable
+final class QuietShellModel {
     struct Header: Equatable {
         var identity: ConversationAgentIdentity?
         var status: QuietStatusLine = .idle
@@ -13,11 +17,13 @@ final class QuietShellModel: ObservableObject {
         var chatTitle: String?
     }
 
-    @Published private(set) var header = Header()
-    @Published private(set) var sidebar = QuietSidebarContent()
+    private(set) var header = Header()
+    private(set) var sidebar = QuietSidebarContent()
+    /// The header's, for the views that show the agent's picture alone.
+    private(set) var identity: ConversationAgentIdentity?
 
-    private var watch: AnyCancellable?
-    private weak var appState: AppState?
+    @ObservationIgnored private var watch: AnyCancellable?
+    @ObservationIgnored private weak var appState: AppState?
 
     func follow(_ appState: AppState) {
         guard self.appState !== appState else { return }
@@ -37,7 +43,7 @@ final class QuietShellModel: ObservableObject {
 
     /// The chat just chosen, shown as open at once: Conduit's own state gets
     /// there a few steps later, and by way of the chat before it.
-    private var pick: (chat: QuietChatPick, until: Date)?
+    @ObservationIgnored private var pick: (chat: QuietChatPick, until: Date)?
     private static let pickHolds: TimeInterval = 4
 
     func show(_ chat: QuietChatPick) {
@@ -83,6 +89,35 @@ final class QuietShellModel: ObservableObject {
             newHeader.chatTitle = newSidebar.sideChats.first(where: \.isOpen)?.title
         }
         if header != newHeader { header = newHeader }
+        if identity != newHeader.identity { identity = newHeader.identity }
         if sidebar != newSidebar { sidebar = newSidebar }
+    }
+}
+
+extension AppState {
+    /// The app's one AppState (the root hands the same one to every view),
+    /// for a view that reads it without listening to it.
+    ///
+    /// AppState announces every change to any of its values: many a second
+    /// while the app wakes, syncs or a reply streams. A view that listens
+    /// (`@EnvironmentObject`) is evaluated for each, and with it every view
+    /// its body makes, whether or not anything it shows changed. The shell's
+    /// views read what they show with `quietReads` instead, and draw again
+    /// only when that changes.
+    @MainActor static var quiet: AppState { AppStateRuntimeRegistry.shared.appState }
+}
+
+extension View {
+    /// Keeps `facts` to what `read` makes of AppState: read again after each
+    /// change AppState announces, and set only when the result differs. Nil
+    /// until the first one, when the view reads for itself.
+    func quietReads<Facts: Equatable>(_ facts: Binding<Facts?>, _ read: @escaping @MainActor (AppState) -> Facts) -> some View {
+        // The announcement comes before the change lands, so the reading
+        // waits a turn. The main queue, not the run loop, which would hold
+        // it back while a finger scrolls.
+        onReceive(AppState.quiet.objectWillChange.receive(on: DispatchQueue.main)) { _ in
+            let new = read(.quiet)
+            if new != facts.wrappedValue { facts.wrappedValue = new }
+        }
     }
 }

@@ -25,7 +25,8 @@ struct QuietSidebar: View {
         var newAgent: () -> Void
     }
 
-    @EnvironmentObject private var appState: AppState
+    /// For its actions only: nothing drawn here reads it.
+    private var appState: AppState { .quiet }
     /// The bottom bar stands on the composer's line.
     @Environment(\.quietComposerFoot) private var foot
 
@@ -298,5 +299,15 @@ struct QuietScrollFade: View {
         .ignoresSafeArea(edges: edge == .top ? .top : .bottom)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+}
+
+/// The same when it shows the same. Its actions are the shell's own, made
+/// anew each time the shell is drawn, and do the same thing: comparing them
+/// would draw the whole list again with the shell.
+extension QuietSidebar: @MainActor Equatable {
+    static func == (old: QuietSidebar, new: QuietSidebar) -> Bool {
+        old.content == new.content && old.destination == new.destination && old.isShown == new.isShown
+            && old.lift == new.lift && old.spaces === new.spaces
     }
 }

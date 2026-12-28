@@ -4,7 +4,8 @@ import SwiftUI
 /// face. Upstream keeps the transcript, its scrolling and its state; Quiet
 /// only changes the rows' and the composer's look.
 struct QuietChatPage: View {
-    let header: QuietShellModel.Header
+    /// Handed on to the face, which reads its header: this page doesn't.
+    let model: QuietShellModel
     let showAgent: () -> Void
     /// The room above the face. Under a navigation bar it moves up between
     /// the bar's buttons.
@@ -12,25 +13,40 @@ struct QuietChatPage: View {
     /// A Mac's toolbar names the agent instead.
     var showsFace = true
 
-    @EnvironmentObject private var appState: AppState
+    private var appState: AppState { .quiet }
+    @State private var seen: Facts?
+
+    /// What the page reads of AppState (`quietReads`).
+    private struct Facts: Equatable {
+        let room: String?
+        let rows: ChatRowsOnScreenKey
+        let profile: String
+
+        @MainActor init(_ appState: AppState) {
+            room = appState.activeRoomSurface?.room.roomID
+            rows = appState.chatRowsOnScreenKey
+            profile = appState.activeProfile
+        }
+    }
 
     var body: some View {
+        let facts = seen ?? Facts(appState)
         Group {
-            if appState.activeRoomSurface != nil {
+            if let room = facts.room {
                 // A group room has no place in Quiet; one opened from a
                 // notification still shows, as upstream draws it.
-                GroupChatView().id(appState.activeRoomSurface?.room.roomID)
+                QuietUpstreamRoom().id(room)
             } else {
                 if showsFace {
-                    ChatView()
+                    QuietUpstreamChat()
                         .modifier(QuietTopBar {
-                            QuietAvatarHeader(header: header, showAgent: showAgent)
+                            QuietAvatarHeader(model: model, showAgent: showAgent)
                                 .padding(.top, lift)
                                 .padding(.bottom, 8)
                                 .frame(maxWidth: .infinity)
                         })
                 } else {
-                    ChatView()
+                    QuietUpstreamChat()
                 }
             }
         }
@@ -38,9 +54,23 @@ struct QuietChatPage: View {
         .modifier(QuietChatLinks(appState: appState))
         .readableChatColumn()
         .quietPlainButtons()
-        .onChange(of: appState.chatRowsOnScreenKey, initial: true) { appState.quietDropStaleNotes() }
-        .refreshesBotWork(profile: appState.activeProfile)
+        .onChange(of: facts.rows, initial: true) { appState.quietDropStaleNotes() }
+        .refreshesBotWork(profile: facts.profile)
+        .quietReads($seen, Facts.init)
     }
+}
+
+/// Upstream's chat, as one thing that never differs. A ChatView made anew is
+/// never the same as the last (it starts with a new identifier of its own),
+/// so each time the page around it was drawn, SwiftUI went through the whole
+/// chat again: its bars, its composer and its transcript.
+private struct QuietUpstreamChat: View {
+    var body: some View { ChatView() }
+}
+
+/// The same for a group room.
+private struct QuietUpstreamRoom: View {
+    var body: some View { GroupChatView() }
 }
 
 /// A work's chat goes over this one, with a way back. Apart from the page:

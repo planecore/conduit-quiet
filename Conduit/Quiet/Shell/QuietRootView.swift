@@ -3,9 +3,30 @@ import SwiftUI
 /// The calm shell: sidebar, content and rail. It stands where upstream's
 /// V2Shell does and takes over what that shell does for AppState.
 struct QuietRootView: View {
-    @EnvironmentObject private var appState: AppState
+    private var appState: AppState { .quiet }
+    @State private var seen: Facts?
+    private var facts: Facts { seen ?? Facts(appState) }
+
+    /// What the shell itself reads of AppState (`quietReads`).
+    private struct Facts: Equatable {
+        let takesDrops: Bool
+        let mainBot: String?
+        let gatewayIsUnsupported: Bool
+        let isConnected: Bool
+        let session: String?
+
+        @MainActor init(_ appState: AppState) {
+            takesDrops = ComposerBar.takesAttachments(composerIsEnabled: appState.composerIsEnabled,
+                                                      composerWaitsForResync: appState.composerWaitsForResync)
+                && !appState.chatScreenAwaitsAnotherChat
+            mainBot = appState.quietMainBot?.name
+            gatewayIsUnsupported = appState.botModePhase == .gatewayUnsupported
+            isConnected = appState.isConnected
+            session = appState.activeSessionId
+        }
+    }
     @Environment(\.scenePhase) private var scenePhase
-    @StateObject private var model = QuietShellModel()
+    @State private var model = QuietShellModel()
     @ObservedObject private var trail = QuietChatTrail.shared
     @ObservedObject private var requests = QuietPlaceRequests.shared
 
@@ -63,13 +84,15 @@ struct QuietRootView: View {
     /// of it stays in sight, and telling the app otherwise draws all of it.
     private var chatIsVisible: Bool { destination == .chat }
 
-    private var takesDrops: Bool {
-        ComposerBar.takesAttachments(composerIsEnabled: appState.composerIsEnabled,
-                                     composerWaitsForResync: appState.composerWaitsForResync)
-            && !appState.chatScreenAwaitsAnotherChat
-    }
+    #if DEBUG
+    /// The drawer meter's way to have the shell drawn again (QuietDrawerMeter).
+    @State private var meterRedraws = 0
+    #endif
 
     var body: some View {
+        #if DEBUG
+        let _ = meterRedraws
+        #endif
         GeometryReader { proxy in
             let layout = QuietLayout(
                 size: proxy.size,
@@ -134,10 +157,11 @@ struct QuietRootView: View {
                 open(.chat)
             }
         ))
-        .task(id: LaunchKey(bot: appState.quietMainBot?.name, phase: appState.botModePhase == .gatewayUnsupported)) {
+        .quietReads($seen, Facts.init)
+        .task(id: LaunchKey(bot: facts.mainBot, phase: facts.gatewayIsUnsupported)) {
             landOnMainChat()
         }
-        .task(id: QuietReadAhead.Key(model.sidebar, isReady: appState.isConnected && scenePhase == .active)) {
+        .task(id: QuietReadAhead.Key(model.sidebar, isReady: facts.isConnected && scenePhase == .active)) {
             await QuietReadAhead.shared.read(model.sidebar.sideChats, in: appState)
         }
         .onAppear {
@@ -172,7 +196,18 @@ struct QuietRootView: View {
             returnsToChat = wasInChat
         }
         #if DEBUG
-        .task { await QuietDrawerMeter.shared.run { setDrawer(open: !drawer.isOpen) } }
+        .task {
+            // The other tabs' pages stay behind the chat once seen.
+            if QuietDrawerMeter.tours {
+                for place in [QuietDestination.feed, .ideas, .goals, .chat] {
+                    try? await Task.sleep(for: .seconds(1))
+                    open(place)
+                }
+            }
+            await QuietDrawerMeter.shared.run(publish: { appState.objectWillChange.send() }, redraw: { meterRedraws += 1 }) {
+                setDrawer(open: !drawer.isOpen)
+            }
+        }
         .task { await QuietJumpMeter.shared.run(appState) }
         .task {
             guard QuietUITestFixture.opensWork, (try? await Task.sleep(for: .seconds(3))) != nil else { return }
@@ -180,7 +215,7 @@ struct QuietRootView: View {
         }
         .task { await QuietStreamSample.shared.run(appState) }
         #endif
-        .onChange(of: appState.activeSessionId) { _, id in
+        .onChange(of: facts.session) { _, id in
             trail.chatChanged(to: id)
             QuietComingChat.shared.arrived()
             // The name over the page, without waiting for the next reading.
@@ -193,7 +228,7 @@ struct QuietRootView: View {
         }
         // Beside the chat's own target, which wins over it: a file let go
         // on any other page goes to the chat's composer too.
-        .attachmentDropTarget(isEnabled: takesDrops) { files in
+        .attachmentDropTarget(isEnabled: facts.takesDrops) { files in
             showChat()
             appState.dropIntoComposer(files)
         }
@@ -336,7 +371,7 @@ struct QuietRootView: View {
                         Group {
                             if tab == .chat {
                                 QuietChatStep(depth: 0, slides: isOpen) {
-                                    QuietChatPage(header: model.header, showAgent: { sheet = .agent },
+                                    QuietChatPage(model: model, showAgent: { sheet = .agent },
                                                   lift: isUpright ? QuietAvatarHeader.uprightLift : 4)
                                 }
                             } else {
@@ -412,7 +447,7 @@ struct QuietRootView: View {
     private func tabRoot(_ tab: QuietTab) -> some View {
         if tab == .chat {
             QuietChatStep(depth: 0, slides: false) {
-                QuietChatPage(header: model.header, showAgent: { sheet = .agent },
+                QuietChatPage(model: model, showAgent: { sheet = .agent },
                               lift: QuietAvatarHeader.navigationBarLift)
             }
             .navigationBarTitleDisplayMode(.inline)
@@ -420,7 +455,7 @@ struct QuietRootView: View {
             otherPage(QuietDestination(tab))
                 .navigationBarTitleDisplayMode(.inline)
                 .modifier(QuietTopBar {
-                    QuietAvatarHeader(header: model.header, showAgent: { sheet = .agent })
+                    QuietAvatarHeader(model: model, showAgent: { sheet = .agent })
                         .padding(.top, QuietAvatarHeader.navigationBarLift)
                         // The page's title starts beside the name.
                         .padding(.bottom, typeSize.isAccessibilitySize ? 8 : -44)
@@ -476,7 +511,7 @@ struct QuietRootView: View {
     /// The way back to the agent from a page that has no face at its top.
     private func agentButton(diameter: CGFloat) -> some View {
         QuietBotButton(action: openMainChat) {
-            QuietAgentPicture(identity: model.header.identity, diameter: diameter)
+            QuietAgentPicture(identity: model.identity, diameter: diameter)
         }
         .accessibilityLabel(Text("Main chat"))
     }
@@ -511,7 +546,7 @@ struct QuietRootView: View {
             // Kept mounted under every other page: its transcript is the
             // most expensive thing here to build again.
             QuietChatStep(depth: 0, slides: true) {
-                QuietChatPage(header: model.header, showAgent: { sheet = .agent })
+                QuietChatPage(model: model, showAgent: { sheet = .agent })
             }
                 .opacity(destination == .chat ? 1 : 0)
                 .allowsHitTesting(destination == .chat)
@@ -527,7 +562,7 @@ struct QuietRootView: View {
         if place != .chat {
             otherPage(place)
                 .modifier(QuietTopBar {
-                    QuietAvatarHeader(header: model.header, showAgent: { sheet = .agent })
+                    QuietAvatarHeader(model: model, showAgent: { sheet = .agent })
                         .padding(.top, lift)
                         .padding(.bottom, 4)
                         .frame(maxWidth: .infinity)
@@ -540,10 +575,13 @@ struct QuietRootView: View {
     private func otherPage(_ place: QuietDestination) -> some View {
         switch place {
         case .chat: EmptyView()
-        case .feed: QuietFeedPage(model: feed, editPrompt: { sheet = .feedPrompt }, showChat: showChat)
-        case .ideas: QuietIdeasPage(model: ideas, showChat: showChat)
+        // Each a tab's page, kept behind the others once seen, and the same
+        // whenever the shell is drawn again (their `==`): only what they
+        // follow themselves draws them.
+        case .feed: QuietFeedPage(model: feed, editPrompt: { sheet = .feedPrompt }, showChat: showChat).equatable()
+        case .ideas: QuietIdeasPage(model: ideas, showChat: showChat).equatable()
         case .goals:
-            QuietGoalsPage(showsAll: $showsAllGoals, start: { begin($0.starter) }, showChat: showChat)
+            QuietGoalsPage(showsAll: $showsAllGoals, start: { begin($0.starter) }, showChat: showChat).equatable()
         case .library:
             QuietLibraryPage(apps: apps, spaces: spaces, open: { open(.space($0)) }, showChat: showChat,
                              addSite: { open(.connectors) })
@@ -556,7 +594,7 @@ struct QuietRootView: View {
     /// own Back and swipe.
     private func pushedChat(_ layout: QuietLayout, window: GeometryProxy, depth: Int) -> some View {
         QuietChatStep(depth: depth, slides: false) {
-            QuietChatPage(header: model.header, showAgent: { sheet = .agent },
+            QuietChatPage(model: model, showAgent: { sheet = .agent },
                           lift: layout.usesTabBar ? QuietAvatarHeader.navigationBarLift
                               : layout.isUpright ? QuietAvatarHeader.uprightLift : 4)
         }
@@ -827,6 +865,7 @@ struct QuietRootView: View {
             ),
             spaces: spaces
         )
+        .equatable()
     }
 
     private func switchAgent(to agent: String, greets: Bool = false) {

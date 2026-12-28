@@ -131,7 +131,8 @@ struct QuietChatStep<Chat: View>: View {
     @ViewBuilder let chat: () -> Chat
 
     @ObservedObject private var trail = QuietChatTrail.shared
-    @EnvironmentObject private var appState: AppState
+    /// For its actions only.
+    private var appState: AppState { .quiet }
     @Environment(\.layoutDirection) private var layoutDirection
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var width: CGFloat = 0
@@ -196,7 +197,8 @@ struct QuietChatPush<Page: View>: ViewModifier {
     @ViewBuilder let page: (Int) -> Page
 
     @ObservedObject private var trail = QuietChatTrail.shared
-    @EnvironmentObject private var appState: AppState
+    /// For its actions only.
+    private var appState: AppState { .quiet }
 
     func body(content: Content) -> some View {
         content.navigationDestination(isPresented: Binding(

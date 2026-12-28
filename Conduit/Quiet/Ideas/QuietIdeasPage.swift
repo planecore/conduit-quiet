@@ -6,7 +6,20 @@ struct QuietIdeasPage: View {
     @ObservedObject private var digest: QuietDigestModel
     let showChat: () -> Void
 
-    @EnvironmentObject private var appState: AppState
+    private var appState: AppState { .quiet }
+    @State private var seen: Facts?
+    private var facts: Facts { seen ?? Facts(appState) }
+
+    /// What the page reads of AppState (`quietReads`).
+    private struct Facts: Equatable {
+        let team: [QuietTeammate]
+        let page: String
+
+        @MainActor init(_ appState: AppState) {
+            team = appState.quietTeam
+            page = appState.quietPageKey
+        }
+    }
     @State private var opened: QuietIdea?
     @State private var isStarting = false
     @State private var startFailed = false
@@ -22,7 +35,7 @@ struct QuietIdeasPage: View {
     var body: some View {
         let sections = QuietIdea.sections(runs: digest.runs, cards: model.cards, brief: digest.brief)
         QuietPageList(title: "Ideas") {
-            Text(appState.quietTeam.count > 1
+            Text(facts.team.count > 1
                  ? "We're always thinking about new ways to help you. Our favorite ideas show up here."
                  : "I'm always thinking about new ways to help you. I'll surface my favorite ideas here.")
                 .font(.body)
@@ -59,7 +72,8 @@ struct QuietIdeasPage: View {
             }
         }
         .refreshable { await model.load(appState) }
-        .task(id: appState.quietPageKey) { await model.load(appState) }
+        .quietReads($seen, Facts.init)
+        .task(id: facts.page) { await model.load(appState) }
         .sheet(item: $opened) { idea in
             QuietIdeaDetail(idea: idea) { choice in
                 opened = nil
@@ -94,7 +108,7 @@ struct QuietIdeasPage: View {
 
     /// Named only where there is more than one.
     private func agentName(_ idea: QuietIdea) -> String? {
-        let team = appState.quietTeam
+        let team = facts.team
         guard team.count > 1, let agent = idea.agent else { return nil }
         return team.first { AppState.profilesMatch($0.id, agent) }?.name
     }
@@ -290,4 +304,10 @@ private struct QuietIdeaDetail: View {
             label.buttonStyle(.bordered).tint(QuietTheme.textSecondary)
         }
     }
+}
+
+/// The same page for the same model: its action is the shell's own, made
+/// anew each time the shell is drawn, and does the same thing.
+extension QuietIdeasPage: @MainActor Equatable {
+    static func == (old: QuietIdeasPage, new: QuietIdeasPage) -> Bool { old.model === new.model }
 }

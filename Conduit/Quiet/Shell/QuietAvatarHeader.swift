@@ -4,10 +4,17 @@ import SwiftUI
 /// pill over the face's foot, and the status line. Tapping it opens the
 /// agent's page, and holding it switches to another.
 struct QuietAvatarHeader: View {
-    let header: QuietShellModel.Header
+    let model: QuietShellModel
+    private var header: QuietShellModel.Header { model.header }
     let showAgent: () -> Void
 
-    @EnvironmentObject private var appState: AppState
+    private var appState: AppState { .quiet }
+    /// The bot whose picture this loads.
+    @State private var seenBot: BotName?
+    private struct BotName: Equatable {
+        let name: String?
+        @MainActor init(_ appState: AppState) { name = appState.quietMainBot?.name }
+    }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private static let diameter: CGFloat = 68
@@ -35,9 +42,10 @@ struct QuietAvatarHeader: View {
             .frame(maxWidth: 260)
             .dynamicTypeSize(...DynamicTypeSize.accessibility2)
             .animation(QuietTheme.motion(reduceMotion: reduceMotion), value: line)
-            .task(id: appState.quietMainBot?.name) {
+            .task(id: (seenBot ?? BotName(appState)).name) {
                 if let bot = appState.quietMainBot { await appState.loadBotAvatarRetrying(bot) }
             }
+            .quietReads($seenBot, BotName.init)
         }
     }
 }

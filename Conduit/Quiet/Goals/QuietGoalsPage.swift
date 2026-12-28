@@ -14,7 +14,22 @@ struct QuietGoalsPage: View {
     let start: (QuietGoalTopic) -> Void
     let showChat: () -> Void
 
-    @EnvironmentObject private var appState: AppState
+    private var appState: AppState { .quiet }
+    @State private var seen: Facts?
+    private var facts: Facts { seen ?? Facts(appState) }
+
+    /// What the page reads of AppState (`quietReads`).
+    private struct Facts: Equatable {
+        let goals: [QuietGoal]
+        let failed: Bool
+        let page: String
+
+        @MainActor init(_ appState: AppState) {
+            goals = appState.quietGoals
+            failed = appState.quietJobsFailed
+            page = appState.quietPageKey
+        }
+    }
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var kept: Set<String> = []
@@ -26,7 +41,7 @@ struct QuietGoalsPage: View {
     @State private var failed = false
 
     var body: some View {
-        let goals = appState.quietGoals
+        let goals = facts.goals
         let shown = QuietGoal.shown(goals, kept: kept, showsAll: showsAll)
         QuietPageList(title: "Goals") {
             if !goals.isEmpty {
@@ -57,7 +72,7 @@ struct QuietGoalsPage: View {
                     .buttonStyle(.plain)
                     .quietRow()
                 }
-            } else if appState.quietJobsFailed {
+            } else if facts.failed {
                 ContentUnavailableView {
                     Label("Couldn't get your goals", systemImage: "wifi.exclamationmark")
                 } actions: {
@@ -75,7 +90,8 @@ struct QuietGoalsPage: View {
             if hasLoaded || !goals.isEmpty { newGoal }
         }
         .refreshable { await load() }
-        .task(id: appState.quietPageKey) { await load() }
+        .quietReads($seen, Facts.init)
+        .task(id: facts.page) { await load() }
         .sheet(item: $opened) { goal in
             QuietGoalDetail(appState: appState, kept: goal, openChat: {
                 opened = nil
@@ -503,4 +519,10 @@ struct QuietGoalDetail: View {
         }
         .quietRow(bottom: 18)
     }
+}
+
+/// The same page while it shows as much: its actions are the shell's own,
+/// made anew each time the shell is drawn, and do the same thing.
+extension QuietGoalsPage: @MainActor Equatable {
+    static func == (old: QuietGoalsPage, new: QuietGoalsPage) -> Bool { old.showsAll == new.showsAll }
 }

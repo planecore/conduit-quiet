@@ -10,13 +10,41 @@ struct QuietShellDuties: ViewModifier {
     let openHome: (QuietDestination) -> Void
     let comeToChat: () -> Void
 
-    @EnvironmentObject private var appState: AppState
+    private var appState: AppState { .quiet }
+    @State private var seen: Facts?
+
+    /// What the duties wait on in AppState (`quietReads`).
+    private struct Facts: Equatable {
+        let pulse: String
+        let chatIsCovered: Bool
+        let botsListNotice: String?
+        let sheetIsUp: Bool
+        let room: String?
+        let settingsDismissRequest: UInt64
+        let settingsLinkRequest: ConduitAppLink.SettingsLink?
+        let pulseOpenRequest: PulseOpenRequest?
+        let kanbanTaskOpenRequest: KanbanTaskOpenRequest?
+
+        @MainActor init(_ appState: AppState) {
+            pulse = "\(appState.quietPageKey)|\(appState.showsPulseScreen)"
+            chatIsCovered = appState.showSidebar
+            botsListNotice = appState.botsListNotice
+            sheetIsUp = appState.isModalSheetPresented
+            room = appState.activeRoomSurface?.room.roomID
+            settingsDismissRequest = appState.settingsDismissRequest
+            settingsLinkRequest = appState.settingsLinkRequest
+            pulseOpenRequest = appState.pulseOpenRequest
+            kanbanTaskOpenRequest = appState.kanbanTaskOpenRequest
+        }
+    }
 
     func body(content: Content) -> some View {
+        let facts = seen ?? Facts(appState)
         content
+            .quietReads($seen, Facts.init)
             .background { HermesInboxReader() }
             .modifier(QuietPreferenceSync())
-            .task(id: "\(appState.quietPageKey)|\(appState.showsPulseScreen)") { await appState.quietReadPulse() }
+            .task(id: facts.pulse) { await appState.quietReadPulse() }
             #if DEBUG
             .task { await QuietTouchedText.run() }
             .task { await QuietFocusMeter.run(appState) }
@@ -36,7 +64,7 @@ struct QuietShellDuties: ViewModifier {
                 }
                 if appState.showSidebar == visible { appState.showSidebar = !visible }
             }
-            .onChange(of: appState.showSidebar) { _, covered in
+            .onChange(of: facts.chatIsCovered) { _, covered in
                 if !covered, !chatIsVisible {
                     // A call's own screen covers the chat already.
                     if appState.isVoiceCallScreenPresented {
@@ -50,31 +78,31 @@ struct QuietShellDuties: ViewModifier {
                     appState.showSidebar = false
                 }
             }
-            .onChange(of: appState.botsListNotice) { _, notice in
+            .onChange(of: facts.botsListNotice) { _, notice in
                 // Upstream says this on a list Quiet doesn't have.
                 guard let notice, !notice.isEmpty else { return }
                 appState.botsListNotice = nil
                 appState.showNotice(notice, systemImage: "exclamationmark.circle")
             }
-            .onChange(of: appState.isModalSheetPresented) { _, presented in
+            .onChange(of: facts.sheetIsUp) { _, presented in
                 if !presented { appState.clearShownChatNotifications() }
             }
-            .onChange(of: appState.activeRoomSurface?.room.roomID) { _, room in
+            .onChange(of: facts.room) { _, room in
                 if room != nil, !appState.isVoiceCallScreenPresented { showChat() }
             }
             // A shortcut, a widget or a call takes the screen.
-            .onChange(of: appState.settingsDismissRequest) { _, _ in comeToChat() }
-            .onChange(of: appState.settingsLinkRequest) { _, link in
+            .onChange(of: facts.settingsDismissRequest) { _, _ in comeToChat() }
+            .onChange(of: facts.settingsLinkRequest) { _, link in
                 guard let link else { return }
                 appState.settingsLinkRequest = nil
                 if !appState.isModalSheetPresented { openSettings(link) }
             }
-            .onChange(of: appState.pulseOpenRequest, initial: true) { _, request in
+            .onChange(of: facts.pulseOpenRequest, initial: true) { _, request in
                 guard request != nil else { return }
                 appState.pulseOpenRequest = nil
                 if !appState.isModalSheetPresented { openHome(.feed) }
             }
-            .onChange(of: appState.kanbanTaskOpenRequest) { _, request in
+            .onChange(of: facts.kanbanTaskOpenRequest) { _, request in
                 // Quiet has no board to open it on.
                 if request != nil { appState.kanbanTaskOpenRequest = nil }
             }

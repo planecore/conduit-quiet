@@ -4,9 +4,32 @@ import SwiftUI
 /// The calm shell as a Mac window: a source list, the page, and the agent's
 /// own page as an inspector, with the system's toolbar over them.
 struct QuietMacRootView: View {
-    @EnvironmentObject private var appState: AppState
+    private var appState: AppState { .quiet }
+    @State private var seen: Facts?
+    private var facts: Facts { seen ?? Facts(appState) }
+
+    /// What the window itself reads of AppState (`quietReads`).
+    private struct Facts: Equatable {
+        let takesDrops: Bool
+        let mainBot: String?
+        let gatewayIsUnsupported: Bool
+        let isConnected: Bool
+        let session: String?
+        let agent: ConversationAgentIdentity
+
+        @MainActor init(_ appState: AppState) {
+            takesDrops = ComposerBar.takesAttachments(composerIsEnabled: appState.composerIsEnabled,
+                                                      composerWaitsForResync: appState.composerWaitsForResync)
+                && !appState.chatScreenAwaitsAnotherChat
+            mainBot = appState.quietMainBot?.name
+            gatewayIsUnsupported = appState.botModePhase == .gatewayUnsupported
+            isConnected = appState.isConnected
+            session = appState.activeSessionId
+            agent = appState.quietAgentIdentity
+        }
+    }
     @Environment(\.scenePhase) private var scenePhase
-    @StateObject private var model = QuietShellModel()
+    @State private var model = QuietShellModel()
     @ObservedObject private var trail = QuietChatTrail.shared
     @ObservedObject private var main = QuietMacMain.shared
     @ObservedObject private var browserWindow = QuietMacBrowserWindow.shared
@@ -44,12 +67,6 @@ struct QuietMacRootView: View {
             case .upstreamSettings(let link): "upstream-\(link)"
             }
         }
-    }
-
-    private var takesDrops: Bool {
-        ComposerBar.takesAttachments(composerIsEnabled: appState.composerIsEnabled,
-                                     composerWaitsForResync: appState.composerWaitsForResync)
-            && !appState.chatScreenAwaitsAnotherChat
     }
 
     var body: some View {
@@ -90,7 +107,8 @@ struct QuietMacRootView: View {
                 open(.chat)
             }
         ))
-        .task(id: LaunchKey(bot: appState.quietMainBot?.name, phase: appState.botModePhase == .gatewayUnsupported)) {
+        .quietReads($seen, Facts.init)
+        .task(id: LaunchKey(bot: facts.mainBot, phase: facts.gatewayIsUnsupported)) {
             landOnMainChat()
         }
         #if DEBUG
@@ -110,7 +128,7 @@ struct QuietMacRootView: View {
             }
         }
         #endif
-        .task(id: QuietReadAhead.Key(model.sidebar, isReady: appState.isConnected && scenePhase == .active)) {
+        .task(id: QuietReadAhead.Key(model.sidebar, isReady: facts.isConnected && scenePhase == .active)) {
             await QuietReadAhead.shared.read(model.sidebar.sideChats, in: appState)
         }
         .onAppear {
@@ -146,12 +164,12 @@ struct QuietMacRootView: View {
                 act(menuActions)
             }
         }
-        .onChange(of: appState.activeSessionId) { _, id in trail.chatChanged(to: id) }
+        .onChange(of: facts.session) { _, id in trail.chatChanged(to: id) }
         .modifier(QuietMacChatFocus(showsChat: destination == .chat))
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
             Task { await appState.quietRefreshEveryone() }
         }
-        .attachmentDropTarget(isEnabled: takesDrops) { files in
+        .attachmentDropTarget(isEnabled: facts.takesDrops) { files in
             open(.chat)
             appState.dropIntoComposer(files)
         }
@@ -199,7 +217,7 @@ struct QuietMacRootView: View {
             // Kept mounted under every other page: its transcript is the
             // most expensive thing here to build again.
             QuietChatStep(depth: 0, slides: true) {
-                QuietChatPage(header: model.header, showAgent: { showsAgent = true }, showsFace: false)
+                QuietChatPage(model: model, showAgent: { showsAgent = true }, showsFace: false)
             }
             .opacity(destination == .chat ? 1 : 0)
             .allowsHitTesting(destination == .chat)
@@ -307,7 +325,7 @@ struct QuietMacRootView: View {
     /// Whose page it opens, rather than a panel's outline.
     private var faceButton: some View {
         Button { showsAgent.toggle() } label: {
-            QuietAgentPicture(identity: appState.quietAgentIdentity, diameter: 34)
+            QuietAgentPicture(identity: facts.agent, diameter: 34)
         }
         .buttonStyle(.plain)
         .help(showsAgent ? "Hide \(model.sidebar.agentName)" : "Show \(model.sidebar.agentName)")

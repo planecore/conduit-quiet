@@ -432,23 +432,6 @@ final class ConduitAppDelegate: UIResponder, // QUIET: a responder, for the Mac'
 @main
 struct ConduitApp: App {
     @UIApplicationDelegateAdaptor(ConduitAppDelegate.self) private var appDelegate
-    /// Resolved through the process-wide registry (NOT created directly) so a
-    /// CarPlay-first launch — where the CarPlay scene connects before any
-    /// phone scene renders — binds the exact same AppState instance this
-    /// SwiftUI surface adopts, whichever surface needs it first.
-    @StateObject private var appState = AppStateRuntimeRegistry.shared.appState
-    @ObservedObject private var notifications = PushNotificationService.shared
-    @ObservedObject private var pendingVoiceIntents = PendingVoiceIntentStore.shared
-    @ObservedObject private var appLanguage = AppLanguageStore.shared
-    /// The accent picked in Settings > Appearance (#697).
-    @AppStorage(ConduitAccent.storageKey) private var savedAccentChoice = ConduitAccent.defaultValue
-    // QUIET: Quiet has one accent of its own; the saved pick stays for the full UI.
-    @AppStorage(QuietPreference.key) private var quietEnabled = QuietPreference.defaultValue
-    private var accentChoice: ConduitAccent { quietEnabled ? QuietTheme.conduitAccent : savedAccentChoice }
-    /// A chat another app asked to open (`conduit://session/<id>`), held
-    /// until Hermes is connected: a cold launch opens it once connecting
-    /// finishes instead of failing against an empty session list.
-    @State private var pendingExternalLink: ConduitAppLink?
 
     var body: some Scene {
         // Multi-scene support is enabled in the manifest so the CarPlay
@@ -467,14 +450,14 @@ struct ConduitApp: App {
                 SelectionFixtureView()
             } else if StudioFilesFixtureView.isEnabled {
                 StudioFilesFixtureView()
-                    .environmentObject(appState)
+                    .environmentObject(AppStateRuntimeRegistry.shared.appState)
             } else if WorkspaceDraftFixtureView.isEnabled {
                 WorkspaceDraftFixtureView()
             } else {
-                rootContent
+                ConduitRoot(window: .main)
             }
 #else
-            rootContent
+            ConduitRoot(window: .main)
 #endif
         }
         // The menu bar and ⌘-held shortcuts on an iPad and a Mac: ⌘N is
@@ -490,12 +473,57 @@ struct ConduitApp: App {
         // open chat (all-live stage 2, AppState+ChatWindows.swift). The
         // first-window guard is RootView's, so it never closes these.
         WindowGroup(id: V2ChatWindow.sceneID, for: String.self) { key in
-            chatWindowContent(key.wrappedValue)
+            ConduitRoot(window: .chat(key.wrappedValue))
         }
 
 #if targetEnvironment(macCatalyst)
-        QuietMacScenes(dress: quietWindow) // QUIET: Settings and the browser, in windows of their own
+        // QUIET: Settings and the browser, in windows of their own
+        QuietMacScenes(dress: { AnyView(ConduitRoot(window: .dressed($0))) })
 #endif
+    }
+}
+
+// QUIET: what a window shows, apart from the app's scenes. AppState announces
+// a change many times a second while the app wakes and syncs. When the app
+// itself listened, each one evaluated the scenes, which hands every window
+// its environment again: the whole screen drew for nothing and whatever was
+// moving (the drawer's slide) stuttered. A view that listens draws only what
+// changed.
+struct ConduitRoot: View {
+    enum Window {
+        case main
+        /// A chat in a window of its own, by its key.
+        case chat(String?)
+        /// One of Quiet's own windows on a Mac, given the root's dress.
+        case dressed(AnyView)
+    }
+
+    let window: Window
+
+    /// Resolved through the process-wide registry (NOT created directly) so a
+    /// CarPlay-first launch — where the CarPlay scene connects before any
+    /// phone scene renders — binds the exact same AppState instance this
+    /// SwiftUI surface adopts, whichever surface needs it first.
+    @StateObject private var appState = AppStateRuntimeRegistry.shared.appState
+    @ObservedObject private var notifications = PushNotificationService.shared
+    @ObservedObject private var pendingVoiceIntents = PendingVoiceIntentStore.shared
+    @ObservedObject private var appLanguage = AppLanguageStore.shared
+    /// The accent picked in Settings > Appearance (#697).
+    @AppStorage(ConduitAccent.storageKey) private var savedAccentChoice = ConduitAccent.defaultValue
+    // QUIET: Quiet has one accent of its own; the saved pick stays for the full UI.
+    @AppStorage(QuietPreference.key) private var quietEnabled = QuietPreference.defaultValue
+    private var accentChoice: ConduitAccent { quietEnabled ? QuietTheme.conduitAccent : savedAccentChoice }
+    /// A chat another app asked to open (`conduit://session/<id>`), held
+    /// until Hermes is connected: a cold launch opens it once connecting
+    /// finishes instead of failing against an empty session list.
+    @State private var pendingExternalLink: ConduitAppLink?
+
+    var body: some View {
+        switch window {
+        case .main: rootContent
+        case .chat(let key): chatWindowContent(key)
+        case .dressed(let content): quietWindow(content)
+        }
     }
 
     // QUIET
@@ -523,6 +551,33 @@ struct ConduitApp: App {
             // A touch here is use of the app too, and says which window a
             // file opens over (WindowInUse).
             .background(InteractionIdleTouchProbe())
+    }
+
+    // QUIET: made once. This root is evaluated whenever AppState announces a
+    // change, many times a second while the app wakes, and an action made
+    // there is a new environment to every view under it each time: the whole
+    // screen drew again for nothing, and the drawer's slide stuttered.
+    private static let opensLinks = OpenURLAction { url in
+        let appState = AppStateRuntimeRegistry.shared.appState
+        if appState.routeWidgetLaunchURL(url) { return .handled }
+        // A sign-in code Hermes sent in a chat asks before it signs in.
+        if appState.routeConnectLink(url) { return .handled }
+        // So does a Link invite, before linking.
+        if appState.routeRoomLink(url) { return .handled }
+        // And a computer's pairing code, before sending anything.
+        if appState.routeComputerPairingLink(url) { return .handled }
+        // And a computer's code to sign this phone in.
+        if appState.routeComputerSignInLink(url) { return .handled }
+        // And a guest invite, on Join as guest's card.
+        if GuestApp.shared.openLink(url) { return .handled }
+        if QuietLinks.openInside(url) { return .handled } // QUIET: web pages, in the app
+        guard let link = ConduitAppLink(url: url) else {
+            // The scheme is registered, so the system would hand a
+            // conduit link Conduit can't read straight back to it.
+            return url.scheme?.lowercased() == ConduitAppLink.scheme ? .discarded : .systemAction
+        }
+        Task { @MainActor in appState.openAppLink(link) }
+        return .handled
     }
 
     private var rootContent: some View {
@@ -610,27 +665,7 @@ struct ConduitApp: App {
             }
             // Links Conduit writes into chats (a voice call's job link)
             // open inside the app; every other link goes to the system.
-            .environment(\.openURL, OpenURLAction { url in
-                if appState.routeWidgetLaunchURL(url) { return .handled }
-                // A sign-in code Hermes sent in a chat asks before it signs in.
-                if appState.routeConnectLink(url) { return .handled }
-                // So does a Link invite, before linking.
-                if appState.routeRoomLink(url) { return .handled }
-                // And a computer's pairing code, before sending anything.
-                if appState.routeComputerPairingLink(url) { return .handled }
-                // And a computer's code to sign this phone in.
-                if appState.routeComputerSignInLink(url) { return .handled }
-                // And a guest invite, on Join as guest's card.
-                if GuestApp.shared.openLink(url) { return .handled }
-                if QuietLinks.openInside(url) { return .handled } // QUIET: web pages, in the app
-                guard let link = ConduitAppLink(url: url) else {
-                    // The scheme is registered, so the system would hand a
-                    // conduit link Conduit can't read straight back to it.
-                    return url.scheme?.lowercased() == ConduitAppLink.scheme ? .discarded : .systemAction
-                }
-                Task { @MainActor in appState.openAppLink(link) }
-                return .handled
-            })
+            .environment(\.openURL, Self.opensLinks) // QUIET: one action, not one an evaluation
             // On iPad (multiple scenes are on for CarPlay) SwiftUI opens a
             // new window for a link no open window claims, and the
             // duplicate-window guard would close it at once: the open

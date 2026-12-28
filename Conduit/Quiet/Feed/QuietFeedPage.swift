@@ -7,7 +7,23 @@ struct QuietFeedPage: View {
     let editPrompt: () -> Void
     let showChat: () -> Void
 
-    @EnvironmentObject private var appState: AppState
+    private var appState: AppState { .quiet }
+    @State private var seen: Facts?
+    private var facts: Facts { seen ?? Facts(appState) }
+
+    /// What the page reads of AppState (`quietReads`).
+    private struct Facts: Equatable {
+        let page: String
+        let hasPulse: Bool
+        /// An item's own chat is offered unless it is this one (`source`).
+        let pulseHome: String?
+
+        @MainActor init(_ appState: AppState) {
+            page = appState.quietPageKey
+            hasPulse = appState.showsPulseScreen
+            pulseHome = appState.pulseHomeChat
+        }
+    }
     @ObservedObject private var requests = QuietPlaceRequests.shared
     /// A tab stays built behind the others.
     @State private var isShown = false
@@ -60,7 +76,8 @@ struct QuietFeedPage: View {
             }
         }
         .refreshable { await model.load(appState) }
-        .task(id: Visit(page: appState.quietPageKey, hasPulse: appState.showsPulseScreen, count: requests.feedVisits)) {
+        .quietReads($seen, Facts.init)
+        .task(id: Visit(page: facts.page, hasPulse: facts.hasPulse, count: requests.feedVisits)) {
             await model.load(appState)
         }
         .onAppear { isShown = true }
@@ -389,4 +406,10 @@ struct QuietFeedPromptEditor: View {
             if asked { dismiss() } else { failed = true }
         }
     }
+}
+
+/// The same page for the same model: its actions are the shell's own, made
+/// anew each time the shell is drawn, and do the same thing.
+extension QuietFeedPage: @MainActor Equatable {
+    static func == (old: QuietFeedPage, new: QuietFeedPage) -> Bool { old.model === new.model }
 }
