@@ -141,6 +141,7 @@ struct QuietRootView: View {
             await QuietReadAhead.shared.read(model.sidebar.sideChats, in: appState)
         }
         .onAppear {
+            QuietKeyboard.shared.listen()
             model.follow(appState)
             widgets.follow(appState, feed: feed, spaces: spaces)
             #if DEBUG

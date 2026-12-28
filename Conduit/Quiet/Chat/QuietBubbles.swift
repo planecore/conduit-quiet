@@ -480,7 +480,9 @@ struct QuietSystemLine: View {
 
 struct QuietEmptyChat: View {
     /// A Duo's keyboard leaves about half as much room as another iPhone's.
-    @State private var isShort = false
+    /// Read, not heard of: New Chat brings this page up with the keyboard
+    /// already there.
+    private var isShort: Bool { QuietKeyboard.shared.top.map { $0 < 460 } ?? false }
 
     var body: some View {
         VStack(spacing: 14) {
@@ -498,11 +500,6 @@ struct QuietEmptyChat: View {
         // them, it would scroll up under the bot's name.
         .padding(.vertical, isShort ? -34 : 24)
         .offset(y: isShort ? 7 : 0)
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { note in
-            guard let keyboard = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
-            isShort = keyboard.minY < 460
-        }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in isShort = false }
     }
 }
 
