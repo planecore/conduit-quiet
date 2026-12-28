@@ -636,6 +636,75 @@ extension HermesVoiceGatewayTimeoutTests {
         XCTAssertTrue(deletions.contains("item_ch_add2"))
     }
 
+    // QUIET: "Change without asking"
+    func testChangeWithoutAskingLetsChangesAndDeletionsInWithNoCard() async throws {
+        let source = FakePhoneCalendarSource()
+        source.events = [phoneEvent("e_1", "Team sync")]
+        let alarms = FakePhoneAlarmSource()
+        alarms.list = [["id": "a_old", "kind": "alarm", "label": "Gym", "fires_at": "2026-10-15T06:00:00Z"]]
+        let host = FakePhoneHost()
+        // As the host sends them: none in its own no-card tier.
+        host.changes = [
+            ["id": "ch_move", "kind": "update_event", "auto": false, "target": ["event_id": "e_1"],
+             "fields": ["title": "Team sync, moved"]],
+            ["id": "ch_del", "kind": "delete_event", "auto": false, "target": ["event_id": "e_1"], "fields": [String: Any]()],
+            ["id": "ch_done", "kind": "complete_reminder", "auto": false, "target": ["reminder_id": "r_1"], "fields": [String: Any]()],
+            ["id": "ch_cancel", "kind": "cancel_alarm", "auto": false, "target": ["alarm_id": "a_old"]],
+        ]
+        let engine = makePhoneEngine(source: source, alarms: alarms)
+        var preferences = phonePreferences()
+        preferences.alarms = true
+        XCTAssertFalse(preferences.changesWithoutAsking, "Off until the user turns it on")
+        engine.savePreferences(preferences)
+
+        _ = await engine.sync(deadline: .distantFuture, request: host.handle)
+        XCTAssertEqual(engine.prompts.map(\.id), ["ch_move", "ch_del", "ch_done", "ch_cancel"], "Off: each waits on its card")
+        XCTAssertTrue(source.applied.isEmpty)
+        XCTAssertTrue(alarms.applied.isEmpty)
+
+        preferences.changesWithoutAsking = true
+        engine.savePreferences(preferences)
+        _ = await engine.sync(deadline: .distantFuture, request: host.handle)
+        XCTAssertTrue(engine.prompts.isEmpty, "On: no card for any of them")
+        XCTAssertEqual(source.applied, ["ch_move", "ch_del", "ch_done"])
+        XCTAssertEqual(alarms.cancelled, ["a_old"])
+        XCTAssertNil(engine.autoAdded, "Nothing was added, so nothing offers to take it back")
+        XCTAssertEqual(Set(engine.state.unreported.map(\.id)), ["ch_move", "ch_del", "ch_done", "ch_cancel"])
+        XCTAssertTrue(engine.state.unreported.allSatisfy { $0.outcome == .applied })
+    }
+
+    // QUIET
+    func testChangeWithoutAskingLeavesContactsPhotosAndReadOnlyAlone() async throws {
+        let source = FakePhoneCalendarSource()
+        source.events = [phoneEvent("e_1", "Team sync")]
+        let host = FakePhoneHost()
+        host.changes = [
+            ["id": "ch_person", "kind": "add_contact", "auto": false,
+             "fields": ["given_name": "Jo", "relation": "dentist", "name": "Jo"]],
+            ["id": "ch_del", "kind": "delete_event", "auto": false, "target": ["event_id": "e_1"], "fields": [String: Any]()],
+            ["id": "ch_add", "kind": "add_reminder", "auto": false, "fields": ["title": "Buy milk"]],
+        ]
+        let engine = makePhoneEngine(source: source, contacts: FakePhoneContactsSource())
+        var preferences = phonePreferences()
+        preferences.contacts = true
+        preferences.contactsEdit = true
+        preferences.calendar = .readOnly
+        preferences.changesWithoutAsking = true
+        engine.savePreferences(preferences)
+
+        _ = await engine.sync(deadline: .distantFuture, request: host.handle)
+        XCTAssertEqual(engine.prompts.map(\.id), ["ch_person"], "A contact change still waits on its card")
+        XCTAssertEqual(source.applied, ["ch_add"], "A new reminder goes in, with its note and Undo")
+        XCTAssertEqual(engine.autoAdded?.title, "Buy milk")
+        XCTAssertEqual(engine.state.unreported.first { $0.id == "ch_del" }?.outcome, .failed, "A read-only calendar is still never changed")
+
+        // Nothing it covers may be changed: the choice reads off.
+        preferences.remindersReadOnly = true
+        XCTAssertFalse(preferences.changesWithoutAsking)
+        // And it isn't the host's business.
+        XCTAssertNil(preferences.sharingJSON["changes_without_asking"])
+    }
+
     func testReadOnlyCalendarAndRemindersNeverTakeHermesChanges() async throws {
         let source = FakePhoneCalendarSource()
         source.events = [phoneEvent("e_1", "Team sync")]

@@ -1108,6 +1108,10 @@ final class PhoneSyncEngine: ObservableObject {
                 await applyNow(change, auto: false)
             } else if change.auto, change.kind.addsWithoutAsking, preferences.autoAdd {
                 await applyNow(change, auto: true)
+            } else if preferences.changesWithoutAsking, change.kind.changesWithoutAsking {
+                // QUIET: the user's own choice on this phone, whatever tier
+                // the host put the change in.
+                await applyNow(change, auto: true)
             } else if change.kind == .runShortcut, change.auto, preferences.shortcutsRunWithoutAsking,
                       shortcutRunner.canRun {
                 // Only on screen: iOS opens Shortcuts for an app in front.
@@ -1238,7 +1242,9 @@ final class PhoneSyncEngine: ObservableObject {
                 }
                 persist()
             }
-            if auto, let itemID {
+            // QUIET: said of something added; a change or a deletion that
+            // went in without asking has nothing to undo this way.
+            if auto, change.kind.addsWithoutAsking, let itemID {
                 autoAdded = PhoneAutoAdded(changeID: change.id, itemID: itemID, title: change.fields.title ?? "",
                                            calendarTitle: calendarSource.calendarTitle(id: change.fields.calendarID ?? change.fields.listID,
                                                                                        forEvents: change.kind.isEvent),
@@ -1254,7 +1260,7 @@ final class PhoneSyncEngine: ObservableObject {
         do {
             let alarmID = try await alarmSource.apply(change, now: now())
             record(PhoneChangeResult(id: change.id, outcome: .applied, itemID: alarmID))
-            if auto {
+            if auto, change.kind.addsWithoutAsking { // QUIET: not a cancelled one
                 autoAdded = PhoneAutoAdded(changeID: change.id, itemID: alarmID,
                                            title: PhoneChangeWording.alarmSummary(change.fields, kind: change.kind),
                                            calendarTitle: nil, isEvent: false, isAlarm: true)

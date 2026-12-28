@@ -120,6 +120,25 @@ struct PhoneSyncPreferences: Codable, Equatable {
         set { otherProfilesChoice = newValue ? true : nil }
     }
 
+    // QUIET: "Change without asking". Every change Hermes asks for to the
+    // calendar, reminders, alarms and timers goes in without a card:
+    // changes and deletions too, where `autoAdd` lets in only what is new.
+    // Off unless the user turns it on, and this phone's own choice: the host
+    // isn't told, and keeps sending what it would have. Optional so
+    // preferences saved before it still decode; read `changesWithoutAsking`.
+    var changesWithoutAskingChoice: Bool?
+
+    /// Only while something it covers may be changed at all.
+    var changesWithoutAsking: Bool {
+        get { takesPlainChanges && (changesWithoutAskingChoice ?? false) }
+        set { changesWithoutAskingChoice = newValue ? true : nil }
+    }
+
+    /// Hermes may add to or change the calendar, the reminders or the alarms.
+    var takesPlainChanges: Bool {
+        calendar.adds || (reminders && !remindersReadOnly) || alarms
+    }
+
     /// Hermes may set alarms and timers on this phone (iOS 26's AlarmKit).
     /// They ring through Silent and Focus, so it's its own choice.
     var alarms: Bool {
@@ -447,6 +466,16 @@ struct PhoneChange: Identifiable, Equatable {
         /// What "Add without asking" lets in: new items, never changes or
         /// cancellations.
         var addsWithoutAsking: Bool { isAddition || self == .setAlarm || self == .setTimer }
+        // QUIET: what "Change without asking" lets in: anything in the
+        // calendar, the reminders, the alarms and the timers. A contact, a
+        // photo and a shortcut's run keep their own rules.
+        var changesWithoutAsking: Bool {
+            switch self {
+            case .addEvent, .updateEvent, .deleteEvent, .addReminder, .updateReminder, .completeReminder, .deleteReminder,
+                 .setAlarm, .setTimer, .cancelAlarm: true
+            case .runShortcut, .addContact, .updateContact, .deleteContact, .sendPhoto: false
+            }
+        }
     }
 
     var id: String

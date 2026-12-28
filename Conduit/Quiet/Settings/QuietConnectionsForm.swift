@@ -144,6 +144,15 @@ struct QuietConnectionsForm: View {
                 .disabled(!share.isOn(in: choices) && !isServed(share.capability))
                 if share == .contacts, share.isOn(in: phone.preferences) { people }
             }
+            // Off until chosen, and only while there is something it covers.
+            if phone.preferences.isOn, choices.takesPlainChanges {
+                row(String(localized: "Change without asking"),
+                    detail: String(localized: "Events, reminders and alarms: added, changed and deleted with no card to approve"),
+                    symbol: "bolt", isOn: Binding(
+                        get: { choices.changesWithoutAsking },
+                        set: { setChangesWithoutAsking($0) }
+                    ))
+            }
             // Off, upstream's page shows a draft with switches already on.
             if phone.preferences.isOn { more("Details", .phone, symbol: "ellipsis.circle") }
             more("Shortcuts inbox", .shortcutInbox, symbol: "tray")
@@ -366,6 +375,14 @@ struct QuietConnectionsForm: View {
         }
         // Nothing left to share is stopping, which has its own question.
         guard next.sharesAnything else { return stop = .phone }
+        pending = next
+        run { try await appState.updatePhoneSync(next) } describe: { PhoneSyncEngine.describe($0) }
+    }
+
+    private func setChangesWithoutAsking(_ on: Bool) {
+        Haptics.selection()
+        var next = phone.preferences
+        next.changesWithoutAsking = on
         pending = next
         run { try await appState.updatePhoneSync(next) } describe: { PhoneSyncEngine.describe($0) }
     }
