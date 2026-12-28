@@ -206,7 +206,14 @@ struct QuietMacAgentPicker: View {
             get: { agents.first(where: \.isCurrent)?.id },
             set: { if let id = $0 { switchAgent(id) } }
         )) {
-            ForEach(agents) { agent in Text(verbatim: agent.title).tag(Optional(agent.id)) }
+            ForEach(agents) { agent in
+                // Which one the sidebar's dot is about. In the title: a Mac
+                // menu leaves the icons of its items out.
+                let isMarked = agent.isUnread && !agent.isCurrent
+                Text(verbatim: isMarked ? "\(agent.title)  ●" : agent.title)
+                    .accessibilityLabel(isMarked ? Text("\(agent.title), unread") : Text(verbatim: agent.title))
+                    .tag(Optional(agent.id))
+            }
         }
         .pickerStyle(.inline)
         .labelsHidden()

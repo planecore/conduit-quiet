@@ -218,3 +218,42 @@ final class QuietSentMessageStopTests: XCTestCase {
         XCTAssertEqual(TranscriptScroller.replyStartTopGap, 37, "upstream's own stop, with Quiet off")
     }
 }
+
+/// How far a bot's main chat was read, between devices.
+@MainActor
+final class QuietBotReadsTests: XCTestCase {
+    func testAChatReadToItsEndIsToldByItsNewestMessage() {
+        XCTAssertEqual(QuietBotReads.told(seen: 900, activity: 500), 500)
+        XCTAssertEqual(QuietBotReads.told(seen: 1200, activity: 500), 500, "looked at again: nothing to send")
+        XCTAssertEqual(QuietBotReads.told(seen: 400, activity: 500), 400, "left before the newest message")
+        XCTAssertNil(QuietBotReads.told(seen: nil, activity: 500))
+    }
+
+    func testOnlyALaterReadIsTaken() {
+        let now = Date(timeIntervalSince1970: 1000)
+        XCTAssertEqual(QuietBotReads.taken(500, seen: 400, now: now)?.timeIntervalSince1970, 500)
+        XCTAssertNil(QuietBotReads.taken(300, seen: 400, now: now))
+        XCTAssertNil(QuietBotReads.taken(nil, seen: 400, now: now), "gone from the host: this device's stays")
+        XCTAssertEqual(QuietBotReads.taken(5000, seen: nil, now: now), now, "never in the future")
+    }
+
+    func testOnlyNamesThePluginTakesAreSent() {
+        XCTAssertEqual(QuietBotReads.key("Better-Rail"), "quiet.seen.better-rail")
+        XCTAssertNil(QuietBotReads.key("two words"))
+    }
+
+    func testANotificationStopsCallingOnceItsBotWasOpened() throws {
+        let suite = "QuietBotReadsTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
+        let came = Date(timeIntervalSince1970: 1000)
+        let news = QuietNews(defaults: defaults)
+        XCTAssertFalse(news.hasVisited("juniper", since: came))
+        news.visit("juniper", at: came.addingTimeInterval(-60))
+        XCTAssertFalse(news.hasVisited("juniper", since: came))
+        news.visit("juniper", at: came.addingTimeInterval(60))
+        XCTAssertTrue(news.hasVisited("juniper", since: came))
+        XCTAssertFalse(news.hasVisited("atlas", since: came))
+        XCTAssertTrue(QuietNews(defaults: defaults).hasVisited("juniper", since: came), "after a restart too")
+    }
+}

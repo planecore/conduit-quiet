@@ -316,7 +316,7 @@ These replace what the sections above say where they differ.
   it from one to the other, on this device.
 - **MCP servers** are one list for all the agents, with a switch for each and one for all (`Conduit/Quiet/Servers/`).
   Skills, tools and plugins open upstream's page, for the agent in use.
-- **The browser's password** is asked once in the app and kept in the Keychain.
+- **The browser's password** is asked once in the app and kept in iCloud Keychain, for the person's other devices.
 - **The browser is cropped to its window**, wherever it is on the server's screen and whatever that screen's size.
 - **The browser's page takes the screen's shape**, also as it folds or turns, with a small plugin on the host
   (`host/hermes-plugin-conduit-quiet-browser`). Its last picture, out of focus, covers the change. noVNC's toolbar is gone.
@@ -461,3 +461,11 @@ Found on the real Duo through Device Hub and iPhone Mirroring, and in the simula
   Opening the menu lets go of the keyboard for good.
 - **The lines over a reply are 28 pt**, working or done: at 34 the tool calls stood too far apart.
 
+## 18. A dot on another bot, for a reason
+
+- **Read on one device, read on all.** Upstream keeps how far a bot's main chat was read on each device, so one read on the
+  phone kept its dot on the Mac. It goes with Quiet's settings now, a key for each bot (`QuietBotReads`).
+- **An old notification doesn't call.** One from another bot's side chat lit the bot until Notification Center let it go. It
+  stops once that bot was opened after it came.
+- **The Mac's menu marks the bot** the dot is about, as the phone's did.
+- **The browser's password** goes through iCloud Keychain, never through Hermes: the plugin keeps the settings as plain text.

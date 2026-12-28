@@ -135,7 +135,7 @@ extension AppState {
                 Task { await PushNotificationService.shared.applyRelayChange() }
             },
             .defaults("quiet.suggested_replies", Predictive.repliesKey, .bool, in: defaults),
-        ]
+        ] + quietBotReadSlots
     }
 
     /// An address this device wouldn't take when typed isn't taken from
@@ -260,7 +260,7 @@ struct QuietSyncSection: View {
 
     private var footer: LocalizedStringKey {
         appState.supportsSyncedPreferences || controller.isEnabled
-            ? "Your look, spaces, goals, addresses and voice settings, on every device that uses this Hermes. Passwords stay on this one."
+            ? "Your look, spaces, goals, addresses and voice settings, on every device that uses this Hermes. The browser's password goes through iCloud Keychain."
             : appState.isConnected ? "Needs a newer Conduit plugin on your Hermes." : "Connect to your Hermes first."
     }
 }

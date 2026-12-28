@@ -35,6 +35,10 @@ struct QuietPreferenceSync: ViewModifier {
             .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
                 Task { await appState.quietSyncSettings() }
             }
+            // How far each bot was read waits for the bots.
+            .onChange(of: appState.shownBotRoster.isEmpty) { _, isEmpty in
+                if !isEmpty { Task { await appState.quietSyncSettings() } }
+            }
             .onReceive(Self.changes) { _ in Task { await appState.quietSyncSettings(onlyIfChanged: true) } }
     }
 

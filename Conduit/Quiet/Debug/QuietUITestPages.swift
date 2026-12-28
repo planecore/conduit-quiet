@@ -177,6 +177,7 @@ extension QuietUITestFixture {
         if has(newAnswerArgument) {
             var unseen = QuietNews.Unseen()
             unseen.feed = true
+            unseen.agents = ["money"]
             unseen.answers = [QuietJobAnswer(
                 id: "cron_j2_20270101_080000", profile: "default", title: "Check if a kiln slot frees up",
                 date: Date(timeIntervalSinceNow: -4 * 3_600), opening: "Thursday at 14:00 just came free, because someone's vase exploded."

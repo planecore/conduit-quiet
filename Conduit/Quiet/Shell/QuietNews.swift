@@ -34,6 +34,22 @@ final class QuietNews: ObservableObject {
         unseen.answers.removeAll { runs.contains($0.id) }
     }
 
+    // MARK: Other bots
+
+    private static let visitsKey = "quiet.bots.visited"
+    private lazy var visits = defaults.dictionary(forKey: Self.visitsKey) as? [String: Double] ?? [:]
+
+    /// The bot is on screen: its own sidebar shows what it has from here on.
+    func visit(_ bot: String, at now: Date = .now) {
+        let last = visits[bot] ?? 0
+        visits[bot] = max(last, now.timeIntervalSince1970)
+        // Not at every pass: a change to the settings wakes their sync.
+        let saved = (defaults.dictionary(forKey: Self.visitsKey) as? [String: Double])?[bot] ?? 0
+        if now.timeIntervalSince1970 - saved > 30 { defaults.set(visits, forKey: Self.visitsKey) }
+    }
+
+    func hasVisited(_ bot: String, since date: Date) -> Bool { visits[bot].map { $0 > date.timeIntervalSince1970 } ?? false }
+
     func seeFeed() { if unseen.feed { unseen.feed = false } }
 }
 
@@ -72,7 +88,13 @@ extension AppState {
                 return read + ChatReadState.activityClockSlack >= $0.lastActivityAt ?? 0
             }
         }
-        // A room has no dot. Another bot's chats aren't listed here to tell.
+        // Another bot's chats aren't listed here to tell. It was opened since,
+        // with this one's dot in its own sidebar: its notification, which can
+        // lie in Notification Center for days, no longer calls to it.
+        if target.roomID == nil, AppIconBadge.replyTypes.contains(target.type ?? ""), let deliveredAt,
+           let bot = target.profile, !profilesMatch(bot, activeProfile),
+           QuietNews.shared.hasVisited(bot, since: deliveredAt) { return true }
+        // A room has no dot.
         guard target.roomID == nil, target.profile.map({ profilesMatch($0, activeProfile) }) ?? true,
               // The lists are here, and had the time to hear of it.
               quietListsAreCurrent, let deliveredAt, deliveredAt < Date(timeIntervalSinceNow: -60) else { return nil }
@@ -90,6 +112,7 @@ extension AppState {
         #if DEBUG
         guard !QuietUITestFixture.hasNews else { return }
         #endif
+        if UIApplication.shared.applicationState == .active { QuietNews.shared.visit(activeProfile) }
         var unseen = QuietNews.Unseen()
         for notification in delivered.sorted(by: { $0.date > $1.date }) {
             let content = notification.request.content
