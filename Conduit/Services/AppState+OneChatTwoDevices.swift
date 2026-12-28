@@ -937,12 +937,19 @@ extension AppState {
     /// Desktop treats archived conversations as a separate, server-backed
     /// history surface. Keep it separate from the live drawer catalog so an
     /// archive operation cannot briefly reinsert a row into recents.
-    func loadArchivedSessions() async {
+    /// `guests` is for tests; the app reads this dashboard's.
+    func loadArchivedSessions(guests: GuestsClient? = nil) async {
         let profile = activeProfile
         guard let owner = currentDashboardRuntimeOwner() else { return }
         do {
             let loaded = try await dashboardArchivedSessions(profile: profile, using: owner.bridge)
             guard profile == activeProfile, ownsDashboardRuntime(owner) else { return }
+            // Private guests' chats are known before the rows show, as All profiles waits for them.
+            if canShareWithGuests {
+                let known = await readGuestExclusions(using: guests ?? guestsClient)
+                guard profile == activeProfile, ownsDashboardRuntime(owner) else { return }
+                guard known else { throw HermesError.invalidResponse }
+            }
             archivedSessions = uniqueSessions(loaded.filter { sessionBelongsToProfile($0, profile: profile) })
         } catch {
             guard profile == activeProfile, ownsDashboardRuntime(owner) else { return }
@@ -1041,10 +1048,7 @@ extension AppState {
         if isOtherProfileRow(session) {
             return await renameOtherProfileSession(session, to: title)
         }
-        guard let trimmedTitle = SessionRenameOperation.normalizedTitle(
-            title,
-            currentTitle: session.title
-        ),
+        guard let trimmedTitle = SessionRenameOperation.normalizedTitle(title, for: session),
               sessionBelongsToProfile(session, profile: activeProfile),
               sessionMutationCanStart(hasTransport: sessionRenameOperationsOverride != nil || dashboardTicketBridge != nil)
         else { return false }
@@ -1491,11 +1495,22 @@ extension AppState {
     /// stored id it is wins over one that only carries it among its
     /// aliases, and an alias two rows carry is neither's (issue 2602, as the
     /// saved list's restore does).
+    /// Asked for each streamed event while a second chat is followed, so it
+    /// reads the two lists where they are: copying their rows into one list
+    /// cost the whole catalog on every word (issue 1723).
     func owningSessionRow(for sessionID: String) -> SessionSummary? {
-        let rows = Array([sessions, cronSessions].joined())
-        if let own = rows.first(where: { $0.id == sessionID || $0.storedSessionId == sessionID }) { return own }
-        let borrowers = rows.filter { $0.alternateIds.contains(sessionID) }
-        return borrowers.count == 1 ? borrowers.first : nil
+        var borrower: SessionSummary?
+        var borrowers = 0
+        for rows in [sessions, cronSessions] {
+            // By index: iterating the rows would copy each one.
+            for index in rows.indices {
+                if rows[index].id == sessionID || rows[index].storedSessionId == sessionID { return rows[index] }
+                guard borrowers < 2, rows[index].alternateIds.contains(sessionID) else { continue }
+                borrowers += 1
+                borrower = rows[index]
+            }
+        }
+        return borrowers == 1 ? borrower : nil
     }
 
     /// The ids a followed copy of `sessionID`'s chat answers to and saves
@@ -1519,9 +1534,14 @@ extension AppState {
     /// An alias at least two listed rows carry, none as its own id or
     /// stored id: it is neither's chat (issue 2602).
     func isSharedAlias(_ sessionID: String) -> Bool {
-        let rows = Array([sessions, cronSessions].joined())
-        guard !rows.contains(where: { $0.id == sessionID || $0.storedSessionId == sessionID }) else { return false }
-        return rows.filter { $0.alternateIds.contains(sessionID) }.count > 1
+        var borrowers = 0
+        for rows in [sessions, cronSessions] {
+            for index in rows.indices {
+                if rows[index].id == sessionID || rows[index].storedSessionId == sessionID { return false }
+                if borrowers < 2, rows[index].alternateIds.contains(sessionID) { borrowers += 1 }
+            }
+        }
+        return borrowers > 1
     }
 
     func knownSessionIDs(for sessionID: String) -> Set<String> {

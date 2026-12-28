@@ -30,6 +30,9 @@ final class FakeGPTLiveClient: GPTLiveSessionProviding {
     var onSessionRequest: (() -> Void)?
     private(set) var greetings: [String?] = []
     private(set) var callOpenings: [Bool] = []
+    private(set) var released: [GPTLiveRelease] = []
+
+    func release(_ call: GPTLiveRelease) { released.append(call) }
 
     func availability() async throws -> GPTLiveAvailability { try availabilityResult.get() }
 
@@ -2221,10 +2224,12 @@ extension VoiceConversationControllerTests {
         _ sessions: [FakeGPTLiveSessionControl],
         recoveryLine: String = "The deploy finished.",
         speakLine: @escaping @MainActor (String) async -> Void,
+        endPhrases: [String] = [],
+        jobs: FakeVoiceJobBackend? = nil,
         clock: @escaping () -> Date
     ) -> GPTLiveConversationController {
         var left = sessions
-        let supervisor = VoiceBackgroundJobSupervisor(backend: FakeVoiceJobBackend().backend, pollInterval: .seconds(3_600))
+        let supervisor = VoiceBackgroundJobSupervisor(backend: (jobs ?? FakeVoiceJobBackend()).backend, pollInterval: .seconds(3_600))
         let client = FakeGPTLiveClient()
         let controller = GPTLiveConversationController(
             makeSession: { _ in left.removeFirst() },
@@ -2236,6 +2241,7 @@ extension VoiceConversationControllerTests {
             supervisor: supervisor,
             requestPermission: { true },
             now: clock,
+            endConversationPhrases: { endPhrases },
             headsetMute: HeadsetMicrophoneMute(system: FakeSystemInputMute()),
             reconnectDelay: { _ in }
         )
@@ -3721,6 +3727,423 @@ extension VoiceConversationControllerTests {
         session.onEvent?(.delegation(id: "del_1", text: ""))
         XCTAssertEqual(controller.phase, .ending)
         await Task.yield()
+        XCTAssertEqual(fake.submissions.count, 0)
+        controller.stop()
+    }
+
+    /// GPT-Live can hand over before the user's turn is final: the whole
+    /// turn decides, with small talk before it still undelegated, and with
+    /// the model talking over it.
+    func testGPTLiveHangUpHandedOverBeforeItsFinalSendsHermesNothing() async {
+        let cases: [(pieces: [String], final: String, handedOver: String, ends: Bool)] = [
+            (["Hang up."], "Hang up.", "The user wants to end the call.", true),
+            (["Hang", "up"], "Hang up.", "The user is done.", true),
+            (["End the"], "End the call.", "End the call", true),
+            (["Don't hang up, check the weather."], "Don't hang up, check the weather.", "Check the weather.", false),
+            (["Don't", "hang up"], "Don't hang up, check the weather.", "Check the weather.", false),
+            (["Hang up"], "Hang up the laundry reminder.", "Add a laundry reminder.", false),
+            // Frameless can finish with an empty transcript, after the words.
+            (["Hang up the laundry reminder."], "", "Hang up", false),
+            // Talked over, the empty final leaves the turn in its pieces.
+            (["Hang up", " the laundry reminder."], "", "Laundry.", false),
+            (["Hang up", " the laundry " + String(repeating: "and the coats ", count: 200)], "", "Laundry.", false),
+            // Only the first word was written when it was handed over.
+            (["Hang"], "Hang up.", "The user is finishing up.", true),
+        ]
+        for each in cases {
+            let (controller, session, _, fake) = makeGPTController(endPhrases: ["goodbye"], clock: Date.init)
+            await controller.start()
+            session.becomeReady()
+            session.onEvent?(.turnDone(role: "user", transcript: "How are you?"))
+            session.onEvent?(.turnDone(role: "assistant", transcript: "Great, you?"))
+            for (index, piece) in each.pieces.enumerated() {
+                if index > 0 { session.onEvent?(.outputTranscript("Sure")) }
+                session.onEvent?(.inputTranscript(piece))
+            }
+            session.onEvent?(.delegation(id: "del_1", text: each.handedOver))
+            await settle(40)
+            XCTAssertNotEqual(controller.phase, .ending, "\(each.pieces): the turn isn't over")
+            session.onEvent?(.turnDone(role: "user", transcript: each.final))
+            await settle(40)
+            XCTAssertEqual(controller.phase == .ending, each.ends, each.final)
+            XCTAssertEqual(fake.submissions.count, each.ends ? 0 : 1, each.final)
+            controller.stop()
+        }
+    }
+
+    /// Issue 5431: on an API key a delegation closes the user's turn, so
+    /// its last words come after it.
+    func testGPTLiveAPIKeyLastWordsAreReadWithTheOnesHandedOver() async {
+        for (first, last, ends) in [("Please don't", " hang up.", false), ("What's the weather?", " Goodbye.", true),
+                                    ("Check the weather", " Goodbye.", true)] {
+            let (controller, session, _, _) = makeGPTController(endPhrases: ["goodbye"], clock: Date.init)
+            session.dialect = .ga
+            await controller.start()
+            session.becomeReady()
+            session.onEvent?(.inputTranscript(first))
+            session.onEvent?(.turnDone(role: "user", transcript: first))
+            session.onEvent?(.delegation(id: "del_1", text: ""))
+            // The model speaking in between changes nothing.
+            session.onEvent?(.outputTranscript("Sure."))
+            session.onEvent?(.turnDone(role: "assistant", transcript: "Sure."))
+            session.onEvent?(.inputTranscript(last))
+            session.onEvent?(.turnDone(role: "user", transcript: last))
+            XCTAssertEqual(controller.phase == .ending, ends, first + last)
+            controller.stop()
+        }
+    }
+
+    /// "Hang" with nothing after it is neither a request nor a hang-up.
+    func testGPTLiveHangByItselfIsNeverSentToHermes() async {
+        let (controller, session, _, backend) = makeGPTController(endPhrases: ["goodbye"], clock: Date.init)
+        session.dialect = .ga
+        await controller.start()
+        session.becomeReady()
+        session.onEvent?(.inputTranscript("Hang"))
+        session.onEvent?(.turnDone(role: "user", transcript: "Hang"))
+        session.onEvent?(.delegation(id: "del_1", text: ""))
+        await settle(10)
+        XCTAssertTrue(backend.submissions.isEmpty)
+        XCTAssertNotEqual(controller.phase, .ending)
+        XCTAssertTrue(session.speakable.contains { $0.text == WatchBridgeDelegation.noRequest })
+        controller.stop()
+    }
+
+    /// A request in one drop and a goodbye in the next: both count.
+    func testGPTLiveGoodbyeSaidInASecondDropEndsTheCallOnceTheRequestIsAnswered() async {
+        let sessions = (0..<3).map { _ in FakeGPTLiveSessionControl() }
+        let transcriber = GatedLiveCallGapTranscriber()
+        let backend = FakeVoiceJobBackend()
+        var current = Date(timeIntervalSince1970: 1_000)
+        let controller = makeDroppingGPTController(sessions, speakLine: { _ in }, endPhrases: ["goodbye"], jobs: backend, clock: { current })
+        var inputs: [FakeGeminiLiveInput] = []
+        controller.makeGapInput = { let input = FakeGeminiLiveInput(); inputs.append(input); return input }
+        controller.gapTranscriber = transcriber
+        await controller.start()
+        sessions[0].becomeReady()
+        sessions[0].onStateChange?(.dropped)
+        inputs.last?.onChunk?(Self.speechChunk())
+        await settle(until: { sessions[1].started == 1 })
+        sessions[1].becomeReady()
+        await settle(until: { transcriber.waiting == 1 })
+        // Down again before the first words are written.
+        sessions[1].onStateChange?(.dropped)
+        inputs.last?.onChunk?(Self.speechChunk())
+        transcriber.answer(0, "Take the next exit.")
+        await settle(until: { sessions[2].started == 1 })
+        sessions[2].becomeReady()
+        await settle(until: { transcriber.waiting == 2 })
+        transcriber.answer(1, "Goodbye.")
+        await settle(until: { !sessions[2].speakable.isEmpty })
+        XCTAssertTrue(sessions[2].speakable.first?.text.contains("Take the next exit.") == true, "the request still goes")
+        XCTAssertNotEqual(controller.phase, .ending)
+        // "Sure." is a turn of its own: the request is handed over after it, and still goes.
+        sessions[2].onEvent?(.turnDone(role: "assistant", transcript: "Sure."))
+        XCTAssertFalse(controller.endIfLeavingIsDue())
+        current += 2
+        sessions[2].onEvent?(.delegation(id: "del_1", text: "Take the next exit."))
+        await settle(until: { !backend.submissions.isEmpty })
+        XCTAssertEqual(backend.submissions.count, 1)
+        sessions[2].onEvent?(.turnDone(role: "assistant", transcript: "On it."))
+        current += 10
+        XCTAssertFalse(controller.endIfLeavingIsDue(), "its answer is still to come")
+        current += LiveLeaveTaking.answer
+        XCTAssertTrue(controller.endIfLeavingIsDue(), "but it's never waited for long")
+        XCTAssertEqual(controller.phase, .ending)
+        controller.stop()
+    }
+
+    /// A request in one drop and a goodbye in the next, answered "On it."
+    /// with nothing handed over: Conduit still sends it before the call ends.
+    func testGPTLiveLeavingWaitsForARequestTheModelOnlySaidItSent() async {
+        let (controller, sessions, backend, _, clock) = await makeLeavingGPTCall()
+        sessions[2].onEvent?(.turnDone(role: "assistant", transcript: "On it. I'll send that to Hermes now."))
+        clock.now += LiveLeaveTaking.quiet + 0.5
+        XCTAssertFalse(controller.endIfLeavingIsDue(), "the recovery comes after four seconds")
+        clock.now += 1
+        controller.checkSendClaim()
+        await settle(until: { !backend.submissions.isEmpty })
+        XCTAssertEqual(backend.submissions.count, 1)
+        XCTAssertFalse(controller.endIfLeavingIsDue())
+        clock.now += LiveLeaveTaking.answer
+        XCTAssertTrue(controller.endIfLeavingIsDue())
+        controller.stop()
+    }
+
+    /// Down once more while it waits: words said then keep the call on, and
+    /// silence leaves the goodbye standing.
+    func testGPTLiveLeavingWaitsOutAnotherDrop() async {
+        for words in ["Wait, one more thing.", nil] {
+            let (controller, sessions, _, transcriber, clock) = await makeLeavingGPTCall()
+            sessions[2].onEvent?(.turnDone(role: "assistant", transcript: "Sure."))
+            sessions[2].onStateChange?(.dropped)
+            clock.now += 60
+            XCTAssertFalse(controller.endIfLeavingIsDue(), "never in the middle of a drop")
+            if words != nil { clock.input?.onChunk?(Self.speechChunk()) }
+            await settle(until: { sessions[3].started == 1 })
+            sessions[3].becomeReady()
+            if let words {
+                await settle(until: { transcriber.waiting == 3 })
+                XCTAssertFalse(controller.endIfLeavingIsDue(), "nor before their words are written")
+                transcriber.answer(2, words)
+            }
+            await settle(until: { !sessions[3].speakable.isEmpty })
+            XCTAssertEqual(sessions[3].speakable.first?.text.contains("one more thing"), words != nil)
+            clock.now += 60
+            XCTAssertEqual(controller.endIfLeavingIsDue(), words == nil)
+            controller.stop()
+        }
+    }
+
+    /// Said out loud once the call is back, while the words from the drop are
+    /// still being written (issue 5552).
+    func testGPTLiveGoodbyeOutLoudWaitsForTheWordsOfADrop() async {
+        for words in ["Take the next exit.", nil] as [String?] {
+            let (controller, sessions, backend, transcriber, clock) = await makeWritingGPTCall()
+            // The goodbye handed over before its turn is final is no request.
+            sessions[1].onEvent?(.inputTranscript("Goodbye"))
+            sessions[1].onEvent?(.delegation(id: "del_0", text: "Goodbye"))
+            sessions[1].onEvent?(.turnDone(role: "user", transcript: "Goodbye."))
+            sessions[1].onEvent?(.turnDone(role: "assistant", transcript: "Bye."))
+            clock.now += 60
+            XCTAssertFalse(controller.endIfLeavingIsDue(), "the words are still to come")
+            XCTAssertNotEqual(controller.phase, .ending)
+            transcriber.answer(0, words)
+            guard words != nil else {
+                await settle(until: { controller.phase == .ending })
+                XCTAssertEqual(controller.phase, .ending, "nothing was asked")
+                controller.stop()
+                continue
+            }
+            await settle(until: { sessions[1].appended.contains { $0.text.contains("Take the next exit.") } })
+            // Said again before the answer: it changes nothing.
+            sessions[1].onEvent?(.turnDone(role: "user", transcript: "Goodbye."))
+            XCTAssertNotEqual(controller.phase, .ending)
+            sessions[1].onEvent?(.delegation(id: "del_1", text: "Take the next exit."))
+            await settle(until: { !backend.submissions.isEmpty })
+            XCTAssertEqual(backend.submissions.count, 1)
+            // The recent lines that follow as context may name it; the request never does.
+            let request = backend.submissions.first?.1.components(separatedBy: GPTLiveConversationController.delegationContextMarker).first ?? ""
+            XCTAssertTrue(request.contains("Take the next exit."))
+            XCTAssertFalse(request.localizedCaseInsensitiveContains("goodbye"))
+            sessions[1].onEvent?(.turnDone(role: "assistant", transcript: "On it."))
+            clock.now += LiveLeaveTaking.answer + 1
+            XCTAssertTrue(controller.endIfLeavingIsDue())
+            XCTAssertEqual(sessions[1].appended.filter { $0.text.contains(LiveCallGap.note("Take the next exit.")) }.count, 1)
+            controller.stop()
+        }
+    }
+
+    /// Down again before the words are written: silence leaves the goodbye
+    /// standing, more words take it back, and the request goes once.
+    func testGPTLiveGoodbyeOutLoudKeepsTheWordsOverAnotherDrop() async {
+        for next in [nil, "Wait, one more thing."] as [String?] {
+            let (controller, sessions, _, transcriber, clock) = await makeWritingGPTCall()
+            sessions[1].onEvent?(.turnDone(role: "user", transcript: "Goodbye."))
+            sessions[1].onStateChange?(.dropped)
+            if next != nil { clock.input?.onChunk?(Self.speechChunk()) }
+            transcriber.answer(0, "Take the next exit.")
+            await settle(until: { sessions[2].started == 1 })
+            sessions[2].becomeReady()
+            if let next {
+                await settle(until: { transcriber.waiting == 2 })
+                transcriber.answer(1, next)
+            }
+            await settle(until: { !sessions[2].speakable.isEmpty })
+            XCTAssertEqual(sessions[2].speakable.filter { $0.text.contains("Take the next exit.") }.count, 1)
+            XCTAssertFalse(sessions[1].appended.contains { $0.text.contains("Take the next exit.") })
+            sessions[2].onEvent?(.turnDone(role: "assistant", transcript: "Sure."))
+            clock.now += LiveLeaveTaking.quiet + 0.5
+            XCTAssertEqual(controller.endIfLeavingIsDue(), next == nil)
+            controller.stop()
+        }
+    }
+
+    func testGPTLiveModelsOwnEndWaitsForTheWordsOfADropAndEndByHandDoesNot() async {
+        let (controller, sessions, _, transcriber, clock) = await makeWritingGPTCall()
+        sessions[1].onEvent?(.turnDone(role: "user", transcript: "Okay, goodbye then, talk to you soon."))
+        sessions[1].onEvent?(.delegation(id: "del_end", text: "End call: they said goodbye"))
+        XCTAssertNotEqual(controller.phase, .ending)
+        XCTAssertEqual(sessions[1].appended.filter { $0.delegationID == "del_end" }.map(\.text), [LiveCallGap.notEnded])
+        // The same goodbye once more, finished: nothing new.
+        sessions[1].onEvent?(.turnDone(role: "user", transcript: "Okay, goodbye then, talk to you soon."))
+        transcriber.answer(0, "Take the next exit.")
+        await settle(until: { sessions[1].appended.contains { $0.text.contains("Take the next exit.") } })
+        sessions[1].onEvent?(.turnDone(role: "assistant", transcript: "Sure. Bye!"))
+        clock.now += LiveLeaveTaking.quiet + 0.5
+        XCTAssertTrue(controller.endIfLeavingIsDue())
+        controller.stop()
+
+        let (byHand, others, _, pending, _) = await makeWritingGPTCall()
+        others[1].onEvent?(.turnDone(role: "user", transcript: "Goodbye."))
+        XCTAssertNotEqual(byHand.phase, .ending)
+        byHand.requestEnd()
+        XCTAssertEqual(byHand.phase, .ending)
+        byHand.stop()
+        pending.answer(0, nil)
+    }
+
+    /// The request in hand when they say goodbye still goes, once and without
+    /// the goodbye: handed over in the middle of it, with the drop's words
+    /// landing before or in the middle of it too.
+    func testGPTLiveRequestHandedOverDuringTheGoodbyeStillGoes() async {
+        for landsFirst in [true, false] {
+            let (controller, sessions, backend, transcriber, clock) = await makeWritingGPTCall()
+            let given = { sessions[1].appended.contains { $0.text.contains("Take the next exit.") } }
+            if landsFirst {
+                transcriber.answer(0, "Take the next exit.")
+                await settle(until: given)
+            }
+            sessions[1].onEvent?(.inputTranscript("Goodbye"))
+            if !landsFirst {
+                transcriber.answer(0, "Take the next exit.")
+                await settle(until: given)
+            }
+            sessions[1].onEvent?(.delegation(id: "del_0", text: "Goodbye"))
+            sessions[1].onEvent?(.delegation(id: "del_1", text: "Take the next exit."))
+            XCTAssertTrue(backend.submissions.isEmpty)
+            sessions[1].onEvent?(.turnDone(role: "user", transcript: "Goodbye."))
+            await settle(until: { !backend.submissions.isEmpty })
+            XCTAssertEqual(backend.submissions.count, 1)
+            let request = backend.submissions.first?.1.components(separatedBy: GPTLiveConversationController.delegationContextMarker).first ?? ""
+            XCTAssertTrue(request.contains("Take the next exit."))
+            XCTAssertFalse(request.localizedCaseInsensitiveContains("goodbye"))
+            XCTAssertNotEqual(controller.phase, .ending)
+            sessions[1].onEvent?(.turnDone(role: "assistant", transcript: "On it."))
+            clock.now += LiveLeaveTaking.answer + 1
+            XCTAssertTrue(controller.endIfLeavingIsDue())
+            controller.stop()
+        }
+    }
+
+    /// Given the request, the model is cut off by a drop that holds only a
+    /// goodbye: the request still counts, and the goodbye is no request.
+    func testGPTLiveGoodbyeAloneInTheNextDropKeepsTheRequest() async {
+        let (controller, sessions, backend, transcriber, clock) = await makeWritingGPTCall()
+        transcriber.answer(0, "Take the next exit.")
+        await settle(until: { sessions[1].appended.contains { $0.text.contains("Take the next exit.") } })
+        sessions[1].onStateChange?(.dropped)
+        clock.input?.onChunk?(Self.speechChunk())
+        await settle(until: { sessions[2].started == 1 })
+        sessions[2].becomeReady()
+        await settle(until: { transcriber.waiting == 2 })
+        transcriber.answer(1, "Goodbye.")
+        await settle(until: { !sessions[2].speakable.isEmpty })
+        XCTAssertNotEqual(controller.phase, .ending)
+        XCTAssertFalse(sessions[2].appended.contains { $0.text.contains("Goodbye.") && $0.text.contains("While") })
+        sessions[2].onEvent?(.delegation(id: "del_1", text: "Take the next exit."))
+        await settle(until: { !backend.submissions.isEmpty })
+        XCTAssertEqual(backend.submissions.count, 1)
+        clock.now += LiveLeaveTaking.answer + 1
+        XCTAssertTrue(controller.endIfLeavingIsDue())
+        controller.stop()
+    }
+
+    private final class LeavingClock {
+        var now = Date(timeIntervalSince1970: 1_000)
+        var input: FakeGeminiLiveInput?
+    }
+
+    /// A GPT-Live call back from its first drop, with what was said in it
+    /// still being written.
+    private func makeWritingGPTCall() async -> (GPTLiveConversationController, [FakeGPTLiveSessionControl], FakeVoiceJobBackend, GatedLiveCallGapTranscriber, LeavingClock) {
+        let sessions = (0..<3).map { _ in FakeGPTLiveSessionControl() }
+        let transcriber = GatedLiveCallGapTranscriber()
+        let backend = FakeVoiceJobBackend()
+        let clock = LeavingClock()
+        let controller = makeDroppingGPTController(sessions, speakLine: { _ in }, endPhrases: ["goodbye"], jobs: backend, clock: { clock.now })
+        controller.makeGapInput = { let input = FakeGeminiLiveInput(); clock.input = input; return input }
+        controller.gapTranscriber = transcriber
+        await controller.start()
+        sessions[0].becomeReady()
+        sessions[0].onStateChange?(.dropped)
+        clock.input?.onChunk?(Self.speechChunk())
+        await settle(until: { sessions[1].started == 1 })
+        sessions[1].becomeReady()
+        await settle(until: { transcriber.waiting == 1 })
+        return (controller, sessions, backend, transcriber, clock)
+    }
+
+    /// A GPT-Live call with "Take the next exit." said in its first drop and
+    /// "Goodbye." in its second, just back from it.
+    private func makeLeavingGPTCall() async -> (GPTLiveConversationController, [FakeGPTLiveSessionControl], FakeVoiceJobBackend, GatedLiveCallGapTranscriber, LeavingClock) {
+        let sessions = (0..<4).map { _ in FakeGPTLiveSessionControl() }
+        let transcriber = GatedLiveCallGapTranscriber()
+        let backend = FakeVoiceJobBackend()
+        let clock = LeavingClock()
+        let controller = makeDroppingGPTController(sessions, speakLine: { _ in }, endPhrases: ["goodbye"], jobs: backend, clock: { clock.now })
+        controller.makeGapInput = { let input = FakeGeminiLiveInput(); clock.input = input; return input }
+        controller.gapTranscriber = transcriber
+        await controller.start()
+        sessions[0].becomeReady()
+        sessions[0].onStateChange?(.dropped)
+        clock.input?.onChunk?(Self.speechChunk())
+        await settle(until: { sessions[1].started == 1 })
+        sessions[1].becomeReady()
+        await settle(until: { transcriber.waiting == 1 })
+        sessions[1].onStateChange?(.dropped)
+        clock.input?.onChunk?(Self.speechChunk())
+        transcriber.answer(0, "Take the next exit.")
+        await settle(until: { sessions[2].started == 1 })
+        sessions[2].becomeReady()
+        await settle(until: { transcriber.waiting == 2 })
+        transcriber.answer(1, "Goodbye.")
+        await settle(until: { !sessions[2].speakable.isEmpty })
+        return (controller, sessions, backend, transcriber, clock)
+    }
+
+    /// A second handoff during the wait: one request, with all the words.
+    func testGPTLiveSecondHandoffInAHeldTurnJoinsItsWait() async {
+        let (controller, session, _, fake) = makeGPTController(endPhrases: ["goodbye"], clock: Date.init)
+        await controller.start()
+        session.becomeReady()
+        session.onEvent?(.inputTranscript("Hang up"))
+        session.onEvent?(.delegation(id: "del_1", text: "Laundry."))
+        session.onEvent?(.inputTranscript(" the laundry"))
+        session.onEvent?(.delegation(id: "del_2", text: "Laundry reminder."))
+        await settle(40)
+        XCTAssertEqual(fake.submissions.count, 0)
+        session.onEvent?(.turnDone(role: "user", transcript: "Hang up the laundry, remind me at five."))
+        await settle(40)
+        XCTAssertEqual(fake.submissions.count, 1)
+        XCTAssertTrue(fake.submissions.first.map { "\($0)".contains("remind me at five") } ?? false)
+        XCTAssertNotEqual(controller.phase, .ending)
+        controller.stop()
+    }
+
+    /// With a confirmation on screen the words may answer it, so only their
+    /// final decides, never the wait.
+    func testGPTLiveHangUpOverAWaitingConfirmationWaitsForItsFinal() async {
+        let (controller, session, supervisor, fake) = makeGPTController(endPhrases: ["goodbye"], clock: Date.init)
+        controller.restOfWordsWait = 0.01
+        let prompt = PresentedConfirm(id: "c1", title: "Send it?", preview: "", actionLabel: "Send", spokenYes: ["send it"])
+        var answers = 0
+        supervisor.presentedConfirmForSpeech = { prompt }
+        supervisor.answerPresentedConfirmBySpeech = { _, _, _ in answers += 1; return true }
+        await controller.start()
+        session.becomeReady()
+        session.onEvent?(.inputTranscript("Hang up"))
+        session.onEvent?(.delegation(id: "del_1", text: "The user wants to end the call."))
+        try? await Task.sleep(for: .milliseconds(100))
+        XCTAssertNotEqual(controller.phase, .ending)
+        session.onEvent?(.turnDone(role: "user", transcript: "Hang up."))
+        await settle(until: { controller.phase == .ending })
+        XCTAssertEqual(controller.phase, .ending)
+        XCTAssertEqual(answers, 0)
+        XCTAssertEqual(fake.submissions.count, 0)
+        controller.stop()
+    }
+
+    func testGPTLiveHangUpWhoseFinalNeverComesStillEndsTheCall() async {
+        let (controller, session, _, fake) = makeGPTController(endPhrases: ["goodbye"], clock: Date.init)
+        controller.restOfWordsWait = 0.01
+        await controller.start()
+        session.becomeReady()
+        session.onEvent?(.inputTranscript("Hang up"))
+        session.onEvent?(.delegation(id: "del_1", text: "The user wants to end the call."))
+        session.onEvent?(.delegation(id: "del_2", text: "The user is done."))
+        await settle(until: { controller.phase == .ending })
+        XCTAssertEqual(controller.phase, .ending)
         XCTAssertEqual(fake.submissions.count, 0)
         controller.stop()
     }
@@ -6439,6 +6862,269 @@ extension VoiceConversationControllerTests {
         XCTAssertEqual(fake.cancelled, ["rt-1"], "the job is still cancelled on Hermes")
         XCTAssertEqual(second.appended.count, before, "\(second.appended.map(\.text))")
         controller.stop()
+    }
+}
+
+// MARK: - Billing: Nous credits
+
+@MainActor
+extension HermesVoiceGatewayTimeoutTests {
+    private static let nousAnswer: [String: Any] = [
+        "ok": true, "auth": "nous", "briefing_applied": true, "session": ["id": "sess_1"],
+        "transport": ["type": "webrtc", "sdp": "v=0 answer"],
+    ]
+
+    func testGPTLiveOnNousCreditsNamesItsStartAndReleasesItUnderTheSameProfile() async throws {
+        var profile = "work"
+        var requests: [(path: String, body: [String: Any]?)] = []
+        let client = GPTLiveClient(profile: { profile }, billing: { .nous }, request: { path, _, body, _ in
+            requests.append((path, body))
+            return Self.nousAnswer
+        })
+        let answer = try await client.createSession(offer: "v=0 offer", history: [])
+        XCTAssertEqual(answer.billing, .nous)
+        XCTAssertEqual(requests.first?.body?["billing"] as? String, "nous")
+        let release = try XCTUnwrap(answer.release)
+        XCTAssertEqual(requests.first?.body?["start_id"] as? String, release.id)
+
+        profile = "home"
+        client.release(release)
+        await settle()
+        XCTAssertEqual(requests.count, 2)
+        XCTAssertEqual(requests.last?.body?["release_id"] as? String, release.id)
+        XCTAssertTrue(requests.last?.path.contains("/gpt-live/release") == true)
+        XCTAssertTrue(requests.last?.path.contains("profile=work") == true, "The profile the call started on")
+    }
+
+    func testGPTLiveOnNousCreditsIsClosedWhenItsAnswerNeverArrivesOrNamesAnotherPath() async {
+        for (reply, expected) in [(nil, nil), (["auth": "subscription"], GPTLiveClientError.notNous("subscription"))] as [([String: Any]?, GPTLiveClientError?)] {
+            var bodies: [[String: Any]?] = []
+            let client = GPTLiveClient(billing: { .nous }, request: { path, _, body, _ in
+                bodies.append(body)
+                if path.contains("/gpt-live/release") { return ["ok": true] }
+                guard let reply else { throw URLError(.networkConnectionLost) }
+                return Self.nousAnswer.merging(reply) { $1 }
+            })
+            do {
+                _ = try await client.createSession(offer: "v=0 offer", history: [])
+                XCTFail("No call without the host confirming Nous credits")
+            } catch {
+                if let expected { XCTAssertEqual(error as? GPTLiveClientError, expected) }
+            }
+            await settle()
+            XCTAssertEqual(bodies.count, 2)
+            XCTAssertEqual(bodies.last??["release_id"] as? String, bodies.first??["start_id"] as? String)
+        }
+    }
+
+    func testGPTLiveReleasesItsNousCallOnTheHostItStartedOnOnce() async throws {
+        var onScreen = "first"
+        var asked: [String] = []
+        let client = GPTLiveClient(billing: { .nous }, pinnedRequest: {
+            let host = onScreen
+            return { _, _, _, _ in asked.append(host); return ["ok": true] }
+        }, request: { _, _, _, _ in Self.nousAnswer })
+        let release = try await client.createSession(offer: "v=0 offer", history: []).release
+        onScreen = "second"
+        client.release(try XCTUnwrap(release))
+        client.release(try XCTUnwrap(release))
+        await settle()
+        XCTAssertEqual(asked, ["first"])
+    }
+
+    func testGPTLiveSendsAReleaseAgainWhenTheNetworkWasGone() async throws {
+        let delays = GPTLiveClient.releaseRetryDelays
+        GPTLiveClient.releaseRetryDelays = [.zero, .milliseconds(1), .milliseconds(1), .milliseconds(1)]
+        defer { GPTLiveClient.releaseRetryDelays = delays }
+        var tries = 0
+        let client = GPTLiveClient(billing: { .nous }, request: { path, _, _, _ in
+            guard path.contains("/gpt-live/release") else { return Self.nousAnswer }
+            tries += 1
+            if tries < 3 { throw URLError(.notConnectedToInternet) }
+            return ["ok": true, "outcome": "closed"]
+        })
+        let release = try await client.createSession(offer: "v=0 offer", history: []).release
+        client.release(try XCTUnwrap(release))
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertEqual(tries, 3, "Until it arrives, and not after")
+    }
+
+    func testGPTLiveOnTheOtherPathsHasNothingToRelease() async throws {
+        for billing in [GPTLiveBilling.subscription, .api] {
+            var bodies: [[String: Any]?] = []
+            let client = GPTLiveClient(billing: { billing }, request: { _, _, body, _ in
+                bodies.append(body)
+                return Self.nousAnswer.merging(["auth": billing.rawValue]) { $1 }
+            })
+            let answer = try await client.createSession(offer: "v=0 offer", history: [])
+            XCTAssertNil(answer.release)
+            XCTAssertNil(bodies.first??["start_id"])
+            XCTAssertThrowsError(try GPTLiveClient.answer(from: Self.nousAnswer, billing: billing), "Never a Nous call it didn't ask for")
+        }
+    }
+
+    func testGPTLiveNousAvailabilityIsReadFromItsOwnStatusBlock() {
+        var status: [String: Any] = ["ok": true, "auth": "subscription", "available": true, "model": "gpt-live-1-codex"]
+        XCTAssertFalse(GPTLiveClient.availability(from: status, billing: .nous).isAvailable, "A plugin without the nous block")
+        status["nous"] = ["auth": "nous", "enabled": false, "available": false, "reason": "It is off"]
+        XCTAssertEqual(GPTLiveClient.availability(from: status, billing: .nous), .unavailable(reason: "It is off"))
+        status["nous"] = ["auth": "nous", "available": true, "model": "gpt-live-1.2", "voice": "cedar"]
+        status["available"] = false
+        XCTAssertEqual(GPTLiveClient.availability(from: status, billing: .nous), .available(model: "gpt-live-1.2", voice: "cedar"))
+        XCTAssertFalse(GPTLiveClient.availability(from: status).isAvailable, "The subscription keeps its own verdict")
+    }
+
+    func testGPTLiveSessionReleasesItsNousCallOnceHoweverItEnds() async {
+        let release = GPTLiveRelease(id: "start-1", path: "/release")
+        let answer = GPTLiveSessionAnswer(sessionID: "sess_1", sdp: "v=0 answer", briefingApplied: true, billing: .nous, release: release)
+        let client = FakeGPTLiveClient()
+        client.answerResult = .success(answer)
+        let (session, peer) = makeGPTSession(client: client)
+        session.start()
+        await settle()
+        XCTAssertEqual(session.billing, .nous)
+        XCTAssertEqual(session.dialect, .ga)
+        peer.deliver(["type": "session.started", "session": ["id": "sess_1"]])
+        XCTAssertEqual(client.released, [], "Open for as long as the call runs")
+        session.stop()
+        session.stop()
+        XCTAssertEqual(client.released, [release])
+        XCTAssertEqual(peer.sent.last?["type"] as? String, "session.close")
+
+        // Hung up while the host was still starting it.
+        let early = FakeGPTLiveClient()
+        early.answerResult = .success(answer)
+        let (connecting, _) = makeGPTSession(client: early)
+        early.onSessionRequest = { connecting.stop() }
+        connecting.start()
+        await settle()
+        XCTAssertEqual(early.released, [release])
+    }
+
+    func testAWatchCallGoesOnOnlyOnTheBillingItsGrantNamed() throws {
+        func started(_ extra: [String: Any]) throws -> WatchAudioBridgeWire.Started {
+            let base: [String: Any] = ["type": "started", "engine": "gpt_live", "events": "ga", "briefing_applied": true]
+            let object = base.merging(extra) { $1 }
+            guard case .started(let info)? = WatchAudioBridgeWire.control(try JSONSerialization.data(withJSONObject: object)) else {
+                XCTFail("The started control didn't decode")
+                throw CancellationError()
+            }
+            return info
+        }
+        let nous = try started(["billing": "nous"])
+        XCTAssertEqual(nous.confirmedBilling(granted: "nous"), .nous)
+        XCTAssertNil(nous.confirmedBilling(granted: nil), "Never Nous credits nobody chose")
+        XCTAssertFalse(nous.sendsBriefing, "The session took it as instructions")
+        let plan = try started([:])
+        XCTAssertEqual(plan.confirmedBilling(granted: nil), .subscription, "An older plugin names none")
+        XCTAssertEqual(plan.confirmedBilling(granted: "subscription"), .subscription)
+        XCTAssertNil(plan.confirmedBilling(granted: "nous"))
+        XCTAssertTrue(plan.sendsBriefing, "Codex's GA endpoint drops the request's")
+    }
+
+    func testAWatchGrantForAnotherBillingIsNeverUsed() {
+        func grant(_ billing: String?) -> WatchVoiceWire.AudioBridge {
+            WatchVoiceWire.AudioBridge(url: "wss://relay.example.test/a", version: 1, engines: ["gpt_live"], billing: billing)
+        }
+        XCTAssertFalse(grant("nous").pays(with: .subscription), "Never Nous credits for the ChatGPT plan")
+        XCTAssertFalse(grant("subscription").pays(with: .nous))
+        XCTAssertFalse(grant(nil).pays(with: .nous), "An older plugin would use the ChatGPT plan")
+        XCTAssertTrue(grant(nil).pays(with: .subscription), "An older plugin names none")
+        XCTAssertTrue(grant("subscription").pays(with: .subscription))
+        XCTAssertTrue(grant("nous").pays(with: .nous))
+    }
+
+    func testTheWatchGrantNamesNousCreditsAndTheirLimitOnly() async throws {
+        var bodies: [[String: Any]?] = []
+        let client = WatchToolGrantClient(request: { _, _, body, _ in
+            bodies.append(body)
+            return ["ok": true, "grant_id": "g", "relay_url": "https://relay.example.test", "key": "k", "watch_key": "w",
+                    "tools": ["web_search"], "max_calls": 5,
+                    "audio": ["url": "wss://relay.example.test/a", "version": 1, "engines": ["gpt_live"], "billing": "nous"]]
+        })
+        let grant = try await client.grant(tools: ["web_search"], profile: "default", audio: true, audioBilling: .nous, audioLimitMinutes: 20)
+        XCTAssertEqual(grant.audio?.billing, "nous")
+        XCTAssertEqual(bodies.last??["audio_billing"] as? String, "nous")
+        XCTAssertEqual(bodies.last??["audio_limit_minutes"] as? Int, 20)
+        _ = try await client.grant(tools: ["web_search"], profile: "default", audio: true, audioLimitMinutes: 20)
+        XCTAssertNil(bodies.last??["audio_billing"], "The subscription's grant is asked for as before")
+        XCTAssertNil(bodies.last??["audio_limit_minutes"])
+    }
+}
+
+@MainActor
+extension VoiceConversationControllerTests {
+    func testGPTLiveNousCallEndsItselfAtItsTimeLimit() async throws {
+        let (controller, session, _, _) = makeGPTController(clock: Date.init)
+        controller.apiCallLimit = { .milliseconds(50) }
+        await controller.start()
+        session.billing = .nous
+        session.becomeReady()
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertEqual(controller.phase, .ending)
+        XCTAssertEqual(controller.limitNote?.contains("Nous"), true)
+        controller.stop()
+    }
+}
+
+@MainActor
+extension AppStateVoiceCapabilityTests {
+    func testTheWatchRingsByTheCheckOfTheBillingThatWouldAnswer() {
+        let saved = PushNotificationService.shared.watchCallVoices
+        defer { PushNotificationService.shared.updateWatchCallVoices(saved) }
+        PushNotificationService.shared.updateWatchCallVoices(WatchCallVoices())
+        let appState = makeGPTLiveAppState()
+        var rings: Bool { PushNotificationService.shared.watchCallVoices.rings(engine: "gptLive") }
+        appState.setGPTLiveBilling(.nous)
+        // Calls from Hermes stay on the ChatGPT plan until allowed.
+        appState.noteWatchGPTLive(ready: false, on: .subscription)
+        appState.noteWatchGPTLive(ready: true, on: .nous)
+        XCTAssertFalse(rings, "Nous credits being ready doesn't let the ChatGPT plan answer")
+        appState.noteWatchGPTLive(ready: true, on: .subscription)
+        appState.noteWatchGPTLive(ready: false, on: .nous)
+        XCTAssertTrue(rings)
+
+        appState.setGPTLiveNousHermesCalls(true)
+        appState.noteWatchGPTLive(ready: false, on: .nous)
+        XCTAssertFalse(rings, "Now Nous credits answer")
+        appState.noteWatchGPTLive(ready: true, on: .api)
+        XCTAssertFalse(rings, "The Watch never uses the API key")
+        appState.noteWatchGPTLive(ready: true, on: .nous)
+        XCTAssertTrue(rings)
+    }
+
+    func testGPTLiveNousCreditsAreChosenPerProfileForThePhoneAndTheWatch() {
+        let appState = makeGPTLiveAppState()
+        let profile = appState.activeProfile
+        XCTAssertEqual(appState.watchGPTLiveBilling(profile: profile), .subscription)
+        appState.setGPTLiveBilling(.api)
+        appState.setGPTLiveAPIHermesCalls(true)
+        XCTAssertEqual(appState.watchGPTLiveBilling(profile: profile), .subscription, "The Watch never uses the API key")
+
+        appState.setGPTLiveBilling(.nous)
+        appState.setGPTLiveAPIVoice("marin")
+        appState.setGPTLiveNousVoice("gleam")
+        XCTAssertEqual(appState.gptLiveCallBilling, .nous)
+        XCTAssertEqual(appState.gptLiveCallVoice, "gleam")
+        XCTAssertEqual(appState.watchGPTLiveBilling(profile: profile), .nous)
+
+        // A reconnect stays on what its call started on.
+        appState.gptLiveStartedBilling = .nous
+        appState.setGPTLiveBilling(.subscription)
+        XCTAssertEqual(appState.gptLiveCallBilling, .nous)
+        XCTAssertEqual(appState.gptLiveCallVoice, "gleam")
+        appState.closeGPTLiveConversation()
+        XCTAssertEqual(appState.gptLiveCallBilling, .subscription, "The next call uses the new choice")
+        appState.setGPTLiveBilling(.nous)
+
+        // The yes given for the API key's calls from Hermes isn't one for these.
+        appState.pendingHermesCall = HermesCallOpening(kind: .done, title: "Build", result: nil, reason: nil, sessionIDs: [])
+        XCTAssertEqual(appState.gptLiveCallBilling, .subscription)
+        XCTAssertEqual(appState.watchGPTLiveBilling(profile: profile, hermesCall: true), .subscription)
+        appState.setGPTLiveNousHermesCalls(true)
+        XCTAssertEqual(appState.gptLiveCallBilling, .nous)
+        XCTAssertEqual(appState.watchGPTLiveBilling(profile: profile, hermesCall: true), .nous)
+        appState.pendingHermesCall = nil
     }
 }
 

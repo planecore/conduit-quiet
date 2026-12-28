@@ -24,6 +24,14 @@
      Desktop app line records the gap.
      The entry's Desktop app line follows it. -->
 
+## Discovery
+<!-- For something new people can do, or a new way to start it: how do they
+     find it and get to a first success? One of:
+     None: why (a fix, a refactor, internal, or people already have it).
+     Hint, Showcase or Guided: the docs/guides/<id>.json it uses or adds,
+     and which app has it now and which is only planned.
+     Use the lightest that works. CI only hints here: a fix needs no guide. -->
+
 ## Testing
 <!-- Three short answers, about what a person or an agent would notice, each
      with the test or the steps that showed it, and what you couldn't run. A
@@ -36,3 +44,10 @@
 **What existing behavior did you check still works?**
 <!-- Something next to the change that already worked and could have broken.
      An entry's Must preserve lines in the feature map are a place to start. -->
+
+**With VoiceOver, and by keyboard?**
+<!-- For a change to what's on screen: can VoiceOver reach and name all of it,
+     what does it say by itself, and does a hardware keyboard do it on iPad?
+     Say how you know: a test, the simulator's Accessibility Inspector, or a
+     real device (which one). "Nothing on screen changed" is an answer.
+     CONTRIBUTING.md has the rules. -->

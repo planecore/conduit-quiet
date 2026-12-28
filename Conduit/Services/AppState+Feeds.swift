@@ -53,14 +53,36 @@ extension AppState {
     }
 
     /// The Inbox's button and tab wear a dot for unread scheduled-job runs
-    /// and unread feed reports alike.
+    /// and for the unread feed reports each feed's Inbox dot setting lets in.
     var inboxHasUnread: Bool {
-        inboxUnreadCount > 0 || feedsUnreadCount > 0
+        inboxUnreadTotal > 0
     }
 
-    /// What the button's label counts.
+    /// What the button's label counts: what lights its dot.
     var inboxUnreadTotal: Int {
-        inboxUnreadCount + feedsUnreadCount
+        inboxUnreadCount + feedsDotCount
+    }
+
+    /// Nothing unread at all, a feed's reports that don't light the dot included.
+    var isInboxCaughtUp: Bool {
+        inboxUnreadCount + feedsUnreadCount == 0
+    }
+
+    /// Whether every store of the Inbox's feeds has been read, so a count of
+    /// none means none: not while a dashboard hasn't said yet whether it
+    /// keeps feeds, nor while a store's first read is out or failed. A
+    /// dashboard without feeds has none to wait for.
+    var inboxFeedsAreKnown: Bool {
+        guard notifierPlugin.state != .unknown,
+              !otherCombinedArtifactDashboards.contains(where: { runtime(for: $0.id)?.notifierPlugin.state == .unknown })
+        else { return false }
+        return feedStoresRead.isSuperset(of: feedSources)
+    }
+
+    /// Places' "All caught up": the scheduled jobs and every feed were read,
+    /// and none of them has anything unread.
+    var showsInboxCaughtUp: Bool {
+        inboxLoaded && inboxFeedsAreKnown && isInboxCaughtUp
     }
 
     /// A store's feeds: the dashboard on screen's, or another combined
@@ -140,6 +162,18 @@ extension AppState {
     func feedDashboardURL(for source: FeedSource) -> String? {
         let id = source.dashboardID ?? activeDashboardID
         return savedDashboardRegistry.dashboards.first { $0.id == id }?.normalizedURL
+    }
+
+    /// Asks each dashboard the Inbox reads that hasn't said yet whether it
+    /// keeps feeds: until it does, its feeds aren't read and Places can't
+    /// say "All caught up". One that answered isn't asked again. `here`: the
+    /// dashboard on screen too, whose own connect asks it first.
+    func askFeedHosts(here: Bool) async {
+        if here, isConnected, notifierPlugin.state == .unknown { await refreshNotifierPluginStatusOnce() }
+        for dashboard in otherCombinedArtifactDashboards {
+            guard !Task.isCancelled else { return }
+            _ = await askKeptPluginReport(dashboard.id)
+        }
     }
 
     /// Reads every store's feeds again (the Inbox, its reader's poll, a
@@ -305,11 +339,13 @@ extension AppState {
     }
 
     /// The words Ask Hermes puts in the composer: which feed, the report as
-    /// its sender wrote it (title, severity, body, links), and an ask.
+    /// its sender wrote it (title, severity, who filed it when that's Hermes,
+    /// body, links), and an ask.
     static func feedReportPrompt(_ report: FeedReport) -> String {
         var lines = [AppLocalization.string("About this report from my \(report.feedName) feed:"), ""]
         lines.append("\(report.title) (\(report.severity.title))")
-        let body = report.body.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let filedBy = report.filedBy { lines.append(filedBy) }
+        let body = report.shownBody.trimmingCharacters(in: .whitespacesAndNewlines)
         if !body.isEmpty {
             lines.append("")
             lines.append(String(body.prefix(4000)))

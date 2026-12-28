@@ -565,6 +565,34 @@ struct KeptAnswers {
     var noteWrite: @MainActor (_ route: String) -> Void = { _ in }
 }
 
+/// The changes made lately to kept answers, numbered with the reads: an
+/// answer asked for before one still says what it changed, so it's changed
+/// the same way before it's kept.
+struct KeptAnswerChanges {
+    typealias Change = (_ route: String, _ answer: [String: Any]) -> [String: Any]?
+    static let remembered = 200
+
+    private var made: [(turn: Int, dashboardID: UUID, profile: String, change: Change)] = []
+    /// The newest one no longer remembered.
+    private var forgotten = 0
+
+    mutating func add(turn: Int, dashboardID: UUID, profile: String, _ change: @escaping Change) {
+        made.append((turn, dashboardID, profile, change))
+        guard made.count > Self.remembered else { return }
+        forgotten = made.removeFirst().turn
+    }
+
+    /// The answer to a read asked at `turn`, with every change made since,
+    /// or nil when some of them aren't remembered any more.
+    func answer(_ answer: [String: Any], for route: String, dashboardID: UUID, profile: String, asked turn: Int) -> [String: Any]? {
+        guard turn > forgotten else { return nil }
+        return made.reduce(answer) { answer, one in
+            guard one.turn > turn, one.dashboardID == dashboardID, one.profile == profile else { return answer }
+            return one.change(route, answer) ?? answer
+        }
+    }
+}
+
 /// File-backed store. Per (dashboard, profile): an index, a file for each
 /// saved conversation's rows and one for the Chats list, all JSON written
 /// atomically with complete-until-first-user-authentication protection and
@@ -769,6 +797,12 @@ final class OfflineChatCacheStore {
             keepLocked(transcript, bytes: data.count, at: url)
             return transcript
         }
+    }
+
+    /// Whether a conversation still has its copy, without reading it: one
+    /// look at the disk. A copy just recorded may not be there yet.
+    func hasTranscript(_ sessionID: String, dashboardID: UUID, profile: String) -> Bool {
+        fileManager.fileExists(atPath: transcriptFileURL(sessionID, dashboardID: dashboardID, profile: profile).path)
     }
 
     /// `loadTranscript` off the main thread (issue 1826): a copy kept in
@@ -1646,6 +1680,39 @@ final class OfflineChatCacheStore {
         }
     }
 
+    /// Changes the scope's kept answers: `change` gives a route's new
+    /// answer, or nil to leave it. For what shows in many screens' answers
+    /// at once (an artifact, in the page's list and in each chat's own).
+    /// Returns once it's done, so a screen opened after it reads them
+    /// changed. When each was kept stays, as the answers written last are
+    /// the ones the scope keeps.
+    func changeAnswers(
+        dashboardID: UUID, profile: String, _ change: @escaping (_ route: String, _ answer: [String: Any]) -> [String: Any]?
+    ) async {
+        let stem = Self.scopeFileStem(dashboardID: dashboardID, profile: profile)
+        let prefixes = [Self.keptAnswerInfix, Self.lastOpenedAnswerInfix].map { stem + $0 }
+        await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+            perform { [self] in
+                defer { done.resume() }
+                let files = (try? fileManager.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
+                for file in files where prefixes.contains(where: { file.lastPathComponent.hasPrefix($0) }) {
+                    // Named as `keptAnswerFileURL` names it, so memory has it.
+                    let url = directory.appendingPathComponent(file.lastPathComponent)
+                    guard let read = Self.readKeptAnswer(at: url), let changed = change(read.route, read.answer) else { continue }
+                    let written = try? fileManager.attributesOfItem(atPath: url.path)[.modificationDate]
+                    // Memory first: a screen reading the file meanwhile takes memory's.
+                    memoryLock.withLock { keepAnswerLocked(changed, at: url, bytes: read.bytes) }
+                    guard let bytes = writeKeptAnswer(changed, route: read.route, to: url, trims: false) else {
+                        memoryLock.withLock { forgetAnswerLocked(url) }
+                        continue
+                    }
+                    if let written { try? fileManager.setAttributes([.modificationDate: written], ofItemAtPath: url.path) }
+                    memoryLock.withLock { if keptAnswers[url] != nil { keptAnswerBytes[url] = bytes } }
+                }
+            }
+        }
+    }
+
     /// Drops the answer kept for one route: what it was about is gone.
     func removeAnswer(_ route: String, dashboardID: UUID, profile: String) {
         let url = keptAnswerFileURL(route, dashboardID: dashboardID, profile: profile)
@@ -1809,7 +1876,9 @@ final class OfflineChatCacheStore {
     /// Writes the answer's file and returns its size, or removes the file
     /// and returns nil when the answer is too big to keep or the write
     /// failed (a full disk).
-    private func writeKeptAnswer(_ answer: [String: Any], route: String, to url: URL) -> Int? {
+    /// `trims` for an answer just read: one only changed stays as old as it
+    /// was, and mustn't push out a newer chat's while it looks newest.
+    private func writeKeptAnswer(_ answer: [String: Any], route: String, to url: URL, trims: Bool = true) -> Int? {
         let object: [String: Any] = ["route": route, "answer": answer]
         guard JSONSerialization.isValidJSONObject(object),
               let data = try? JSONSerialization.data(withJSONObject: object),
@@ -1819,7 +1888,7 @@ final class OfflineChatCacheStore {
             try? fileManager.removeItem(at: url)
             return nil
         }
-        if let infix = url.lastPathComponent.range(of: Self.lastOpenedAnswerInfix) {
+        if trims, let infix = url.lastPathComponent.range(of: Self.lastOpenedAnswerInfix) {
             Self.removeOldestFiles(
                 prefix: String(url.lastPathComponent[..<infix.upperBound]), in: directory,
                 beyond: Self.maxLastOpenedAnswers, bytes: Self.maxLastOpenedAnswerBytes, fileManager: fileManager

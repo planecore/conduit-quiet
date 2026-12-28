@@ -47,6 +47,25 @@ enum FeedPush: String, CaseIterable, Hashable {
     }
 }
 
+/// Which of a feed's unread reports light the Inbox dot, kept with the feed
+/// on its host (plugin field `inbox_dot`), so every device follows it. It's
+/// separate from FeedPush, and changes no count but the dot's.
+enum FeedInboxDot: String, CaseIterable, Hashable {
+    case all
+    case warning
+    case critical
+    case never
+
+    var title: String {
+        switch self {
+        case .all: return AppLocalization.string("All reports")
+        case .warning: return AppLocalization.string("Warning and critical")
+        case .critical: return AppLocalization.string("Critical only")
+        case .never: return AppLocalization.string("Never")
+        }
+    }
+}
+
 struct FeedLink: Hashable {
     let title: String
     let url: URL
@@ -69,6 +88,15 @@ struct FeedSummary: Identifiable, Hashable {
     let reports: Int
     let unread: Int
     let criticalUnread: Int
+    /// nil from a plugin without the setting (or with a choice this build
+    /// doesn't know): its settings leave the choice out.
+    let inboxDot: FeedInboxDot?
+    /// How many of its unread reports light the Inbox dot, as the host
+    /// counts them; every one from a plugin without the setting.
+    let dotUnread: Int
+    /// Whether the user lets Hermes file its own reports in it; nil from a
+    /// plugin without that, whose settings leave the switch out.
+    let hermesReports: Bool?
     let latestTitle: String?
     let latestSeverity: FeedSeverity?
     let latestAt: Date?
@@ -88,8 +116,12 @@ struct FeedSummary: Identifiable, Hashable {
         keepDays = (raw["keep_days"] as? NSNumber)?.intValue ?? 30
         keepReports = (raw["keep_reports"] as? NSNumber)?.intValue ?? 5000
         reports = (raw["reports"] as? NSNumber)?.intValue ?? 0
-        unread = (raw["unread"] as? NSNumber)?.intValue ?? 0
+        let unreadCount = (raw["unread"] as? NSNumber)?.intValue ?? 0
+        unread = unreadCount
         criticalUnread = (raw["critical_unread"] as? NSNumber)?.intValue ?? 0
+        inboxDot = (raw["inbox_dot"] as? String).flatMap(FeedInboxDot.init(rawValue:))
+        dotUnread = (raw["dot_unread"] as? NSNumber)?.intValue ?? unreadCount
+        hermesReports = raw["hermes_reports"] as? Bool
         let latest = raw["latest"] as? [String: Any]
         latestTitle = latest?["title"] as? String
         latestSeverity = (latest?["severity"] as? String).flatMap(FeedSeverity.init(rawValue:))
@@ -109,6 +141,9 @@ struct FeedReport: Identifiable, Hashable {
     let severity: FeedSeverity
     let links: [FeedLink]
     var read: Bool
+    /// One Hermes filed itself, by the host's own mark (`by`), never by what
+    /// the text says.
+    let byHermes: Bool
 
     init?(_ raw: [String: Any]) {
         guard let id = raw["id"] as? String, FeedsClient.isReportID(id),
@@ -128,6 +163,33 @@ struct FeedReport: Identifiable, Hashable {
             return FeedLink(title: title, url: url)
         }
         read = raw["read"] as? Bool ?? false
+        byHermes = raw["by"] as? String == "hermes"
+    }
+
+    /// The line the host ends a report of Hermes' own with, for an app that
+    /// doesn't know `by`.
+    private static let hermesSigned = "*Filed by Hermes*"
+
+    /// The body as it's shown: without that line, since the app says who
+    /// filed it in its own words (`filedBy`).
+    var shownBody: String {
+        guard byHermes else { return body }
+        if body == Self.hermesSigned { return "" }
+        let footer = "\n\n" + Self.hermesSigned
+        return body.hasSuffix(footer) ? String(body.dropLast(footer.count)) : body
+    }
+
+    /// What Read Aloud says: the title, then the text as it's shown. The
+    /// links are for tapping, so they aren't said.
+    var spoken: String {
+        [title, shownBody].map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+            .joined(separator: "\n\n")
+    }
+
+    /// "Filed by Hermes" for a report Hermes filed itself; nil for a script's.
+    var filedBy: String? {
+        byHermes ? AppLocalization.string("Filed by Hermes") : nil
     }
 
     /// A link a report may open: the web only, in its links and its body alike.
@@ -326,7 +388,8 @@ struct FeedsClient {
         return feed
     }
 
-    /// Changes the named fields (name, group, pinned, muted, push, keep_days, keep_reports).
+    /// Changes the named fields (name, group, pinned, muted, push, inbox_dot,
+    /// hermes_reports, keep_days, keep_reports).
     @MainActor
     func update(_ id: String, _ changes: [String: Any]) async throws -> FeedSummary {
         let answer = try await send(route(id), "PATCH", changes)
@@ -459,6 +522,16 @@ struct FeedsClient {
     static func curl(address: String, token: String) -> String {
         "curl -H \"Authorization: Bearer \(token)\" -H \"Content-Type: application/json\" "
             + "-d '{\"title\": \"Hello from my script\", \"severity\": \"info\"}' \(address)"
+    }
+}
+
+enum FeedSettingsDraft {
+    /// A field of a feed's settings once the host's value moved from `old`
+    /// to `new` (renamed in a chat, read as the settings opened): one the
+    /// user hasn't touched follows it, so Done never sends the old value
+    /// back; one they're editing stays theirs.
+    static func following<Value: Equatable>(_ draft: Value, from old: Value, to new: Value) -> Value {
+        draft == old ? new : draft
     }
 }
 
@@ -712,6 +785,11 @@ final class FeedsListModel: ObservableObject {
         didSet { onRowsChange?(rows) }
     }
     @Published private(set) var listeners: [FeedSource: FeedListener] = [:]
+    /// The stores whose feeds were read here at least once, one whose last
+    /// read failed since included: no rows from any other means nothing.
+    private(set) var storesRead: Set<FeedSource> = [] {
+        didSet { onStoresRead?(storesRead) }
+    }
     @Published private(set) var phase: Phase = .idle
     /// The dashboard the rows were read on: a store's key names only its
     /// profile, so another dashboard's rows never carry over.
@@ -720,14 +798,22 @@ final class FeedsListModel: ObservableObject {
     /// Each store's changes made here (a mute, a rename): a read that
     /// started before one keeps the change rather than its older copy.
     private var edits: [FeedSource: Int] = [:]
-    /// AppState's unread count follows the rows.
+    /// AppState's unread and dot counts follow the rows.
     var onRowsChange: (([FeedRow]) -> Void)?
+    /// AppState's `feedStoresRead` follows it.
+    var onStoresRead: ((Set<FeedSource>) -> Void)?
 
     var unread: Int { Self.unread(rows) }
 
     /// What All unread counts: every feed's unread but a muted one's.
     static func unread(_ rows: [FeedRow]) -> Int {
         rows.filter { !$0.feed.muted }.reduce(0) { $0 + $1.feed.unread }
+    }
+
+    /// What the Inbox dot counts: each feed's reports that light it under
+    /// its own setting, a muted feed's left out as in All unread.
+    static func dotUnread(_ rows: [FeedRow]) -> Int {
+        rows.filter { !$0.feed.muted }.reduce(0) { $0 + $1.feed.dotUnread }
     }
 
     /// The feed list's order: pinned, then the rest, then muted; within
@@ -796,12 +882,15 @@ final class FeedsListModel: ObservableObject {
         }
         generation += 1
         let reading = generation
+        // With its rows goes the word that a store was read, at once: a wider
+        // read can take over before this one ends.
+        storesRead.formIntersection(sources)
         rows = rows.filter { sources.contains($0.source) }
         if rows.isEmpty, phase != .loaded { phase = .loading }
         var read: [FeedRow] = []
         var heard: [FeedSource: FeedListener] = [:]
         var failure: Error?
-        var answered = 0
+        var answered: Set<FeedSource> = []
         var stamps: [FeedSource: Int] = [:]
         for source in sources {
             stamps[source] = edits[source, default: 0]
@@ -810,7 +899,7 @@ final class FeedsListModel: ObservableObject {
                 guard reading == generation else { return }
                 read += listing.feeds.map { FeedRow(source: source, feed: $0) }
                 heard[source] = listing.listener
-                answered += 1
+                answered.insert(source)
             } catch {
                 guard reading == generation, !(error is CancellationError) else { return }
                 failure = failure ?? error
@@ -827,7 +916,10 @@ final class FeedsListModel: ObservableObject {
         for source in changed { heard[source] = listeners[source] }
         rows = Self.ordered(read)
         listeners = heard
-        if let failure, answered == 0, !sources.isEmpty {
+        // A store changed here meanwhile kept its rows from before, so this
+        // read of it doesn't count.
+        storesRead.formUnion(answered.subtracting(changed))
+        if let failure, answered.isEmpty, !sources.isEmpty {
             phase = .failed(Self.describe(failure))
         } else {
             phase = .loaded
@@ -898,6 +990,7 @@ final class FeedsListModel: ObservableObject {
         dashboard = nil
         rows = []
         listeners = [:]
+        storesRead = []
         phase = .idle
     }
 

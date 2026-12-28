@@ -1276,6 +1276,12 @@ final class PushNotificationService: ObservableObject {
     static let e2ePath = "/api/plugins/conduit_push/e2e"
     /// Settings > Notifications disables Rotate while a run is under way.
     @Published private(set) var isProvisioningEncryption = false
+    /// The last provisioning run to start: its dashboard, and the profiles
+    /// it settled. One whose host didn't answer isn't among them, so a call
+    /// that waited for that profile still runs.
+    private var encryptionRun: (number: Int, dashboardID: UUID, settled: Set<String>)?
+    /// Calls waiting for the run under way to end.
+    private(set) var encryptionRunWaiters: [CheckedContinuation<Void, Never>] = []
 
     func refreshEncryptionState() {
         // Unreadable (a launch before first unlock): keep what was shown.
@@ -1393,6 +1399,12 @@ final class PushNotificationService: ObservableObject {
     /// that this iPhone lacks (a reinstall, or a save that never finished)
     /// gets a new one. The key only counts as established, and the
     /// downgrade rule only applies, after the plugin confirms it.
+    ///
+    /// A call made while another run is under way waits and then runs too:
+    /// that run may already be past the profile this one is for. A pairing
+    /// made meanwhile used to be left with no key until the next connect,
+    /// and its calls rang the Watch but ended at once on this iPhone, which
+    /// can't trust what it can't open (issue 5499).
     func provisionEncryption(
         dashboardID: UUID,
         profiles: [String],
@@ -1401,9 +1413,22 @@ final class PushNotificationService: ObservableObject {
         // One run at a time: two overlapping runs would each post a key for
         // the same pairing, and the plugin and this iPhone could keep
         // different ones.
-        guard !isProvisioningEncryption, let installationID = registration?.installationID else { return }
+        let lastStarted = encryptionRun?.number ?? 0
+        while isProvisioningEncryption {
+            await withCheckedContinuation { encryptionRunWaiters.append($0) }
+        }
+        // Another call that waited settled the same profiles meanwhile.
+        if let run = encryptionRun, run.number > lastStarted, run.dashboardID == dashboardID,
+           run.settled.isSuperset(of: profiles) { return }
+        guard let installationID = registration?.installationID else { return }
         isProvisioningEncryption = true
-        defer { isProvisioningEncryption = false }
+        encryptionRun = ((encryptionRun?.number ?? 0) + 1, dashboardID, [])
+        defer {
+            isProvisioningEncryption = false
+            let waiting = encryptionRunWaiters
+            encryptionRunWaiters = []
+            for waiter in waiting { waiter.resume() }
+        }
         // Keys that can't be read right now: new ones would replace them on
         // the plugin and leave them orphaned here. Provisioning runs again on
         // the next connect.
@@ -1483,18 +1508,22 @@ final class PushNotificationService: ObservableObject {
                     let rotatedThisRun = rotatedGateways.contains(held.gatewayID)
                     if let inlineSuite,
                        Self.wantsInlineRotation(held: held, suite: inlineSuite, hostAsks: hostAsks, rotatedThisRun: rotatedThisRun) {
-                        if await rotateInline(held, suite: inlineSuite, dashboardID: dashboardID, profile: profile,
-                                              records: &records, request: request) == .rotated {
+                        let outcome = await rotateInline(held, suite: inlineSuite, dashboardID: dashboardID, profile: profile,
+                                                         records: &records, request: request)
+                        if outcome == .rotated {
                             rotatedAny = true
                             rotatedGateways.insert(held.gatewayID)
                         }
-                    } else if rotates && hostAsks && !rotatedThisRun,
-                              await rotateEncryptionKey(of: held, dashboardID: dashboardID, profile: profile, path: path,
-                                                        records: &records, request: request) {
+                        // The host may seal with a key not held here.
+                        if outcome.keepsPending { continue }
+                    } else if rotates && hostAsks && !rotatedThisRun {
+                        guard await rotateEncryptionKey(of: held, dashboardID: dashboardID, profile: profile, path: path,
+                                                        records: &records, request: request) else { continue }
                         rotatedAny = true
                         rotatedGateways.insert(held.gatewayID)
                     }
                 }
+                encryptionRun?.settled.insert(profile)
                 continue
             }
             let record = NotificationE2E.newRecord(
@@ -1559,9 +1588,8 @@ final class PushNotificationService: ObservableObject {
             // the connection.
             if let inlineSuite,
                await rotateInline(record, suite: inlineSuite, dashboardID: dashboardID, profile: profile,
-                                  records: &records, request: request) == .rotated {
-                rotatedAny = true
-            }
+                                  records: &records, request: request).keepsPending { continue }
+            encryptionRun?.settled.insert(profile)
         }
         refreshEncryptionState()
     }
@@ -1621,6 +1649,12 @@ final class PushNotificationService: ObservableObject {
     ) async -> InlineRotationOutcome {
         guard let pending = try? NotificationKeyRotation.start(current: current, suite: suite) else { return .refused }
         pendingRotations[current.gatewayID] = pending
+        let outcome = await finishInlineRotation(pending, dashboardID: dashboardID, profile: profile, records: &records, request: request)
+        // A lost reply can mean the host already seals with a key this
+        // iPhone lacks, and its calls don't ring here until it has it: asked
+        // once more now, which the host answers with the same reply, rather
+        // than only on the next connect (issue 5499).
+        guard outcome == .unreachable else { return outcome }
         return await finishInlineRotation(pending, dashboardID: dashboardID, profile: profile, records: &records, request: request)
     }
 
@@ -2987,6 +3021,16 @@ final class PushNotificationService: ObservableObject {
                                   seen: Self.e2eSeenStore)
     }
 
+    /// The confirmation a push that verifies is about, to open its panel;
+    /// opening it leaves the push's one answer unspent.
+    func confirmTarget(_ userInfo: [AnyHashable: Any]) -> ApprovalAnswerTarget? {
+        let target = Self.approvalAnswerTarget(userInfo, approve: false, records: Self.e2eKeyStore.records(),
+                                               knownGatewayIDs: NotificationSharedSettings.knownGatewayIDs,
+                                               keysProvisioned: NotificationSharedSettings.keysProvisioned,
+                                               seen: E2ESeenStore(url: nil))
+        return target?.confirmID == nil ? nil : target
+    }
+
     /// What Approve or Reject on `userInfo` answers, from its verified data
     /// only; nil when it can't answer: Approve on a push that showed no
     /// command, a push that doesn't verify, or one already answered (each
@@ -3005,6 +3049,14 @@ final class PushNotificationService: ObservableObject {
         var replayKey: String?
         switch evaluation {
         case .verified(let verified):
+            // A confirmation (issue 5409): Approve only on one that carried all it covers.
+            if let confirm = ApprovalNotifications.confirm(type: verified.type, content: verified.content) {
+                if approve, confirm.shown == nil { return nil }
+                guard seen.insert(verified.envelope.replayKey, namespace: "answered", now: now) else { return nil }
+                return ApprovalAnswerTarget(dashboardID: verified.record.dashboardID, gatewayID: verified.record.gatewayID,
+                                            profile: verified.content["profile"] as? String ?? verified.record.profile,
+                                            sessionID: confirm.id, commandSHA: nil, confirmID: confirm.id)
+            }
             guard verified.type == "approval.needed" else { return nil }
             routing = verified.routingPayload
             replayKey = verified.envelope.replayKey
@@ -3323,6 +3375,28 @@ final class PushNotificationService: ObservableObject {
     func receiveLocalCallNotification(_ userInfo: [AnyHashable: Any], opensChatOnly: Bool = false) {
         guard let target = HermesCallNotifications.localTarget(from: userInfo, opensChatOnly: opensChatOnly) else { return }
         route(target)
+    }
+
+    /// A confirmation or phone change was tapped while an earlier tap on a
+    /// call's notification still waited to open (Hermes was out of reach,
+    /// and a first open waits however long that takes): the newer tap wins,
+    /// so no voice call starts behind its panel once Hermes is back (issue
+    /// 5409). Only a tap does: one that merely arrives leaves the call the
+    /// user asked for. A call answered on its ring (`isAnswered`) isn't an
+    /// old tap, and goes on.
+    func standDownWaitingCallTap(isAnswered: (ConduitNotificationTarget) -> Bool) {
+        guard let target = pendingTarget, target.call != nil, !isAnswered(target) else { return }
+        clearPendingTarget(target)
+    }
+
+    /// A guest's notification was tapped after a dashboard's still waiting for Hermes: neither its call,
+    /// its chat, its room invite nor its report opens later, over or behind the guest's. A Reply's words go on
+    /// to their chat, and so does an answered call.
+    func standDownWaitingTap(isAnswered: (ConduitNotificationTarget) -> Bool) {
+        pendingRoomInvite = nil
+        pendingFeedReport = nil
+        guard let target = pendingTarget, target.reply == nil, target.call == nil || !isAnswered(target) else { return }
+        clearPendingTarget(target)
     }
 
     /// A call from Hermes answered with Conduit on screen opens as its

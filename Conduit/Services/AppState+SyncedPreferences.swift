@@ -22,7 +22,15 @@ extension AppState {
         notifierPlugin.reports(SyncedPreferencesEngine.capability)
     }
 
+    /// Whether a synced preference reaches the other devices from here: sync
+    /// is on and this Hermes' plugin keeps them.
+    var sharesSyncedPreferences: Bool {
+        syncedPreferences.isEnabled && supportsSyncedPreferences
+    }
+
     func setSyncedPreferencesEnabled(_ enabled: Bool, start: SyncedPreferencesStart = .useHost) async {
+        // Settings' scope labels read it through here, not the controller.
+        objectWillChange.send()
         syncedPreferences.setEnabled(enabled)
         guard enabled else { return }
         await syncPreferences(start: start)
@@ -305,6 +313,7 @@ extension AppState {
     /// mute of the call in progress.
     static let deviceOnlyVoicePreferenceKeys: Set<String> = [
         "outputMuted", "gptLiveBilling", "gptLiveAPIHermesCalls", "gptLiveAPIMaxMinutes",
+        "gptLiveNousHermesCalls",
     ]
 
     /// The active profile's Voice preferences (mode, voices, live style,

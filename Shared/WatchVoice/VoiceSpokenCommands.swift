@@ -133,6 +133,38 @@ enum VoiceSpokenCommands {
         return matchesSpokenCommand(utterance, phrases: endPhrases + hangUpPhrases)
     }
 
+    /// "Hang", "End the": the start of asking to hang up, before the rest
+    /// is written. Not "you can" or "go ahead": they answer things too.
+    static func startsAHangUp(_ utterance: String, endPhrases: [String]) -> Bool {
+        guard !endPhrases.isEmpty else { return false }
+        var words = commandWords(utterance)
+        while words.count > 1, leadingCourtesies.contains([words[0]]) { words.removeFirst() }
+        guard let first = words.first, ["hang", "end", "close"].contains(first) else { return false }
+        return hangUpPhrases.contains { phrase in
+            let whole = phrase.split(separator: " ").map(String.init)
+            return words.count < whole.count && Array(whole.prefix(words.count)) == words
+        }
+    }
+
+    /// Whether words handed over before their turn ended may still turn
+    /// into a hang-up, or out of one ("Hang up… the laundry").
+    static func mayGoOnToHangUp(_ open: String, endPhrases: [String]) -> Bool {
+        !endsASentence(open) && (asksToEndCall(open, endPhrases: endPhrases) || startsAHangUp(open, endPhrases: endPhrases))
+    }
+
+    /// Whether the last words of a turn already handed over end the call: a
+    /// goodbye of its own, after a finished sentence or begun as a new one
+    /// ("Check the weather" … "Goodbye."), else what they make of the words
+    /// before them ("Please don't" … "hang up.").
+    static func tailEndsCall(_ tail: String, after before: String, endPhrases: [String]) -> Bool {
+        let own = endsASentence(before) || tail.first(where: \.isLetter)?.isUppercase == true
+        return asksToEndCall(own ? tail : before + " " + tail, endPhrases: endPhrases)
+    }
+
+    private static func endsASentence(_ text: String) -> Bool {
+        text.last { !$0.isWhitespace }.map { ".!?\u{3002}\u{FF01}\u{FF1F}\u{061F}\u{2026}".contains($0) } ?? true
+    }
+
     /// "End call:" at the very start of a GPT-Live delegation: the model,
     /// having said its goodbye, asks Conduit to close the call (GPT-Live
     /// has no function tools, so this stands in for end_conversation).
@@ -180,5 +212,243 @@ enum VoiceSpokenCommands {
             result.append(trimmed)
         }
         return result
+    }
+}
+
+/// The words a handoff took on a call whose handoffs close the user's turn
+/// (the GA events): ones begun soon after finish them, also when the model
+/// spoke in between ("Please don't" … "Sure." … "hang up."), since
+/// transcription runs behind the audio. The iPhone and the Watch share it.
+struct LiveHandedOverWords {
+    static let window: TimeInterval = 5
+    private var last: (text: String, at: TimeInterval)?
+    private var before: String?
+    private var begun = false
+
+    mutating func took(_ text: String, at time: TimeInterval) {
+        last = (text, time)
+    }
+
+    /// The user speaks: only a turn's first words say what it follows.
+    mutating func heard(at time: TimeInterval) {
+        guard !begun else { return }
+        begun = true
+        before = last.flatMap { time - $0.at <= Self.window ? $0.text : nil }
+        last = nil
+    }
+
+    /// Their turn is over: the words it finishes, or nil for one of its own.
+    mutating func finish(at time: TimeInterval) -> String? {
+        heard(at: time)
+        defer {
+            before = nil
+            begun = false
+        }
+        return before
+    }
+}
+
+/// They asked for something in a drop of the connection and then said
+/// goodbye, in a later drop or out loud once it was back: the call ends once
+/// the model is done with the request. Its first finished turn may only be
+/// "Sure.", said before it hands the request over, so the call waits for
+/// quiet, and for the answer to what was handed over, but never long: Hermes'
+/// later answer is in the chat. Every live call on the iPhone uses it; the
+/// desktop's is LeaveTaking (endCall.ts).
+struct LiveLeaveTaking {
+    static let quiet: TimeInterval = 3
+    static let answer: TimeInterval = 15
+    static let tail: TimeInterval = 2
+    private var dueAt: TimeInterval?
+    /// When the call would have ended, had they not begun to talk again: a
+    /// goodbye said twice doesn't start the wait over.
+    private var takenBackDue: TimeInterval?
+    private var paused = false
+    private var modelEndedAt: TimeInterval?
+    /// The handoffs whose answer is still to come: one answered, or
+    /// cancelled, says nothing of the others.
+    private var owed: Set<String> = []
+    /// The newest drop, counted from 1, and those whose words are still being
+    /// written: the model has none of them yet.
+    private(set) var drops = 0
+    private var writing: Set<Int> = []
+    /// The model was given what they asked for in a drop, or is about to be.
+    private var asked = false
+    /// When it last finished a turn since, and whether another drop cut it off
+    /// before it had been quiet for long enough.
+    private var finishedAt: TimeInterval?
+    private var cutOff = false
+    /// The goodbye came after everything said up to this drop.
+    private var goodbyeAfter = 0
+
+    var isLeaving: Bool { dueAt != nil }
+    var isWriting: Bool { !writing.isEmpty }
+
+    /// What they said in a drop is being written, for the model to get.
+    mutating func written() -> Int {
+        drops += 1
+        writing.insert(drops)
+        return drops
+    }
+
+    /// The words of that drop are here, or never will be.
+    mutating func came(_ drop: Int) { writing.remove(drop) }
+
+    /// The model is given what they asked for in a drop.
+    mutating func asks(at time: TimeInterval) {
+        settle(at: time)
+        // What was handed over for an earlier drop's request is still owed;
+        // other work never holds the call.
+        if !asked { owed = [] }
+        asked = true
+        finishedAt = nil
+        cutOff = false
+        wait(Self.answer, from: time)
+    }
+
+    /// Something they asked for in a drop is still to reach the model, or it
+    /// isn't done with it.
+    func isUnsettled(at time: TimeInterval) -> Bool {
+        isWriting || asked && (cutOff || (finishedAt.map { time - $0 <= stillness } ?? true))
+    }
+
+    /// How long the model has to be quiet to be done with the request: longer
+    /// while something it handed over for it has no answer.
+    private var stillness: TimeInterval { owed.isEmpty ? Self.quiet : Self.answer }
+
+    /// Whether they said goodbye after all they said in `drop`, so its words
+    /// don't take it back.
+    func stands(over drop: Int) -> Bool { isLeaving && goodbyeAfter >= drop }
+
+    /// They said goodbye in `drop`, or out loud since the last one.
+    mutating func start(at time: TimeInterval, after drop: Int? = nil) {
+        paused = false
+        // Never past what they said since: only a later goodbye covers that.
+        goodbyeAfter = max(isLeaving ? goodbyeAfter : 0, drop ?? drops)
+        dueAt = time + Self.answer
+        let before = takenBackDue
+        hurry(at: time)
+        if let before, let dueAt { self.dueAt = min(before, dueAt) }
+        takenBackDue = nil
+    }
+
+    /// Nothing asked is left for the model to start on: only quiet is waited for.
+    mutating func hurry(at time: TimeInterval) {
+        if !isWriting, owed.isEmpty, !asked || finishedAt != nil { wait(Self.quiet, from: time) }
+    }
+
+    /// They said something else, or the call is ending already.
+    mutating func cancel() {
+        if let dueAt { takenBackDue = paused ? nil : dueAt }
+        dueAt = nil
+        paused = false
+        modelEndedAt = nil
+    }
+
+    /// The model closed the call itself, and the call stays.
+    mutating func modelEnds(at time: TimeInterval) { modelEndedAt = time }
+
+    /// Whether words of theirs take the goodbye back. Right after the model
+    /// closed the call they're the goodbye it heard, written late.
+    func takesBack(at time: TimeInterval) -> Bool {
+        modelEndedAt.map { time - $0 > Self.tail } ?? true
+    }
+
+    /// The connection dropped again: they may say something else meanwhile.
+    mutating func pause(at time: TimeInterval) {
+        paused = isLeaving
+        takenBackDue = nil
+        settle(at: time)
+        cutOff = asked
+    }
+
+    /// It's back, and they said nothing: the goodbye stands.
+    mutating func resume(at time: TimeInterval) {
+        guard paused else { return }
+        paused = false
+        wait(Self.answer, from: time)
+    }
+
+    mutating func modelSpeaks(at time: TimeInterval) {
+        // Going on before it was quiet for long: that turn wasn't its last
+        // about the request.
+        settle(at: time)
+        finishedAt = nil
+        wait(Self.answer, from: time)
+    }
+
+    /// The model handed work over: what it says before the answer doesn't
+    /// end the call.
+    mutating func handedOver(_ id: String, at time: TimeInterval) {
+        owed.insert(id)
+        wait(Self.answer, from: time)
+    }
+
+    /// The model was given that one's answer.
+    mutating func told(_ id: String, at time: TimeInterval) {
+        settle(at: time)
+        owed.remove(id)
+        // It has yet to say that answer.
+        if asked, finishedAt != nil { finishedAt = time }
+        wait(Self.answer, from: time)
+    }
+
+    mutating func modelFinished(at time: TimeInterval) {
+        settle(at: time)
+        if asked {
+            finishedAt = time
+            cutOff = false
+        }
+        wait(owed.isEmpty && !isWriting ? Self.quiet : Self.answer, from: time)
+    }
+
+    /// `holding`: their request is still being put right (it hasn't gone out,
+    /// or the model spoke of work it never handed over), which gets a while
+    /// longer.
+    func isDue(at time: TimeInterval, holding: Bool = false) -> Bool {
+        guard let dueAt, !paused, !isWriting else { return false }
+        return time >= dueAt + (holding ? Self.answer : 0)
+    }
+
+    private mutating func settle(at time: TimeInterval) {
+        guard asked, !cutOff, let finishedAt, time - finishedAt > stillness else { return }
+        asked = false
+    }
+
+    private mutating func wait(_ interval: TimeInterval, from time: TimeInterval) {
+        if isLeaving { dueAt = time + interval } else { takenBackDue = nil }
+    }
+}
+
+/// GPT-Live can hand over before the user's last words are written, and
+/// "Hang up" may go on ("… the laundry"): handoffs made on words that would
+/// end the call as they stand, or start to, wait for the turn's final, or
+/// for `wait` when none comes. The iPhone's and the Watch's calls share it.
+struct LiveHeldHandoffs {
+    static let wait: TimeInterval = 3
+    private(set) var items: [(id: String, text: String)] = []
+    private(set) var since: TimeInterval?
+
+    var isEmpty: Bool { items.isEmpty }
+
+    /// Keeps the handoff, and returns true, when `open` (the user's turn as
+    /// heard so far) has to finish first. Another handoff in the same turn
+    /// joins the wait, never extends it, also one that carries no text.
+    mutating func hold(id: String, text: String, open: String, endPhrases: [String], at time: TimeInterval) -> Bool {
+        guard !open.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !VoiceSpokenCommands.isEndCallMarker(text),
+              !items.isEmpty
+                || !text.isEmpty && (VoiceSpokenCommands.asksToEndCall(open, endPhrases: endPhrases)
+                    || VoiceSpokenCommands.startsAHangUp(open, endPhrases: endPhrases)
+                    || VoiceSpokenCommands.asksToEndCall(text, endPhrases: endPhrases)) else { return false }
+        items.append((id, text))
+        since = since ?? time
+        return true
+    }
+
+    func isDue(at time: TimeInterval) -> Bool { since.map { time - $0 >= Self.wait } ?? false }
+
+    mutating func take() -> [(id: String, text: String)] {
+        defer { self = Self() }
+        return items
     }
 }

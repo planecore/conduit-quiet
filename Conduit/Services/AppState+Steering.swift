@@ -582,14 +582,60 @@ extension AppState {
     /// A started row leaves the chat in scope's queue. Had it been about
     /// to start, the rest now wait behind its turn (`AuthorityQueueStore.started`):
     /// the user's own sends among them go to the dock now, not at the next push.
+    /// A turn in a chat this device doesn't follow ends nothing here.
+    private func dropStartedQueueRow(_ admissionID: String, sessionID: String) {
+        guard eventBelongsToActiveSession(sessionID) || authorityQueue.row(admissionID) != nil else { return }
+        dropStartedQueueRow(admissionID)
+    }
+
     private func dropStartedQueueRow(_ admissionID: String) {
         if authorityQueue.started(admissionID) { adoptOwnQueuedSends(authorityQueue.rows) }
     }
 
+    /// The bubble of the send that stopped a turn, as its own turn starts.
+    /// Only at the first start: a repeated one would move it below its reply.
+    /// Its start can beat both its receipt and its place in the queue, but
+    /// another send's known bubble is never taken for it.
+    private func stoppingSendRowID(starting admissionID: String) -> String? {
+        guard let send = stoppingSend(starting: admissionID, in: shownChat), let rowID = send.rowID else { return nil }
+        // An earlier start was taken for it, and was another's: that turn
+        // has no bubble of the user's here.
+        if let guess = send.guessedStart, shownChat.startedAdmissionRowIDs[guess] == rowID {
+            shownChat.startedAdmissionRowIDs[guess] = nil
+        }
+        if send.admissionID == nil { send.guessedStart = admissionID }
+        return rowID
+    }
+
+    /// One whose bubble is gone (its words went back to the composer) has
+    /// nothing to move, and takes no other message's start.
+    private func stoppingSend(starting admissionID: String, in chat: ChatState) -> HermesClient.PromptReceipt? {
+        guard !chat.startedAdmissionIDs.contains(admissionID),
+              let send = chat.authorityQueue.stoppingSend(starting: admissionID), let rowID = send.rowID,
+              (chat.ownSendRowIDs[admissionID] ?? chat.queuedSendRows[admissionID]?.id ?? rowID) == rowID,
+              chat.queuedSendRows[admissionID] != nil || chat.messages.contains(where: { $0.id == rowID })
+        else { return nil }
+        return send
+    }
+
+    /// The user's send that stopped a turn stayed in the chat while Hermes
+    /// ended that turn: as its own starts, it moves below what that turn
+    /// had said, as a message back from the dock does.
+    private func moveStoppingSendBelowStoppedTurn(rowID: String?) {
+        guard let index = messages.firstIndex(where: { $0.id == rowID }) else { return }
+        settleReasoningSegmentIntoTranscript()
+        var started = messages.remove(at: index)
+        started.queuedTurnStarted = true
+        messages.append(started)
+    }
+
     private func releaseKeptQueuedSendRow(admissionID: String) {
-        let keptRowID = shownChat.ownSendRowIDs.removeValue(forKey: admissionID)
+        // The send that stopped a turn, by its own bubble: its start can beat its receipt.
+        let stoppingRowID = stoppingSendRowID(starting: admissionID)
+        let keptRowID = shownChat.ownSendRowIDs.removeValue(forKey: admissionID) ?? stoppingRowID
         shownChat.startedAdmissionIDs.insert(admissionID)
         noteTurnAdmission(admissionID, rowID: keptRowID)
+        moveStoppingSendBelowStoppedTurn(rowID: stoppingRowID)
         // Listed waiting until the next push, its send never docked or not.
         dropStartedQueueRow(admissionID)
         guard var started = takeQueuedSendRow(admissionID: admissionID) else { return }
@@ -635,7 +681,8 @@ extension AppState {
         // come yet: the start is that chat's, so the read can't dock it later.
         let holds: (BackgroundChat) -> Bool = {
             $0.dashboardID == self.activeDashboardID
-                && ($0.state.queuedSendRows[admissionID] != nil || $0.state.ownSendRowIDs[admissionID] != nil)
+                && ($0.state.queuedSendRows[admissionID] != nil || $0.state.ownSendRowIDs[admissionID] != nil
+                    || self.stoppingSend(starting: admissionID, in: $0.state) != nil)
         }
         if !eventBelongsToActiveSession(sessionID),
            let kept = backgroundChats.first(where: { holds($0) && $0.answers(to: sessionID) })
@@ -667,11 +714,13 @@ extension AppState {
                     rowID = started.id
                 }
                 noteTurnAdmission(admissionID, rowID: rowID)
+                dropStartedQueueRow(admissionID)
             }
             besideChatLive.moved(kept)
             return
         }
-        let keptRowID = shownChat.ownSendRowIDs.removeValue(forKey: admissionID)
+        let stoppingRowID = eventBelongsToActiveSession(sessionID) ? stoppingSendRowID(starting: admissionID) : nil
+        let keptRowID = shownChat.ownSendRowIDs.removeValue(forKey: admissionID) ?? stoppingRowID
         // Only the open chat's own start names its turn: another chat's
         // never takes the place of a batch it's in.
         if eventBelongsToActiveSession(sessionID) { noteTurnAdmission(admissionID, rowID: keptRowID) }
@@ -683,17 +732,19 @@ extension AppState {
         }
         shownChat.startedAdmissionIDs.insert(admissionID)
         guard let row = takeQueuedSendRow(admissionID: admissionID) else {
+            moveStoppingSendBelowStoppedTurn(rowID: stoppingRowID)
             // A send that started as it was admitted stayed in the chat,
             // its row listed waiting until the next push.
-            dropStartedQueueRow(admissionID)
+            dropStartedQueueRow(admissionID, sessionID: sessionID)
             if eventBelongsToActiveSession(sessionID) {
                 shownChat.startedAdmissionAnchors[admissionID] = .some(messages.last?.id)
                 // A stored queued row (another client's Queue send, or one
                 // read back while it waited) now starts its turn. Hermes
-                // runs the queue in order, so it's the first still waiting.
+                // runs the queue in order, so it's the first still waiting,
+                // unless the user's send that stopped a turn went ahead of it.
                 // It moves below the turn it waited in, as a docked one
                 // does, so that turn's rows stay that turn's.
-                if !repeatedStart, let waiting = messages.firstIndex(where: { $0.isQueuedPrompt && !$0.queuedTurnStarted }) {
+                if !repeatedStart, stoppingRowID == nil, let waiting = messages.firstIndex(where: { $0.isQueuedPrompt && !$0.queuedTurnStarted }) {
                     var started = messages.remove(at: waiting)
                     started.queuedTurnStarted = true
                     messages.append(started)
@@ -704,7 +755,7 @@ extension AppState {
             }
             return
         }
-        dropStartedQueueRow(admissionID)
+        dropStartedQueueRow(admissionID, sessionID: sessionID)
         guard eventBelongsToActiveSession(sessionID) else { return }
         settleReasoningSegmentIntoTranscript()
         var started = row

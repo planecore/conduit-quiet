@@ -118,7 +118,9 @@ final class ConduitAppDelegate: UIResponder, // QUIET: a responder, for the Mac'
         // iOS's daily usage and hang reports, kept on this device for
         // Diagnostics & logs. Subscribes on its own background queue.
         MetricKitReports.shared.start()
-        if let payload = launchOptions?[.remoteNotification] as? [AnyHashable: Any] {
+        // A guest's is opened by its tap (didReceive), never as a dashboard's. Read without using it up.
+        if let payload = launchOptions?[.remoteNotification] as? [AnyHashable: Any],
+           case .other = GuestNotifications.tap(userInfo: payload, guests: GuestNotifications.guestRecords(), seen: E2ESeenStore(url: nil)) {
             Task { @MainActor in
                 PushNotificationService.shared.receiveNotificationPayload(payload)
             }
@@ -190,19 +192,101 @@ final class ConduitAppDelegate: UIResponder, // QUIET: a responder, for the Mac'
         withCompletionHandler completionHandler: @escaping () -> Void
     ) {
         let request = response.notification.request
-        // A guest's notification (guest access stage 3) opens the guest chat it's for, never a
-        // dashboard: no launch dashboard pick, and no dashboard routing.
-        if request.trigger is UNPushNotificationTrigger, response.actionIdentifier != UNNotificationDismissActionIdentifier {
-            // One sealed for a guest key since removed (Leave, revoke, off) opens the guest home.
-            let route = GuestNotifications.route(userInfo: request.content.userInfo)
-                ?? (GuestNotifications.isRetiredGuestPush(request.content.userInfo) ? GuestNotifications.guestHome : nil)
-            if let route {
+        // A guest's reminder that calls (stage 5): Answer and a tap open it, Decline is done from here. One
+        // that's over, or whose sharing is, opens as any guest notification does.
+        if request.trigger is UNPushNotificationTrigger, response.actionIdentifier != UNNotificationDismissActionIdentifier,
+           let tap = GuestNotifications.ringTap(userInfo: request.content.userInfo) {
+            let action = response.actionIdentifier
+            if action == GuestRingNotifications.declineActionIdentifier {
                 Task { @MainActor in
-                    GuestApp.shared.open(route)
+                    await GuestApp.shared.reminderCalls.decline(tap)
                     completionHandler()
                 }
                 return
             }
+            let answers = action == GuestRingNotifications.answerActionIdentifier
+            if answers || tap.ring.isRinging(at: Date()) {
+                Task { @MainActor in
+                    // An older tap, a dashboard's or a guest's, mustn't open over it later. An open chat stays.
+                    PushNotificationService.shared.standDownWaitingTap { HermesNativeCalls.shared.isAnswered($0) }
+                    GuestApp.shared.dropWaitingTap()
+                    if !GuestApp.shared.reminderCalls.open(tap, answer: answers) {
+                        GuestApp.shared.open(GuestRoute(owner: tap.owner, bot: nil, chat: nil))
+                    }
+                    completionHandler()
+                }
+                return
+            }
+        }
+        // Decline on one that can't be read: tried again in case it's only too early. It opens nothing, and
+        // is no dashboard's either.
+        if response.actionIdentifier == GuestRingNotifications.declineActionIdentifier {
+            let userInfo = request.content.userInfo
+            Task { @MainActor in
+                await GuestApp.shared.reminderCalls.decline { GuestNotifications.ringTap(userInfo: userInfo) }
+                completionHandler()
+            }
+            return
+        }
+        // A guest's notification (guest access stage 3) opens the guest chat it's for, never a
+        // dashboard: no launch dashboard pick, and no dashboard routing.
+        if request.trigger is UNPushNotificationTrigger, response.actionIdentifier != UNNotificationDismissActionIdentifier {
+            let userInfo = request.content.userInfo
+            let tap = GuestNotifications.tap(userInfo: userInfo, guests: GuestNotifications.guestRecords())
+            // Only a plain tap or a ring's Answer waits for the Keychain: a dashboard's Approve or
+            // Quiet for today has little time.
+            let opensHere: Bool
+            switch tap {
+            case .guest: opensHere = true
+            case .unreadable:
+                opensHere = [UNNotificationDefaultActionIdentifier, GuestRingNotifications.answerActionIdentifier].contains(response.actionIdentifier)
+            case .other: opensHere = false
+            }
+            if opensHere {
+                // A ring that can't be read yet is still answered once it can.
+                let ringAnswer = response.actionIdentifier == GuestRingNotifications.answerActionIdentifier
+                var waitsToRing = false
+                if case .unreadable = tap { waitsToRing = request.content.categoryIdentifier == GuestRingNotifications.categoryIdentifier }
+                let ringWaits = waitsToRing
+                Task { @MainActor in
+                    let openChat: @MainActor (Int) -> Void = { tries in GuestApp.shared.openTapped(
+                        first: tap,
+                        tries: tries,
+                        read: { GuestNotifications.tap(userInfo: userInfo, guests: GuestNotifications.guestRecords()) },
+                        guest: { PushNotificationService.shared.standDownWaitingTap { HermesNativeCalls.shared.isAnswered($0) } },
+                        other: {
+                            // A dashboard's after all: as its tap below.
+                            let appState = AppStateRuntimeRegistry.shared.appState
+                            appState.releaseLaunchDashboardChoice(for: "a notification")
+                            guard AppState.isPhoneChangesPush(userInfo) else {
+                                PushNotificationService.shared.receiveNotificationPayload(userInfo)
+                                return
+                            }
+                            PushNotificationService.shared.standDownWaitingCallTap { HermesNativeCalls.shared.isAnswered($0) }
+                            Task { await appState.handlePhoneChangesPush(userInfo) }
+                        }) }
+                    if ringWaits {
+                        GuestApp.shared.openRingTapped(
+                            answer: ringAnswer,
+                            read: { GuestNotifications.ringTap(userInfo: userInfo) },
+                            opened: { PushNotificationService.shared.standDownWaitingTap { HermesNativeCalls.shared.isAnswered($0) } },
+                            otherwise: { openChat(1) })
+                    } else {
+                        openChat(GuestApp.tapReadTries)
+                    }
+                    completionHandler()
+                }
+                return
+            }
+        }
+        // Something of a dashboard's was tapped after a guest's: that one wins. Not for a button done in
+        // the background, or a tap that shows nothing here.
+        if response.actionIdentifier != UNNotificationDismissActionIdentifier,
+           response.actionIdentifier != PulseNotifications.quietTodayActionIdentifier,
+           !ApprovalNotifications.isAnswerAction(response.actionIdentifier),
+           request.identifier != MapsNavigator.notificationIdentifier,
+           !request.identifier.hasPrefix(ShareDraftInbox.notificationIdentifierPrefix) {
+            Task { @MainActor in GuestApp.shared.standDownTap() }
         }
         // Ask Which Dashboard at Launch (#1908): whatever a tapped
         // notification or its button does next needs Hermes, so a launch
@@ -237,7 +321,8 @@ final class ConduitAppDelegate: UIResponder, // QUIET: a responder, for the Mac'
             }
             return
         }
-        // Approve or Reject on an approval push (issue 3548): answered in the
+        // Approve or Reject on an approval push (issue 3548) or a
+        // confirmation's (issue 5409), here or on the Watch: answered in the
         // background, on the dashboard the push came from. One that didn't
         // go says why, and that notification's tap opens the approval.
         if ApprovalNotifications.isAnswerAction(response.actionIdentifier) {
@@ -264,8 +349,11 @@ final class ConduitAppDelegate: UIResponder, // QUIET: a responder, for the Mac'
            !(request.trigger is UNPushNotificationTrigger) {
             let push = ApprovalNotifications.notSentPush(request.content.userInfo)
             Task { @MainActor in
-                // Opens the approval as a tap on its push would.
-                if let push { PushNotificationService.shared.receiveNotificationPayload(push) }
+                // Opens the approval, or a confirmation's panel, as a tap on its push would.
+                if let push, AppState.isPhoneChangesPush(push) {
+                    PushNotificationService.shared.standDownWaitingCallTap { HermesNativeCalls.shared.isAnswered($0) }
+                    await AppStateRuntimeRegistry.shared.appState.openPhoneChangesPush(push)
+                } else if let push { PushNotificationService.shared.receiveNotificationPayload(push) }
                 completionHandler()
             }
             return
@@ -313,8 +401,14 @@ final class ConduitAppDelegate: UIResponder, // QUIET: a responder, for the Mac'
         }
         Task { @MainActor in
             if AppState.isPhoneChangesPush(request.content.userInfo) {
-                // A calendar change Hermes asked for: its card shows once fetched.
-                await AppStateRuntimeRegistry.shared.appState.handlePhoneChangesPush(request.content.userInfo)
+                // A calendar change or a confirmation Hermes asked for: its
+                // card or panel shows once fetched, never an older call.
+                if response.actionIdentifier != UNNotificationDismissActionIdentifier {
+                    PushNotificationService.shared.standDownWaitingCallTap { HermesNativeCalls.shared.isAnswered($0) }
+                    await AppStateRuntimeRegistry.shared.appState.openPhoneChangesPush(request.content.userInfo)
+                } else {
+                    await AppStateRuntimeRegistry.shared.appState.handlePhoneChangesPush(request.content.userInfo)
+                }
             } else if request.trigger is UNPushNotificationTrigger {
                 // Reply's words (issue 3607) ride the route that opens the chat.
                 let reply = response.actionIdentifier == ChatReplyNotifications.replyActionIdentifier
@@ -371,6 +465,15 @@ final class ConduitAppDelegate: UIResponder, // QUIET: a responder, for the Mac'
             completionHandler([.banner, .list, .sound])
             return
         }
+        // A guest's reminder that calls: Conduit in front rings itself, so no second sound, but its Answer and
+        // Decline stay within reach (behind a sign-in, or once Conduit is left).
+        if notification.request.content.categoryIdentifier == GuestRingNotifications.categoryIdentifier {
+            let tap = GuestNotifications.ringTap(userInfo: notification.request.content.userInfo)
+            Task { @MainActor in
+                completionHandler(GuestReminderCalls.presentation(inUse: tap.map { GuestApp.shared.reminderCalls.offer($0) } ?? false))
+            }
+            return
+        }
         // Quiet for today, or an approval's answer, that couldn't be done in
         // the background says so wherever the user is.
         if notification.request.identifier == PulseNotifications.retryIdentifier
@@ -404,7 +507,14 @@ final class ConduitAppDelegate: UIResponder, // QUIET: a responder, for the Mac'
         // A push while Conduit is open may be a wait in another chat: the
         // Needs you list reads now, and its banner shows instead (#1705).
         if notification.request.trigger is UNPushNotificationTrigger {
-            Task { @MainActor in AppStateRuntimeRegistry.shared.appState.noteNeedsYouPush() }
+            // A Pulse push's urgent and due count is noted already, but iOS
+            // leaves the icon alone for a push it doesn't show.
+            let isPulse = AppIconBadge.isPulse(userInfo: notification.request.content.userInfo)
+            Task { @MainActor in
+                let appState = AppStateRuntimeRegistry.shared.appState
+                appState.noteNeedsYouPush()
+                if isPulse, AppIconBadge.mode == .urgent { appState.scheduleAppIconBadgeRefresh() }
+            }
         }
         // An approval one of your agents waits for in a room someone else
         // hosts has no chat to show in, so it shows here too, once the

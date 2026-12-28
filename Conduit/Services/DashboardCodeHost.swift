@@ -7,7 +7,9 @@ extension AppState {
         guard actingOnRuntimeOnScreen, farChat == nil, activeRoomSurface == nil,
               !showLogin, !isProfileSwitching, !chatScreenAwaitsAnotherChat,
               let id = activeDashboardID, let saved = savedDashboardRegistry.dashboard(with: id),
-              let session = activeSessionId, !session.isEmpty, let folder = chatWorkspaceFolder
+              let session = activeSessionId, !session.isEmpty, let folder = chatWorkspaceFolder,
+              // The current terminal host trims path edges before opening a shell.
+              folder.utf8.elementsEqual(runtime.cwd.utf8)
         else { return nil }
         return CodeWorkspace(dashboard: id, baseURL: saved.normalizedURL, profile: workspaceProfile, folder: folder)
     }
@@ -19,7 +21,33 @@ extension AppState {
         guard !showLogin, let id = dashboardIDOnScreen,
               let saved = savedDashboardRegistry.dashboard(with: id), !profile.isEmpty else { return nil }
         return CodeResumeScope(dashboard: id, baseURL: saved.normalizedURL,
-                               profile: profile, account: saved.username)
+                               profile: profile, account: CodeAccounts(defaults: defaults)[id])
+    }
+
+    /// A sign-in the person made here worked, so none before it comes back.
+    /// Never said by a connection alone: one that opens can still drop and be
+    /// rolled back, and one after a relaunch may be of a sign-in never finished.
+    func codeSignInSucceeded(at baseURL: String) {
+        guard isConnected, let id = resolveDashboardID(forURL: baseURL, registerIfMissing: false),
+              id == activeDashboardID else { return }
+        CodeAccounts(defaults: defaults).signInSucceeded(id)
+    }
+
+    /// Notes whose Code page this connection shows. Every connection passes
+    /// here, so one taken up again keeps the account its sign-in named.
+    func noteCodeAccount(dashboardID id: UUID, signIn: CodeSignIn?, takenUp: Bool) {
+        let accounts = CodeAccounts(defaults: defaults)
+        let user: String?
+        switch signIn {
+        case .browser: return accounts.connected(id)
+        case .password(let name): user = name
+        // A combined dashboard signs in quietly with its saved password, and
+        // is first noted here when it's taken up.
+        case nil: user = takenUp && accounts[id] == nil ? savedSignInCredentials(dashboardID: id)?.username : nil
+        }
+        let grant = dashboardTicketBridge?.nativeOAuthSession?.currentTokens
+        accounts.connected(id, provider: grant?.provider, user: grant?.isSessionToken == true ? nil : grant?.userID,
+                           agent: grant?.cloudAgent, passwordUser: user)
     }
 
     /// The connection fence is stricter than UI ownership: pending
@@ -88,22 +116,25 @@ final class DashboardCodeHost: CodeHost {
     private weak var app: AppState?
     let workspace: CodeWorkspace
 
+    let shortcutAccount: String?
     private let resumeScope: CodeResumeScope?
 
     init(app: AppState, workspace: CodeWorkspace) {
         self.app = app
         self.workspace = workspace
+        shortcutAccount = app.codeResumeOwner?.account
         resumeScope = nil
     }
 
     init(app: AppState, resume: CodeResumeTarget) {
         self.app = app
         workspace = resume.workspace
+        shortcutAccount = resume.scope.account
         resumeScope = resume.scope
     }
 
     private var bridge: DashboardTicketBridge? {
-        guard let app else { return nil }
+        guard let app, let owner = app.codeResumeOwner, owner.account == shortcutAccount else { return nil }
         if let resumeScope {
             guard app.codeResumeScope == resumeScope else { return nil }
         } else {
@@ -112,6 +143,11 @@ final class DashboardCodeHost: CodeHost {
         return codeBridge(app, dashboard: workspace.dashboard, baseURL: workspace.baseURL)
     }
     var current: Bool { bridge != nil }
+    var ownsShortcuts: Bool {
+        guard let app else { return false }
+        return CodeAccounts(defaults: app.defaults)[workspace.dashboard] == shortcutAccount
+    }
+    var shortcutDefaults: UserDefaults? { app?.defaults }
     var endGate: CodeEndGate? { app?.codeEndGate }
     var connectionIdentity: ObjectIdentifier? { bridge.map(ObjectIdentifier.init) }
 
@@ -121,28 +157,26 @@ final class DashboardCodeHost: CodeHost {
 
     func list() async throws -> [CodeShell] {
         let listing: DashboardCodeListing = try await request(workspace.listPath())
-        return try listing.running.filter { $0.matches(workspace) }
+        return try listing.running
     }
 
     func create() async throws -> CodeShell {
         guard resumeScope == nil else { throw CodeFailure.invalid }
         struct Created: Decodable { let terminal: CodeShell }
         let created: Created = try await request(workspace.createPath, method: "POST", body: ["root": workspace.folder])
-        guard created.terminal.matches(workspace) else { throw CodeFailure.invalid }
         return created.terminal
     }
 
     func rename(_ shell: CodeShell, title: String) async throws -> CodeShell {
         struct Renamed: Decodable { let terminal: CodeShell }
-        guard shell.matches(workspace), let name = CodeShell.validTitle(title) else { throw CodeFailure.invalid }
+        guard let name = CodeShell.validTitle(title) else { throw CodeFailure.invalid }
         let result: Renamed = try await request(workspace.renamePath, method: "POST",
                                                 body: ["id": shell.id, "title": name])
-        guard result.terminal.id == shell.id, result.terminal.matches(workspace) else { throw CodeFailure.invalid }
+        guard result.terminal.isSame(as: shell) else { throw CodeFailure.invalid }
         return result.terminal
     }
 
     func end(_ shell: CodeShell) async throws {
-        guard shell.matches(workspace) else { throw CodeFailure.invalid }
         guard let owner = bridge else { throw CodeFailure.changed }
         do {
             // An accepted DELETE is not retried. If the dashboard accepted it

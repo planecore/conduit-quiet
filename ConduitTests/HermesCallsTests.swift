@@ -1033,8 +1033,8 @@ extension VoiceConversationControllerTests {
         XCTAssertTrue(plan(target, sentAgo: 91).startsTrace)
         XCTAssertFalse(plan(target, replayed: true).startsTrace, "A replay leaves the last call's trace alone")
         XCTAssertFalse(plan(nil).startsTrace)
-        // iOS 26.4+ says whether a push needs a CallKit call: one that
-        // rings always shows, one that wouldn't only when iOS needs it.
+        // One that rings always shows, one that wouldn't only when the
+        // push needs a CallKit call (mustReportPush).
         XCTAssertTrue(HermesNativeCalls.showsCall(.ring, mustReport: false))
         XCTAssertTrue(HermesNativeCalls.showsCall(.endAtOnce(.missed), mustReport: true))
         XCTAssertFalse(HermesNativeCalls.showsCall(.endAtOnce(.busy), mustReport: false))
@@ -1048,6 +1048,15 @@ extension VoiceConversationControllerTests {
         XCTAssertFalse(HermesNativeCallStorefront.allowsCalls("CHN"))
         XCTAssertEqual(HermesCallCopy.callerName(profile: nil, mainName: nil, title: nil), "Hermes")
         XCTAssertEqual(HermesCallCopy.callerName(profile: nil, mainName: "Ada", title: "Check \"it\""), "Hermes · Check 'it'")
+    }
+
+    /// Issue 5499: iOS says a stop push in the background needs no call, then
+    /// kills Conduit for not reporting one.
+    func testAPushInTheBackgroundIsReportedEvenWhenIOSSaysItNeedNotBe() {
+        XCTAssertTrue(HermesNativeCalls.mustReportPush(systemRequires: false, onScreen: false, onACall: false))
+        XCTAssertFalse(HermesNativeCalls.mustReportPush(systemRequires: false, onScreen: true, onACall: false), "On the iPhone's screen, iOS's word holds")
+        XCTAssertFalse(HermesNativeCalls.mustReportPush(systemRequires: false, onScreen: false, onACall: true), "Never over a call that's on")
+        XCTAssertTrue(HermesNativeCalls.mustReportPush(systemRequires: true, onScreen: true, onACall: true), "iOS asks: always")
     }
 
     func testPushKitRegistryPolicyAndLateVoIPPushWhenRingingDisabled() {
@@ -1074,7 +1083,7 @@ extension VoiceConversationControllerTests {
         )
         XCTAssertFalse(
             HermesNativeCalls.showsCall(.endAtOnce(.talk), mustReport: false),
-            "skips CallKit when iOS says no report is required"
+            "skips CallKit when no report is required"
         )
     }
 
@@ -2281,6 +2290,26 @@ extension VoiceConversationControllerTests {
         XCTAssertEqual(token("gptLive", voices.scoped(to: "d|work")), "wa", "Its calls ring the Watch until checked")
         voices.note(.grokLive, ready: true, scope: "d|work")
         XCTAssertEqual(voices, WatchCallVoices(scope: "d|work", ready: ["grokLive": true]))
+    }
+
+    func testTheWatchRingsByThePathThatAnswersCallsFromHermes() {
+        var voices = WatchCallVoices()
+        voices.note(.gptLive, ready: true, scope: "d|default")
+        voices.note(.gptLive, answersCalls: false, scope: "d|default")
+        XCTAssertFalse(voices.rings(engine: "gptLive"), "The user's own calls start, but the path answering uses can't")
+        voices.note(.gptLive, ready: false, scope: "d|default")
+        voices.note(.gptLive, answersCalls: true, scope: "d|default")
+        XCTAssertTrue(voices.rings(engine: "gptLive"))
+        XCTAssertTrue(WatchPhoneContext(voices: voices.ready).notSetUp(.gptLive), "Home speaks of the user's own calls")
+        voices.note(.gptLive, answersCalls: nil, scope: "d|default")
+        XCTAssertFalse(voices.rings(engine: "gptLive"), "One path again: its check decides both")
+    }
+
+    func testAnOlderWatchDoesNotSayItShowsTheBilling() throws {
+        let older = Data(#"{"bridgeStart":{"callID":9,"version":5,"engine":"gpt_live"}}"#.utf8)
+        XCTAssertEqual(WatchVoiceWire.decode([WatchVoiceWire.messageKey: older]), .bridgeStart(callID: 9, version: 5, engine: "gpt_live"))
+        let now = WatchVoiceWire.Message.bridgeStart(callID: 9, version: 5, engine: "gpt_live", showsBilling: true)
+        XCTAssertEqual(WatchVoiceWire.decode(WatchVoiceWire.encode(now)), now)
     }
 
     func testTheWatchSendsItsVoiceWithItsTokenAndHearsWhatToSetUp() {

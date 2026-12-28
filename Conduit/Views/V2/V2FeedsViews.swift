@@ -8,7 +8,8 @@
 //  muted last, searched once there are more than a few. A feed
 //  opens its reports, newest first, each read on its own; a report opens
 //  with its body, links, Mark as Unread and Ask Hermes. A feed's settings
-//  sheet has its name, folder, push level, how long it keeps reports, the
+//  sheet has its name, folder, which reports light the Inbox dot, push
+//  level, how long it keeps reports, the
 //  address and token its senders use, and rotate and delete.
 //
 
@@ -868,7 +869,14 @@ struct V2FeedReportLabel: View {
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
-                let preview = FeedReport.rowPreview(report.body)
+                // Its own line, so a long feed name never cuts it off.
+                if let filedBy = report.filedBy {
+                    Text(verbatim: filedBy)
+                        .scaledFont(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                let preview = FeedReport.rowPreview(report.shownBody)
                 if !preview.isEmpty {
                     Text(verbatim: preview)
                         .scaledFont(.footnote)
@@ -936,13 +944,13 @@ struct V2FeedReportView: View {
                 Text(verbatim: report.title)
                     .scaledFont(.title3.weight(.semibold))
                     .textSelection(.enabled)
-                Text(verbatim: [report.feedName, row.source.label].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
+                Text(verbatim: [report.feedName, row.source.label, report.filedBy].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
                     .scaledFont(.footnote)
                     .foregroundStyle(.secondary)
-                if !report.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                if !report.shownBody.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     // Only the web, as the report's links: a sender's
                     // Markdown link never opens another app's scheme.
-                    if let drawn = FeedReport.drawnBody(report.body) {
+                    if let drawn = FeedReport.drawnBody(report.shownBody) {
                         MarkdownText(source: drawn)
                             // Diagrams and formulas as their source: their pages load scripts.
                             .environment(\.markupDrawsInPlace, false)
@@ -953,7 +961,7 @@ struct V2FeedReportView: View {
                             })
                     } else {
                         // A body the parser would still draw fetching shows as written.
-                        Text(verbatim: report.body)
+                        Text(verbatim: report.shownBody)
                             .textSelection(.enabled)
                     }
                 }
@@ -999,7 +1007,24 @@ struct V2FeedReportView: View {
         }
         .navigationTitle(Text(verbatim: report.feedName))
         .navigationBarTitleDisplayMode(.inline)
+        // The Read Aloud player (and a minimised call), as under the list
+        // this page was pushed from; a sheet covers the screen's own.
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            VStack(spacing: 0) {
+                FeedReportReadAloudError(appState: appState,
+                                         controller: appState.messageReadAloudController,
+                                         messageID: AppState.feedReadAloudID(row))
+                if inSheet {
+                    ReadAloudPlayerBar(controller: appState.messageReadAloudController)
+                } else {
+                    V2ListCallBar()
+                }
+            }
+        }
         .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                FeedReportReadAloudButton(appState: appState, row: row)
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     Button {
@@ -1053,6 +1078,66 @@ struct V2FeedReportView: View {
     private func show(_ read: Bool) {
         row.report.read = read
         NotificationCenter.default.post(name: .conduitFeedReportRead, object: row, userInfo: ["read": read])
+    }
+}
+
+/// Reads the report aloud, as the button under a reply does. A view of its
+/// own, so a call or a dropped connection redraws it and not the report.
+private struct FeedReportReadAloudButton: View {
+    @ObservedObject var appState: AppState
+    let row: FeedReportRow
+
+    var body: some View {
+        ReadAloudControl(
+            controller: appState.messageReadAloudController,
+            messageID: AppState.feedReadAloudID(row),
+            unavailable: appState.readAloudUnavailableReason != nil,
+            isReport: true,
+            font: .body,
+            idleColor: .primary
+        ) {
+            appState.toggleReadAloud(feedReport: row)
+        }
+        .accessibilityIdentifier("feed.report.readAloud")
+    }
+}
+
+/// Why the report couldn't be read, where its player was, until the next
+/// try. Only a failure that comes while the page is open.
+private struct FeedReportReadAloudError: View {
+    let appState: AppState
+    @ObservedObject var controller: MessageReadAloudController
+    let messageID: String
+    @State private var failure: String?
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if let failure {
+                Label {
+                    Text(verbatim: failure)
+                } icon: {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                }
+                .scaledFont(.footnote)
+                .foregroundStyle(.red)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
+                .background(.bar)
+            }
+        }
+        .onChange(of: controller.state) { _, state in
+            guard case .failed(let id, let message) = state, id == messageID else {
+                failure = nil
+                return
+            }
+            failure = message
+            AccessibilityNotification.Announcement(message).post()
+        }
+        .onAppear { appState.shownFeedReadAloudID = messageID }
+        .onDisappear {
+            if appState.shownFeedReadAloudID == messageID { appState.shownFeedReadAloudID = nil }
+        }
     }
 }
 
@@ -1270,6 +1355,10 @@ struct V2FeedSettingsForm: View {
             } footer: {
                 Text(AppLocalization.string("A muted feed sends no notifications and stays out of All unread."))
             }
+            // Only where the feed's plugin keeps the choice.
+            if let inboxDot = feed.inboxDot {
+                inboxDotSection(inboxDot)
+            }
             Section {
                 Picker(AppLocalization.string("Notifications"), selection: Binding(get: { feed.push }, set: { save(["push": $0.rawValue]) })) {
                     ForEach(FeedPush.allCases, id: \.self) { Text($0.title).tag($0) }
@@ -1283,6 +1372,10 @@ struct V2FeedSettingsForm: View {
                 .disabled(saving)
             } footer: {
                 Text(AppLocalization.string("A critical report notifies on Badge only too."))
+            }
+            // Only where the feed's plugin can file Hermes' own reports.
+            if let hermesReports = feed.hermesReports {
+                hermesReportsSection(hermesReports)
             }
             Section {
                 if let address {
@@ -1341,6 +1434,12 @@ struct V2FeedSettingsForm: View {
         .onChange(of: FeedSettingsListing.Seen(listed: isListed, dashboard: model.dashboard, leaves: model.leaves), initial: true) { _, seen in
             if listing.closes(seen) { close() }
         }
+        // As the host has it now: Hermes may have been let file, or stopped,
+        // in a chat since the last read.
+        .task { await appState.refreshFeeds() }
+        .onChange(of: feed.name) { old, new in name = FeedSettingsDraft.following(name, from: old, to: new) }
+        .onChange(of: feed.group) { old, new in group = FeedSettingsDraft.following(group, from: old, to: new) }
+        .onChange(of: feed.keepDays) { old, new in keepDays = FeedSettingsDraft.following(keepDays, from: old, to: new) }
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
                 // It closes once the host took the name and group; a
@@ -1394,6 +1493,29 @@ struct V2FeedSettingsForm: View {
             }
         }
         .accessibilityHint(AppLocalization.string("Copies it"))
+    }
+
+    private func inboxDotSection(_ chosen: FeedInboxDot) -> some View {
+        Section {
+            Picker(AppLocalization.string("Inbox dot"), selection: Binding(get: { chosen }, set: { save(["inbox_dot": $0.rawValue]) })) {
+                ForEach(FeedInboxDot.allCases, id: \.self) { Text($0.title).tag($0) }
+            }
+            .disabled(saving)
+            .accessibilityIdentifier("feed.settings.inboxDot")
+        } footer: {
+            Text(AppLocalization.string("Which unread reports light the dot on Inbox. The feed's own count and its notifications don't change."))
+        }
+    }
+
+    private func hermesReportsSection(_ allowed: Bool) -> some View {
+        Section {
+            Toggle(AppLocalization.string("Let Hermes file reports"),
+                   isOn: Binding(get: { allowed }, set: { save(["hermes_reports": $0]) }))
+                .disabled(saving)
+                .accessibilityIdentifier("feed.settings.hermesReports")
+        } footer: {
+            Text(AppLocalization.string("Hermes can add its own reports to this feed without asking each time, from chats and scheduled jobs. Turn this off to stop it."))
+        }
     }
 
     @ViewBuilder
@@ -1464,6 +1586,8 @@ struct V2FeedSettingsForm: View {
             return true
         } catch {
             failure = FeedsListModel.describe(error)
+            // Unanswered, the host may still have taken it: shown as it is there.
+            Task { await appState.refreshFeeds() }
             return false
         }
     }

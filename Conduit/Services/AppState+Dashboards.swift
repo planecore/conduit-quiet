@@ -232,6 +232,8 @@ extension AppState {
         forgetPulseHome(of: id)
         forgetPulseFoldedBriefs(of: id)
         forgetDashboardLists(dashboardID: id)
+        CodeAccounts(defaults: defaults).forget(id)
+        CodeCommandStore.forget(id)
         // Its bots' own window backgrounds and pictures (desktop#1265).
         ConduitBackgroundStore.shared.forgetDashboard(id)
     }
@@ -753,6 +755,7 @@ extension AppState {
         if !sameHermes {
             // The old address's host reported them; the new one reports its own.
             forgetRelayGatewayIDs(of: id)
+            notePulseDue(nil, dashboardID: id)
             // The old host's Live Pages listing too: a pin's slug may name
             // another page there, so the new host's pages get new ids.
             noteLivePagesWidgetHostMoved(dashboardID: id)
@@ -989,6 +992,9 @@ extension AppState {
         let outgoingGlows = profileGlowColors()
         var outgoingPluginReport: NotifierPluginStatus?
         if case .reported = notifierPlugin.state { outgoingPluginReport = notifierPlugin }
+        // Its open chat was read until now: noted before its read state is
+        // copied, or a kept dashboard would lose it (issue 5584).
+        onChatRuntimeNow { noteChatLeft(activeSessionId) }
         // What it shows, for a switch back to show at once if it's kept.
         let outgoingLists = isInCombinedGroup(previousDashboardID)
             ? DashboardRuntime(keepingListsOf: runtimeOnScreen, profile: activeProfile) : nil

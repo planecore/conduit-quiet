@@ -138,6 +138,7 @@ extension HermesVoiceGatewayTimeoutTests {
 
     private func makeLocalLiveSession(
         readinessTimeout: Duration = .seconds(3_600),
+        readinessAskGrace: Duration = .seconds(3_600),
         heldTurnLimit: Duration = .seconds(3_600)
     ) -> (LocalLiveSession, () -> [FakeGeminiLiveSocket]) {
         var sockets: [FakeGeminiLiveSocket] = []
@@ -149,6 +150,7 @@ extension HermesVoiceGatewayTimeoutTests {
                 return socket
             },
             readinessTimeout: readinessTimeout,
+            readinessAskGrace: readinessAskGrace,
             keepaliveInterval: .seconds(3_600),
             heldTurnLimit: heldTurnLimit,
             reconnectDelay: { _ in }
@@ -481,8 +483,56 @@ extension HermesVoiceGatewayTimeoutTests {
         session.stop()
     }
 
-    func testLocalLiveSessionFailsWhenTheServerAnswersWithoutAskingHermes() async throws {
+    /// Notifier issue 2085: a server that says a line of its own as the call
+    /// connects ends that response before it asks Hermes for the check.
+    func testLocalLiveSessionWaitsForTheChecksAskPastALineOfTheServersOwn() async throws {
         let (session, sockets) = makeLocalLiveSession()
+        var events: [GeminiLiveProtocol.ServerEvent] = []
+        session.onEvent = { events.append($0) }
+        session.start()
+        await localLiveSettle(until: { sockets().first?.sent.isEmpty == false })
+        let socket = try XCTUnwrap(sockets().first)
+        socket.deliver(["type": "session.updated"])
+        let marker = try await localLiveReadinessMarker(socket)
+        socket.deliver(["type": "response.created"])
+        socket.deliver(["type": "response.output_audio_transcript.delta", "delta": "Welcome."])
+        socket.deliver(["type": "response.done"])
+        socket.deliver(["type": "response.created"])
+        socket.deliver(["type": "conduit.turn", "turn_id": "ready", "text": marker])
+        await localLiveSettle(until: { session.state != .connecting })
+        XCTAssertEqual(session.state, .ready)
+
+        // The check's response never ends: the call's first one still plays.
+        socket.deliver(["type": "response.output_audio_transcript.delta", "delta": "stray"])
+        socket.deliver(["type": "response.created"])
+        socket.deliver(["type": "response.output_audio_transcript.delta", "delta": "Hello"])
+        await localLiveSettle(until: { !events.isEmpty })
+        XCTAssertEqual(events, [.outputTranscription("Hello")])
+        session.stop()
+    }
+
+    func testLocalLiveSessionGivesTheChecksOwnResponseTheFullTimeoutToAsk() async throws {
+        let (session, sockets) = makeLocalLiveSession(readinessAskGrace: .milliseconds(20))
+        session.start()
+        await localLiveSettle(until: { sockets().first?.sent.isEmpty == false })
+        let socket = try XCTUnwrap(sockets().first)
+        socket.deliver(["type": "session.updated"])
+        let marker = try await localLiveReadinessMarker(socket)
+        // The server's own line ends, and the check's response starts: a
+        // cold model may ask long after the grace.
+        socket.deliver(["type": "response.created"])
+        socket.deliver(["type": "response.done"])
+        socket.deliver(["type": "response.created"])
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(session.state, .connecting)
+        socket.deliver(["type": "conduit.turn", "turn_id": "ready", "text": marker])
+        await localLiveSettle(until: { session.state != .connecting })
+        XCTAssertEqual(session.state, .ready)
+        session.stop()
+    }
+
+    func testLocalLiveSessionFailsWhenTheServerAnswersWithoutAskingHermes() async throws {
+        let (session, sockets) = makeLocalLiveSession(readinessAskGrace: .milliseconds(20))
         session.start()
         await localLiveSettle(until: { sockets().first?.sent.isEmpty == false })
         let socket = try XCTUnwrap(sockets().first)
@@ -754,7 +804,10 @@ private final class LocalLiveTurnScript {
     var redirectResult: VoiceRedirectResult = .redirected
     var busyReadFails = false
     /// Runs while a correction is on its way to Hermes.
-    var duringRedirect: (() -> Void)?
+    var duringRedirect: (@MainActor () async -> Void)?
+    /// What Hermes admits the next send as, and what runs before it says.
+    var admission: String?
+    var duringSubmit: (() -> Void)?
     private(set) var submitted: [String] = []
     private(set) var redirected: [String] = []
     private(set) var spoken: [String] = []
@@ -772,11 +825,13 @@ private final class LocalLiveTurnScript {
             },
             submit: { [unowned self] _, text in
                 self.submitted.append(text)
+                self.duringSubmit?()
+                if let admission = self.admission { SubmissionReceipts.current?.note(admission) }
                 return self.submission
             },
             redirect: { [unowned self] _, text in
                 self.redirected.append(text)
-                self.duringRedirect?()
+                await self.duringRedirect?()
                 return self.redirectResult
             },
             respondToApproval: { [unowned self] _, choice, _ in
@@ -867,6 +922,123 @@ extension VoiceConversationControllerTests {
         // The reply goes on and answers the turn that said yes.
         runner.observe(.messageDelta(sessionId: "rt-1", text: "Done."))
         XCTAssertEqual(script.spoken.last, "t2:Done.")
+    }
+
+    /// The words waited in the chat's queue and were taken back there: the
+    /// turn ends, so a later reply in the chat isn't spoken as its answer.
+    /// Another message withdrawn, a background update say, ends nothing.
+    func testLocalLiveTurnEndsWhenItsOwnWaitingMessageIsWithdrawn() async {
+        let script = LocalLiveTurnScript()
+        script.admission = "adm-1"
+        let runner = script.makeRunner()
+        runner.start(turnID: "t1", text: "What's next?")
+        await localLiveSettle(until: { script.submitted.count == 1 })
+        runner.observe(.queuedMessageWithdrawn(sessionId: "rt-1", admissionID: "adm-update"))
+        XCTAssertTrue(runner.isFollowingReply)
+        XCTAssertEqual(script.done, [])
+        runner.observe(.queuedMessageWithdrawn(sessionId: "rt-1", admissionID: "adm-1"))
+        XCTAssertFalse(runner.isFollowingReply)
+        XCTAssertEqual(script.done, ["t1"])
+        runner.observe(.messageDelta(sessionId: "rt-1", text: "Someone else's answer."))
+        XCTAssertEqual(script.spoken, [])
+
+        // Withdrawn before Hermes' receipt came back.
+        script.admission = "adm-2"
+        script.duringSubmit = { runner.observe(.queuedMessageWithdrawn(sessionId: "rt-1", admissionID: "adm-2")) }
+        runner.start(turnID: "t2", text: "And after that?")
+        await localLiveSettle(until: { script.done.count == 2 })
+        XCTAssertEqual(script.done, ["t1", "t2"])
+        XCTAssertFalse(runner.isFollowingReply)
+    }
+
+    /// The words still wait in the queue while newer ones go into the reply
+    /// running there, or behind it: the older ones taken back, then or while
+    /// the newer are on their way, leave the newer turn its answer.
+    func testLocalLiveNewerTurnKeepsItsAnswerWhenOlderWaitingWordsAreWithdrawn() async {
+        for (result, whileCorrecting) in [(VoiceRedirectResult.redirected, false), (.redirected, true), (.queued, false)] {
+            let script = LocalLiveTurnScript()
+            script.admission = "adm-1"
+            script.redirectResult = result
+            let runner = script.makeRunner()
+            runner.start(turnID: "t1", text: "What's next?")
+            await localLiveSettle(until: { script.submitted.count == 1 })
+            let withdraw = { runner.observe(.queuedMessageWithdrawn(sessionId: "rt-1", admissionID: "adm-1")) }
+            if whileCorrecting { script.duringRedirect = withdraw }
+            runner.start(turnID: "t2", text: "Only today's, please")
+            await localLiveSettle(until: { script.redirected.count == 1 && !runner.isCorrecting })
+            if !whileCorrecting { withdraw() }
+            XCTAssertTrue(runner.isFollowingReply)
+            XCTAssertEqual(script.done, [])
+            if result == .queued {
+                runner.observe(.messageComplete(sessionId: "rt-1", messageId: "m0", content: "", reasoning: nil))
+            }
+            runner.observe(.messageDelta(sessionId: "rt-1", text: "One meeting."))
+            runner.observe(.messageComplete(sessionId: "rt-1", messageId: "m1", content: "One meeting.", reasoning: nil))
+            XCTAssertEqual(script.spoken, ["t2:One meeting."])
+            XCTAssertEqual(script.done, ["t2"])
+        }
+    }
+
+    /// Taken back after the newer turn began but before its words went
+    /// anywhere, the older words leave it to go on as a turn of its own;
+    /// also when their receipt, which names them, comes only then.
+    func testLocalLiveNewerTurnStillGoesWhenOlderWordsAreWithdrawnBeforeItSends() async {
+        for beforeReceipt in [false, true] {
+            let script = LocalLiveTurnScript()
+            script.admission = "adm-1"
+            let runner = script.makeRunner()
+            let newer = {
+                runner.start(turnID: "t2", text: "Only today's, please")
+                runner.observe(.queuedMessageWithdrawn(sessionId: "rt-1", admissionID: "adm-1"))
+            }
+            if beforeReceipt {
+                script.duringSubmit = {
+                    script.duringSubmit = nil
+                    newer()
+                }
+            }
+            runner.start(turnID: "t1", text: "What's next?")
+            await localLiveSettle(until: { script.submitted.count >= 1 })
+            if !beforeReceipt {
+                // Past its receipt, so the notice is known to be its own.
+                for _ in 0..<50 { await Task.yield() }
+                newer()
+            }
+            XCTAssertEqual(script.done, [], "the newer turn isn't over")
+            await localLiveSettle(until: { script.submitted.count == 2 }, limit: .seconds(2))
+            XCTAssertEqual(script.submitted, ["What's next?", "Only today's, please"])
+            XCTAssertEqual(script.redirected, [], "no reply runs there to take them")
+            runner.observe(.messageDelta(sessionId: "rt-1", text: "One meeting."))
+            runner.observe(.messageComplete(sessionId: "rt-1", messageId: "m1", content: "One meeting.", reasoning: nil))
+            XCTAssertEqual(script.spoken, ["t2:One meeting."])
+            XCTAssertEqual(script.done, ["t2"])
+        }
+    }
+
+    /// A correction answered only after its call hung up and another began
+    /// says nothing about the new call's reply, whose turn still ends when
+    /// its own words are taken back.
+    func testLocalLiveALateCorrectionLeavesTheNextCallsTurnAlone() async {
+        let script = LocalLiveTurnScript()
+        script.admission = "adm-1"
+        let runner = script.makeRunner()
+        runner.start(turnID: "t1", text: "What's next?")
+        await localLiveSettle(until: { script.submitted.count == 1 })
+        var answered = false
+        script.duringRedirect = {
+            runner.reset()
+            script.admission = "adm-2"
+            runner.start(turnID: "n1", text: "Hello again")
+            await localLiveSettle(until: { script.submitted.count == 2 })
+            for _ in 0..<50 { await Task.yield() }
+            answered = true
+        }
+        runner.start(turnID: "t2", text: "Only today's, please")
+        await localLiveSettle(until: { answered })
+        for _ in 0..<50 { await Task.yield() }
+        runner.observe(.queuedMessageWithdrawn(sessionId: "rt-1", admissionID: "adm-2"))
+        XCTAssertEqual(script.done, ["n1"])
+        XCTAssertFalse(runner.isFollowingReply)
     }
 
     func testLocalLiveTurnStreamsHermesReplyAsItIsWritten() async {

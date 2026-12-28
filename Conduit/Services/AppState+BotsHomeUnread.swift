@@ -1,7 +1,7 @@
 import Foundation
 
 /// Which faces on Bots Home wear the gold unread dot (issue 4349): a bot
-/// whose Bot Chat has a reply the user hasn't seen on this device, and a
+/// whose Bot Chat has a reply the user hasn't seen, and a
 /// hosted group room with messages since the user last had it on screen.
 /// The app icon's number counts the same ones (AppState+AppIconBadge), as
 /// it counts what the Chats list's Unread shows.
@@ -12,7 +12,8 @@ import Foundation
 /// the newest event of its log shown (`ChatReadLedger.roomSeenSeqs`),
 /// against the newest `groups.list` gives. A bot or room this device has
 /// no watermark for yet is seeded as read, so a fresh install or this
-/// update doesn't light up every face.
+/// update doesn't light up every face. What's read on the user's other
+/// devices moves the same watermarks (AppState+BotsReadSync, issue 5584).
 extension AppState {
     /// Whether `bot`'s Bot Chat has a reply the user hasn't seen. A bot of
     /// another combined dashboard is read from that dashboard's own read
@@ -115,8 +116,8 @@ extension AppState {
         guard seq > 0 else { return }
         // Another combined dashboard's room is read in its own ledger.
         let write = { [self] in
-            guard seq > chatReadState.roomSeenSeq(roomID) ?? Int.min else { return }
-            updateChatReadState { $0.markRoomSeen(roomID: roomID, seq: seq) }
+            guard isRoomReadNew(roomID, seq: seq) else { return }
+            noteRoomRead(roomID, seq: seq)
         }
         if let runtime = roomRuntimeToEnter {
             act(onRuntime: runtime) { write() }
@@ -142,9 +143,10 @@ extension AppState {
     /// talking-rooms read, which only reads the rooms updated last.
     static let botsHomeUnreadEvery: TimeInterval = 60
 
-    /// While Bots Home shows, once a minute: the rooms listed again when
-    /// there are more than the talking read reaches, so a quieter room's
-    /// new messages still light its face, and the other combined
+    /// Once a minute, while Bots Home shows and, for its tab's dot
+    /// (`runTabMarksPoll`), while it doesn't: the rooms listed again when
+    /// the talking read isn't running or there are more than it reaches,
+    /// so a quieter room's new messages still light its face, and the other combined
     /// dashboards' bots read again, as their chats' changes don't reread
     /// those rosters.
     func refreshBotsHomeUnreadIfDue(now: Date = Date()) async {
@@ -156,12 +158,19 @@ extension AppState {
         botsHomeUnreadReadFor = dashboardIDOnScreen
         // The own roster too: a change while Bots Home was hidden, one that
         // joined an older read, or a Hermes that sends no sessions.changed.
-        await refreshBotRoster()
-        if groupRoomsListed, groupRooms.count > Self.talkingRoomsRead { await refreshGroupRooms() }
+        // One that lists no bots isn't asked again for the tab's dot alone; its rooms
+        // and the other dashboards' bots still are.
+        if botsHomeShowing || botModePhase != .gatewayUnsupported { await refreshBotRoster() }
+        // A first list that failed is asked for again too.
+        if groupRoomsListed || groupChatPhase == .available,
+           !groupRoomsListed || !botsHomeShowing || groupRooms.count > Self.talkingRoomsRead { await refreshGroupRooms() }
         if !combinedDashboardRooms.isEmpty { await readOtherCombinedDashboardsRooms() }
         if !combinedDashboardBots.isEmpty || keptDashboardRuntimes.keys.contains(where: { isInCombinedGroup($0) && $0 != activeDashboardID }) {
             await readOtherCombinedDashboardsBots(maxAge: Self.botsHomeUnreadEvery)
         }
+        // After the lists: a bot or room first seen starts read, then takes
+        // what the user read on their other devices (issue 5584).
+        await syncBotsReadEverywhere()
     }
 
     /// A Bot Chat's newest activity, in seconds (a roster may list ms).

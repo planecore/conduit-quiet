@@ -772,7 +772,8 @@ final class LoginFlowModel {
                 authenticated.commitCookies(dashboardID: dashboardID)
             }
             appState.prepareInteractiveSignIn(baseURL: target.baseURL)
-            await appState.connect(with: HermesConnection(baseUrl: target.baseURL, ticket: authenticated.ticket))
+            await appState.connect(with: HermesConnection(baseUrl: target.baseURL, ticket: authenticated.ticket),
+                                   codeSignIn: .password(username))
             finishSignIn(at: target.baseURL)
         } catch is CancellationError {
             return
@@ -955,6 +956,7 @@ final class LoginFlowModel {
     /// A sign-in finished: its dashboard stays whatever happens to the sheet.
     private func finishSignIn(at baseURL: String) {
         nameSavedDashboardFromCode(at: baseURL)
+        appState?.codeSignInSucceeded(at: baseURL)
         if let appState, let id = appState.resolveDashboardID(forURL: baseURL, registerIfMissing: false) {
             unfinishedAddresses = unfinishedAddresses.filter {
                 appState.resolveDashboardID(forURL: $0, registerIfMissing: false) != id

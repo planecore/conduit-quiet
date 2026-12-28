@@ -58,6 +58,50 @@ extension BotModeTests {
         XCTAssertNotEqual(ask.statusText, left.statusText)
     }
 
+    @MainActor
+    func testUnconfirmedReportChangesTheLabelOnlyForWorkLeftForItsBot() async throws {
+        let row: [String: Any] = [
+            "ref": "W1", "kind": "workstream", "session_id": "worker", "status": "waiting",
+            "assignment_state": "blocked", "actions": ["send"], "report_delivery_unconfirmed": true
+        ]
+        let data = try JSONSerialization.data(withJSONObject: ["ok": true, "policy": "strict", "work": [row]])
+        let client = BotWorkstreamsClient(profile: "test", parameter: "conduit_profile") { path, method, body in
+            XCTAssertEqual(path, BotWorkstreamsClient.path + "?conduit_profile=test")
+            XCTAssertEqual(method, "GET")
+            XCTAssertNil(body)
+            return try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        }
+        let snapshot = try await client.list()
+        let report = try XCTUnwrap(snapshot.item(forSession: ["worker"]))
+        XCTAssertEqual(report.statusText, AppLocalization.string("Delivery unconfirmed", table: .bots))
+        XCTAssertEqual(report.titleStatus, report.statusText)
+        XCTAssertEqual(BotWorkLook.subtitle(report, botName: "Test"), report.statusText)
+        XCTAssertTrue(report.isActive)
+        XCTAssertFalse(report.needsYou)
+        XCTAssertEqual(report.actions, [.send])
+        XCTAssertNil(report.approval)
+        XCTAssertEqual(snapshot.needsYouCount, 0)
+
+        var prior = row
+        prior.removeValue(forKey: "report_delivery_unconfirmed")
+        let pending = try XCTUnwrap(BotWorkItem(row: prior))
+        XCTAssertEqual(pending.statusText, AppLocalization.string("Bot will check", table: .bots))
+        for value: Any in [false, "true", NSNumber(value: 1), NSNull()] {
+            prior["report_delivery_unconfirmed"] = value
+            XCTAssertEqual(BotWorkItem(row: prior)?.statusText, pending.statusText)
+        }
+        let others: [[String: Any]] = [
+            ["closed": true], ["status": "done"], ["screen_ask": "Sign in"], ["kind": "ask_out"],
+            ["assignment_state": ""], ["status": "running", "assignment_state": "waiting"]
+        ]
+        for change in others {
+            var flagged = row.merging(change) { $1 }
+            let item = try XCTUnwrap(BotWorkItem(row: flagged))
+            flagged.removeValue(forKey: "report_delivery_unconfirmed")
+            XCTAssertEqual(item.statusText, BotWorkItem(row: flagged)?.statusText)
+        }
+    }
+
     private func workResponse() -> [String: Any] {
         [
             "ok": true, "policy": "strict", "bot": "Furina", "bot_chat": "botchat",
@@ -635,6 +679,168 @@ extension BotModeTests {
         XCTAssertEqual(after.needsYouCount, 1)
         XCTAssertEqual(after.items.first?.status, "stopped")
         XCTAssertEqual(snapshot.replacing(try XCTUnwrap(BotWorkItem(row: ["ref": "W9", "kind": "workstream"]))), snapshot)
+    }
+
+    /// The bot's list as a plugin that tells work from waits sends it: W1
+    /// works, W2 waits on its own job.
+    private func countedResponse(limit: Int = 12, held: Int = 2, free: Int = 10, waiting: Int = 1, unclear: Int = 0) -> [String: Any] {
+        var response = workResponse()
+        response["counts"] = ["working": 2, "at_work": 1, "needs_you": 0, "ready": 0]
+        response["capacity"] = ["limit": limit, "held": held, "free": free, "working": 1, "waiting": waiting, "needs_you": 0, "unclear": unclear]
+        response["work"] = [barRow("W1", "running"), barRow("W2", "running", ["assignment_state": "waiting"])]
+        return response
+    }
+
+    /// A workstream that only waits on its own job never reads as working,
+    /// and what's free is the number the plugin starts one by (Eric,
+    /// 2026-12-26: "I very much depend on seeing how many workstreams are
+    /// actually working").
+    func testWaitsAreNotWorkAndTheFreePlacesAreThePluginsOwn() throws {
+        let snapshot = try XCTUnwrap(BotWorkSnapshot(response: countedResponse(), profile: "furina"))
+        XCTAssertEqual([snapshot.workingCount, snapshot.waitingCount], [1, 1])
+        XCTAssertEqual(snapshot.freeText, "10 free")
+        XCTAssertEqual(snapshot.stripText, "1 working · 1 waiting · 10 free")
+        XCTAssertTrue(snapshot.goesOn)
+        let full = try XCTUnwrap(BotWorkSnapshot(response: countedResponse(held: 14, free: 0, unclear: 1), profile: "furina"))
+        XCTAssertEqual(full.freeText, "0 free · 1 unclear")
+        // An earlier read, or workstreams off, promises nothing.
+        var kept = snapshot
+        kept.isKept = true
+        XCTAssertNil(kept.freeText)
+        var off = countedResponse()
+        off["policy"] = "off"
+        XCTAssertNil(try XCTUnwrap(BotWorkSnapshot(response: off, profile: "furina")).freeText)
+    }
+
+    /// A count that's missing or doesn't add up shows no free number, and
+    /// an older plugin's strip stays as it was.
+    func testNoPlaceIsCalledFreeOnAGuess() throws {
+        let old = try XCTUnwrap(BotWorkSnapshot(response: workResponse(), profile: "furina"))
+        XCTAssertNil(old.freeText)
+        XCTAssertFalse(old.tellsWaits)
+        XCTAssertEqual(old.stripText, "1 working · 1 needs you")
+        for wrong in [countedResponse(free: 11), countedResponse(held: -1, free: 13), countedResponse(waiting: 3),
+                      countedResponse(held: .max, free: 0, waiting: .max, unclear: 1)] {
+            let snapshot = try XCTUnwrap(BotWorkSnapshot(response: wrong, profile: "furina"))
+            XCTAssertNil(snapshot.capacity)
+            XCTAssertNil(snapshot.freeText)
+            XCTAssertEqual(snapshot.workingCount, 1)
+            XCTAssertEqual(snapshot.waitingCount, 1, "a wait is still one, and never more than hold a place")
+        }
+        // Whole numbers only: neither a yes nor a half is a count.
+        for odd in [true, 1.5, "1"] as [Any] {
+            var response = countedResponse()
+            var row = response["capacity"] as? [String: Any] ?? [:]
+            row["waiting"] = odd
+            response["capacity"] = row
+            let snapshot = try XCTUnwrap(BotWorkSnapshot(response: response, profile: "furina"))
+            XCTAssertNil(snapshot.freeText)
+            XCTAssertEqual(snapshot.waitingCount, 1, "read off its rows")
+        }
+        var part = countedResponse()
+        part["capacity"] = ["limit": 12, "held": 2]
+        let partly = try XCTUnwrap(BotWorkSnapshot(response: part, profile: "furina"))
+        XCTAssertNil(partly.freeText)
+        XCTAssertEqual(partly.waitingCount, 1, "read off its rows")
+    }
+
+    /// The counts follow the user's own tap before the next read: one that
+    /// waited leaves the waits, never the work, and one started again hides
+    /// the free number until the plugin has counted it.
+    func testATapMovesWaitsAndWorkApart() throws {
+        let snapshot = try XCTUnwrap(BotWorkSnapshot(response: countedResponse(), profile: "furina"))
+        let stopped = snapshot.replacing(try XCTUnwrap(BotWorkItem(row: barRow("W2", "stopped"))))
+        XCTAssertEqual([stopped.workingCount, stopped.waitingCount], [1, 0])
+        let again = stopped.replacing(try XCTUnwrap(BotWorkItem(row: barRow("W2", "running"))))
+        XCTAssertEqual([again.workingCount, again.waitingCount], [2, 0])
+    }
+
+    /// The free number goes with a tap that may change it, whatever comes
+    /// of the tap, and with a read that failed; the next answer has it back.
+    @MainActor
+    func testTheFreeNumberLastsOnlyAsLongAsItsRead() throws {
+        let store = BotWorkStore()
+        let snapshot = try XCTUnwrap(BotWorkSnapshot(response: countedResponse(), profile: "furina"))
+        for change in [store.noteAction, store.noteUnread] {
+            store.set(snapshot)
+            XCTAssertEqual(store.snapshot("furina")?.freeText, "10 free")
+            change("furina")
+            XCTAssertNil(store.snapshot("furina")?.freeText)
+            XCTAssertEqual(store.snapshot("furina")?.waitingCount, 1)
+        }
+        store.set(snapshot)
+        XCTAssertEqual(store.snapshot("furina")?.stripText, "1 working · 1 waiting · 10 free")
+    }
+
+    /// A yes, a part of one or a number no bot could have is no count, and
+    /// none of them ends the app as a tap adds one to it (#5468).
+    func testABrokenCountIsNoCount() throws {
+        func read(_ key: String, _ value: Any) throws -> BotWorkSnapshot {
+            var response = countedResponse()
+            var counts = response["counts"] as? [String: Any] ?? [:]
+            counts["questions"] = 1
+            counts[key] = value
+            response["counts"] = counts
+            return try XCTUnwrap(BotWorkSnapshot(response: response, profile: "furina"))
+        }
+        let started = try XCTUnwrap(BotWorkItem(row: barRow("W3", "running")))
+        for odd in [true, 1.5, "1", -1, Int.max] as [Any] {
+            let atWork = try read("at_work", odd)
+            XCTAssertFalse(atWork.tellsWaits, "\(odd)")
+            XCTAssertEqual([atWork.workingCount, atWork.waitingCount], [2, 0], "read as an older plugin's")
+            XCTAssertEqual(atWork.reopening(started).workingCount, 3)
+            for key in ["working", "needs_you", "ready", "background"] {
+                let snapshot = try read(key, odd)
+                XCTAssertEqual([snapshot.workingCount, snapshot.needsYouCount, snapshot.readyCount, snapshot.backgroundCount], [1, 1, 0, 0], "\(key): \(odd)")
+            }
+            var older = workResponse()
+            older["counts"] = ["working": odd]
+            older["resolved_count"] = odd
+            let old = try XCTUnwrap(BotWorkSnapshot(response: older, profile: "furina"))
+            XCTAssertEqual([old.workingCount, old.resolvedCount], [0, 0])
+            XCTAssertEqual(old.reopening(started).workingCount, 1)
+        }
+        for odd in [true, 1.5, "1", -1, Int.max] as [Any] {
+            let asked = try read("questions", odd)
+            XCTAssertEqual([asked.questionCount, asked.needsYouCount], [0, 0], "\(odd)")
+            var response = countedResponse()
+            response["bot_chat_agents"] = odd
+            XCTAssertEqual(BotWorkSnapshot(response: response, profile: "furina")?.botChatAgentCount, 0, "\(odd)")
+        }
+        XCTAssertEqual(try read("at_work", 7).workingCount, 7)
+    }
+
+    /// Work the plugin can't read isn't listed, so the line under the title
+    /// still leads to where it's named.
+    func testUnreadableWorkAloneStillShows() throws {
+        var response = countedResponse(held: 1, free: 11, waiting: 0, unclear: 1)
+        response["work"] = [] as [[String: Any]]
+        response["counts"] = ["working": 0, "at_work": 0, "needs_you": 0, "ready": 0]
+        let snapshot = try XCTUnwrap(BotWorkSnapshot(response: response, profile: "furina"))
+        XCTAssertEqual(snapshot.freeText, "11 free · 1 unclear")
+        XCTAssertNotNil(snapshot.stripText)
+        // A saved list names none, so its line would lead to "No work yet".
+        var kept = snapshot
+        kept.isKept = true
+        XCTAssertNil(kept.stripText)
+    }
+
+    /// On Bots Home a bot whose workstreams only wait is still, with no
+    /// orb; anything it does itself comes first.
+    func testABotWhoseWorkOnlyWaitsIsNotAtWork() throws {
+        var response = countedResponse()
+        response["counts"] = ["working": 1, "at_work": 0, "needs_you": 0, "ready": 0]
+        let snapshot = try XCTUnwrap(BotWorkSnapshot(response: response, profile: "furina"))
+        let status = BotPortraitStatus.of(snapshot)
+        XCTAssertEqual(status, .waiting(1))
+        XCTAssertEqual(status.title, "1 waiting")
+        XCTAssertNil(status.orb)
+        XCTAssertEqual(status.symbol, "hourglass")
+        XCTAssertEqual(status.tint, .secondary)
+        XCTAssertEqual(PetPose(status), .waiting)
+        XCTAssertEqual(BotPortraitStatus.of(snapshot, chats: BotLiveChats(working: 1, waiting: 0)), .replying(nil))
+        XCTAssertEqual(BotPortraitStatus.of(snapshot, chats: BotLiveChats(working: 0, waiting: 1)), .needsYou(1))
+        XCTAssertEqual(BotPortraitStatus.of(try XCTUnwrap(BotWorkSnapshot(response: countedResponse(), profile: "furina"))), .working(1))
     }
 
     /// Issue 2142: a workstream whose turn ended while delegate agents it
@@ -2184,6 +2390,103 @@ extension BotModeTests {
         XCTAssertEqual(DecisionModelTest(response: ["works": true, "model": ""]).text, "It works: the helper model answered.")
     }
 
+    // MARK: The tip on the helper model
+
+    private func helperSettings(_ more: [String: Any?] = [:]) throws -> BotWorkSettings {
+        var response = decisionResponse("on", ["provider": "", "model": "", "automatic": true])
+        response["managed_work"] = "on"
+        for (key, value) in more { response[key] = value }
+        return try XCTUnwrap(BotWorkSettings(response: response))
+    }
+
+    func testTheHelperTipIsForABotWhoseHelperWorksUnpicked() throws {
+        XCTAssertEqual(try helperSettings().helperUse, .decides)
+        XCTAssertNil(try helperSettings(["impact_route": "off"]).helperUse)
+        XCTAssertNil(try helperSettings(["coordination": "ask"]).helperUse, "the new way passes findings on only on Automatic")
+        XCTAssertNil(try helperSettings(["coordination": "off"]).helperUse)
+        XCTAssertNil(try helperSettings(["policy": "off"]).helperUse)
+        XCTAssertNil(try helperSettings(["unavailable": "Too old"]).helperUse)
+        XCTAssertEqual(try helperSettings(["managed_work": "off"]).helperUse, .reads)
+        XCTAssertEqual(try helperSettings(["managed_work": "off", "coordination": "ask"]).helperUse, .reads)
+        // Hosts from before either setting don't say, so nothing is claimed.
+        XCTAssertNil(try helperSettings(["managed_work": nil]).helperUse)
+        XCTAssertNil(try helperSettings(["decision_model": nil]).helperUse)
+
+        let unpicked = try helperSettings()
+        XCTAssertEqual([0, 1, 2, 5].map { unpicked.wantsHelperTip(openWork: $0) }, [false, false, true, true])
+        XCTAssertFalse(try helperSettings(["decision_model": ["provider": "opencode-go", "model": "jev-1.16"]]).wantsHelperTip(openWork: 5))
+        XCTAssertFalse(try helperSettings(["decision_model": ["provider": "", "model": ""]]).wantsHelperTip(openWork: 5), "a host that names no helper")
+    }
+
+    func testTheHelperTipCountsOnlyOpenWorkstreamsHermesJustGave() throws {
+        func row(_ ref: String, _ status: String, kind: String = "workstream") -> [String: Any] {
+            ["ref": ref, "kind": kind, "title": ref, "status": status, "session_id": "s-\(ref)"]
+        }
+        var snapshot = try XCTUnwrap(BotWorkSnapshot(response: [
+            "ok": true, "policy": "lookups", "bot": "Furina",
+            "work": [row("W1", "running"), row("W2", "waiting"), row("W3", "done"), row("A1", "running", kind: "ask_in"),
+                     row("W4", "running").merging(["from_call": "phone"]) { $1 }],
+        ], profile: "furina"))
+        XCTAssertEqual(HelperModelTip.openWork(snapshot), 2)
+        snapshot.isKept = true
+        XCTAssertEqual(HelperModelTip.openWork(snapshot), 0, "the phone's copy says nothing yet")
+        XCTAssertEqual(HelperModelTip.openWork(nil), 0)
+    }
+
+    @MainActor
+    func testTheHelperTipStaysAwayOnceDone() throws {
+        let suite = "HelperTip.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
+        let tip = HelperModelTip(defaults: defaults)
+        XCTAssertFalse(tip.isDone)
+        tip.finish()
+        XCTAssertTrue(tip.isDone)
+        XCTAssertTrue(HelperModelTip(defaults: defaults).isDone, "the next launch")
+    }
+
+    func testTheHelpersSuggestions() {
+        func provider(_ name: String, _ models: [String], current: Bool = false) -> ProviderInfo {
+            ProviderInfo(name: name, models: models.map { ModelInfo(id: $0, label: nil, reasoningCapable: false) }, isCurrent: current)
+        }
+        func ids(_ picks: [HelperModelPicks.Pick]) -> [String] { picks.map { "\($0.provider) \($0.model)" } }
+        let providers = [
+            provider("openrouter", ["big/one", "typesafe/jev-1.9", "google/gemini-3-flash-image", "google/gemini-3-flash"]),
+            provider("opencode-go", ["jev-1.9", "jev-1.16", "jev-next", "glm-5.3", "deepseek-v4.1-flash"]),
+            provider("own", ["big-chat", "own-mini"], current: true),
+            provider("more", ["x-nano"]),
+        ]
+        let picks = HelperModelPicks(providers, decides: true)
+        XCTAssertEqual(ids(picks.decide), ["openrouter typesafe/jev-1.9", "opencode-go jev-1.16"])
+        XCTAssertEqual(ids(picks.chat), ["own own-mini", "openrouter google/gemini-3-flash", "opencode-go deepseek-v4.1-flash"])
+        XCTAssertTrue(HelperModelPicks(providers, decides: false).decide.isEmpty, "a helper that writes")
+        XCTAssertTrue(HelperModelPicks([provider("elsewhere", ["jev-1.16", "big"])], decides: true).isEmpty, "Conduit couldn't ask it there")
+        XCTAssertTrue(["gpt-5-mini", "claude-haiku-4.5", "x/grok-5-fast"].allSatisfy(HelperModelPicks.isSmallChatModel))
+        XCTAssertFalse(["minimax-m3", "gemini-3-pro", "gpt-5-mini-tts", "gemini-3-flash-image", "openai/o4-mini-deep-research"].contains(where: HelperModelPicks.isSmallChatModel))
+
+        // Signed out, hidden or unavailable: the next one.
+        var go = provider("opencode-go", ["jev-1.16", "jev-1.14", "a-mini", "b-mini"])
+        let hidden = HelperModelPicks([go], decides: true) { model, _ in ["jev-1.16", "a-mini"].contains(model) }
+        XCTAssertEqual(ids(hidden.decide + hidden.chat), ["opencode-go jev-1.14", "opencode-go b-mini"])
+        go.unavailableModels = ["jev-1.16", "a-mini"]
+        XCTAssertEqual(HelperModelPicks([go], decides: true), hidden)
+        go.isSignedOut = true
+        XCTAssertTrue(HelperModelPicks([go], decides: true).isEmpty)
+    }
+
+    func testTheHelpersCaptionSaysWhatItDoes() {
+        let decides = DecisionModelControls.about(.decides, automatic: true, botName: "Furina")
+        XCTAssertTrue(decides.hasPrefix("It only decides who hears about a finding."), decides)
+        XCTAssertTrue(decides.hasSuffix("Automatic normally uses Furina’s main chat model."), decides)
+        let reads = DecisionModelControls.about(.reads, automatic: false, botName: "Furina")
+        XCTAssertFalse(reads.contains("Jev") || reads.contains("Automatic"), reads)
+        // The helper's page says the job it was opened for.
+        let page = HelperModelJob(use: .decides, botName: "Furina")
+        XCTAssertEqual(page.title, "Decision Model")
+        XCTAssertTrue(page.caption.hasPrefix("It only decides who hears about a finding."), page.caption)
+        XCTAssertEqual(HelperModelJob(use: .reads, botName: "Furina").title, "Watch Model")
+    }
+
     func testDecisionModelSwitchIsTheOnlyPartThePluginIsSent() throws {
         let on = try XCTUnwrap(BotWorkSettings(response: decisionResponse("on", ["provider": "p", "model": "m"])))
         var off = on
@@ -2453,6 +2756,86 @@ extension BotModeTests {
         let unrelatedSaved = await unrelatedTask.value
         XCTAssertEqual(unrelatedSaved?.maxRunning, 3)
         XCTAssertEqual(unrelatedSaved?.watchBudget, budget)
+    }
+
+    /// Another limit, or workstreams on or off, changes how many are free:
+    /// the old number goes as the save is sent, and the list is read again
+    /// whatever came of it. No other setting asks (#5468).
+    @MainActor
+    func testTheFreeNumberFollowsANewLimit() async throws {
+        let suite = "BotWorkstreamsLimitSaveTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
+        let appState = AppState(defaults: defaults, loadSavedConnection: false)
+        let held = HeldDashboardRequests(baseURL: "http://127.0.0.1:1")
+        addTeardownBlock { @MainActor in held.shutdown() }
+        appState.installDashboardTicketBridgeForTesting(held.bridge)
+        appState.isConnected = true
+        appState.setNotifierPluginStateForTesting(.reported(version: "0.350.0", capabilities: [
+            BotWorkstreamsClient.capability, BotWorkSettingsClient.capability, DashboardPath.dashboardProfilesCapability,
+        ]))
+        appState.botWork.set(try XCTUnwrap(BotWorkSnapshot(response: countedResponse(), profile: "furina")))
+        appState.botWork.set(try XCTUnwrap(BotWorkSnapshot(response: countedResponse(), profile: "nahida")))
+        func free() -> String? { appState.botWork.snapshot("furina")?.freeText }
+        XCTAssertEqual(free(), "10 free")
+        let old = BotWorkSettings(policy: .lookups, maxRunning: 12)
+        var new = old
+        new.maxRunning = 2
+
+        // Two hold a place and the limit is now two.
+        let save = Task { await appState.saveBotWorkSettings(new, from: old, profile: "furina") }
+        try await held.waitForRequests(1, method: "POST")
+        XCTAssertNil(free())
+        XCTAssertEqual(appState.botWork.snapshot("furina")?.waitingCount, 1, "the rest of the list stays")
+        XCTAssertEqual(held.requests(method: "GET").count, 0, "not read before Hermes has the limit")
+        // A list read while the save is on its way still counts by the old limit.
+        appState.botWork.set(try XCTUnwrap(BotWorkSnapshot(response: countedResponse(), profile: "furina")))
+        XCTAssertNil(free())
+        try await held.answer(["ok": true, "policy": "lookups", "max_running": 2])
+        let saved = await save.value
+        XCTAssertEqual(saved?.maxRunning, 2)
+        try await held.waitForRequests(1, method: "GET")
+        XCTAssertNil(free())
+        try await held.answer(countedResponse(limit: 2, free: 0))
+        for _ in 0..<200 where free() == nil { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(free(), "0 free")
+
+        // One Hermes refused, or never answered, is read again too.
+        let again = Task { await appState.saveBotWorkSettings(old, from: new, profile: "furina") }
+        try await held.waitForRequests(2, method: "POST")
+        XCTAssertNil(free())
+        try await held.answer(["error": "no"], status: 500)
+        let refused = await again.value
+        XCTAssertNil(refused)
+        try await held.waitForRequests(2, method: "GET")
+        try await held.answer(countedResponse(limit: 2, free: 0))
+        for _ in 0..<200 where free() == nil { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(free(), "0 free")
+
+        // Another setting leaves the number and the list alone, as does this bot's for another's.
+        var restart = new
+        restart.afterRestart = restart.afterRestart == .ask ? .continue : .ask
+        let other = Task { await appState.saveBotWorkSettings(restart, from: new, profile: "furina") }
+        try await held.waitForRequests(3, method: "POST")
+        XCTAssertEqual(free(), "0 free")
+        try await held.answer(["ok": true, "policy": "lookups", "max_running": 2])
+        _ = await other.value
+        XCTAssertEqual(held.requests(method: "GET").count, 2)
+
+        // Unless its answer says another device changed the limit, or turned workstreams on or off, since.
+        let elsewhere: [[String: Any]] = [["policy": "off", "max_running": 2], ["policy": "lookups", "max_running": 5]]
+        for (sent, change) in elsewhere.enumerated() {
+            let unaware = Task { await appState.saveBotWorkSettings(restart, from: new, profile: "furina") }
+            try await held.waitForRequests(4 + sent, method: "POST")
+            try await held.answer(change.merging(["ok": true]) { $1 })
+            _ = await unaware.value
+            XCTAssertNil(free())
+            try await held.waitForRequests(3 + sent, method: "GET")
+            try await held.answer(countedResponse(limit: 5, free: 3))
+            for _ in 0..<200 where free() == nil { try await Task.sleep(for: .milliseconds(10)) }
+            XCTAssertEqual(free(), "3 free")
+        }
+        XCTAssertEqual(appState.botWork.snapshot("nahida")?.freeText, "10 free")
     }
 
     @MainActor

@@ -55,7 +55,7 @@ private struct BotWorkRefresh: ViewModifier {
                 let snapshot = work.snapshot(profile)
                 // Off: nothing to watch until the chat opens again.
                 if snapshot?.isOn == false { return }
-                let busy = (snapshot?.workingCount ?? 0) > 0 || (snapshot?.items.contains { $0.status == "starting" } ?? false)
+                let busy = snapshot?.goesOn ?? false
                 try? await Task.sleep(nanoseconds: busy ? Self.busyInterval : Self.idleInterval)
             }
         }
@@ -232,6 +232,12 @@ struct BotWorkPanel: View {
     /// list, and the entry whose lines are shown.
     @State private var showsCoordination = false
     @State private var whyItem: BotWorkCoordination.Item?
+    /// The bot's work settings, read only while the tip on its helper model
+    /// could show; nil until Hermes answers, and no tip until then.
+    @State private var helperSettings: BotWorkSettings?
+    @State private var choosesHelper = false
+    /// What this panel told the tips' queue.
+    @State private var toldTip = false
     /// Runs just before a row opens a workstream's chat (the Bots Home
     /// overview arms the zoom with it).
     var onWillOpen: (() -> Void)? = nil
@@ -241,6 +247,8 @@ struct BotWorkPanel: View {
 
     static let recentShown = 3
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.v2Shell) private var shell
+    @Environment(\.tipsCovered) private var screenCovered
 
     /// The list as it was when a card was swiped, shown until the swipe has
     /// closed. iOS keeps a swiped row in its place until then: moved sooner it
@@ -250,6 +258,10 @@ struct BotWorkPanel: View {
     @State private var holds = 0
     /// iOS lets go of the row 0.79 s after the tap (measured on iOS 27.2).
     static let swipeCloses: Duration = .milliseconds(850)
+
+    /// Never the held list's: the swipe itself may have changed how many are
+    /// free, and the line under the title already doesn't say.
+    private var freeText: String? { work.snapshot(profile)?.freeText }
 
     private func holdUntilSwipeCloses() {
         held = held ?? work.snapshot(profile)
@@ -420,10 +432,59 @@ struct BotWorkPanel: View {
         .animation(ConduitMotion.response, value: shownWorkstream?.item.sessionID)
         // Read on behind a workstream shown in its place too: its waiting
         // line follows the list.
+        .announcesError(work.refusal(profile), key: work.refusalKey(profile), alreadyThere: true)
         .refreshesBotWork(profile: profile, farDashboardID: farDashboardID, inChat: showsHeader, readsAhead: showsHeader)
         // The panel going (closed, the Bot Chat left) takes its workstream
         // with it: it opens on the list next time.
         .onDisappear { if opensWorkstreamsBeside { appState.closeWorkBeside() } }
+    }
+
+    // MARK: The tip on the helper model
+
+    /// Two or more workstreams open for a bot whose settings open here:
+    /// another combined dashboard's are changed on its own.
+    private var asksForHelperTip: Bool {
+        farDashboardID == nil && !HelperModelTip.shared.isDone && !BotsHomeGesturesTip.hiddenForTesting
+            && appState.isConnected && appState.servesBotWorkSettings && HelperModelTip.openWork(work.snapshot(profile)) >= 2
+    }
+
+    /// Not while its list isn't the one shown (Resolved, Coordination, a tab
+    /// kept made behind another), where it would only hold up other tips, nor
+    /// under a banner over the main screen, which the overview's sheet is above.
+    private var wantsHelperTip: Bool {
+        guard asksForHelperTip,
+              TipQueue.panelReady(openListShown: !showsResolved && !showsCoordination, tabActive: shell.isTabActive,
+                                  besideChat: showsHeader, screenCovered: screenCovered) else { return false }
+        return helperSettings?.wantsHelperTip(openWork: HelperModelTip.openWork(work.snapshot(profile))) == true
+    }
+
+    @ViewBuilder
+    private var helperTip: some View {
+        if wantsHelperTip, TipQueue.shared.shows(HelperModelTip.id), let use = helperSettings?.helperUse {
+            HelperModelTipCard(botName: botName, use: use) {
+                Haptics.selection()
+                choosesHelper = true
+            } onDismiss: {
+                Haptics.light()
+                finishHelperTip()
+            }
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
+            .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
+            .transition(.opacity)
+        }
+    }
+
+    private func finishHelperTip() {
+        withAnimation(ConduitMotion.ease(reduceMotion: reduceMotion)) { HelperModelTip.shared.finish() }
+    }
+
+    private func tellTipQueue(_ ready: Bool) {
+        guard ready != toldTip else { return }
+        withAnimation(ConduitMotion.ease(reduceMotion: reduceMotion)) {
+            toldTip = ready
+            TipQueue.shared.setReady(HelperModelTip.id, ready)
+        }
     }
 
     private var listBody: some View {
@@ -455,6 +516,40 @@ struct BotWorkPanel: View {
                 botName: botName
             )
         }
+        .task(id: asksForHelperTip && !choosesHelper) {
+            // Read anew each time: after a reconnect, or back from the
+            // settings, a pick made or work that closed meanwhile counts.
+            helperSettings = nil
+            guard asksForHelperTip, !choosesHelper else { return }
+            for wait in 0... {
+                let lists = work.listsRead[profile, default: 0]
+                if let read = await appState.loadBotWorkSettings(profile: profile), !Task.isCancelled {
+                    await appState.refreshBotWork(profile: profile)
+                    if Task.isCancelled { return }
+                    // Only beside a list Hermes gave since: a read that
+                    // failed left the earlier one up.
+                    if work.listsRead[profile, default: 0] > lists {
+                        helperSettings = read
+                        return
+                    }
+                }
+                try? await Task.sleep(for: .seconds(min(60, 5 << min(wait, 4))))
+                if Task.isCancelled { return }
+            }
+        }
+        .onChange(of: wantsHelperTip, initial: true) { _, wants in tellTipQueue(wants) }
+        // Edit Bot > Work with the helper's page over it, for this bot.
+        .sheet(isPresented: $choosesHelper) {
+            NavigationStack {
+                BotWorkSettingsView(profile: profile, botName: botName, opensHelper: true, onOpenedHelper: finishHelperTip)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button(AppLocalization.string("Done")) { choosesHelper = false }
+                        }
+                    }
+            }
+            .environmentObject(appState)
+        }
         // Settings' backdrop beside a Bot Chat (see Sheets in Settings'
         // look). In the Bot Overview the sheet's own shows through, so the
         // header and the list are one surface, with no seam between them.
@@ -464,7 +559,10 @@ struct BotWorkPanel: View {
         // A refusal belongs to the panel it was tapped in. The Resolved
         // list stays, so a resolved workstream opened from it knows its
         // chat; it's read again when it shows.
-        .onDisappear { work.setRefusal(nil, profile: profile) }
+        .onDisappear {
+            work.setRefusal(nil, profile: profile)
+            tellTipQueue(false)
+        }
         .accessibilityIdentifier("botWork.panel")
     }
 
@@ -554,15 +652,31 @@ struct BotWorkPanel: View {
             if let snapshot = held ?? work.snapshot(profile) {
                 // A question alone is something that needs them, and processes still run with no
                 // workstream (a Bot Chat can start one itself): never "No work yet" above either.
-                if snapshot.items.isEmpty == false || snapshot.questionCount > 0 || snapshot.backgroundCount > 0 {
+                // Nor does a bot with nothing going hide how many it could start.
+                if snapshot.items.isEmpty == false || snapshot.questionCount > 0 || snapshot.backgroundCount > 0 || freeText != nil {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 8) {
                             countChip(AppLocalization.string("Needs you"), snapshot.needsYouCount, tint: .orange)
                             countChip(AppLocalization.string("Working"), snapshot.workingCount, tint: .blue)
+                            // Those that go on by themselves (Eric, 2026-12-26: never counted as working).
+                            if snapshot.tellsWaits {
+                                countChip(AppLocalization.string("Waiting", table: .bots), snapshot.waitingCount, tint: .secondary)
+                            }
                             countChip(AppLocalization.string("Ready"), snapshot.readyCount, tint: .green)
                             // Processes the bot's chats left running (issue 4125): only while some run.
                             if snapshot.backgroundCount > 0 {
                                 countChip(AppLocalization.string("Background"), snapshot.backgroundCount, tint: .purple)
+                            }
+                            // How many more it could start, by the count its plugin starts one by. Not work: no fill.
+                            if let free = freeText {
+                                Text(verbatim: free)
+                                    .scaledFont(.caption.weight(.bold))
+                                    .monospacedDigit()
+                                    .contentTransition(.numericText())
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 6)
+                                    .overlay(Capsule().strokeBorder(Color.primary.opacity(0.12)))
+                                    .accessibilityIdentifier("bot.work.free")
                             }
                         }
                     }
@@ -579,6 +693,7 @@ struct BotWorkPanel: View {
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
                 }
+                helperTip
                 // What the Bot Chat asked and waits on comes first: it
                 // holds the work up until the user answers.
                 if let questions = snapshot.coordination?.openQuestions, !questions.isEmpty {
@@ -1487,6 +1602,11 @@ private struct BotWorkRow: View {
                     .scaledFont(.subheadline.weight(.semibold))
                     .foregroundStyle(Color.primary)
                     .lineLimit(expanded ? nil : 2)
+                if tapOpensChat && item.hasUnconfirmedReport {
+                    Text(AppLocalization.string("Report saved. Open this chat to review it.", table: .bots))
+                        .scaledFont(.footnote)
+                        .foregroundStyle(Color.secondary)
+                }
                 // The chip says where it stands; the line says more only when there is
                 // more, or when the card is opened, where a chip cut short reads whole.
                 if expanded || subtitle != item.statusText {
@@ -1635,15 +1755,18 @@ private struct BotWorkRow: View {
                 .foregroundStyle(tint)
         }
         .contextMenu {
-            Button {
-                UIPasteboard.general.string = item.branch
-                Haptics.light()
-            } label: {
+            Button { copyBranch() } label: {
                 Label(AppLocalization.string("Copy Branch", table: .bots), systemImage: "doc.on.doc")
             }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(AppLocalization.string("Branch \(item.branch)", table: .bots))
+        .accessibilityAction(named: AppLocalization.string("Copy Branch", table: .bots)) { copyBranch() }
+    }
+
+    private func copyBranch() {
+        UIPasteboard.general.string = item.branch
+        Haptics.light()
     }
 
     /// How far its checklist is: a bar and "1 of 3".
@@ -1943,6 +2066,7 @@ struct WorkstreamBar: View {
         }
         .frame(maxWidth: .infinity)
         .padding(.top, controls.isEmpty && refusal == nil ? 0 : 4)
+        .announcesError(refusal, key: work.refusalKey(profile, ref: item.ref), alreadyThere: true)
         .refreshesBotWork(profile: profile, farDashboardID: farDashboardID, readsAhead: true)
         .onDisappear { work.setRefusal(nil, profile: profile) }
     }
@@ -2330,6 +2454,8 @@ private struct WorkstreamApprovalBox: View {
                 .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
         .buttonStyle(.plain)
+        // Several cards each have the pair: VoiceOver names the workstream.
+        .accessibilityLabel(Text(verbatim: "\(title), \(item.ref) \(item.shownTitle)"))
     }
 }
 

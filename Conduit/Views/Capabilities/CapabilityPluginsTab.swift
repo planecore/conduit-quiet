@@ -87,11 +87,11 @@ struct CapabilityPluginsTab: View {
                 if let error = store.pluginsError {
                     CapabilityRefreshBanner(message: error)
                 }
-                if store.pluginsNeedRestart {
+                if store.offersPluginRestart {
                     // The card watches the restart, so this tab doesn't
                     // observe AppState.
                     PluginRestartCard {
-                        store.pluginsNeedRestart = false
+                        store.gatewayRestartEnded()
                     }
                 }
                 if let message {
@@ -299,23 +299,31 @@ struct PluginRestartCard: View {
     @ObservedObject var appLanguage = AppLanguageStore.shared
     @EnvironmentObject private var appState: AppState
     @State private var confirmingRestart = false
-    /// Called once the gateway has restarted.
+    /// A restart just ended, and for now the card says only that.
+    @State private var restarted = false
+    /// Lets go of what a finished restart applied.
     var onRestarted: () -> Void = {}
+    /// How long the card says "Gateway restarted" before it goes. A sheet over
+    /// the tab has a card of its own, drawn apart from this one: gone at once,
+    /// either could take the other's announcement with it.
+    private static let outcomeStays: Duration = .seconds(2)
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Label(AppLocalization.string("Restart the gateway to apply plugin changes.", table: .bots), systemImage: "arrow.triangle.2.circlepath")
-                .scaledFont(.subheadline.weight(.semibold))
-            Button {
-                confirmingRestart = true
-            } label: {
-                Label(AppLocalization.string("Restart Gateway"), systemImage: "restart")
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 6)
-                    .frame(minHeight: 44)
+            if !restarted {
+                Label(AppLocalization.string("Restart the gateway to apply plugin changes.", table: .bots), systemImage: "arrow.triangle.2.circlepath")
+                    .scaledFont(.subheadline.weight(.semibold))
+                Button {
+                    confirmingRestart = true
+                } label: {
+                    Label(AppLocalization.string("Restart Gateway"), systemImage: "restart")
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 6)
+                        .frame(minHeight: 44)
+                }
+                .disabled(!appState.canRestartGateway)
+                .conduitGlassControl(cornerRadius: 16, tint: .orange.opacity(0.12))
             }
-            .disabled(!appState.canRestartGateway)
-            .conduitGlassControl(cornerRadius: 16, tint: .orange.opacity(0.12))
             GatewayRestartStatusView()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -323,8 +331,28 @@ struct PluginRestartCard: View {
         .settingsCard()
         .gatewayRestartConfirmation(isPresented: $confirmingRestart)
         .onChange(of: appState.activeGatewayRestart) { _, state in
-            if case .restarted = state { onRestarted() }
+            guard case .restarted = state else {
+                // Its outcome was dismissed: nothing is left to say.
+                if restarted, state == .idle {
+                    onRestarted()
+                    restarted = false
+                }
+                return
+            }
+            restarted = true
+            Task {
+                try? await Task.sleep(for: Self.outcomeStays)
+                onRestarted()
+                // A change that landed since the restart began still asks.
+                restarted = false
+            }
         }
+        // Update Hermes restarts it too, and has a row of its own to say so.
+        .onChange(of: appState.activeHermesUpdate) { _, state in
+            if case .updated = state { onRestarted() }
+        }
+        // One that ended while this card wasn't on screen.
+        .onAppear { onRestarted() }
     }
 }
 
@@ -398,9 +426,9 @@ struct AgentPluginDetailPage: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(16)
                 .settingsCard()
-                if store.pluginsNeedRestart {
+                if store.offersPluginRestart {
                     PluginRestartCard {
-                        store.pluginsNeedRestart = false
+                        store.gatewayRestartEnded()
                     }
                 }
                 if let message {

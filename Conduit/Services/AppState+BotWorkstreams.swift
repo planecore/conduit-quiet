@@ -40,11 +40,23 @@ final class BotWorkStore: ObservableObject {
     /// What the last action on each bot's work said when it did nothing
     /// ("W3 can't continue while it's running"), for its panel to show.
     /// The last refusal per bot, with the workstream it was for.
-    struct Refusal: Equatable {
+    struct Refusal {
         let ref: String?
         let text: String
+        /// Which press it answered: the panel and a workstream's bar both
+        /// show it, and VoiceOver says it once.
+        let id = UUID()
+        var key: String { "refusal|\(id.uuidString)" }
     }
-    @Published private(set) var refusals: [String: Refusal] = [:]
+    @Published private(set) var refusals: [String: Refusal] = [:] {
+        didSet {
+            for (profile, was) in oldValue where refusals[profile]?.id != was.id { onRefusalGone?(was.key) }
+        }
+    }
+    /// Called with the key of a refusal that went (`refusalKey`), whoever
+    /// cleared it: a server switch, a call or Needs you can, with no panel
+    /// or bar on screen to see it go.
+    var onRefusalGone: (@MainActor (String) -> Void)?
     /// Each bot's Resolved list as far as it was read, while its panel
     /// shows it.
     @Published private(set) var resolvedLists: [String: ResolvedList] = [:]
@@ -106,18 +118,45 @@ final class BotWorkStore: ObservableObject {
 
     func mark(_ profile: String) -> ReadMark { ReadMark(epoch: epoch, actions: actions[profile, default: 0]) }
     func isCurrent(_ mark: ReadMark, profile: String) -> Bool { mark == self.mark(profile) }
-    func noteAction(_ profile: String) { actions[profile, default: 0] += 1 }
+    func noteAction(_ profile: String) {
+        actions[profile, default: 0] += 1
+        forgetFree(profile)
+    }
+
+    /// The bot's free places aren't known until its work is read again.
+    private func forgetFree(_ profile: String) {
+        if snapshots[profile]?.capacity != nil { snapshots[profile]?.forgetFree() }
+    }
+
+    /// Saves on their way that change how many are free, by bot: a list read
+    /// meanwhile may still count by the old limit, so it doesn't say.
+    private var limitSaves: [String: Int] = [:]
+    func beginLimitSave(_ profile: String) {
+        limitSaves[profile, default: 0] += 1
+        noteAction(profile)
+    }
+    func endLimitSave(_ profile: String) { limitSaves[profile] = max(0, limitSaves[profile, default: 0] - 1) }
+
+    /// How many lists Hermes has answered for the bot: one asked since a
+    /// count was taken is newer than it, where a read that failed keeps the
+    /// last list up.
+    private(set) var listsRead: [String: Int] = [:]
+    func noteListRead(_ profile: String) { listsRead[profile, default: 0] += 1 }
 
     func snapshot(_ profile: String) -> BotWorkSnapshot? { snapshots[profile] }
 
     func set(_ snapshot: BotWorkSnapshot) {
+        var snapshot = snapshot
+        if limitSaves[snapshot.profile, default: 0] > 0 { snapshot.forgetFree() }
         if unread.contains(snapshot.profile) { unread.remove(snapshot.profile) }
         guard snapshots[snapshot.profile] != snapshot else { return }
         snapshots[snapshot.profile] = snapshot
     }
 
-    /// A read that got nothing: said only while there's no list to show.
+    /// A read that got nothing: said only while there's no list to show. The
+    /// list kept up stops saying how many are free.
     func noteUnread(_ profile: String) {
+        forgetFree(profile)
         guard snapshots[profile] == nil, !unread.contains(profile) else { return }
         unread.insert(profile)
     }
@@ -155,8 +194,14 @@ final class BotWorkStore: ObservableObject {
         acting = []
         reading = []
         rereads = []
+        limitSaves = [:]
         callPreReads = [:]  // another server's bots: read again there
         epoch += 1
+    }
+
+    /// The dashboard's connection was let go: no panel or bar can clear them.
+    func clearRefusals() {
+        if !refusals.isEmpty { refusals = [:] }
     }
 
     /// A bot's refusal for the panel; with `ref`, only one for that
@@ -167,10 +212,17 @@ final class BotWorkStore: ObservableObject {
         return refusal.text
     }
 
+    /// The refusal a bot's panel or bar shows, for `announcesError`; the
+    /// same for every one that shows none.
+    func refusalKey(_ profile: String, ref: String? = nil) -> String {
+        guard refusal(profile, ref: ref) != nil, let shown = refusals[profile] else { return "refusal" }
+        return shown.key
+    }
+
     func setRefusal(_ text: String?, profile: String, ref: String? = nil) {
-        let refusal = text.map { Refusal(ref: ref, text: $0) }
-        guard refusals[profile] != refusal else { return }
-        refusals[profile] = refusal
+        let shown = refusals[profile]
+        guard shown?.text != text || (text != nil && shown?.ref != ref) else { return }
+        refusals[profile] = text.map { Refusal(ref: ref, text: $0) }
     }
 
     static func actingKey(profile: String, ref: String) -> String { "\(profile)\u{1F}\(ref)" }
@@ -589,12 +641,24 @@ extension AppState {
                              profile: String) async -> BotWorkSettings? {
         let change = settings.change(from: old)
         guard !change.isEmpty else { return settings }
-        guard servesBotWorkSettings, isConnected,
-              let saved = try? await botWorkSettingsClient(profile: profile).save(change),
-              settings.confirmsWatchBudget(saved, from: old) else { return nil }
-        if saved.policy != old.policy {
-            Task { await refreshBotWork(profile: profile) }
+        guard servesBotWorkSettings, isConnected else { return nil }
+        // How many are free follows from both: the old number goes as the
+        // change is sent, and the bot's work is read again whatever comes of
+        // it, since one with no answer may have been saved.
+        func movesFree(_ new: BotWorkSettings) -> Bool { new.policy != old.policy || new.maxRunning != old.maxRunning }
+        if movesFree(settings) { botWork.beginLimitSave(profile) }
+        let epoch = botWork.mark(profile).epoch
+        let saved = try? await botWorkSettingsClient(profile: profile).save(change)
+        // The answer may carry another device's change too. After a server
+        // change it's that server's list, which this says nothing about.
+        if botWork.mark(profile).epoch == epoch {
+            if movesFree(settings) { botWork.endLimitSave(profile) }
+            if movesFree(settings) || saved.map(movesFree) == true {
+                botWork.noteAction(profile)
+                Task { await refreshBotWork(profile: profile, afterAction: true) }
+            }
         }
+        guard let saved, settings.confirmsWatchBudget(saved, from: old) else { return nil }
         return saved
     }
 
@@ -675,6 +739,7 @@ extension AppState {
                 // next read has what came after.
                 guard botWork.isCurrent(mark, profile: profile) else { continue }
                 setBotWork(listed)
+                botWork.noteListRead(profile)
             } catch {
                 // Kept as it was; the next refresh asks again. With nothing
                 // kept, the panel says it couldn't be read.
@@ -1111,6 +1176,9 @@ extension AppState {
             // the Chats screen draws, so it draws again.
             objectWillChange.send()
         }
+        // A chat that became a workstream leaves the Chats list, and with it
+        // the icon's number and the Sessions tab's dot.
+        scheduleAppIconBadgeRefresh()
     }
 
     // MARK: - Work surface runtime routing

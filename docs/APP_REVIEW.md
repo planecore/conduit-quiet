@@ -29,6 +29,15 @@ shares one or more bots with them (docs/FEATURE_MAP.md, Guest access).
   goes to the shared bot, like a guest chat. Replies are spoken locally.
   A compatible host and on-device speech support are required. End call
   stops audio; Stop cancels a running reply. No provider account is needed.
+- **Live calls.** Shown only for a bot whose owner turned on Live calls. Before
+  each call the guest reads that OpenAI hears them and speaks, on the owner's
+  OpenAI account, and that what they ask goes into the chat the owner can
+  read; nothing is recorded or sent until they tap Call. The owner's Hermes
+  makes the call and can end it; no key reaches the guest's device. What the
+  voice passes to the bot runs as the guest's own chat message, and anything needing an OK shows
+  buttons in the chat. End call, leaving the chat or the app going to the
+  background stops the microphone at once. Conduit keeps no recording. The
+  owner reads the price, and OpenAI's rules on minors, before turning it on.
 - **Pictures, files and voice messages.** A guest can send pictures,
   documents and voice messages (up to 10 a message, 16 MB each) and see what
   the bot sends back. Everything goes to the owner's own Hermes through its
@@ -36,8 +45,25 @@ shares one or more bots with them (docs/FEATURE_MAP.md, Guest access).
   on a server. Conduit's copies of files a guest picked expire after a day
   and are deleted the next time the app starts (the originals in Photos or
   Files are never touched), and everything is deleted on Leave or Revoke.
+- **Siri and the share sheet.** "Ask <bot> in Conduit" and the Ask a Shared
+  Bot shortcut send the words to that shared bot in a new chat, as typing
+  them does; approvals are still answered in the app. A photo, link or text
+  shared to a bot waits in Conduit for the guest to read over and send. The
+  share sheet and Siri are given the bots' and owners' names only.
 - **Notifications.** Off until the guest turns them on in Settings >
   Notifications; each push is sealed for that device only.
+- **Reminders.** A guest can ask a shared bot to remind them of something. The
+  owner's plugin keeps the words and the time and sends them to that guest's
+  own devices; the guest sees, pauses and deletes them in Reminders. Leave or
+  Revoke deletes them. The app sends its time zone with a message for this,
+  and never its location.
+- **Calendar, reminders and location.** Off until the guest turns one on for a
+  bot in Guest settings > What bots can see; that screen first says what is
+  sent, and that it goes to the bot's owner's computer and the AI model used
+  there. It's read only when the guest asks the bot something that needs it,
+  while they use the app or Siri, never in the background, and nothing is
+  written. Location, and anything in a chat others can see, asks each time
+  unless the guest allows it. Conduit's developer gets none of it.
 - **Trying it.** An invite is good for one join within 24 hours, so there's
   no standing code to put here. When a build that changes guest access goes
   to review, make an invite on `dshtest` (Bots > a bot's menu > Share with a

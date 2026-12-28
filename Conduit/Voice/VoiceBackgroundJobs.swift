@@ -208,6 +208,9 @@ struct VoiceBackgroundJob: Identifiable, Equatable {
     /// Its report or submit is on its way and Hermes hasn't named its
     /// admission yet: every event naming one waits until it has.
     var awaitsAdmission = false
+    /// Its message was taken back from the chat's queue before its turn:
+    /// Hermes runs nothing of it there, so nothing is to be stopped.
+    var requestWithdrawn = false
     /// A follow-up being put into the running turn (#451). While it is on
     /// its way, or waits to run as the next turn, a completion isn't taken
     /// as the request's end.
@@ -2027,9 +2030,14 @@ final class VoiceBackgroundJobSupervisor: ObservableObject, VoiceBackgroundJobHa
                 return await abandonStart(job, sessionID: runtimeID, generation: generation)
             }
             notePromptSent(prompt, for: job.id)
+            // Its admission, as a continued job's: the request can be taken
+            // back from its chat's queue too.
+            let receipt = beginAdmission(job.id)
             do {
-                try await backend.submit(runtimeID, prompt)
+                try await SubmissionReceipts.$current.withValue(receipt) { try await backend.submit(runtimeID, prompt) }
+                if generation == self.generation { learnAdmission(job.id, receipt: receipt) }
             } catch {
+                if generation == self.generation { learnAdmission(job.id, receipt: nil) }
                 dropTurnSurface(error)
                 if generation == self.generation { putBackSideChatContext(homeContext, from: contextHome) }
                 throw error
@@ -2044,7 +2052,9 @@ final class VoiceBackgroundJobSupervisor: ObservableObject, VoiceBackgroundJobHa
                 // request. Not after a reset: a later call on the same home
                 // never gets a retired call's turns.
                 if generation == self.generation { putBackSideChatContext(homeContext, from: contextHome) }
-                return await abandonStart(job, sessionID: runtimeID, generation: generation)
+                // Taken back before it ran: nothing of it is there to stop.
+                let nothingRuns = self.job(job.id)?.requestWithdrawn == true
+                return await abandonStart(job, sessionID: nothingRuns ? nil : runtimeID, generation: generation)
             }
             if case .failed = self.job(job.id)?.status {
                 // Its turn failed while the request went (a scheduled run's
@@ -2244,7 +2254,7 @@ final class VoiceBackgroundJobSupervisor: ObservableObject, VoiceBackgroundJobHa
                 }
                 throw error
             }
-            guard generation == self.generation else { return }
+            guard generation == self.generation, job(jobID)?.requestWithdrawn != true else { return }
             noteContextSent(trimmed.lines, to: chat)
             // A cancel that landed mid-submit reached Hermes before the turn
             // existed, so it is repeated now that there is one to stop, as a
@@ -3356,7 +3366,7 @@ final class VoiceBackgroundJobSupervisor: ObservableObject, VoiceBackgroundJobHa
                 noticeMayBePending()
                 // Only once Hermes took it: a turn sent back in line goes
                 // again with its own lines.
-                noteContextSent(trimmed.lines, to: thread)
+                if job(next.id)?.requestWithdrawn != true { noteContextSent(trimmed.lines, to: thread) }
                 update(next.id) {
                     // A resumed chat can run on a new runtime id.
                     if !runtimeID.isEmpty { $0.runtimeSessionID = runtimeID }
@@ -3752,6 +3762,14 @@ final class VoiceBackgroundJobSupervisor: ObservableObject, VoiceBackgroundJobHa
         }
         let before = jobs[index]
         guard before.status.isActive else { return }
+        if case .queuedMessageWithdrawn(_, let withdrawn) = event {
+            // It may be this request's own, which only its receipt can say:
+            // told again then, in order with the rest.
+            if !noteWithdrawn(withdrawn), before.admissionID == nil, before.awaitsAdmission {
+                eventsAwaitingAdmission[before.id, default: []].append((event, sessionID, turnFailure, withdrawn))
+            }
+            return
+        }
         // In a chat others type in too, a turn of another admission (one
         // typed on another device between the busy check and the submit)
         // isn't this request's: the call hears it as the chat's (issue 4338).
@@ -3922,6 +3940,30 @@ final class VoiceBackgroundJobSupervisor: ObservableObject, VoiceBackgroundJobHa
             noticeMayBePending()
             if settledThreadTurn { pumpThreadTurns() }
         }
+    }
+
+    /// A message was taken back from a chat's queue: the request it was, if
+    /// one of the call's, won't be answered. Never another request in that
+    /// chat, nor a turn running there. True when it was a request's.
+    private func noteWithdrawn(_ admissionID: String) -> Bool {
+        guard let index = jobs.firstIndex(where: { $0.status.isActive && $0.admissionID == admissionID }) else { return false }
+        // Words the call sent on after it run under an admission of their own.
+        guard jobs[index].followUp == nil else { return true }
+        let job = jobs[index]
+        jobs[index].status = .cancelled
+        jobs[index].requestWithdrawn = true
+        jobs[index].heldCompletion = nil
+        jobs[index].waitingApproval = nil
+        jobs[index].waitingQuestion = nil
+        // A new job still being started: that start's own reply says it was
+        // cancelled, so no notice says it again.
+        if job.status == .starting, !job.continuesChat, !job.isThreadTurn {
+            jobs[index].outcomeDelivered = true
+            return true
+        }
+        noticeMayBePending()
+        if runsInCallChat(job) { pumpThreadTurns() }
+        return true
     }
 
     // MARK: Chat context (#363)
@@ -4231,6 +4273,7 @@ final class VoiceBackgroundJobSupervisor: ObservableObject, VoiceBackgroundJobHa
         switch event {
         case .messageStart(let id), .messageDelta(let id, _), .messageInterim(let id, _, _), .reasoningDelta(let id, _),
              .messageComplete(let id, _, _, _, _), .messageError(let id, _), .messageInterrupted(let id),
+             .queuedMessageWithdrawn(let id, _),
              .toolStart(let id, _, _, _), .toolComplete(let id, _, _, _),
              .approval(let id, _), .clarify(let id, _), .inputPrompt(let id, _), .connection(let id, _):
             return id

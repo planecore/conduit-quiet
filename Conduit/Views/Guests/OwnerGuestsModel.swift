@@ -60,7 +60,7 @@ final class OwnerGuestsModel: ObservableObject {
         do {
             let list = try await client.list(requireCompleteGuests: false)
             if let privacyRead, let ids = list.privateSessions {
-                privacyState?.acceptGuestPrivateSessions(ids, for: privacyRead)
+                privacyState?.acceptGuestPrivateSessions(ids, starters: list.starters, for: privacyRead)
             }
             guard read > latestApplied else { return }
             latestApplied = read
@@ -107,7 +107,26 @@ final class OwnerGuestsModel: ObservableObject {
     func setName(_ id: String, _ name: String) async {
         let trimmed = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(64))
         guard !trimmed.isEmpty, guest(id)?.name != trimmed else { return }
-        await change(id, "name", { $0.name = trimmed }) { try await self.client.update(id, name: trimmed) }
+        await change(id, "name", { $0.name = trimmed }) {
+            let after = try await self.client.update(id, name: trimmed)
+            // Only once confirmed: a refused rename leaves the name the chats have, which can be newer than this screen's.
+            self.renameStarter(id, after.name)
+            return after
+        }
+        await refreshStarters()
+    }
+
+    /// Chats' "Mei started this" follows a new name or a removal at once. A read that began before either can't undo it.
+    /// The name changes before that read (`renameStarter`), so it's right also when the read fails.
+    private func refreshStarters() async {
+        guard let privacyState, privacyState.activeDashboardID == client.dashboardID else { return }
+        _ = await privacyState.readGuestExclusions(using: client)
+    }
+
+    /// The guest's name on the chats they started, nil once they were removed.
+    private func renameStarter(_ id: String, _ name: String?) {
+        guard let privacyState, let dashboard = client.dashboardID, privacyState.activeDashboardID == dashboard else { return }
+        privacyState.renameGuestStarter(id, to: name, on: dashboard)
     }
 
     func setMode(_ id: String, _ mode: GuestMode) async {
@@ -151,6 +170,8 @@ final class OwnerGuestsModel: ObservableObject {
             stoppingAgain[id] = nil
             errors[id] = nil
             errorSetting[id] = nil
+            renameStarter(id, nil)
+            await refreshStarters()
             return true
         } catch {
             take(error, for: id, guestName: name, again: .revoke(deletePrivateChats: deletePrivateChats))
@@ -279,7 +300,21 @@ final class OwnerGuestsModel: ObservableObject {
     }
 
     static func usageLine(_ guest: OwnerGuest) -> String {
-        String(format: AppLocalization.string("%lld turns this month", table: .rooms), guest.turnsThisMonth)
+        [String(format: AppLocalization.string("%lld turns this month", table: .rooms), guest.turnsThisMonth), callUsageLine(guest)]
+            .compactMap { $0 }.joined(separator: " · ")
+    }
+
+    /// Live calls and the most OpenAI bills for their voice; the bot's own work on them is in its turns.
+    static func callUsageLine(_ guest: OwnerGuest) -> String? {
+        guard guest.callSecondsThisMonth > 0 else { return nil }
+        let minutes = max(1, Int((Double(guest.callSecondsThisMonth) / 60).rounded()))
+        let count = minutes.formatted(.number.locale(AppLocalization.formattingLocale))
+        guard let most = guest.callCostThisMonth else {
+            return String(format: AppLocalization.string("%@ min on Live calls this month", table: .rooms), count)
+        }
+        let cost = most.formatted(.currency(code: "USD").precision(.fractionLength(2)).rounded(rule: .up).locale(AppLocalization.formattingLocale))
+        return String(format: AppLocalization.string("%1$@ min on Live calls this month, at most %2$@", table: .rooms),
+                      count, cost)
     }
 
     static func modeName(_ mode: GuestMode) -> String {

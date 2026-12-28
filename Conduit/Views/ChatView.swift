@@ -29,6 +29,8 @@ struct ChatView: View {
     /// call's bar (on a Mac or a hardware keyboard, only while the
     /// field holds words, since it keeps focus after a send).
     @State private var composerTyping = false
+    /// The composer holds words.
+    @State private var composerWords = V2ComposerDraftKey.Words()
     @Environment(\.accessibilityReduceMotion) private var composerReduceMotion
     /// V2: the composer floats over the transcript, which scrolls on under
     /// it and fades, instead of ending at a hard edge above it.
@@ -405,6 +407,7 @@ struct ChatView: View {
                 isBusy: appState.isBusy,
                 isShowing: docksShowing
             )
+            .modifier(OpenChatAnnouncer(isShown: docksShowing && !shell.isChatCovered))
             // Show reply speed: each reply's tokens per second, read for its row.
             // It draws nothing; it hangs off the background work dock only for a place
             // in this stack, so moving that dock takes the reader with it.
@@ -443,6 +446,21 @@ struct ChatView: View {
             // their turn, and a turn a gateway restart cut off; on hermes
             // dashboard, the gateway's queue as the plugin reads it.
             AuthorityQueueDock(store: appState.authorityQueue, appState: appState, openChatID: appState.activeSessionId)
+            // Introducing Workstreams, in the place of the bar it's about.
+            // With the shell whose menu has it again.
+            if composerFloats {
+                WorkstreamsGuideDock(
+                    appState: appState,
+                    work: appState.botWork,
+                    place: appState.workstreamsGuidePlace,
+                    mayCome: appState.workstreamsGuideMayCome,
+                    isBusy: appState.chatOnScreenIsBusy,
+                    onScreen: appState.workstreamOnScreenRef,
+                    isTyping: composerWords.typing,
+                    hasWords: composerWords.holds,
+                    chrome: scroller.chrome
+                )
+            }
             // A bot's chat and its workstreams', a tap apart. Next to the
             // composer, so nothing that comes and goes above it moves it.
             if let place = appState.botWorkPlace {
@@ -453,7 +471,7 @@ struct ChatView: View {
                     place: place,
                     shows: Self.showsWorkBar(
                         composerTyping: composerTyping, hasRoom: composerStaysExpanded || shell.hasChatBeside
-                    ),
+                    ) && !DiscoveryGuides.shared.showsDrawing,
                     all: allWork
                 )
                 .equatable()
@@ -465,6 +483,7 @@ struct ChatView: View {
         }
         .chatFoldDeck(foldDeck)
         .animation(ConduitMotion.ease(reduceMotion: composerReduceMotion), value: cardInDeckID)
+        .background { DeckCardErrors(cardInDeck: cardInDeckID) }
         // ⌘. stops the reply, as the composer's Stop does, a draft in the
         // field or not. Only the chat on screen: a hidden tab keeps its
         // screens mounted, split Settings covers the chat without taking it
@@ -657,6 +676,9 @@ struct ChatView: View {
             withAnimation(ConduitMotion.ease(reduceMotion: composerReduceMotion)) {
                 composerTyping = typing
             }
+        }
+        .onPreferenceChange(V2ComposerDraftKey.self) { words in
+            withAnimation(ConduitMotion.makeRoom(reduceMotion: composerReduceMotion)) { composerWords = words }
         }
         .environment(\.chatTextSize, chatTextSize)
         .environment(\.markdownTablePlainCells, true)
@@ -3140,6 +3162,8 @@ struct UserDocumentAttachmentChip: View {
     @State private var tooLarge = false
     @State private var openTask: Task<Void, Never>?
     @State private var paste: SentPaste?
+    /// A sent CSV or TSV file, read as a table.
+    @State private var table: MarkdownDocument?
     /// In a chat kept beside, the file is that chat's, not the open chat's.
     @Environment(\.chatRowsKeptChat) private var keptChat
 
@@ -3165,6 +3189,8 @@ struct UserDocumentAttachmentChip: View {
     private var isHostFile: Bool { AppState.namesHostFile(attachment.uri) }
 
     private var isPastedText: Bool { PastedText.isPastedText(attachment) }
+
+    private var previewName: String { AttachmentPreviewFilename.make(name: attachment.name, uri: attachment.uri) }
 
     /// Audio the user attached plays in place, like the agent's (#439).
     private var isAudio: Bool {
@@ -3199,6 +3225,7 @@ struct UserDocumentAttachmentChip: View {
             loading = false
         }
         .sheet(item: $paste) { SentPastedTextSheet(text: $0.text) }
+        .sheet(item: $table) { MarkdownDocumentSheet(document: $0) }
     }
 
     private var chip: some View {
@@ -3266,7 +3293,8 @@ struct UserDocumentAttachmentChip: View {
     }
 
     private func open() {
-        if let localFileURL, !(isPastedText && PastedText.opensAsText(fileAt: localFileURL)) {
+        if let localFileURL, !DelimitedTable.names(previewName),
+           !(isPastedText && PastedText.opensAsText(fileAt: localFileURL)) {
             tooLarge = false
             failed = !MediaPreviewPresenter.shared.present(fileURL: localFileURL, title: AttachmentTypePolicy.displayName(for: attachment))
             return
@@ -3289,7 +3317,14 @@ struct UserDocumentAttachmentChip: View {
     }
 
     private func fetchAndPresent() async -> OpenOutcome {
-        if let localFileURL { return await presentPaste(fileAt: localFileURL) }
+        if let localFileURL {
+            if isPastedText, PastedText.opensAsText(fileAt: localFileURL) { return await presentPaste(fileAt: localFileURL) }
+            if await presentTable(fileAt: localFileURL) { return .presented }
+            guard !Task.isCancelled else { return .failed }
+            return MediaPreviewPresenter.shared.present(
+                fileURL: localFileURL, title: AttachmentTypePolicy.displayName(for: attachment)
+            ) ? .presented : .failed
+        }
         guard isHostFile, let gatewayResolver else { return .failed }
         for path in await gatewayResolver.hostPaths(ofSentFile: attachment.uri, keptChat: keptChat) {
             guard !Task.isCancelled else { return .failed }
@@ -3309,6 +3344,11 @@ struct UserDocumentAttachmentChip: View {
                     MediaPreviewPresenter.removeDirectory(download.directory)
                     return outcome
                 }
+                let isTable = await presentTable(fileAt: download.file)
+                guard !isTable, !Task.isCancelled else {
+                    MediaPreviewPresenter.removeDirectory(download.directory)
+                    return isTable ? .presented : .failed
+                }
                 return MediaPreviewPresenter.shared.present(downloaded: download) ? .presented : .failed
             case .tooLarge:
                 return .tooLarge
@@ -3323,12 +3363,25 @@ struct UserDocumentAttachmentChip: View {
                     DataURLLimits.decodeBase64DataURL(dataURL).map { String(decoding: $0, as: UTF8.self) }
                 }.value)
             }
-            return await MediaPreviewPresenter.shared.present(
-                dataURL: dataURL,
-                filename: AttachmentPreviewFilename.make(name: attachment.name, uri: attachment.uri)
-            ) ? .presented : .failed
+            if let read = await DelimitedDocument.read(
+                dataURL: dataURL, name: AttachmentTypePolicy.displayName(for: attachment), filename: previewName
+            ) {
+                table = read
+                return .presented
+            }
+            guard !Task.isCancelled else { return .failed }
+            return await MediaPreviewPresenter.shared.present(dataURL: dataURL, filename: previewName) ? .presented : .failed
         }
         return .failed
+    }
+
+    /// Opens a CSV or TSV file as a table; false leaves it to Quick Look.
+    private func presentTable(fileAt url: URL) async -> Bool {
+        guard let read = await DelimitedDocument.read(
+            fileAt: url, name: AttachmentTypePolicy.displayName(for: attachment), filename: previewName
+        ) else { return false }
+        table = read
+        return true
     }
 
     private func presentPaste(fileAt url: URL) async -> OpenOutcome {
@@ -5101,6 +5154,7 @@ struct ClarifyCard: View {
                             .accessibilityHidden(true)
                         CardHeaderCaption(timestamp: message.timestamp) {
                             Text(statusTitle(for: displayStatus))
+                                .accessibilityAddTraits(.isHeader)
                                 .scaledFont(.caption2.weight(.bold))
                                 .tracking(0.5)
                                 .foregroundStyle(statusColor(for: displayStatus))
@@ -5145,6 +5199,7 @@ struct ClarifyCard: View {
                             ? { answer in appState.answerInComposer(expiredQuestion: question.question, answer: answer) }
                             : nil
                     )
+                    .announcesError(question.error, key: ChatMessage.questionErrorKey(card: message.id, question: question.id))
                 }
 
                 if showsForm {
@@ -5204,6 +5259,7 @@ struct ClarifyCard: View {
                         .foregroundStyle(.red)
                 }
             }
+            .announcesError(clarify.error, key: message.id)
             .padding(16)
             .chatCard(cornerRadius: 22, tint: .conduitAccent.opacity(0.08))
             .onChange(of: Set(clarify.questions.filter(\.isFreeText).map(\.id))) { previousFreeTextIDs, _ in
@@ -5906,6 +5962,7 @@ struct ApprovalCard: View {
                             .accessibilityHidden(true)
                         CardHeaderCaption(timestamp: message.timestamp) {
                             Text(statusTitle(for: approval.status))
+                                .accessibilityAddTraits(.isHeader)
                                 .scaledFont(.caption2.weight(.bold))
                                 .tracking(0.5)
                                 .foregroundStyle(statusColor(for: approval.status))
@@ -6000,6 +6057,7 @@ struct ApprovalCard: View {
                         .foregroundStyle(.red)
                 }
             }
+            .announcesError(approval.error.map(ApprovalDisplayText.revealingHidden), key: message.id)
             .padding(16)
             .chatCard(cornerRadius: 22, tint: statusColor(for: approval.status).opacity(0.08))
             .confirmationDialog(
@@ -6188,6 +6246,7 @@ struct InputPromptCard: View {
                             .accessibilityHidden(true)
                         CardHeaderCaption(timestamp: message.timestamp) {
                             Text(statusTitle(for: prompt.status))
+                                .accessibilityAddTraits(.isHeader)
                                 .scaledFont(.caption2.weight(.bold))
                                 .tracking(0.5)
                                 .foregroundStyle(statusColor(for: prompt.status))
@@ -6267,6 +6326,7 @@ struct InputPromptCard: View {
                         .foregroundStyle(.red)
                 }
             }
+            .announcesError(prompt.error, key: message.id)
             .padding(16)
             .chatCard(cornerRadius: 22, tint: statusColor(for: prompt.status).opacity(0.08))
             .onChange(of: prompt.status) { _, status in

@@ -124,6 +124,23 @@ falls back to the provider default when a key is absent. Its
 resolves speaking style through the per-request TTS tool parameter and never
 reads that config key.
 
+## The settings each provider shows
+
+Conduit offers only the settings Hermes reads for its own voices, so none
+saves and does nothing:
+
+| Provider | Settings, under `tts.<provider>` |
+| --- | --- |
+| Edge TTS, Piper | `voice` |
+| xAI | `voice_id`, `language` (blank speaks English, `auto` detects) |
+| Mistral, MiniMax | `model`, `voice_id` |
+| Gemini, DeepInfra, KittenTTS | `model`, `voice` |
+| NeuTTS | `model` |
+
+A provider that runs your own command (`tts.providers.<name>` with a
+`command`) shows the model and voice Hermes hands it, saved there. The
+Conduit plugin's upstream tests check these keys against new Hermes builds.
+
 ## Streaming vs fallback
 
 OpenAI-compatible does not guarantee streaming compatibility. Hermes decides
@@ -142,7 +159,8 @@ settings, Piper paths and tuning, command-provider command definitions,
 warm/release commands, process environment) remain Hermes-host
 administration concerns and are intentionally not mirrored here. Unknown or
 plugin providers discovered by Hermes still appear in the pickers with the
-generic model/language/voice fields.
+generic model/language/voice/delivery instruction fields, saved in the
+provider's own section. Which of them do anything is up to the plugin.
 
 ## Microphone and output
 
@@ -207,24 +225,26 @@ Swiping down the Gemini Live, Grok Live or GPT-Live sheet minimises the call ins
 
 Gemini Live calls run on Gemini 4 Live unless your Hermes host sets `CONDUIT_GEMINI_LIVE_MODEL`. Its **Thinking** setting (Gemini Live's section of Voice settings, per profile, from the next call, for calls on the phone, in CarPlay and on the Apple Watch) sets how much it thinks before it answers. Without thinking, Gemini 4 Live answers most requests itself instead of handing them to Hermes, so it's High by default, the level that hands the most to Hermes and handles tasks with several steps best. Medium and Low think less, so replies start sooner; Off answers fastest. With thinking on, Gemini can say a short "let me check" and keep working; Conduit holds job news and other updates until it finishes, so nothing cuts that work off, and it answers `start_job` once the job is running, with the result following as an update, as Grok does. Hermes can change it with `conduit_settings` (`voice.gemini.thinking`). On some Google API keys (Google has it on Free Tier ones) Gemini 4 Live's thinking never calls a tool: it keeps saying it's checking and nothing reaches Hermes. Conduit notices when it says that twice without calling one, carries the call on without thinking and has it run what you asked, and starts calls on that model without thinking for the next day, on the phone, the Watch, CarPlay and the computer.
 
-## GPT-Live billing: ChatGPT plan or API key
+## GPT-Live billing: ChatGPT plan, API key or Nous credits
 
 GPT-Live's settings have a **Billing** choice, per profile:
 
 - **ChatGPT plan** (the default): the call bills the ChatGPT subscription the Hermes server is signed in to (`hermes auth`, OpenAI Codex), with ChatGPT's voices. Haetsal and Hanul are ChatGPT's Korean voices; like the others they speak the call's language, not only Korean. A call with a voice your plan doesn't offer doesn't start; when you picked the voice in Conduit, it says which one to change. It never switches to another voice or to the API key.
 - **API key · billed per minute**: the call uses the public GPT-Live API (`gpt-live-1`, the same one Hermes desktop's voice mode uses) on the server's OpenAI API key. OpenAI bills that key per minute of call time, separately from any ChatGPT plan. It has its own voices (marin, cedar, …) and needs the Hermes notifier plugin 0.22 or newer.
+- **Nous credits · billed per second**: the call uses the same GPT-Live API through the Nous tool gateway, on the Nous credits of the account the Hermes server is signed in to (`hermes auth add nous`, with a paid plan or purchased credits). It has the API key's voices, without custom ones, runs on `gpt-live-1.2` unless the profile's config sets a model, and needs a Hermes with GPT-Live on Nous credits and a notifier plugin that reports `gpt-live-nous`. Billing runs until the call is closed on the gateway: Conduit does that as you hang up, also when the call never finished connecting, and the gateway closes one Conduit couldn't (a crash, no network) a few minutes later.
 
-On either one, Custom voice… in the Voice picker takes the ID of a voice you made in your OpenAI account (`voice_…`). An API-key call with one runs on `gpt-live-1.1`, the model OpenAI names for custom voices, unless the profile's config sets a model. Your ChatGPT plan may not offer it. Custom voices need plugin 0.338.0 or newer.
+On the ChatGPT plan and the API key, Custom voice… in the Voice picker takes the ID of a voice you made in your OpenAI account (`voice_…`). An API-key call with one runs on `gpt-live-1.1`, the model OpenAI names for custom voices, unless the profile's config sets a model. Your ChatGPT plan may not offer it. Custom voices need plugin 0.338.0 or newer.
 
-The two are kept apart so nobody pays for the one they didn't pick:
+They are kept apart so nobody pays for one they didn't pick:
 
-- Choosing the API key asks first and says what it costs. Anything Conduit can't read back from an older or newer build counts as the ChatGPT plan.
-- The server has to allow it too: `voice.gpt_live.conduit_api_billing: true` in the profile's config. An OpenAI key that is there for speech-to-text or TTS is not enough on its own. The server also caps API-key calls per day (`voice.gpt_live.conduit_api_daily_calls`, 20 by default).
-- Every call asks the server for one path by name, and the server answers with the path it used. If they differ, Conduit hangs up before any audio, and neither path ever falls back to the other.
-- The call screen shows which path a call is on, under its title ("ChatGPT plan", or "API key · billed per minute" in orange), and the minimised bar says "GPT-Live · API key".
-- An API-key call has a time limit (20 minutes by default, or none): when it's reached, the model says goodbye and the call ends.
-- When Hermes calls you, the call uses the ChatGPT plan unless "Calls from Hermes on the API key" is on.
-- Apple Watch GPT-Live calls always use the ChatGPT plan.
+- Choosing the API key or Nous credits asks first and says what it costs. Anything Conduit can't read back from an older or newer build counts as the ChatGPT plan.
+- The server has to allow it too: `voice.gpt_live.conduit_api_billing: true` in the profile's config. An OpenAI key that is there for speech-to-text or TTS is not enough on its own. The server also caps API-key calls per day (`voice.gpt_live.conduit_api_daily_calls`, 20 by default). Nous credits need `voice.gpt_live.conduit_nous_billing: true`, or `voice.gpt_live.auth: nous`, which already names them for GPT-Live in Hermes, and have a daily count of their own (`voice.gpt_live.conduit_nous_daily_calls`, 20 by default). `auth: nous` alone never moves a ChatGPT-plan call to them.
+- Every call asks the server for one path by name, and the server answers with the path it used. If they differ, Conduit hangs up before any audio, and no path ever falls back to another.
+- The call screen shows which path a call is on, under its title ("ChatGPT plan", or "API key · billed per minute" or "Nous credits · billed per second" in orange), and the minimised bar says "GPT-Live · API key" or "GPT-Live · Nous credits". CarPlay's own screen doesn't name it; the phone's does.
+- An API-key or Nous-credits call has a time limit (20 minutes by default, or none): when it's reached, the model says goodbye and the call ends.
+- When Hermes calls you, the call uses the ChatGPT plan unless "Calls from Hermes on the API key", or the same switch for Nous credits, is on. The two are separate: a yes for one is never a yes for the other. Conduit for desktop has no such switch: a call you answer there uses the billing picked there.
+- Apple Watch GPT-Live calls use Nous credits when the profile does, and otherwise the ChatGPT plan, never the API key. The Watch's call screen names the one the server confirmed, and the server ends a call on Nous credits at the time limit.
+- Guests' Live calls run on the API key only.
 
 ### Automatic Hermes memory in GPT-Live
 
@@ -354,7 +374,7 @@ Live calls speak your language: the App Language you picked in Settings, or else
 
 ## Read replies aloud
 
-The speaker button under a reply reads it aloud. To hear every reply without tapping, turn on Read replies aloud in Settings > Voice > Read Aloud: each reply in the open chat is read as it arrives, whether you typed the message or dictated it, the way a Classic voice turn's reply is spoken, and in the group room you have open each new message from its bots is read in turn, in that bot's voice. A Bot Chat's replies, and a bot workstream's, from the speaker button or as they arrive, are read in its bot's voice too, whichever profile is active. Stop it from the player or the speaker button; the next reply is read again. A reading starts only while Conduit is on screen, then carries on with the phone locked. It never plays during a call or while the microphone is in use. Hermes is told the answer is heard, so it doesn't send a sound file of its own. The speed is Read Aloud's. Its voice is the profile's Speaks with, the one Classic voice speaks with: Read Aloud's Speaking voice row opens that page in any voice mode (On this iPhone, a Hermes speech provider such as OpenAI or ElevenLabs, an OpenAI-compatible service such as fish.audio, or your speech server), with the voice, its model and its key.
+The speaker button under a reply reads it aloud. An open Inbox report and a scheduled job's report card in a bot's chat have the same button: it reads the title and the text, not the links. To hear every reply without tapping, turn on Read replies aloud in Settings > Voice > Read Aloud: each reply in the open chat is read as it arrives, whether you typed the message or dictated it, the way a Classic voice turn's reply is spoken, and in the group room you have open each new message from its bots is read in turn, in that bot's voice. A Bot Chat's replies, and a bot workstream's, from the speaker button or as they arrive, are read in its bot's voice too, whichever profile is active. Stop it from the player or the speaker button; the next reply is read again. A reading starts only while Conduit is on screen, then carries on with the phone locked. It never plays during a call or while the microphone is in use. Hermes is told the answer is heard, so it doesn't send a sound file of its own. The speed is Read Aloud's. Its voice is the profile's Speaks with, the one Classic voice speaks with: Read Aloud's Speaking voice row opens that page in any voice mode (On this iPhone, a Hermes speech provider such as OpenAI or ElevenLabs, an OpenAI-compatible service such as fish.audio, or your speech server), with the voice, its model and its key.
 
 If a reading skips part of a reply, Diagnostics & logs (Last connection) shows the last reading's steps under the calls': which voice read it (the iPhone voice with its quality, Hermes speech or a speech server), how many sentences it was split into and how long each was, why each sentence ended (its end of speech, finished without one, or quiet for 8 seconds), route changes, speed changes, interruptions and how playback ended. Copy it right after the reading and paste it into your issue. It never holds the reply's words, and only the last reading is kept, until the app restarts.
 

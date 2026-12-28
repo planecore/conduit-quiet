@@ -193,12 +193,18 @@ extension AppState {
             shareWatchCallVoices()
             return
         }
+        watchCallVoiceChecks += 1
+        let check = watchCallVoiceChecks
         let scope = hermesCallsKey(profile: handsFreeProfile)
         rescopeWatchCallVoices()
         guard supportsHermesCalls else {
             shareWatchCallVoices()
             return
         }
+        // Answering a call from Hermes can be billed to something else than
+        // the user's own calls: the Watch rings by that path's check.
+        let own = watchGPTLiveBilling(profile: handsFreeProfile)
+        let answering = watchGPTLiveBilling(profile: handsFreeProfile, hermesCall: true)
         async let gemini = watchCallVoiceCheck(.geminiLive)
         async let qwen = watchCallVoiceCheck(.qwenLive)
         async let gpt = watchCallVoiceCheck(.gptLive)
@@ -207,13 +213,22 @@ extension AppState {
         let checks: [(WatchCallVoices.Voice, Bool?)] = [
             (.geminiLive, await gemini), (.qwenLive, await qwen), (.gptLive, await gpt), (.grokLive, await grok), (.localLive, await localLive),
         ]
+        let answersApart = answering != own
+        let answers = answersApart ? await watchGPTLiveCheck(answering, profile: handsFreeProfile) : nil
         // Another server or profile by now: these say nothing about it.
         guard scope == hermesCallsKey(profile: handsFreeProfile) else { return }
+        // A newer check is out: its answers count, also when a setting was
+        // changed and changed back meanwhile.
+        guard check == watchCallVoiceChecks else { return }
+        // Another billing by now: its own refresh says what GPT-Live can do.
+        let sameBilling = own == watchGPTLiveBilling(profile: handsFreeProfile)
+            && answering == watchGPTLiveBilling(profile: handsFreeProfile, hermesCall: true)
         var voices = PushNotificationService.shared.watchCallVoices
         // A check that failed (the host out of reach) keeps the last answer.
-        for case let (voice, ready?) in checks {
+        for case let (voice, ready?) in checks where voice != .gptLive || sameBilling {
             voices.note(voice, ready: ready, scope: scope)
         }
+        if sameBilling, !answersApart || answers != nil { voices.note(.gptLive, answersCalls: answers, scope: scope) }
         PushNotificationService.shared.updateWatchCallVoices(voices)
         shareWatchCallVoices()
     }
@@ -241,6 +256,16 @@ extension AppState {
     /// a Watch call's start) for `profile` (nil: the active one). Kept only
     /// for the profile the Watch's calls start on.
     func noteWatchCallVoice(_ voice: WatchCallVoices.Voice, ready: Bool, profile: String? = nil) {
+        updateWatchCallVoices(for: profile) { $0.note(voice, ready: ready, scope: $1) }
+    }
+
+    /// Whether `voice` can answer calls from Hermes, when that differs
+    /// from starting one; nil when it doesn't.
+    func noteWatchCallVoice(_ voice: WatchCallVoices.Voice, answersCalls: Bool?, profile: String? = nil) {
+        updateWatchCallVoices(for: profile) { $0.note(voice, answersCalls: answersCalls, scope: $1) }
+    }
+
+    private func updateWatchCallVoices(for profile: String?, _ change: (inout WatchCallVoices, _ scope: String) -> Void) {
         // A Watch call to another combined dashboard's bot prepares in that
         // dashboard's scope; its voices aren't the Watch's, and sharing from
         // there would send the Watch that dashboard's context.
@@ -248,9 +273,13 @@ extension AppState {
         let profile = profile ?? activeProfile
         guard profilesMatch(profile, handsFreeProfile) else { return }
         var voices = PushNotificationService.shared.watchCallVoices
-        voices.note(voice, ready: ready, scope: hermesCallsKey(profile: handsFreeProfile))
+        change(&voices, hermesCallsKey(profile: handsFreeProfile))
         PushNotificationService.shared.updateWatchCallVoices(voices)
         shareWatchCallVoices()
+    }
+
+    private func watchGPTLiveCheck(_ billing: GPTLiveBilling, profile: String) async -> Bool? {
+        (try? await makeGPTLiveClient { profile }.availability(billing: billing))?.isAvailable
     }
 
     private func watchCallVoiceCheck(_ voice: WatchCallVoices.Voice) async -> Bool? {
@@ -258,8 +287,8 @@ extension AppState {
         switch voice {
         case .geminiLive: return (try? await makeLiveTokenClient(provider: .gemini) { profile }.availability())?.isAvailable
         case .qwenLive: return (try? await makeLiveTokenClient(provider: .qwen) { profile }.availability())?.isAvailable
-        // The Watch's GPT-Live is the subscription's, whatever the phone uses.
-        case .gptLive: return (try? await makeGPTLiveClient { profile }.availability(billing: .subscription))?.isAvailable
+        case .gptLive:
+            return await watchGPTLiveCheck(watchGPTLiveBilling(profile: profile), profile: profile)
         case .grokLive: return (try? await makeGrokLiveClient { profile }.availability())?.isAvailable
         // The phone's Local Live check: the host's speech server and key.
         case .localLive: return (try? await makeLocalLiveClient { profile }.status())?.available
@@ -273,7 +302,8 @@ extension AppState {
     /// notifications are end-to-end encrypted (the Watch's Settings), and
     /// the ringtones picked in Calls from Hermes, and the bots the Watch's
     /// Home offers to call.
-    func shareWatchCallVoices() {
+    /// With no dashboard and guest access, the Watch hears so in each of these.
+    func shareWatchCallVoices(guests: GuestApp? = nil) {
         shareMainProfileNamesWithNotifications()
         let notifications = PushNotificationService.shared
         WatchVoiceLink.shared.share(WatchPhoneContext(
@@ -291,8 +321,19 @@ extension AppState {
             ringtone: HermesRingtoneStore().forAll.rawValue,
             botRingtones: HermesRingtoneStore().bots,
             agents: watchAgents(),
-            quiet: QuietPreference.isOn // QUIET
+            quiet: QuietPreference.isOn, // QUIET
+            guestOnly: Self.watchGuestOnly(hasDashboard: !savedDashboardRegistry.dashboards.isEmpty,
+                                           guests: guests ?? .shared, said: WatchVoiceLink.shared.saidGuestOnly)
         ))
+    }
+
+    /// Whether the Watch has only shared bots to offer: the root's own rule (GuestRootRoute), also while
+    /// sign-in is open, since there's no Hermes to call yet. Nil when guest records can't be read and nothing was
+    /// said before: the Watch then keeps what it last heard (WatchPhoneContext.saysGuestOnly).
+    static func watchGuestOnly(hasDashboard: Bool, guests: GuestApp, said: Bool?) -> Bool? {
+        if hasDashboard { return false }
+        if guests.store.unreadable { return said }
+        return GuestRootRoute.choose(hasDashboard: false, hasGuestAccess: guests.hasAccess, wantsOwnLogin: false) == .guestApp
     }
 
     /// The Notification Service Extension names the main bot's pushes as

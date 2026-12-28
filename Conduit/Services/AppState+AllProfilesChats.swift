@@ -464,7 +464,7 @@ extension AppState {
 
     func renameOtherProfileSession(_ session: SessionSummary, to title: String) async -> Bool {
         let profile = rowProfile(session)
-        guard SessionRenameOperation.normalizedTitle(title, currentTitle: session.title) != nil,
+        guard SessionRenameOperation.normalizedTitle(title, for: session) != nil,
               sessionMutationCanStart(hasTransport: dashboardTicketBridge != nil),
               let owner = currentDashboardRuntimeOwner() else { return false }
         let mutationToken = beginSessionMutation(session.id)
@@ -491,7 +491,7 @@ extension AppState {
                 title: title,
                 operations: operations
             ), ownsDashboardRuntime(owner) else { return false }
-            updateAllProfilesCatalogRow(session) { $0.title = result.title }
+            updateAllProfilesCatalogRow(session) { $0.rename(to: result.title) }
             return true
         } catch is SessionRenameOperation.ContextChanged {
             return false

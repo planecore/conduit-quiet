@@ -5,7 +5,7 @@
 //  Guest settings (Settings mockup, stage 2 rows): Appearance, who's
 //  sharing with this device, Leave, Join another invite, and connecting a
 //  Hermes of one's own. Stage 3 adds Notifications, per owner whose plugin
-//  takes them; Voice comes with stage 4.
+//  takes them; Voice comes with stage 4, What bots can see with stage 6.
 //
 
 import SwiftUI
@@ -21,6 +21,10 @@ struct GuestSettingsView: View {
     /// Owners whose Notifications switch is being turned on or off now.
     @State private var turning: Set<String> = []
     @State private var notificationError: [String: String] = [:]
+    @ObservedObject private var watch = WatchVoiceLink.shared
+    /// Owners whose Apple Watch switch is being turned off now.
+    @State private var turningWatch: Set<String> = []
+    @State private var watchError: [String: String] = [:]
 
     var body: some View {
         NavigationStack {
@@ -35,7 +39,7 @@ struct GuestSettingsView: View {
                         .pickerStyle(.segmented)
                     }
                 }
-                Section(AppLocalization.string("Shared with you", table: .rooms)) {
+                Section {
                     ForEach(app.store.all) { access in
                         VStack(alignment: .leading, spacing: 2) {
                             Text(verbatim: access.ownerName)
@@ -43,6 +47,13 @@ struct GuestSettingsView: View {
                                 .scaledFont(.caption)
                                 .foregroundStyle(.secondary)
                         }
+                    }
+                } header: {
+                    Text(AppLocalization.string("Shared with you", table: .rooms))
+                } footer: {
+                    // By the name Siri was given.
+                    if let bot = SharedBotCatalog.current().first {
+                        Text(verbatim: Self.elsewhereCaption(bot.name))
                     }
                 }
                 ForEach(app.joined.filter(\.takesPush)) { access in
@@ -57,6 +68,32 @@ struct GuestSettingsView: View {
                         if app.joined.filter(\.takesPush).count > 1 { Text(verbatim: access.ownerName) }
                     } footer: {
                         Text(verbatim: notificationError[access.ownerInbox] ?? Self.notificationsCaption(access))
+                    }
+                }
+                // Still there with the Watch unpaired, to end its access.
+                ForEach(app.joined.filter { $0.takesWatch && (watch.isWatchAppInstalled || $0.watchEpoch != nil) }) { access in
+                    Section {
+                        Toggle(isOn: Binding(
+                            get: { access.watchEpoch != nil },
+                            set: { on in setWatch(on, for: access) }
+                        )) { Text(verbatim: "Apple Watch") }
+                        .disabled(turningWatch.contains(access.ownerInbox) || app.session(ownerInbox: access.ownerInbox) == nil)
+                        .accessibilityLabel(Text(verbatim: GuestWatchText.label(access, of: app.joined.filter(\.takesWatch).count)))
+                        .accessibilityIdentifier("guest.watch")
+                    } header: {
+                        if app.joined.filter(\.takesWatch).count > 1 { Text(verbatim: access.ownerName) }
+                    } footer: {
+                        Text(verbatim: watchError[access.ownerInbox] ?? GuestWatchText.caption(access))
+                    }
+                }
+                if app.joined.contains(where: \.takesPhone) {
+                    Section {
+                        NavigationLink(AppLocalization.string("What bots can see", table: .rooms)) {
+                            GuestPhoneSettingsView(app: app, desk: app.phone)
+                        }
+                        .accessibilityIdentifier("guest.phone")
+                    } footer: {
+                        Text(AppLocalization.string("Your calendar, reminders and location, if you allow it.", table: .rooms))
                     }
                 }
                 ForEach(app.store.all) { access in
@@ -130,10 +167,33 @@ struct GuestSettingsView: View {
         }
     }
 
+    private func setWatch(_ on: Bool, for access: GuestAccess) {
+        let owner = access.ownerInbox
+        guard let session = app.session(ownerInbox: owner), !turningWatch.contains(owner) else { return }
+        watchError[owner] = nil
+        guard !on else {
+            // With their access just ended, nothing was tried: "Couldn't save" would be wrong.
+            if !session.turnWatchOn(), session.isLive { watchError[owner] = AppLocalization.string("Couldn't save") }
+            return
+        }
+        turningWatch.insert(owner)
+        Task {
+            do { try await session.turnWatchOff() } catch {
+                watchError[owner] = GuestWatchText.offFailed(access, code: (error as? GuestRequestError)?.code)
+            }
+            turningWatch.remove(owner)
+        }
+    }
+
     /// "Get a notification for replies and questions from Furina and Zhongli."
     static func notificationsCaption(_ access: GuestAccess) -> String {
         let names = ListFormatter.localizedString(byJoining: access.bots.map(\.name))
         return String(format: AppLocalization.string("Get a notification for replies and questions from %@.", table: .rooms), names)
+    }
+
+    /// How to reach a shared bot from outside Conduit.
+    static func elsewhereCaption(_ bot: String) -> String {
+        String(format: AppLocalization.string("Say “Ask %@ in Conduit” to Siri, or share a photo, link or text to a bot from another app.", table: .rooms), bot)
     }
 
     /// "Furina, Zhongli": the bots this owner shares.

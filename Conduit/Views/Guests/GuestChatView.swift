@@ -17,10 +17,14 @@ struct GuestChatView: View {
     @State private var draft = ""
     @State private var questionAnswer = ""
 
-    @State private var classic: Bool
+    @State private var call: GuestCallKind?
+    /// Told a new chat's id once the owner's Hermes has made it.
+    private let named: (String) -> Void
 
-    init(model: @autoclosure @escaping () -> GuestChatModel, classic: Bool = false) {
-        _classic = State(initialValue: classic)
+    init(model: @autoclosure @escaping () -> GuestChatModel, call: GuestCallKind? = nil,
+         named: @escaping (String) -> Void = { _ in }) {
+        self.named = named
+        _call = State(initialValue: call)
         _model = StateObject(wrappedValue: model())
     }
 
@@ -43,7 +47,7 @@ struct GuestChatView: View {
                                             send: sendFollowUp)
                         }
                         ForEach(model.turns) { turn in
-                            GuestTurnRow(model: model, turn: turn, questionAnswer: $questionAnswer, classic: classic)
+                            GuestTurnRow(model: model, turn: turn, questionAnswer: $questionAnswer, classic: call != nil)
                                 .id(turn.id)
                         }
                         if let notice = model.notice {
@@ -67,10 +71,10 @@ struct GuestChatView: View {
                     Task { withAnimation { proxy.scrollTo("guest.chat.notice", anchor: .bottom) } }
                 }
             }
-            if classic {
-                GuestClassicBar(model: model) { classic = false }
-            } else {
-                GuestComposer(model: model, draft: $draft)
+            switch call {
+            case .classic: GuestClassicBar(model: model) { call = nil }
+            case .live: GuestLiveBar(model: model) { call = nil }
+            case nil: GuestComposer(model: model, draft: $draft)
             }
         }
         .background(ConduitBackdrop())
@@ -92,13 +96,17 @@ struct GuestChatView: View {
             }
         }
         .navigationBarTitleDisplayMode(.inline)
-        .task { await model.load() }
+        .task {
+            await model.load()
+            model.learnWhoStartedIt()
+        }
         .task {
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 1_000_000_000)
                 await model.tick()
             }
         }
+        .onAppear { model.onNamed = named }
         .onChange(of: model.closed) { _, closed in
             if closed { dismiss() }
         }
@@ -116,7 +124,7 @@ struct GuestChatView: View {
     }
 
     /// A card's follow-up or button can go: no reply running and no send waiting.
-    private var canSendCards: Bool { !classic && model.runningTurn == nil && !model.sending }
+    private var canSendCards: Bool { call == nil && model.runningTurn == nil && !model.sending }
 
     /// A card's follow-up or button: sent as the guest's own message.
     private func sendFollowUp(_ text: String) {

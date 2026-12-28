@@ -667,12 +667,8 @@ struct ComposerBar: View {
         .padding(.bottom, QuietPreference.isOn ? quietComposerFoot : 10)
         .animation(restsWhenIdle ? ConduitMotion.ease(reduceMotion: reduceMotion) : nil, value: inUseOrHeld)
         .preference(key: V2ComposerExpandedKey.self, value: restsWhenIdle && !keepsVoiceButtonBeside && !rests)
-        .preference(key: V2ComposerTypingKey.self, value: Self.hidesMinimisedCallBar(
-            restsWhenIdle: restsWhenIdle,
-            isTyping: isTyping,
-            hasText: hasText,
-            keepsFocusAfterSend: ComposerLayout.keepsFocusAfterSend()
-        ))
+        .preference(key: V2ComposerTypingKey.self, value: typesInPlace)
+        .preference(key: V2ComposerDraftKey.self, value: .init(holds: hasText, typing: typesInPlace))
         .onChange(of: composerInUse, initial: true) { _, inUse in
             guard restsWhenIdle else { return }
             composerUseChanged(inUse)
@@ -998,6 +994,8 @@ struct ComposerBar: View {
             if let notice = chat.composerNotice {
                 composerNoticeLine(notice)
             }
+
+            goalPauseNotice
 
             UndeliveredDictationNotice(
                 inbox: dictationClips,
@@ -1403,6 +1401,8 @@ struct ComposerBar: View {
                 onDropFiles: takesAttachments ? { providers in handleDroppedFiles(providers) } : nil,
                 onLongTextPaste: { attachLongPaste($0, fitsField: $1) },
                 attachments: {
+                    // The sheet covers the line over the field, and sends too.
+                    goalPauseNotice
                     // A drop on the editor that left files out says so here,
                     // not only behind the sheet.
                     if let composerErrorMessage, !composerErrorMessage.isEmpty {
@@ -1479,6 +1479,15 @@ struct ComposerBar: View {
         case .stop: return !restsWhenIdle
         case .send, .unavailable: return false
         }
+    }
+
+    private var typesInPlace: Bool {
+        Self.hidesMinimisedCallBar(
+            restsWhenIdle: restsWhenIdle,
+            isTyping: isTyping,
+            hasText: hasText,
+            keepsFocusAfterSend: ComposerLayout.keepsFocusAfterSend()
+        )
     }
 
     /// The minimised call bar above a V2 composer hides only while someone
@@ -1859,6 +1868,7 @@ struct ComposerBar: View {
         HStack(spacing: 8) {
             ProgressView()
                 .controlSize(.small)
+                .accessibilityHidden(true)
             Text(AppLocalization.string("Compressing…", table: .chat))
                 .scaledFont(.footnote)
                 .foregroundStyle(.secondary)
@@ -1867,6 +1877,7 @@ struct ComposerBar: View {
         .padding(.horizontal, 14)
         .padding(.top, 10)
         .padding(.bottom, 2)
+        .accessibilityElement(children: .combine)
     }
 
     /// A sent message checking Hermes before it shows (#1401): the field
@@ -2102,11 +2113,9 @@ struct ComposerBar: View {
         } else {
             Menu {
                 ForEach(choices) { choice in
-                    Button {
-                        submit(choice)
-                    } label: {
-                        Label(choice.title, systemImage: choice.symbol)
-                    }
+                    ComposerSendChoiceButton(
+                        store: appState.sessionControl, choice: choice, canPauseGoal: pausesGoal(choice)
+                    ) { submit(choice) }
                 }
             } label: {
                 composerActionFace
@@ -2125,7 +2134,9 @@ struct ComposerBar: View {
             }
             .accessibilityActions {
                 ForEach(choices) { choice in
-                    Button(choice.title) { submit(choice) }
+                    ComposerSendChoiceButton(
+                        store: appState.sessionControl, choice: choice, canPauseGoal: pausesGoal(choice), isSpoken: true
+                    ) { submit(choice) }
                 }
             }
         }
@@ -2191,7 +2202,9 @@ struct ComposerBar: View {
         let choices = ComposerSendChoice.choices(
             for: action,
             hasAttachments: !attachments.isEmpty,
-            isSlashCommand: AppState.parseSlashCommand(trimmed) != nil
+            // With files, words that start like a command go as a message.
+            isSlashCommand: attachments.isEmpty && AppState.parseSlashCommand(trimmed) != nil,
+            filesInterrupt: chat.composerFilesInterrupt
         )
         // A pane's composer sends /btw and /background to the chat's own
         // column (AppState+KeptChatSlash.swift): it offers the busy modes alone.
@@ -2642,6 +2655,35 @@ struct ComposerBar: View {
     private func restoreRequest(_ request: ComposerRestoreRequest, belongsTo key: ComposerDraftKey) -> Bool {
         guard request.key.dashboard == key.dashboard else { return false }
         return chat.composerDraftKeysAreSameChat(request.key, key)
+    }
+
+    @ViewBuilder
+    private var goalPauseNotice: some View {
+        if messagePausesGoal {
+            GoalPauseNotice(store: appState.sessionControl) { submit(.queue) }
+        }
+    }
+
+    /// Whether the typed message would go into the running turn, where
+    /// Hermes pauses the chat's goal for it (GoalPauseNotice). Only the chat
+    /// on screen has its goal here, as only it has the dock. Not while a
+    /// dictation holds Send: its Queue would cut off the words still coming.
+    private var messagePausesGoal: Bool { pausesGoal(action) }
+
+    /// The same for a way to send picked from the menu.
+    private func pausesGoal(_ choice: ComposerSendChoice) -> Bool {
+        choice.busyInputMode.map { pausesGoal($0.composerAction) } ?? false
+    }
+
+    private func pausesGoal(_ action: ComposerAction) -> Bool {
+        guard writesToChatOnScreen, attachments.isEmpty, !isStagingDrop, !dictationHoldsSendSlot else { return false }
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return GoalPauseNotice.applies(
+            to: action,
+            hasText: hasText,
+            isSlashCommand: AppState.parseSlashCommand(trimmed) != nil,
+            speaksSessionAuthority: chat.composerFilesInterrupt
+        )
     }
 
     /// Why a waiting message came back, until the next edit or send.

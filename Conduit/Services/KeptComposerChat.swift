@@ -70,13 +70,15 @@ final class KeptComposerChat: ComposerChat {
     var chatIsConnected: Bool { appState?.keptChatTakesMessages(chat) ?? false }
     /// Its own context and model, as its events last said.
     var chatRuntimeState: RuntimeState { state.followedRuntime }
-    var isCompressingActiveSession: Bool { false }
+    var isCompressingActiveSession: Bool { appState?.isCompressing(chat, target: activeSessionId) ?? false }
     var composerIsEnabled: Bool { chatIsConnected && state.turnState.acceptsComposerActions }
     var composerWaitsForChat: Bool { false }
     var composerWaitsForResync: Bool { false }
     var composerTakesText: Bool { composerIsEnabled }
     /// Its files still going up: "Sending…", as a send checking Hermes.
     var composerSendIsChecking: Bool { state.keptSendStagesFiles }
+
+    var composerFilesInterrupt: Bool { appState?.keptChatFilesInterrupt(chat) ?? false }
 
     func composerAction(hasText: Bool, hasAttachments: Bool) -> ComposerAction {
         guard chatIsConnected else { return .unavailable }
@@ -92,7 +94,8 @@ final class KeptComposerChat: ComposerChat {
         return state.turnState.composerAction(
             hasText: hasText,
             hasAttachments: hasAttachments,
-            busyInputMode: appState?.keptChatBusyInputMode(chat) ?? .queue
+            busyInputMode: appState?.keptChatBusyInputMode(chat) ?? .queue,
+            filesInterrupt: composerFilesInterrupt
         )
     }
 

@@ -239,7 +239,8 @@ extension AppState {
             if let scopedDashboardID {
                 authenticatedConnection.commitCookies(dashboardID: scopedDashboardID)
             }
-            await connect(with: HermesConnection(baseUrl: credentials.baseURL, ticket: authenticatedConnection.ticket), profile: activeProfile)
+            await connect(with: HermesConnection(baseUrl: credentials.baseURL, ticket: authenticatedConnection.ticket),
+                          profile: activeProfile, codeSignIn: .password(credentials.username))
         } catch is CancellationError {
             // A superseded connect owns the flow from here; fall back to the
             // login screen silently — but only if THIS restore still owns
@@ -312,6 +313,15 @@ extension AppState {
     /// so Conduit shields chat content in iOS app-switcher snapshots.
     var activeDashboardRequiresBiometricLock: Bool {
         dashboardRequiresBiometricLock(activeDashboardID)
+    }
+
+    /// Face ID for the dashboard on screen hasn't passed yet: a tapped guest notification waits behind it.
+    /// A sign-in screen without it doesn't hold one back. The chat is another person's Hermes, and this
+    /// dashboard can be out of reach for hours.
+    var guestTapsWait: Bool {
+        guard showLogin, let id = savedDashboardRegistry.activeDashboardID,
+              let credentials = savedSignInCredentials(dashboardID: id), credentials.requiresFaceID else { return false }
+        return !faceIDUnlockHolds(for: id, credentials)
     }
 
     /// Whether the visible floating live card belongs to a biometric-protected
@@ -522,6 +532,7 @@ extension AppState {
     func prepareInteractiveSignIn(dashboardID: UUID?) {
         guard let dashboardID else { return }
         wipeOfflineChatCache(dashboardID: dashboardID)
+        CodeAccounts(defaults: defaults).signInStarted(dashboardID)
     }
 
     /// Opens sign-in from the offline copy. The copy leaves the screen (and

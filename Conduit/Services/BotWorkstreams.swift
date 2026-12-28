@@ -55,6 +55,7 @@ struct BotWorkItem: Identifiable, Equatable {
     // The runtime owns the assignment, not the composer. Its state can lag
     // the socket by a refresh; it never creates or cancels a chat turn.
     let assignmentState: String
+    private let reportDeliveryUnconfirmed: Bool
     let coordinatorRows: [Int: WorkstreamBrief.Receipt]
     let title: String
     let goal: String
@@ -138,6 +139,9 @@ struct BotWorkItem: Identifiable, Equatable {
         self.kind = kind
         status = row["status"] as? String ?? ""
         assignmentState = kind == .workstream ? (row["assignment_state"] as? String ?? "") : ""
+        reportDeliveryUnconfirmed = (row["report_delivery_unconfirmed"] as? NSNumber).map {
+            AnyCodable.isBoolean($0) && $0.boolValue
+        } ?? false
         coordinatorRows = kind == .workstream
             ? WorkstreamBrief.receipts(row["coordinator_rows"])
                 .merging(WorkstreamBrief.receipts(row["note_rows"], kinds: ["answer", "peer"])) { _, _ in .init(kind: "", bytes: 0) }
@@ -212,6 +216,12 @@ struct BotWorkItem: Identifiable, Equatable {
     /// what it left, so it reads neither Waiting nor Needs you.
     var isForItsBot: Bool {
         kind == .workstream && !isClosed && status == "waiting" && assignmentState == "blocked"
+    }
+
+    /// A saved report whose update to Bot Chat was refused or timed out.
+    /// Delivery says nothing about the outcome of the work itself.
+    var hasUnconfirmedReport: Bool {
+        isForItsBot && screenAsk.isEmpty && reportDeliveryUnconfirmed
     }
 
     /// Waiting on the user: an approval or a question in its chat, or a
@@ -291,6 +301,7 @@ struct BotWorkItem: Identifiable, Equatable {
         case .askIn:
             return status == "done" ? AppLocalization.string("Answered") : AppLocalization.string("\(otherBot) asks")
         case .workstream:
+            if hasUnconfirmedReport { return AppLocalization.string("Delivery unconfirmed", table: .bots) }
             if isForItsBot { return AppLocalization.string("Bot will check", table: .bots) }
             return Self.statusWord(isHeldUp ? "waiting" : status)
         }
@@ -596,6 +607,49 @@ struct BotWorkCoordination: Equatable {
     }
 }
 
+/// How much more a bot can take on, by the count its plugin starts a
+/// workstream by (plugin 0.350.0+, Eric 2026-12-26).
+struct BotWorkCapacity: Equatable {
+    let limit: Int
+    let held: Int
+    /// How many more it could start now.
+    let freeCount: Int
+    /// Those whose records the plugin can't read, counted as in use.
+    let unclearCount: Int
+
+    /// Nil for a count that's missing or doesn't add up: a place is never
+    /// called free on a guess.
+    init?(_ row: [String: Any]?) {
+        guard let row, let limit = Self.count(row["limit"]), let held = Self.count(row["held"]), let free = Self.count(row["free"]),
+              let waiting = Self.count(row["waiting"]), let unclear = Self.count(row["unclear"]),
+              free == max(0, limit - held),
+              waiting <= held, unclear <= held - waiting else { return nil }
+        self.limit = limit
+        self.held = held
+        freeCount = free
+        unclearCount = unclear
+    }
+
+    /// A whole number from none up, as JSON says one: never a boolean, a
+    /// fraction or text.
+    /// Nor one no bot could have: the counts are added up as the user taps,
+    /// and a sum past `Int` ends the app.
+    static func count(_ value: Any?) -> Int? {
+        guard let count = BotWorkSettings.WatchBudget.integer(value), (0...mostCounted).contains(count) else { return nil }
+        return count
+    }
+
+    static let mostCounted = 1_000_000
+
+    /// "5 free", with any the plugin couldn't read. The limit itself stays
+    /// in Edit Bot (Eric, 2026-11-01).
+    var text: String {
+        var parts = [AppLocalization.string("\(freeCount) free", table: .bots)]
+        if unclearCount > 0 { parts.append(AppLocalization.string("\(unclearCount) unclear", table: .bots)) }
+        return parts.joined(separator: " · ")
+    }
+}
+
 /// One bot's work as the plugin last listed it.
 struct BotWorkSnapshot: Equatable {
     /// The bot's profile the list was read for.
@@ -604,7 +658,17 @@ struct BotWorkSnapshot: Equatable {
     let policy: String
     let botName: String
     var items: [BotWorkItem]
+    /// Those in a turn now, a call's jobs too. A plugin before 0.350.0
+    /// counts the ones that only wait in.
     private(set) var workingCount: Int
+    /// Nil from a plugin that doesn't say, and once the read it came from
+    /// may no longer hold (`forgetFree`).
+    private(set) var capacity: BotWorkCapacity?
+    /// Those that wait on something that starts them again by itself (a
+    /// background job, an answer, their agents); 0 where `tellsWaits` is off.
+    private(set) var waitingCount: Int
+    /// Whether the plugin tells them from the ones that work.
+    let tellsWaits: Bool
     /// What waits on the user: workstreams that need them, and the
     /// questions the Bot Chat asked and waits on (`questionCount`).
     private(set) var needsYouCount: Int
@@ -645,20 +709,46 @@ struct BotWorkSnapshot: Equatable {
         botName = response["bot"] as? String ?? profile
         items = rows.compactMap(BotWorkItem.init(row:))
         let counts = response["counts"] as? [String: Any] ?? [:]
-        workingCount = (counts["working"] as? NSNumber)?.intValue ?? 0
-        questionCount = max(0, (counts["questions"] as? NSNumber)?.intValue ?? 0)
-        needsYouCount = ((counts["needs_you"] as? NSNumber)?.intValue ?? 0) + questionCount
-        readyCount = (counts["ready"] as? NSNumber)?.intValue ?? 0
-        backgroundCount = max(0, (counts["background"] as? NSNumber)?.intValue ?? 0)
-        resolvedCount = (response["resolved_count"] as? NSNumber)?.intValue ?? 0
+        let atWork = BotWorkCapacity.count(counts["at_work"])
+        tellsWaits = atWork != nil
+        workingCount = atWork ?? BotWorkCapacity.count(counts["working"]) ?? 0
+        capacity = BotWorkCapacity(response["capacity"] as? [String: Any])
+        // Apart from the free count, which may not add up: a wait is still one.
+        // The plugin's number unless it says more wait than hold a place; then the rows that say so.
+        let row = response["capacity"] as? [String: Any]
+        let held = BotWorkCapacity.count(row?["held"]) ?? .max
+        if !tellsWaits {
+            waitingCount = 0
+        } else if let waits = BotWorkCapacity.count(row?["waiting"]), waits <= held {
+            waitingCount = waits
+        } else {
+            waitingCount = items.filter { !$0.isClosed && $0.isHeldUp }.count
+        }
+        questionCount = BotWorkCapacity.count(counts["questions"]) ?? 0
+        needsYouCount = (BotWorkCapacity.count(counts["needs_you"]) ?? 0) + questionCount
+        readyCount = BotWorkCapacity.count(counts["ready"]) ?? 0
+        backgroundCount = BotWorkCapacity.count(counts["background"]) ?? 0
+        resolvedCount = BotWorkCapacity.count(response["resolved_count"]) ?? 0
         knownSessionIDs = Set((response["workstream_sessions"] as? [String] ?? []).filter { !$0.isEmpty })
         sessionsRevision = (response["workstream_sessions_rev"] as? String).flatMap { $0.isEmpty ? nil : $0 }
         screen = BotScreenUse(response["screen"] as? [String: Any])
         coordination = BotWorkCoordination(response["coordination"] as? [String: Any])
-        botChatAgentCount = max(0, (response["bot_chat_agents"] as? NSNumber)?.intValue ?? 0)
+        botChatAgentCount = BotWorkCapacity.count(response["bot_chat_agents"]) ?? 0
     }
 
     var isOn: Bool { policy != "off" }
+
+    /// Its work changes by itself: it's worth reading again soon.
+    var goesOn: Bool { workingCount > 0 || waitingCount > 0 || items.contains { $0.status == "starting" } }
+
+    /// What it can still take on, to show: never from an earlier read, nor
+    /// with its workstreams off.
+    var freeText: String? { isOn && !isKept ? capacity?.text : nil }
+
+    /// How many are free is only as good as the read that said it: after a
+    /// read that failed or a tap that may have changed it, nothing says so
+    /// until the plugin answers again.
+    mutating func forgetFree() { capacity = nil }
 
     /// The list with one row as an action left it, its counts moved by the
     /// row's change, as the plugin counts them, so the strip follows a Stop
@@ -675,9 +765,10 @@ struct BotWorkSnapshot: Equatable {
             return copy
         }
         copy.items[index] = item
-        copy.workingCount = max(0, workingCount - Self.counts(old, "working") + Self.counts(item, "working"))
-        copy.needsYouCount = max(0, needsYouCount - Self.counts(old, "needs_you") + Self.counts(item, "needs_you"))
-        copy.readyCount = max(0, readyCount - Self.counts(old, "ready") + Self.counts(item, "ready"))
+        copy.workingCount = max(0, workingCount - counts(old, "working") + counts(item, "working"))
+        copy.waitingCount = max(0, waitingCount - counts(old, "waiting") + counts(item, "waiting"))
+        copy.needsYouCount = max(0, needsYouCount - counts(old, "needs_you") + counts(item, "needs_you"))
+        copy.readyCount = max(0, readyCount - counts(old, "ready") + counts(item, "ready"))
         return copy
     }
 
@@ -718,15 +809,17 @@ struct BotWorkSnapshot: Equatable {
     }
 
     private mutating func add(_ item: BotWorkItem, sign: Int) {
-        workingCount = max(0, workingCount + sign * Self.counts(item, "working"))
-        needsYouCount = max(0, needsYouCount + sign * Self.counts(item, "needs_you"))
-        readyCount = max(0, readyCount + sign * Self.counts(item, "ready"))
+        workingCount = max(0, workingCount + sign * counts(item, "working"))
+        waitingCount = max(0, waitingCount + sign * counts(item, "waiting"))
+        needsYouCount = max(0, needsYouCount + sign * counts(item, "needs_you"))
+        readyCount = max(0, readyCount + sign * counts(item, "ready"))
     }
 
-    private static func counts(_ item: BotWorkItem, _ count: String) -> Int {
+    private func counts(_ item: BotWorkItem, _ count: String) -> Int {
         guard item.kind == .workstream, !item.isClosed else { return 0 }
         switch count {
-        case "working": return ["starting", "running"].contains(item.status) ? 1 : 0
+        case "working": return ["starting", "running"].contains(item.status) && !(tellsWaits && item.isHeldUp) ? 1 : 0
+        case "waiting": return tellsWaits && item.isHeldUp ? 1 : 0
         case "needs_you": return item.needsYou ? 1 : 0
         default: return item.status == "ready" && !item.needsYou ? 1 : 0
         }
@@ -755,16 +848,19 @@ struct BotWorkSnapshot: Equatable {
         items.first { $0.kind == .workstream && $0.fromCall.isEmpty && ids.contains($0.sessionID) }
     }
 
-    /// The words under the Bot Chat's title ("2 working · 1 needs you"),
-    /// or nil when there's no work to show.
+    /// The words under the Bot Chat's title ("1 working · 6 waiting ·
+    /// 5 free"), or nil when there's no work to show.
     var stripText: String? {
         var parts: [String] = []
         if workingCount > 0 { parts.append(AppLocalization.string("\(workingCount) working", table: .bots)) }
+        if waitingCount > 0 { parts.append(AppLocalization.string("\(waitingCount) waiting", table: .bots)) }
         if needsYouCount > 0 { parts.append(AppLocalization.string("\(needsYouCount) needs you", table: .bots)) }
         if readyCount > 0 { parts.append(AppLocalization.string("\(readyCount) ready", table: .bots)) }
         // Resolved work alone still opens the panel, for its Resolved list,
         // and so do processes running with no workstream (issue 4125).
-        if parts.isEmpty, !items.isEmpty || resolvedCount > 0 || backgroundCount > 0 { return AppLocalization.string("Work (workstreams)", table: .bots) }
+        // One whose records can't be read isn't listed, only counted.
+        if parts.isEmpty, !items.isEmpty || resolvedCount > 0 || backgroundCount > 0 || (freeText != nil && (capacity?.unclearCount ?? 0) > 0) { return AppLocalization.string("Work (workstreams)", table: .bots) }
+        if !parts.isEmpty, let freeText { parts.append(freeText) }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 }
@@ -1095,7 +1191,7 @@ struct BotWorkSettings: Equatable {
         }
 
         /// A JSON integer only: never a boolean, fraction or text.
-        private static func integer(_ value: Any?) -> Int? {
+        static func integer(_ value: Any?) -> Int? {
             guard let number = value as? NSNumber, !AnyCodable.isBoolean(number) else { return nil }
             let double = number.doubleValue
             guard double.isFinite, double == double.rounded(.towardZero) else { return nil }

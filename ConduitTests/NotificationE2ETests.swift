@@ -110,6 +110,39 @@ final class NotificationE2ETests: XCTestCase {
         XCTAssertNil(rejected.commandSHA, "a plaintext push never names a command")
     }
 
+    /// e2e.seal_event for a confirmation's phone.changes push
+    /// (tests/test_e2e.py _confirm_event), profile coder (issue 5409).
+    private static let confirmEnvelope: [String: Any] = [
+        "v": 1,
+        "kid": kid,
+        "msg": "present:c26649912430c66f0841684b89d7d660",
+        "iat": 1_760_000_000,
+        "tok": "05f32a669b8b602d",
+        "z": 1,
+        "req": "",
+        "n": "CgoKCgoKCgoKCgoK",
+        "ct": "Tk40A856BAG11HPBBJFI0ikmPpVT95Y1yA-LOwKzN-zGm8mWrt0OxJNWm6qVudcshzVJ5S-udPef6MMbiv3BDGrKUr67y2-EjvFFxR05FWf4Fp9yK5AOPHCEa1q-emHfQxs0lXRTUXAL6IssSIApOhdWSXc0NyWtRc2fSSTlPkWU",
+    ]
+
+    func testASealedConfirmationAnswersOnceFromItsNotification() throws {
+        let push = delivered(envelope: Self.confirmEnvelope, type: "phone.changes")
+        func target(_ userInfo: [AnyHashable: Any], records: [E2EKeyRecord], seen: E2ESeenStore) -> ApprovalAnswerTarget? {
+            PushNotificationService.approvalAnswerTarget(userInfo, approve: true, records: records, knownGatewayIDs: [],
+                                                         keysProvisioned: false, seen: seen, now: now)
+        }
+        let seen = E2ESeenStore(url: nil)
+        let approved = try XCTUnwrap(target(push, records: [record], seen: seen))
+        XCTAssertEqual(approved.confirmID, "prompt-0001")
+        XCTAssertEqual(approved.profile, "coder")
+        XCTAssertEqual(approved.dashboardID, Self.dashboardID)
+        XCTAssertEqual(approved.answerPath, "/api/plugins/conduit_push/present/answer")
+        XCTAssertNil(target(push, records: [record], seen: seen), "a second tap, or a replay, answers nothing")
+        XCTAssertNil(target(push, records: [], seen: E2ESeenStore(url: nil)), "one that doesn't verify answers nothing")
+        // Plaintext never answers, whatever it carries.
+        let routing: [String: Any] = ["type": "phone.changes", "confirm": ["id": "prompt-0001", "title": "Allow?", "text": "x"]]
+        XCTAssertNil(target(["aps": ["alert": "x"], "conduit": routing], records: [], seen: E2ESeenStore(url: nil)))
+    }
+
     // MARK: Derivation and wire format
 
     func testKeyDerivationMatchesThePlugin() {
@@ -745,6 +778,159 @@ extension NotificationE2ETests {
         XCTAssertEqual(first.secret, secret)
         XCTAssertEqual(again.secret, secret)
         XCTAssertEqual(again.kid, first.kid)
+    }
+
+    // MARK: Setting keys up (issue 5499)
+
+    /// A registered iPhone whose keys, marker and Keychain live in memory.
+    private func registeredService(holding records: [E2EKeyRecord]) throws -> (PushNotificationService, GuestFakeKeyStore) {
+        let marker = FileManager.default.temporaryDirectory.appendingPathComponent("e2e-marker-\(UUID().uuidString)")
+        let previousStore = PushNotificationService.e2eKeyStore
+        let keys = GuestFakeKeyStore()
+        for record in records { keys.save(record) }
+        KeychainHelper.useBackendForTesting(InMemoryKeychainBackend())
+        PushNotificationService.e2eKeyStore = keys
+        NotificationSharedSettings.markerURLOverride = marker
+        let confirmations = UserDefaults.standard.data(forKey: "conduit.e2e.confirmations")
+        addTeardownBlock { @MainActor in
+            KeychainHelper.useBackendForTesting(KeychainHelper.SystemKeychainBackend())
+            PushNotificationService.e2eKeyStore = previousStore
+            NotificationSharedSettings.markerURLOverride = nil
+            UserDefaults.standard.set(confirmations, forKey: "conduit.e2e.confirmations")
+            try? FileManager.default.removeItem(at: marker)
+        }
+        let stored: [String: Any] = [
+            "credential": "credential-1",
+            "installationID": Self.installationID,
+            "relayURL": "https://relay.example.com",
+            "preferences": try JSONSerialization.jsonObject(with: JSONEncoder().encode(ConduitNotificationPreferences())),
+        ]
+        KeychainHelper.savePushRegistration(try JSONSerialization.data(withJSONObject: stored))
+        return (PushNotificationService(retryDelay: .zero), keys)
+    }
+
+    private func hostStatus(gatewayID: String, kid: String?, suites: [String] = []) -> [String: Any] {
+        [
+            "ok": true, "paired": true, "crypto": true, "installation_id": Self.installationID, "gateway_id": gatewayID,
+            "e2e": kid.map { ["kid": $0] as Any } ?? (NSNull() as Any), "rotate": false, "rotate_suites": suites,
+        ]
+    }
+
+    /// Fails, rather than hangs, when what the test waits for never comes.
+    private func waitUntil(_ condition: () -> Bool) async throws {
+        let deadline = Date().addingTimeInterval(10)
+        while !condition() {
+            guard Date() < deadline else { throw URLError(.timedOut) }
+            try await Task.sleep(for: .milliseconds(5))
+        }
+    }
+
+    /// A profile paired while keys are being set up gets its key when that
+    /// run ends: without one its calls end at once here.
+    func testAPairingMadeWhileKeysAreSetUpGetsItsKey() async throws {
+        let (service, keys) = try registeredService(holding: [record])
+        let dashboardID = try XCTUnwrap(UUID(uuidString: Self.dashboardID))
+        var gateway = Self.gatewayID
+        var hostKid: String? = Self.kid
+        var held: CheckedContinuation<Void, Never>?
+        var asked = 0
+        let host: (String, String, [String: Any]?) async throws -> [String: Any] = { _, method, body in
+            if method == "GET" {
+                asked += 1
+                let status = self.hostStatus(gatewayID: gateway, kid: hostKid)
+                if asked == 1 { await withCheckedContinuation { held = $0 } }
+                return status
+            }
+            XCTAssertEqual(body?["gateway_id"] as? String, gateway)
+            hostKid = body?["kid"] as? String
+            return ["ok": true, "kid": hostKid ?? ""]
+        }
+
+        let first = Task { await service.provisionEncryption(dashboardID: dashboardID, profiles: ["coder"], request: host) }
+        try await waitUntil { held != nil }
+        // Paired again: the relay names a new gateway, which has no key yet.
+        gateway = "gateway-paired-again"
+        hostKid = nil
+        let second = Task { await service.provisionEncryption(dashboardID: dashboardID, profiles: ["coder"], request: host) }
+        let third = Task { await service.provisionEncryption(dashboardID: dashboardID, profiles: ["coder"], request: host) }
+        try await waitUntil { service.encryptionRunWaiters.count == 2 }
+        XCTAssertEqual(asked, 1, "One run at a time")
+        held?.resume()
+        await first.value
+        await second.value
+        await third.value
+
+        XCTAssertEqual(asked, 2, "One more run covers both that waited")
+        let kid = try XCTUnwrap(hostKid, "The new pairing was handed a key")
+        XCTAssertTrue(keys.records().contains { $0.kid == kid && $0.gatewayID == "gateway-paired-again" })
+        XCTAssertFalse(service.isProvisioningEncryption)
+    }
+
+    /// Two calls waited and the first couldn't reach the host: the other
+    /// still runs, and the new pairing gets its key.
+    func testAWaitingCallRunsWhenTheOneBeforeItCouldNotReachTheHost() async throws {
+        let (service, keys) = try registeredService(holding: [record])
+        let dashboardID = try XCTUnwrap(UUID(uuidString: Self.dashboardID))
+        var gateway = Self.gatewayID
+        var hostKid: String? = Self.kid
+        var held: CheckedContinuation<Void, Never>?
+        var asked = 0
+        let host: (String, String, [String: Any]?) async throws -> [String: Any] = { _, method, body in
+            if method == "GET" {
+                asked += 1
+                let status = self.hostStatus(gatewayID: gateway, kid: hostKid)
+                if asked == 1 { await withCheckedContinuation { held = $0 } }
+                if asked == 2 { throw URLError(.timedOut) }
+                return status
+            }
+            hostKid = body?["kid"] as? String
+            return ["ok": true, "kid": hostKid ?? ""]
+        }
+
+        let first = Task { await service.provisionEncryption(dashboardID: dashboardID, profiles: ["coder"], request: host) }
+        try await waitUntil { held != nil }
+        gateway = "gateway-paired-again"
+        hostKid = nil
+        let second = Task { await service.provisionEncryption(dashboardID: dashboardID, profiles: ["coder"], request: host) }
+        let third = Task { await service.provisionEncryption(dashboardID: dashboardID, profiles: ["coder"], request: host) }
+        try await waitUntil { service.encryptionRunWaiters.count == 2 }
+        held?.resume()
+        await first.value
+        await second.value
+        await third.value
+
+        XCTAssertEqual(asked, 3, "The run that got no answer covers nobody")
+        let kid = try XCTUnwrap(hostKid, "The new pairing was handed a key")
+        XCTAssertTrue(keys.records().contains { $0.kid == kid && $0.gatewayID == "gateway-paired-again" })
+    }
+
+    /// The host rotated but its answer was lost: asked again at once, so the
+    /// key it now seals with is held here before its next call.
+    func testALostRotationReplyIsAskedForAgainInTheSameRun() async throws {
+        let current = record
+        let (service, keys) = try registeredService(holding: [current])
+        var requests: [String] = []
+        var reply: [String: Any]?
+        var secret: Data?
+        await service.provisionEncryption(dashboardID: try XCTUnwrap(UUID(uuidString: Self.dashboardID)), profiles: ["coder"]) { _, method, body in
+            guard method == "POST" else {
+                return self.hostStatus(gatewayID: Self.gatewayID, kid: Self.kid, suites: [NotificationKeyRotation.suiteClassical])
+            }
+            let request = try XCTUnwrap(body)
+            requests.append(try XCTUnwrap((request["sealed"] as? [String: String])?["ct"]))
+            if let reply { return ["ok": true, "rotation": reply] }
+            let answer = try self.hostAnswer(request, current: current)
+            reply = answer.reply
+            secret = answer.secret
+            throw URLError(.networkConnectionLost)
+        }
+
+        XCTAssertEqual(requests.count, 2)
+        XCTAssertEqual(Set(requests).count, 1, "The same request, which the host answers the same way")
+        let kid = try XCTUnwrap(reply?["kid_new"] as? String)
+        XCTAssertEqual(keys.records().first { $0.kid == kid }?.secret, secret)
+        XCTAssertNil(keys.records().first { $0.kid == kid }?.retiredAt)
+        XCTAssertNotNil(keys.records().first { $0.kid == Self.kid }?.retiredAt)
     }
 
     func testANewKeyIDIsRandomHex() {

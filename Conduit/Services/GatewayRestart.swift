@@ -49,6 +49,27 @@ struct GatewayRestartSlot: Equatable {
     private(set) var state: GatewayRestartState = .idle
     private(set) var dashboardID: UUID?
     private var restartID: UUID?
+    private var startedAt: ContinuousClock.Instant?
+    /// The last restart that brought its gateway back: where, and when it
+    /// was asked for. Kept once its outcome is cleared from the screen.
+    private var ended: Ended?
+
+    private struct Ended: Equatable {
+        let dashboardID: UUID?
+        let startedAt: ContinuousClock.Instant
+    }
+
+    /// When the dashboard's last finished restart was asked for: what
+    /// changed on the host before then is in the gateway that runs now.
+    func restarted(on activeDashboardID: UUID?) -> ContinuousClock.Instant? {
+        ended.flatMap { $0.dashboardID == activeDashboardID ? $0.startedAt : nil }
+    }
+
+    /// Something else restarted the dashboard's gateway (Update Hermes), asked
+    /// for at `askedAt`. Nothing to show: that has a row of its own.
+    mutating func restartedElsewhere(on dashboardID: UUID?, askedAt: ContinuousClock.Instant) {
+        ended = Ended(dashboardID: dashboardID, startedAt: askedAt)
+    }
 
     func state(on activeDashboardID: UUID?) -> GatewayRestartState {
         dashboardID == activeDashboardID ? state : .idle
@@ -58,6 +79,7 @@ struct GatewayRestartSlot: Equatable {
     mutating func start(on dashboardID: UUID?) -> UUID {
         let id = UUID()
         restartID = id
+        startedAt = .now
         self.dashboardID = dashboardID
         state = .requesting
         return id
@@ -75,6 +97,7 @@ struct GatewayRestartSlot: Equatable {
         guard restartID == id else { return }
         if outcome != .idle, dashboardID == activeDashboardID {
             state = outcome
+            if case .restarted = outcome, let startedAt { ended = Ended(dashboardID: dashboardID, startedAt: startedAt) }
         } else {
             clear()
         }
@@ -90,6 +113,7 @@ struct GatewayRestartSlot: Equatable {
         state = .idle
         dashboardID = nil
         restartID = nil
+        startedAt = nil
     }
 }
 
@@ -253,6 +277,42 @@ struct GatewayRestartMonitor {
         guard let oldPID = before?.pid, let newPID = gateway.pid else { return false }
         return oldPID != newPID
     }
+}
+
+/// Whether the gateway restarted while something else ran (Update Hermes),
+/// from `/api/status` read before it, during it and after. Only what was seen
+/// counts: an update that found nothing new restarts nothing.
+struct GatewayRestartEvidence: Equatable {
+    private let oldPID: Int?
+    private var sawDown: Bool
+    /// Seen going down or starting since: one that was stopped all along
+    /// isn't on its way up.
+    private var isMoving = false
+    private var last: GatewayRestartGatewayStatus?
+
+    init(before: GatewayRestartGatewayStatus?) {
+        oldPID = before?.pid
+        sawDown = before?.running == false
+    }
+
+    /// `gateway` is nil when the dashboard didn't answer, which says nothing
+    /// about the gateway: an update restarts the dashboard too.
+    mutating func observe(_ gateway: GatewayRestartGatewayStatus?) {
+        guard let gateway else { return }
+        last = gateway
+        let isStarting = gateway.state?.lowercased() == "starting"
+        if isStarting || (!gateway.running && !sawDown) { isMoving = true }
+        if !gateway.running || isStarting { sawDown = true }
+    }
+
+    private var hasNewProcess: Bool {
+        guard let oldPID, let newPID = last?.pid else { return false }
+        return oldPID != newPID
+    }
+
+    /// The old gateway is gone and no new one serves yet.
+    var isComingBack: Bool { isMoving && last?.isServing != true }
+    var restarted: Bool { last?.isServing == true && (sawDown || hasNewProcess) }
 }
 
 /// Runs one Restart Gateway: the request, then polls until the gateway is

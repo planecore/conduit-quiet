@@ -827,6 +827,53 @@ extension CrossProfilePresentationCacheTests {
         XCTAssertEqual(counts.mints, 0, "no ticket is minted")
     }
 
+    /// Code's tabs, pins and saved commands belong to the account signed in.
+    /// Coming back to a kept dashboard signs in nobody, so they are still there.
+    func testCodeKeepsItsAccountAcrossAReturnToAKeptDashboard() async throws {
+        let operations = switchLifecycleOperations(workCatalog: []) { _ in [] }
+        let (appState, mac, vps, outgoing, _) = try await combinedDashboards(operations: operations)
+        appState.client = nil   // handed to connect, as a kept one is
+        await appState.connect(with: HermesConnection(baseUrl: mac.normalizedURL, ticket: "saved-ticket"),
+                               reusing: outgoing, codeSignIn: .password("alice"))
+        let account = try XCTUnwrap(appState.codeResumeOwner?.account)
+
+        await appState.switchDashboard(to: vps.id)
+        XCTAssertTrue(appState.keptDashboardRuntimes[mac.id]?.client === outgoing)
+        XCTAssertNotEqual(appState.codeResumeOwner?.account, account)
+        await appState.switchDashboard(to: mac.id)
+
+        XCTAssertTrue(appState.client === outgoing, "the kept client is taken up again")
+        XCTAssertEqual(appState.codeResumeOwner?.account, account)
+    }
+
+    /// A switch to another dashboard and back signs in nobody, so an unnamed
+    /// browser sign-in keeps its commands, and so does the other dashboard's.
+    func testUnnamedSignInsKeepTheirCodeCommandsAcrossDashboardSwitches() async throws {
+        let operations = switchLifecycleOperations(workCatalog: []) { _ in [] }
+        let (appState, mac, vps, outgoing, _) = try await combinedDashboards(operations: operations)
+        appState.client = nil   // handed to connect, as a kept one is
+        await appState.connect(with: HermesConnection(baseUrl: mac.normalizedURL, ticket: "saved-ticket"),
+                               reusing: outgoing, codeSignIn: .browser)
+        func save(_ dashboard: UUID, _ account: String) throws -> SavedCodeFixture {
+            let saved = try SavedCodeFixture(dashboard, account: account, defaults: appState.defaults)
+            let files = saved.store.file.deletingLastPathComponent()
+            addTeardownBlock { try? FileManager.default.removeItem(at: files) }
+            return saved
+        }
+        let account = try XCTUnwrap(appState.codeResumeOwner?.account)
+        CodeAccounts(defaults: appState.defaults).connected(vps.id)
+        let here = try save(mac.id, account)
+        let there = try save(vps.id, try XCTUnwrap(CodeAccounts(defaults: appState.defaults)[vps.id]))
+
+        await appState.switchDashboard(to: vps.id)
+        await appState.switchDashboard(to: mac.id)
+
+        XCTAssertTrue(appState.isConnected)
+        XCTAssertEqual(appState.codeResumeOwner?.account, account)
+        XCTAssertTrue(here.kept)
+        XCTAssertTrue(there.kept)
+    }
+
     /// Desktop#1427 review: a far row's VoiceOver hint asks whether the chat
     /// opens in place without handing its kept socket to another profile while
     /// the row draws; the mutating handoff still runs only on a tap.
@@ -2805,6 +2852,50 @@ extension CrossProfilePresentationCacheTests {
         XCTAssertEqual(appState.guestPrivateSessions[mac.id], ["mac-mei"])
         // Kept without it, so the widgets, Spotlight, Siri and the inbox never see it either.
         XCTAssertEqual(appState.combinedDashboardChats[mac.id]?.sessions.map(\.id), ["mac-new"])
+    }
+
+    /// A guest renamed on another combined dashboard shows the new name at
+    /// the guests' own 10 s, not once its chats' minute is over (issue 5555).
+    func testAnotherDashboardsGuestNamesDontWaitForItsChats() async throws {
+        let (appState, mac, vps, _, _) = try await combinedDashboards(operations: switchLifecycleOperations(workCatalog: []) { _ in [] })
+        await appState.switchDashboard(to: vps.id)
+        let kept = try XCTUnwrap(appState.keptDashboardRuntimes[mac.id])
+        final class Host { var name = "Mei"; var hidden: [String] = []; var guestReads = 0; var chatReads = 0 }
+        let host = Host()
+        appState.keptDashboardJSONReader = { _, path in
+            if path == "/api/profiles" { return ["profiles": ["default"]] }
+            if path == GuestsClient.path {
+                host.guestReads += 1
+                return ["guests": [], "private_sessions": host.hidden,
+                        "shared_sessions": [["id": "mac-shared", "bot": "default", "guest": "g_mei", "name": host.name]]]
+            }
+            guard path.contains("/api/profiles/sessions"), !path.contains("source=cron") else { return ["sessions": []] }
+            host.chatReads += 1
+            return ["sessions": [["id": "mac-shared", "title": "Shared", "message_count": 1, "profile": "default", "last_active": 1_000]]]
+        }
+        let start = Date()
+        await appState.readOtherCombinedDashboardsChats(now: start)
+        XCTAssertEqual(appState.guestChatStarters[mac.id]?["mac-shared"]?.name, "Mei")
+        appState.combinedDashboardPluginCapabilities[mac.id] = try XCTUnwrap(KeptPluginReport(
+            bridge: ObjectIdentifier(kept.bridge),
+            response: ["ok": true, "version": "0.340.0", "loaded_version": "0.340.0", "capabilities": [GuestsClient.capability]]
+        ))
+        host.name = "Mei Lin"
+        let chats = host.chatReads, guests = host.guestReads
+        await appState.readOtherCombinedDashboardsChats(now: start.addingTimeInterval(5))
+        XCTAssertEqual(host.guestReads, guests)
+        await appState.readOtherCombinedDashboardsChats(now: start.addingTimeInterval(12))
+        XCTAssertEqual(appState.guestChatStarters[mac.id]?["mac-shared"]?.name, "Mei Lin")
+        XCTAssertEqual(host.guestReads, guests + 1)
+        XCTAssertEqual(host.chatReads, chats, "its chats stand for their minute")
+        // Its plugin's report lost: its guests were read before, so they're read again. One that's Private leaves
+        // the kept list too, which the widgets and CarPlay read.
+        appState.combinedDashboardPluginCapabilities[mac.id] = nil
+        host.hidden = ["mac-shared"]
+        XCTAssertEqual(appState.combinedDashboardChats[mac.id]?.sessions.count, 1)
+        await appState.readOtherCombinedDashboardsChats(now: start.addingTimeInterval(24))
+        XCTAssertEqual(appState.combinedDashboardChats[mac.id]?.sessions.count, 0)
+        XCTAssertEqual(host.chatReads, chats)
     }
 
     /// Another combined dashboard's workstreams stay out of the merged list

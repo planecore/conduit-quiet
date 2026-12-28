@@ -68,6 +68,8 @@ final class GuestFakeOwnerMailbox: GuestMailboxing, @unchecked Sendable {
 
     var kinds: [String] { lock.withLock { sent.map(\.opened.kind) } }
 
+    func bodies(_ kind: String) -> [GuestJSON] { lock.withLock { sent.filter { $0.opened.kind == kind }.map(\.opened.body) } }
+
     func register(keys: GuestKeys) async throws {
         lock.withLock { registered.append(keys.inbox) }
     }
@@ -1374,7 +1376,7 @@ extension GuestAccessTests {
         defer { session.stop() }
         let sent = try await session.send(chat: "new", bot: "furina", text: "Hi")
         XCTAssertEqual(session.chatOfTurn[sent.turn], "c_9")
-        XCTAssertEqual(session.sentTurns(inChat: nil, bot: "furina", including: sent.turn).map(\.turn), [sent.turn])
+        XCTAssertEqual(session.sentTurns(inChat: nil, bot: "furina", including: [sent.turn]).map(\.turn), [sent.turn])
         _ = mailbox
     }
 

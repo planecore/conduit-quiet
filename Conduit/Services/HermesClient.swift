@@ -445,6 +445,10 @@ enum StreamEvent {
     /// delivered as `message.interim` (`response_previewed` /
     /// `response_reused`), so it adds no new text.
     case messageComplete(sessionId: String, messageId: String?, content: String?, reasoning: String?, alreadyShown: Bool = false)
+    /// A message waiting in the chat's queue was taken back and won't run
+    /// (StreamEventParser.isWithdrawnFromQueue). No turn's end: only a
+    /// call's request that is that very message hears of it.
+    case queuedMessageWithdrawn(sessionId: String, admissionID: String)
     /// `message.interim`: assistant commentary (text beside tool calls, or an
     /// answer before a verification nudge) sealed as its own row.
     /// `alreadyStreamed` means its text already arrived as deltas.
@@ -714,6 +718,24 @@ struct SessionResumeResult {
     var storedSessionId: String? = nil
     let messages: [ChatMessage]
     let snapshot: SessionRuntimeSnapshot
+    /// A standalone dashboard's Hermes (no session authority): the server
+    /// requests (`srq-…`) still open in the chat. It leaves `open_requests`
+    /// out of a resume when none is, and has since it first sent these
+    /// requests, so there no list means none. Nil on the session authority,
+    /// whose `prompts` say it (`openClarifyRequestIDs`), and while unknown.
+    var standaloneOpenRequestIDs: Set<String>? = nil
+
+    /// The same answer over other rows (Hermes' stored ones, or those on
+    /// screen), with everything else it said kept.
+    func carrying(_ rows: [ChatMessage]) -> SessionResumeResult {
+        SessionResumeResult(
+            sessionId: sessionId,
+            storedSessionId: storedSessionId,
+            messages: rows,
+            snapshot: snapshot,
+            standaloneOpenRequestIDs: standaloneOpenRequestIDs
+        )
+    }
 }
 
 /// Typed result of `session.compress` — the dedicated manual-compression RPC
@@ -3173,7 +3195,7 @@ final class HermesClient: ObservableObject {
                        askingGeneration: Self.exactIntValue(event["execution_generation"]))
         case "message.start":
             authorityRunningSessions.formUnion(ids)
-        case "message.complete":
+        case "message.complete" where !StreamEventParser.isWithdrawnFromQueue(event):
             // The authority ends every turn with it, a failed one included
             // (its error card rides on it, run_turn_runner); it sends no
             // turn-ending `error` event.
@@ -3875,8 +3897,17 @@ final class HermesClient: ObservableObject {
         omitMessages: Bool,
         profile: String? = nil
     ) async throws -> SessionResumeResult {
+        let heldBefore = openServerRequestIDs
         let object = try await resumeSessionObject(sessionId, omitMessages: omitMessages, profile: profile)
-        return resumeResult(from: object, sessionId: sessionId)
+        var result = resumeResult(from: object, sessionId: sessionId)
+        // Known only from the socket that asked: one handed on meanwhile
+        // takes its requests along.
+        if hasReadGatewayReady, !speaksSessionAuthority, socketHolder === self, object["prompts"] == nil {
+            // One asked while the resume was on its way is newer than it.
+            result.standaloneOpenRequestIDs = openServerRequestIDs.subtracting(heldBefore)
+                .union(Self.openRequestIDs(in: object["open_requests"]))
+        }
+        return result
     }
 
     /// Hermes' live reconnect (what Hermes Desktop's `client.hello` does):
@@ -4490,12 +4521,17 @@ final class HermesClient: ObservableObject {
     /// message as the next turn, on its side, instead of steering or
     /// interrupting with it. A gateway that refuses the key is never sent
     /// the message without it, which would steer or interrupt instead.
+    /// `stopping` is Interrupt for a message with files: the turn
+    /// (`interruptibleAdmission`) the authority stops once it has the
+    /// message, which then goes next. A Hermes from before that key (1.0.7)
+    /// refuses it before anything runs, and gets the message as Queue.
     func sendPrompt(
         _ sessionId: String,
         text: String,
         surface: String? = nil,
         voiceTurn: Bool = false,
         queued: Bool = false,
+        stopping: String? = nil,
         hidden: Bool = false,
         titlePreview: String? = nil,
         receipt: PromptReceipt? = nil
@@ -4558,9 +4594,11 @@ final class HermesClient: ObservableObject {
         var answer: AnyCodable?
         // Resumed on this socket once already for this send (`asksForResume`).
         var resumedForSend = false
+        var stopped = stopping
         while answer == nil {
             do {
                 let current = params
+                let stops = stopped
                 // A resend after a switch the call went on across handed the
                 // socket on: it goes where the socket is now, as the first
                 // send's answer did.
@@ -4573,6 +4611,12 @@ final class HermesClient: ObservableObject {
                         shaped["submission_id"] = submissionID
                         receipt?.submissionID = submissionID
                         if !stagedImages.isEmpty { shaped["attachments"] = stagedImages }
+                        receipt?.stopsTurn = stops != nil
+                        if let stops {
+                            // The authority takes one or the other.
+                            shaped["interrupt_admission_id"] = stops
+                            shaped.removeValue(forKey: "queued")
+                        }
                     }
                     return GatewayRequest(method: "prompt.submit", params: shaped)
                 }
@@ -4586,6 +4630,9 @@ final class HermesClient: ObservableObject {
                 gatewayRefusesTitlePreview = true
                 socketHolder.gatewayRefusesTitlePreview = true
                 params.removeValue(forKey: "title_preview")
+            } catch let error as RpcError where stopped != nil && error.refusesUnknownParam("interrupt_admission_id") {
+                // Nothing was admitted: the same send, under the same id, waits its turn.
+                stopped = nil
             } catch let error as RpcError where queued && error.refusesUnknownParam("queued") {
                 gatewayRefusesQueued = true
                 socketHolder.gatewayRefusesQueued = true
@@ -4702,9 +4749,18 @@ final class HermesClient: ObservableObject {
     @MainActor final class PromptReceipt {
         fileprivate(set) var submissionID: String?
         fileprivate(set) var admissionID: String?
+        /// This send stops the running turn and goes next (`stopping`).
+        fileprivate(set) var stopsTurn = false
+        /// Its bubble, for a start that beats this receipt.
+        var rowID: String?
+        /// The start taken for this send's before anything named it. It may
+        /// have been another client's: the receipt has the last word.
+        var guessedStart: String?
 
         /// A send Hermes made itself (VoiceMessageArrival).
         func noteAdmission(_ admission: String?) { admissionID = admission }
+        /// Hermes refused it or never got it: it stops nothing.
+        func noteNotSent() { stopsTurn = false }
     }
 
     static func forgetUnansweredSubmission(_ submissionID: String, for sessionId: String) {
@@ -4850,6 +4906,29 @@ final class HermesClient: ObservableObject {
             throw HermesError.invalidResponse
         }
         return "rejected"
+    }
+
+    /// The admission a message with files may stop (`sendPrompt`'s
+    /// `stopping`): the turn running now, by the row the chat's snapshot
+    /// lists as started. Read before the files go up, so a slow upload
+    /// never stops a turn that began meanwhile. Nil where nothing should be
+    /// stopped, and the message waits its turn: `hermes dashboard`, no turn
+    /// running, one that waits on an answer of the user's (an approval, a
+    /// question, a password: `prompts` and `open_requests`), one Hermes
+    /// doesn't name, or a read that failed.
+    func interruptibleAdmission(_ sessionId: String, profile: String? = nil) async -> String? {
+        guard speaksSessionAuthority,
+              let snapshot = try? await resumeSessionObject(sessionId, omitMessages: true, profile: profile),
+              snapshot["running"]?.boolValue == true,
+              snapshot["prompts"]?.arrayValue?.isEmpty ?? true,
+              snapshot["open_requests"]?.arrayValue?.isEmpty ?? true else { return nil }
+        // A message on its way into the running turn is listed as started
+        // too: it isn't the turn.
+        let turn = snapshot["pending"]?.arrayValue?.compactMap(\.objectValue).first {
+            $0["status"]?.stringValue == "started" && $0["steering"]?.boolValue != true
+        }
+        guard let admission = turn?["admission_id"]?.stringValue, !admission.isEmpty else { return nil }
+        return admission
     }
 
     /// Returns the turn the interrupt that went through named, by its
@@ -5545,7 +5624,7 @@ final class HermesClient: ObservableObject {
         var params = params
         params["action"] = action
         params["profile"] = profile
-        let timeout: TimeInterval = action == "install" || action == "update" ? 180 : action == "list" ? Self.requestTimeout : 60
+        let timeout: TimeInterval = action == "install" || action == "update" ? 180 : action == "check" ? 120 : action == "list" ? Self.requestTimeout : 60
         let result = try await rpc("plugins.manage", params: params, timeout: timeout)
         guard let object = result.anyValue as? [String: Any] else { throw HermesError.invalidResponse }
         return object
@@ -6664,6 +6743,10 @@ struct ProviderInfo: Equatable {
     /// The row's subscription windows or rate limit, from Hermes' cache;
     /// nil for a provider that reports none (most API keys).
     var quota: ProviderQuota? = nil
+    /// Models Hermes lists but this account can't use.
+    var unavailableModels: Set<String> = []
+    /// Listed with a sign-in that no longer works (`authenticated` false).
+    var isSignedOut = false
 
     /// Whether `model` offers Ultrafast on this route and account. Nil when
     /// the row says nothing about the model.
@@ -6798,6 +6881,8 @@ extension ProviderInfo {
         self.displayName = object["name"]?.stringValue
         self.aliases = (object["aliases"]?.arrayValue ?? []).compactMap(\.stringValue)
         self.isCurrent = object["is_current"]?.boolValue ?? false
+        self.unavailableModels = Set((object["unavailable_models"]?.arrayValue ?? []).compactMap(\.stringValue))
+        self.isSignedOut = object["authenticated"]?.boolValue == false
         let row = codable.anyValue as? [String: Any]
         self.quota = row.flatMap(ProviderQuota.init(row:))
         self.reasoningCapabilities = row.map(ModelReasoningCapability.byModel(in:)) ?? [:]
@@ -7203,7 +7288,8 @@ enum MessageNormalizer {
                 isAutoArchived: obj["auto_archived"].flatMap { $0.boolValue ?? $0.intValue.map { $0 != 0 } },
                 endReason: obj["end_reason"]?.stringValue,
                 preview: Self.sessionListPreview(in: obj),
-                inboundDMAuthor: InboundDMAuthor.name(inSessionRow: obj)
+                inboundDMAuthor: InboundDMAuthor.name(inSessionRow: obj),
+                isUntitled: obj["title"]?.stringValue == nil ? true : nil
             )
         }
     }
@@ -7673,7 +7759,8 @@ enum MessageNormalizer {
             }
 
             let retainedBefore = messages.count
-            if let reasoning, !reasoning.isEmpty, !isDuplicateReasoning(reasoning, content) {
+            // Only whitespace says nothing: no empty thinking card (issue 5455).
+            if let reasoning, hasWords(reasoning), !isDuplicateReasoning(reasoning, content) {
                 messages.append(ChatMessage(
                     id: "\(id)-reasoning",
                     role: .reasoning,
@@ -7755,7 +7842,10 @@ enum MessageNormalizer {
             // Keep intentionally empty user rows (they can carry a locally
             // cached image attachment) and tool-only assistant rows, but omit
             // an assistant row that has no visible content of its own.
-            let keptBase = !content.isEmpty || (role != .assistant && tools.isEmpty)
+            // Nor does a thinking row of only whitespace draw a card.
+            let keptBase = role == .reasoning
+                ? hasWords(content)
+                : !content.isEmpty || (role != .assistant && tools.isEmpty)
             if keptBase {
                 if role == .assistant, base.displayKind == nil {
                     if !tools.isEmpty {
@@ -9121,6 +9211,12 @@ enum MessageNormalizer {
             if let seconds = (source["duration"] ?? source["elapsed"])?.doubleValue, seconds >= 0 { return seconds }
         }
         return nil
+    }
+
+    /// Whether a thought says anything: a provider can send only whitespace
+    /// as one (issue 5455).
+    static func hasWords(_ thought: String) -> Bool {
+        thought.contains { !$0.isWhitespace }
     }
 
     private static func isDuplicateReasoning(_ reasoning: String, _ content: String) -> Bool {

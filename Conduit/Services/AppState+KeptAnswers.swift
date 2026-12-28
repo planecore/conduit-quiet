@@ -13,6 +13,14 @@ import OSLog
 import UIKit
 import WebKit
 
+/// A screen's read on its way (`AppState.screenReadsOut`).
+struct ScreenReadOut {
+    let id = UUID()
+    let dashboardID: UUID
+    let profile: String
+    let route: String
+}
+
 extension AppState {
     // MARK: - Answers kept for screens to open on
 
@@ -242,6 +250,15 @@ extension AppState {
         [dashboardID.uuidString, profile, route].joined(separator: "\u{1F}")
     }
 
+    /// Changes every answer kept for the profile on that dashboard, the one
+    /// open or not, and those still on their way as they land (a list asked
+    /// before a removal still has the row). `change` answers nil for one it
+    /// leaves. For what shows in many screens' answers at once.
+    func changeKeptAnswers(dashboardID: UUID, profile: String, _ change: @escaping KeptAnswerChanges.Change) async {
+        keptAnswerChanges.add(turn: nextKeptAnswerTurn(), dashboardID: dashboardID, profile: profile, change)
+        await offlineChatCache.changeAnswers(dashboardID: dashboardID, profile: profile, change)
+    }
+
     /// Kept with nothing newer kept since, and nothing wiped since it was
     /// asked (a sign-out, Delete Saved Chats, a deleted bot): a read's
     /// answer only while its dashboard is still the one open, and a
@@ -264,11 +281,13 @@ extension AppState {
         guard keeps || writes else { return }
         keptAnswerTurnsKept[scope] = turn
         // The same as what's kept (keepingRead's `unchanged`): the turn alone.
-        guard keeps, !turnOnly else { return }
+        guard keeps, !turnOnly,
+              let current = keptAnswerChanges.answer(answer, for: route, dashboardID: dashboardID, profile: profile, asked: turn)
+        else { return }
         // A schema's fields are keyed by config path, not by what they hold.
         let names: Set<String> = route == KeptRoute.configSchema ? ["fields"] : []
-        let answer = route == KeptRoute.modelAuxiliary ? HelperModelSlot.keptAnswer(answer) : answer
-        offlineChatCache.recordAnswer(answer, route: route, dashboardID: dashboardID, profile: profile, namesUnder: names)
+        let kept = route == KeptRoute.modelAuxiliary ? HelperModelSlot.keptAnswer(current) : current
+        offlineChatCache.recordAnswer(kept, route: route, dashboardID: dashboardID, profile: profile, namesUnder: names)
     }
 
     /// The answer the active profile's screen last read for the route (or
@@ -318,6 +337,9 @@ extension AppState {
             },
             keep: { [weak self] route, writes, read in
                 guard let self, let owner else { return try await read() }
+                let out = owner.dashboardID.map { ScreenReadOut(dashboardID: $0, profile: profile, route: route) }
+                if let out { self.screenReadsOut.append(out) }
+                defer { self.screenReadsOut.removeAll { $0.id == out?.id } }
                 return try await self.keepingAnswer(profile: profile, owner: owner, keptAs: { _ in route }, writes: writes, read)
             },
             noteWrite: { [weak self] route in

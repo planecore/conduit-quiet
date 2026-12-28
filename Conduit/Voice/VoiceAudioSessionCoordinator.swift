@@ -351,6 +351,46 @@ final class VoiceAudioSessionCoordinator {
     /// heard anything (#333).
     var onWakeListenerMustYield: (@MainActor () -> Void)?
 
+    /// The guest's call on this device, from its start to its end, also
+    /// while it holds no microphone (a Classic call reading a reply). One at
+    /// a time, whichever screen started it. `yield` is called synchronously,
+    /// before anything changes, when a conversation takes the microphone
+    /// (the owner's own call from CarPlay, say): both would share WebRTC's
+    /// one audio switch, so the guest's call ends and lets go first.
+    private var guestCall: (lease: VoiceAudioLease, yield: @MainActor () -> Void)?
+    private var keepsGuestCall = false
+    /// Whether the owner's own call is on, also one that holds nothing now.
+    var isOwnCallOn: @MainActor () -> Bool = { AppStateRuntimeRegistry.shared.existing?.isCallHoldingAudio ?? false }
+
+    var ownersCallIsOn: Bool { isInNativeCall || isOwnCallOn() }
+
+    var hasGuestCall: Bool { guestCall != nil }
+
+    /// nil while another call, the owner's or a guest's, or a recording is
+    /// on: that one goes on.
+    func claimGuestCall(yield: @escaping @MainActor () -> Void) -> VoiceAudioLease? {
+        guard guestCall == nil, !hasCaptureOwner, !ownersCallIsOn else { return nil }
+        let lease = VoiceAudioLease()
+        guestCall = (lease, yield)
+        return lease
+    }
+
+    /// Only the call that has it: one that ended late never lets go of the next one's.
+    func releaseGuestCall(_ lease: VoiceAudioLease) {
+        if guestCall?.lease == lease { guestCall = nil }
+    }
+
+    /// Takes the session without ending the guest's call: its own microphone opening, or the microphone picker.
+    func keepingGuestCall(_ open: () throws -> Void) rethrows {
+        keepsGuestCall = true
+        defer { keepsGuestCall = false }
+        try open()
+    }
+
+    func guestCallMustYield() {
+        if !keepsGuestCall { guestCall?.yield() }
+    }
+
     /// True while anything other than the wake listener holds the session.
     var hasOwnersOtherThanWakeListening: Bool {
         leases.values.contains { $0 != .wakeListening }
@@ -387,6 +427,7 @@ final class VoiceAudioSessionCoordinator {
         if intent != .wakeListening, leases.values.contains(.wakeListening) {
             onWakeListenerMustYield?()
         }
+        if intent == .conversationCapture { guestCallMustYield() }
         let lease = VoiceAudioLease(id: UUID())
         let displaced = intent == .conversationCapture ? Array(takeoverHandlers.values) : []
         leases[lease.id] = intent
@@ -474,6 +515,7 @@ final class VoiceAudioSessionCoordinator {
     /// CallKit activated.
     func configureForIncomingCall() {
         if !isInNativeCall {
+            guestCallMustYield()
             nativeCallNumber &+= 1
             selfActivatedDuringNativeCall = appliedPolicy != nil
         }

@@ -2119,6 +2119,83 @@ extension VoiceConversationControllerTests {
         XCTAssertEqual(supervisor.jobs.first?.result, "The logs are clean.")
     }
 
+    /// A request that waited in its chat's queue and was taken back there
+    /// ends, with nothing stopped in the chat; another message withdrawn,
+    /// a background update say, ends no request.
+    func testAContinuedJobEndsWhenItsOwnWaitingMessageIsWithdrawn() async {
+        let (supervisor, fake) = makeThreadSupervisor()
+        let chat = VoiceThreadTarget(runtimeSessionID: "rt-chat", storedSessionID: "st-chat", title: "Build")
+        fake.admitsOnSubmit = "adm-call"
+        _ = await supervisor.continueJob(instructions: "and the logs", in: chat)
+        guard await waitFor({ supervisor.jobs.first?.status == .running }) else { return }
+        supervisor.observe(.queuedMessageWithdrawn(sessionId: "rt-chat", admissionID: "adm-update"))
+        XCTAssertEqual(supervisor.jobs.first?.status, .running)
+        supervisor.observe(.queuedMessageWithdrawn(sessionId: "rt-chat", admissionID: "adm-call"))
+        XCTAssertEqual(supervisor.jobs.first?.status, .cancelled)
+        XCTAssertEqual(fake.cancelled, [])
+    }
+
+    /// Taken back before its receipt names it, a request ends once it does,
+    /// a continued job's and the call chat's alike. The chat's running turn
+    /// is another's, so no cancel goes there. Another message's notice held
+    /// the same way ends nothing.
+    func testARequestWithdrawnBeforeItsReceiptEndsWithoutStoppingTheChat() async {
+        let chat = VoiceThreadTarget(runtimeSessionID: "rt-chat", storedSessionID: "st-chat", title: "Build")
+        for (withdrawn, ends) in [("adm-call", true), ("adm-update", false)] {
+            for inCallChat in [false, true] {
+                let (supervisor, fake) = makeThreadSupervisor()
+                fake.admitsOnSubmit = "adm-call"
+                let notice: @MainActor () async -> Void = { [weak supervisor] in
+                    supervisor?.observe(.queuedMessageWithdrawn(sessionId: "rt-chat", admissionID: withdrawn))
+                    XCTAssertTrue(supervisor?.jobs.first?.status.isActive == true, "nothing says yet whose it is")
+                }
+                if inCallChat {
+                    fake.duringThreadSubmit = notice
+                    _ = supervisor.startThreadTurn(request: "check the build")
+                } else {
+                    fake.duringSubmit = notice
+                    _ = await supervisor.continueJob(instructions: "and the logs", in: chat)
+                }
+                let expected: VoiceBackgroundJob.Status = ends ? .cancelled : .running
+                guard await waitFor({ supervisor.jobs.first?.status == expected }) else { return }
+                guard await waitFor({ supervisor.jobs.first?.submitInFlight == false }) else { return }
+                try? await Task.sleep(for: .milliseconds(30))
+                XCTAssertEqual(supervisor.jobs.first?.status, expected)
+                XCTAssertEqual(fake.cancelled, [], "a cancel would stop another's turn")
+            }
+        }
+    }
+
+    /// A job in a chat of its own, too: its request taken back there ends
+    /// it, before or after its receipt, and one that never ran isn't kept
+    /// in Work or said to have started. Another message's notice ends
+    /// nothing, and the job starts and is kept as ever.
+    func testANewJobEndsWhenItsOwnWaitingRequestIsWithdrawn() async {
+        for (withdrawn, ends) in [("adm-job", true), ("adm-update", false)] {
+            for beforeReceipt in [false, true] {
+                let (supervisor, fake) = makeSupervisor()
+                fake.admitsOnSubmit = "adm-job"
+                let notice: @MainActor () -> Void = { [weak supervisor] in
+                    supervisor?.observe(.queuedMessageWithdrawn(sessionId: "rt-1", admissionID: withdrawn))
+                }
+                if beforeReceipt { fake.duringSubmit = { notice() } }
+                let said = await supervisor.startJob(instructions: "check the build")
+                if !beforeReceipt { notice() }
+                XCTAssertEqual(supervisor.jobs.first?.status, ends ? .cancelled : .running)
+                let title = supervisor.jobs.first?.title ?? ""
+                XCTAssertEqual(fake.kept.count, ends && beforeReceipt ? 0 : 1)
+                XCTAssertEqual(fake.cancelled, [], "nothing of it runs there")
+                // The start's own reply says it; once started, a notice does.
+                XCTAssertEqual(supervisor.listedJobs.count, ends && beforeReceipt ? 0 : 1)
+                XCTAssertEqual(supervisor.takePendingNotice() != nil, ends && !beforeReceipt, "said once")
+                XCTAssertNil(supervisor.takePendingNotice())
+                if ends, beforeReceipt {
+                    XCTAssertEqual(said, AppLocalization.string("\(title) was cancelled."))
+                }
+            }
+        }
+    }
+
     /// Issue 4338: a completion held for the receipt that turns out the
     /// job's own ends it; a server that names no admission, or a receipt
     /// that names none (the chat's last one kept), reads as before.

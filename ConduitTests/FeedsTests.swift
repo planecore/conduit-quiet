@@ -169,6 +169,274 @@ final class FeedsTests: XCTestCase {
         }
     }
 
+    // MARK: - The Inbox dot
+
+    func testAFeedsInboxDotIsReadOnlyFromAPluginThatKeepsIt() throws {
+        func read(_ extra: [String: Any]) throws -> FeedSummary {
+            try XCTUnwrap(FeedSummary(feed("f_0123456789ab", name: "Backups", unread: 6, critical: 3).merging(extra) { $1 }))
+        }
+        for choice in FeedInboxDot.allCases {
+            let summary = try read(["inbox_dot": choice.rawValue, "dot_unread": 2])
+            XCTAssertEqual(summary.inboxDot, choice)
+            XCTAssertEqual(summary.dotUnread, 2)
+            XCTAssertEqual(summary.unread, 6)
+        }
+        // A plugin from before the setting: no choice to show, and every unread report lights the dot.
+        let older = try read([:])
+        XCTAssertNil(older.inboxDot)
+        XCTAssertEqual(older.dotUnread, 6)
+        // A choice only a newer plugin knows isn't shown as another one; the host's count still holds.
+        let newer = try read(["inbox_dot": "weekdays", "dot_unread": 1])
+        XCTAssertNil(newer.inboxDot)
+        XCTAssertEqual(newer.dotUnread, 1)
+    }
+
+    /// Each feed's own setting decides what the dot counts; All unread keeps
+    /// every report, and Places isn't "All caught up" over quiet ones.
+    func testTheInboxDotFollowsEachFeedsSettingAndUnreadStays() async throws {
+        let appState = AppState(defaults: makeScratchDefaults("FeedsDot"), loadSavedConnection: false)
+        let source = FeedSource(profile: "default")
+        func show(_ feeds: [[String: Any]]) async {
+            let stub = FeedsStub()
+            stub.answers["GET \(named(base))"] = .success(["feeds": feeds])
+            await appState.feedsList.reload([source], on: nil) { _ in stub.client() }
+        }
+        func dot(_ raw: [String: Any], _ choice: String, _ lit: Int) -> [String: Any] {
+            raw.merging(["inbox_dot": choice, "dot_unread": lit]) { $1 }
+        }
+        let quiet = dot(feed("f_00000000000a", name: "Backups", unread: 4), "critical", 0)
+        await show([quiet, dot(feed("f_00000000000b", name: "Muted", unread: 9, muted: true), "all", 9)])
+        XCTAssertFalse(appState.inboxHasUnread)
+        XCTAssertEqual(appState.inboxUnreadTotal, 0)
+        XCTAssertEqual(appState.feedsUnreadCount, 4)
+        XCTAssertEqual(appState.feedsList.unread, 4)
+        XCTAssertFalse(appState.isInboxCaughtUp)
+
+        // An older host's feed beside it lights the dot with every report.
+        await show([quiet, feed("f_00000000000c", name: "Server", unread: 2)])
+        XCTAssertTrue(appState.inboxHasUnread)
+        XCTAssertEqual(appState.inboxUnreadTotal, 2)
+        XCTAssertEqual(appState.feedsUnreadCount, 6)
+
+        // The host's answer to a changed setting moves the dot at once.
+        let changed = try XCTUnwrap(FeedSummary(dot(feed("f_00000000000a", name: "Backups", unread: 4), "all", 4)))
+        appState.feedsList.replace(changed, in: source, askedOn: nil)
+        XCTAssertEqual(appState.inboxUnreadTotal, 6)
+        XCTAssertEqual(appState.feedsUnreadCount, 6)
+
+        await show([feed("f_00000000000a", name: "Backups")])
+        XCTAssertFalse(appState.inboxHasUnread)
+        XCTAssertTrue(appState.isInboxCaughtUp)
+    }
+
+    /// Places' "All caught up" waits for every feed it speaks for: with the
+    /// jobs read and none unread, it stays away while the first feeds read is
+    /// out or failed (#5444).
+    func testAllCaughtUpWaitsForTheFeeds() async throws {
+        let appState = AppState(defaults: makeScratchDefaults("FeedsCaughtUp"), loadSavedConnection: false)
+        func plugin(_ capabilities: Set<String>) -> NotifierPluginStatus {
+            NotifierPluginStatus(state: .reported(version: "0.349.1", capabilities: capabilities))
+        }
+        func readJobs() {
+            appState.hermesInbox.enterScope(appState.hermesInboxScopeKey)
+            appState.hermesInbox.applyList(HermesInboxListResponse(items: [], unreadCount: 0), inScope: appState.hermesInboxScopeKey)
+        }
+        var stubs: [FeedsStub] = []
+        func read(_ sources: [FeedSource], _ answer: Result<[String: Any], Error>) async {
+            await appState.feedsList.reload(sources, on: nil) { source in
+                let stub = FeedsStub()
+                stubs.append(stub)  // its client doesn't keep it
+                stub.answers["GET \(named(base, profile: source.profile))"] = answer
+                return stub.client(profile: source.profile)
+            }
+        }
+        readJobs()
+        XCTAssertFalse(appState.showsInboxCaughtUp, "the host hasn't said whether it keeps feeds")
+        appState.notifierPlugin = plugin([])
+        XCTAssertTrue(appState.showsInboxCaughtUp, "a dashboard without feeds has none to wait for")
+
+        appState.notifierPlugin = plugin([FeedsClient.capability])
+        let sources = appState.feedSources
+        XCTAssertFalse(sources.isEmpty)
+        XCTAssertFalse(appState.showsInboxCaughtUp, "the feeds weren't read yet")
+        await read(sources, .failure(DashboardTicketBridgeError.http(status: 503, detail: "Down")))
+        XCTAssertFalse(appState.showsInboxCaughtUp, "their first read failed")
+        // A feed added here meanwhile doesn't read the others.
+        appState.feedsList.setListener(FeedListener(["enabled": true]), for: sources[0], askedOn: nil)
+        XCTAssertFalse(appState.showsInboxCaughtUp)
+
+        await read(sources, .success(["feeds": [feed("f_00000000000a", name: "Backups", unread: 1)]]))
+        XCTAssertFalse(appState.showsInboxCaughtUp, "a report is unread")
+        await read(sources, .success(["feeds": [feed("f_00000000000a", name: "Backups"),
+                                                feed("f_00000000000b", name: "Muted", unread: 9, muted: true)]]))
+        XCTAssertTrue(appState.showsInboxCaughtUp, "a muted feed is left out, as in All unread")
+        await read(sources, .failure(DashboardTicketBridgeError.http(status: 503, detail: "Down")))
+        XCTAssertTrue(appState.showsInboxCaughtUp, "a later read that fails keeps what was read")
+
+        appState.feedsList.leave()
+        XCTAssertFalse(appState.showsInboxCaughtUp, "another dashboard's feeds say nothing here")
+    }
+
+    /// Another combined dashboard whose plugin check never answered is asked
+    /// again, and one without the plugin has said what it keeps: none.
+    func testAnotherDashboardThatHasntAnsweredIsAskedAgain() async throws {
+        let appState = AppState(defaults: makeScratchDefaults("FeedsFarHost"), loadSavedConnection: false)
+        let home = UUID(), work = UUID()
+        appState.savedDashboardRegistry = SavedDashboardRegistry(activeDashboardID: home, dashboards: [
+            SavedDashboard(id: home, label: "Home", normalizedURL: "https://home.example", combined: true),
+            SavedDashboard(id: work, label: "Work", normalizedURL: "https://work.example", combined: true),
+        ])
+        appState.notifierPlugin = NotifierPluginStatus(state: .reported(version: "0.349.1", capabilities: []))
+        appState.hermesInbox.enterScope(appState.hermesInboxScopeKey)
+        appState.hermesInbox.applyList(HermesInboxListResponse(items: [], unreadCount: 0), inScope: appState.hermesInboxScopeKey)
+        let connection = HermesConnection(baseUrl: "https://127.0.0.9:1", ticket: "far")
+        appState.keptDashboardRuntimes[work] = KeptDashboardRuntime(
+            client: HermesClient(connection: connection, profile: "default"),
+            bridge: DashboardTicketBridge(baseURL: connection.baseUrl, dashboardID: work),
+            connection: connection, keptAt: Date())
+        addTeardownBlock { @MainActor in appState.keptDashboardRuntimes[work] = nil }
+        XCTAssertEqual(appState.otherCombinedArtifactDashboards.map(\.id), [work])
+        XCTAssertFalse(appState.showsInboxCaughtUp, "it may keep feeds")
+
+        var asked: [String] = []
+        for (status, known) in [(503, false), (404, true)] {
+            appState.keptDashboardJSONReader = { _, path in
+                asked.append(path)
+                throw DashboardTicketBridgeError.http(status: status, detail: "No")
+            }
+            await appState.askFeedHosts(here: false)
+            XCTAssertEqual(appState.showsInboxCaughtUp, known, "after \(status)")
+        }
+        await appState.askFeedHosts(here: false)
+        XCTAssertEqual(asked, [NotifierPluginStatus.path, NotifierPluginStatus.path], "one that answered isn't asked again")
+    }
+
+    /// Each store counts for itself: one read doesn't speak for one that wasn't.
+    func testAStoreCountsAsReadOnlyByItsOwnRead() async throws {
+        let model = FeedsListModel()
+        let here = FeedSource(profile: "default"), nas = FeedSource(profile: "nas")
+        var stubs: [FeedsStub] = []
+        func read(_ sources: [FeedSource], down: Set<String>) async {
+            await model.reload(sources, on: nil) { source in
+                let stub = FeedsStub()
+                stubs.append(stub)  // its client doesn't keep it
+                if !down.contains(source.profile) {
+                    stub.answers["GET \(named(base, profile: source.profile))"] = .success(["feeds": [[String: Any]]()])
+                }
+                return stub.client(profile: source.profile)
+            }
+        }
+        await read([here, nas], down: ["nas"])
+        XCTAssertEqual(model.storesRead, [here])
+        await read([here, nas], down: ["default"])
+        XCTAssertEqual(model.storesRead, [here, nas], "a failed read later forgets nothing")
+        await read([here], down: [])
+        XCTAssertEqual(model.storesRead, [here], "a store left out of the Inbox is read again when it's back")
+
+        // All off and on again: the wider read takes over the narrower one
+        // while that's out, and the store it dropped fails.
+        await read([here, nas], down: [])
+        XCTAssertEqual(model.storesRead, [here, nas])
+        await model.reload([here], on: nil) { source in
+            FeedsClient(profile: source.profile) { _, _, _ in
+                await read([here, nas], down: ["nas"])
+                return ["feeds": [[String: Any]]()]
+            }
+        }
+        XCTAssertEqual(model.storesRead, [here], "its rows went, so nothing says what it has unread")
+        model.reset()
+        XCTAssertEqual(model.storesRead, [])
+    }
+
+    func testAnInboxDotChoiceIsSentAlone() async throws {
+        let stub = FeedsStub()
+        let path = named("\(base)/f_0123456789ab")
+        stub.answers["PATCH \(path)"] = .success([
+            "feed": feed("f_0123456789ab", name: "Backups", unread: 3).merging(["inbox_dot": "warning", "dot_unread": 1]) { $1 },
+        ])
+        let updated = try await stub.client().update("f_0123456789ab", ["inbox_dot": FeedInboxDot.warning.rawValue])
+        XCTAssertEqual(updated.inboxDot, .warning)
+        XCTAssertEqual(updated.dotUnread, 1)
+        XCTAssertEqual(stub.requests.last?.body as? [String: String], ["inbox_dot": "warning"], "no other setting goes with it")
+    }
+
+    // MARK: - Reports Hermes files itself
+
+    func testThePermissionIsReadOnlyFromAPluginThatKeepsIt() throws {
+        func read(_ extra: [String: Any]) throws -> FeedSummary {
+            try XCTUnwrap(FeedSummary(feed("f_0123456789ab", name: "Papers").merging(extra) { $1 }))
+        }
+        XCTAssertEqual(try read(["hermes_reports": true]).hermesReports, true)
+        XCTAssertEqual(try read(["hermes_reports": false]).hermesReports, false)
+        XCTAssertNil(try read([:]).hermesReports, "an older plugin: no switch")
+        XCTAssertNil(try read(["hermes_reports": "yes"]).hermesReports)
+    }
+
+    func testThePermissionIsSentAloneEachWay() async throws {
+        for allowed in [true, false] {
+            let stub = FeedsStub()
+            stub.answers["PATCH \(named("\(base)/f_0123456789ab"))"] = .success([
+                "feed": feed("f_0123456789ab", name: "Papers").merging(["hermes_reports": allowed, "inbox_dot": "critical"]) { $1 },
+            ])
+            let updated = try await stub.client().update("f_0123456789ab", ["hermes_reports": allowed])
+            XCTAssertEqual(updated.hermesReports, allowed)
+            XCTAssertEqual(updated.inboxDot, .critical)
+            XCTAssertEqual(stub.requests.last?.body as? [String: Bool], ["hermes_reports": allowed], "no other setting goes with it")
+        }
+    }
+
+    /// Renamed in a chat since the last read: the settings read it as they
+    /// open, and Done must not send the old name back.
+    func testSettingsFollowTheHostUnlessTheUserIsEditing() {
+        XCTAssertEqual(FeedSettingsDraft.following("Papers", from: "Papers", to: "Research"), "Research")
+        XCTAssertEqual(FeedSettingsDraft.following("My papers", from: "Papers", to: "Research"), "My papers")
+        XCTAssertEqual(FeedSettingsDraft.following("", from: "", to: "Work"), "Work", "moved to a folder")
+        XCTAssertEqual(FeedSettingsDraft.following(7, from: 30, to: 90), 7)
+        // Its own save answered: the draft is what the host now has.
+        XCTAssertEqual(FeedSettingsDraft.following("Research", from: "Papers", to: "Research"), "Research")
+    }
+
+    /// By the host's own mark, never by the text; the line it signs with for
+    /// older apps isn't shown beside this app's own words.
+    func testAReportHermesFiledSaysSoOnce() throws {
+        let signed = "- One\n- Two\n\n*Filed by Hermes*"
+        func read(_ extra: [String: Any]) throws -> FeedReport {
+            try XCTUnwrap(FeedReport(report("r_0123456789abcdef").merging(extra) { $1 }))
+        }
+        let hers = try read(["by": "hermes", "body": signed])
+        XCTAssertTrue(hers.byHermes)
+        XCTAssertNotNil(hers.filedBy)
+        XCTAssertEqual(hers.shownBody, "- One\n- Two")
+        XCTAssertEqual(FeedReport.rowPreview(hers.shownBody), "One Two")
+        XCTAssertEqual(try read(["by": "hermes", "body": "*Filed by Hermes*"]).shownBody, "")
+        // Only the host's own last line goes, never words of the report's.
+        for body in ["No signature", "Status: *Filed by Hermes*", "    code\n\nmore"] {
+            XCTAssertEqual(try read(["by": "hermes", "body": body]).shownBody, body)
+        }
+
+        // A script that writes the words is still a script, its text as sent.
+        for mark in [NSNull(), "someone"] as [Any] {
+            let script = try read(["by": mark, "body": signed])
+            XCTAssertFalse(script.byHermes)
+            XCTAssertNil(script.filedBy)
+            XCTAssertEqual(script.shownBody, signed)
+        }
+
+        // Ask Hermes, Copy and read aloud say it too, however long the report is.
+        let long = try read(["by": "hermes", "body": String(repeating: "x", count: 9_000) + "\n\n*Filed by Hermes*"])
+        let prompt = AppState.feedReportPrompt(long)
+        XCTAssertEqual(prompt.components(separatedBy: try XCTUnwrap(long.filedBy)).count, 2)
+        let spoken = try XCTUnwrap(FeedsVoiceTool.readout(FeedReportRow(source: FeedSource(profile: "default"), report: long), marked: true)["result"])
+        XCTAssertTrue(spoken.contains("Filed by: Hermes"))
+        XCTAssertFalse(spoken.contains("*Filed by Hermes*"))
+        let script = FeedReportRow(source: FeedSource(profile: "default"), report: try read([:]))
+        // The list says it as well: opening a report to find out would mark it read.
+        let list = try XCTUnwrap(FeedsVoiceTool.listing([FeedReportRow(source: FeedSource(profile: "default"), report: long), script],
+                                                        total: 2, unreadable: [])["result"])
+        XCTAssertEqual(list.components(separatedBy: #""filed_by":"Hermes""#).count, 2)
+        XCTAssertFalse(try XCTUnwrap(FeedsVoiceTool.readout(script, marked: true)["result"]).contains("Filed by"))
+    }
+
     // MARK: - The list
 
     func testTheListOrdersPinnedThenUnreadThenMuted() throws {

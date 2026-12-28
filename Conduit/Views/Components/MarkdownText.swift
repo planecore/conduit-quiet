@@ -105,21 +105,24 @@ struct MarkdownText: View {
         // every answer under VoiceOver or Switch Control, which step
         // through each block's view. Voice Control can't be detected; it
         // targets controls, and the links inside a run stay targets.
+        // Plain prose is one text view, except for VoiceOver when it has
+        // headings: only a view of its own can be one.
+        let selectableText = voiceOverEnabled && rendering.blocks.contains(where: \.isHeading) ? nil : rendering.selectableText
         let proseRuns = joinsProseRuns
             && !voiceOverEnabled
             && !switchControlEnabled
             && !isStreaming
             && newestCharacterOpacities.isEmpty
-            && rendering.selectableText == nil
+            && selectableText == nil
             && !rendering.needsRichBounding
             ? rendering.proseRuns
             : []
-        let selectionSegments = rendering.selectableText == nil
+        let selectionSegments = selectableText == nil
             ? MarkdownSelectionSegmentPlan.descriptors(for: rendering.blocks, joiningRuns: proseRuns)
             : []
 
         Group {
-            if let baseText = rendering.selectableText {
+            if let baseText = selectableText {
                 SelectableTextView(
                     attributedText: MarkdownSelectionFormatter.applyingTrailingCharacterOpacities(
                         newestCharacterOpacities,
@@ -466,6 +469,35 @@ enum MarkdownRenderCache {
         return cache
     }()
 
+    /// The blocks the replies streaming now have already formatted, so a
+    /// reply that grows formats only the block it grows in. One for each reply
+    /// on screen: the open chat's, one kept beside it, a chat window's. Past
+    /// four at once they take turns, and are only formatted whole again.
+    @MainActor private static var streamed: [MarkdownStreamedSegments] = []
+    private static let streamedLimit = 4
+
+    /// Where `document`'s blocks are kept while it streams: the reply that
+    /// shares the most leading blocks with it, in the same style. Nil for a
+    /// single block, which is formatted afresh as it grows, and for a reply
+    /// with a table or code, which isn't formatted as one text.
+    @MainActor
+    private static func streamedSegments(for document: MarkdownParsedDocument, style: [String]) -> MarkdownStreamedSegments? {
+        guard document.blocks.count > 1, document.blocks.allSatisfy(\.isSelectableFlowBlock) else { return nil }
+        let match = streamed.enumerated()
+            .filter { $0.element.style == style && $0.element.references == document.references }
+            .map { (index: $0.offset, shared: $0.element.sharedBlocks(with: document.blocks)) }
+            .max { $0.shared < $1.shared }
+        let kept: MarkdownStreamedSegments
+        if let match, match.shared > 0 {
+            kept = streamed.remove(at: match.index)
+        } else {
+            kept = MarkdownStreamedSegments(style: style, references: document.references)
+        }
+        streamed.append(kept)
+        if streamed.count > streamedLimit { streamed.removeFirst() }
+        return kept
+    }
+
     @MainActor
     static func rendering(
         source: String,
@@ -495,17 +527,17 @@ enum MarkdownRenderCache {
         // needs no cache migration. Reading preferredContentSizeCategory
         // touches UIApplication.shared, hence the @MainActor isolation on
         // this function.
+        let style = [
+            recognizesGatewayMedia ? "1" : "0",
+            usesAccentSurface ? "1" : "0",
+            UIApplication.shared.preferredContentSizeCategory.rawValue,
+            chatTextSize.cacheIdentity,
+            keepsLineBreaks ? "1" : "0"
+        ]
         let key = MarkdownCacheKey(
-            tokens: [
-                recognizesGatewayMedia ? "1" : "0",
-                usesAccentSurface ? "1" : "0",
-                UIApplication.shared.preferredContentSizeCategory.rawValue,
-                chatTextSize.cacheIdentity,
-                keepsLineBreaks ? "1" : "0",
-                // Hermes' @session links are titled with the chat's name once
-                // Conduit lists it.
-                HermesSessionReference.titleKey(for: source)
-            ],
+            // Hermes' @session links are titled with the chat's name once
+            // Conduit lists it.
+            tokens: style + [HermesSessionReference.titleKey(for: source)],
             content: [source]
         )
 
@@ -513,6 +545,11 @@ enum MarkdownRenderCache {
         if isStreaming, let cached = streamingCache.object(forKey: key) { return cached }
         let document = MarkdownParser.parseDocument(source, recognizesGatewayMedia: recognizesGatewayMedia)
         let references = document.references.withLineBreaks(kept: keepsLineBreaks)
+        // Settled, a reply's text is kept by the cache of settled ones.
+        if !isStreaming { streamed.removeAll { $0.style == style && $0.isPart(of: document.blocks) } }
+        let segments = isStreaming
+            ? streamedSegments(for: MarkdownParsedDocument(blocks: document.blocks, references: references), style: style)
+            : nil
         let rendering = MarkdownRendering(
             blocks: document.blocks,
             references: references,
@@ -522,7 +559,8 @@ enum MarkdownRenderCache {
                 foregroundStyle: foregroundStyle,
                 usesAccentSurface: usesAccentSurface,
                 newestCharacterOpacities: [],
-                chatTextSize: chatTextSize
+                chatTextSize: chatTextSize,
+                streamed: segments
             )
         )
         // While streaming, `source` changes most frames, so a cached entry
@@ -652,14 +690,101 @@ struct MarkdownQuoteLine: Equatable {
     let text: String
 }
 
+extension MarkdownBlock {
+    /// Whether this is `other` before the rest of it was written, for the
+    /// blocks that make up a reply drawn as one text.
+    func isStart(of other: MarkdownBlock) -> Bool {
+        func starts(_ items: [String], _ whole: [String]) -> Bool {
+            guard let last = items.last else { return true }
+            return items.count <= whole.count && zip(items.dropLast(), whole).allSatisfy(==)
+                && whole[items.count - 1].hasPrefix(last)
+        }
+        switch (self, other) {
+        case (.heading(let level, let text), .heading(let otherLevel, let whole)):
+            return level == otherLevel && whole.hasPrefix(text)
+        case (.paragraph(let text), .paragraph(let whole)):
+            return whole.hasPrefix(text)
+        case (.quote(let lines), .quote(let whole)):
+            return starts(lines.map(\.text), whole.map(\.text)) && zip(lines, whole).allSatisfy { $0.depth == $1.depth }
+        case (.unorderedList(let items, let depth), .unorderedList(let whole, let otherDepth)):
+            return depth == otherDepth && starts(items, whole)
+        case (.orderedList(let items, let start, let depth), .orderedList(let whole, let otherStart, let otherDepth)):
+            return start == otherStart && depth == otherDepth && starts(items, whole)
+        default:
+            return self == other
+        }
+    }
+}
+
+/// A streaming reply's blocks as formatted so far. Each few characters that
+/// come out change only its last block or two; the rest were formatted again
+/// every time, which grew with the reply (issue 1723). Holds only what the
+/// formatter made for an equal block, in one style and with one set of
+/// references, so reusing it can't change the text.
+final class MarkdownStreamedSegments {
+    let style: [String]
+    let references: MarkdownReferenceContext
+    private var blocks: [MarkdownBlock] = []
+    private var segments: [NSAttributedString?] = []
+    #if DEBUG
+    /// Test instrumentation: blocks formatted rather than reused.
+    nonisolated(unsafe) static var formattedCount = 0
+    #endif
+
+    init(style: [String], references: MarkdownReferenceContext) {
+        self.style = style
+        self.references = references
+    }
+
+    /// How many leading blocks are the same here and in `other`.
+    func sharedBlocks(with other: [MarkdownBlock]) -> Int {
+        zip(blocks, other).prefix { $0 == $1 }.count
+    }
+
+    /// Whether these are `other`'s blocks, but for the last, which was still
+    /// growing: that one is how `other`'s at its place starts. So a reply
+    /// that only opens as another one does isn't taken for it (issue 5527).
+    func isPart(of other: [MarkdownBlock]) -> Bool {
+        guard let last = blocks.last, blocks.count <= other.count else { return false }
+        return sharedBlocks(with: other) >= blocks.count - 1 && last.isStart(of: other[blocks.count - 1])
+    }
+
+    #if DEBUG
+    /// Blocks formatted so far, for a test of `isPart`.
+    convenience init(blocksForTesting blocks: [MarkdownBlock]) {
+        self.init(style: [], references: .empty)
+        for (index, block) in blocks.enumerated() { _ = segment(at: index, for: block) { nil } }
+    }
+    #endif
+
+    /// `block`'s text at `index`, from before or made now by `format`.
+    func segment(at index: Int, for block: MarkdownBlock, format: () -> NSAttributedString?) -> NSAttributedString? {
+        if index < blocks.count, blocks[index] == block, let kept = segments[index] { return kept }
+        #if DEBUG
+        Self.formattedCount += 1
+        #endif
+        let made = format()
+        blocks.removeSubrange(min(index, blocks.count)...)
+        segments.removeSubrange(min(index, segments.count)...)
+        // One holding a web picture is made again each time: a picture that
+        // failed to load goes back to its words.
+        let holdsPicture = made.map { !InlineTextPictures.pictureURLs(in: $0).isEmpty } ?? false
+        blocks.append(block)
+        segments.append(holdsPicture ? nil : made)
+        return made
+    }
+}
+
 enum MarkdownSelectionFormatter {
+    /// `streamed`: a streaming reply's blocks from before, reused.
     static func attributedText(
         for blocks: [MarkdownBlock],
         references: MarkdownReferenceContext = .empty,
         foregroundStyle: Color,
         usesAccentSurface: Bool,
         newestCharacterOpacities: [Double],
-        chatTextSize: ChatTextAppearance = .default
+        chatTextSize: ChatTextAppearance = .default,
+        streamed: MarkdownStreamedSegments? = nil
     ) -> NSAttributedString? {
         guard !blocks.isEmpty, blocks.allSatisfy(\.isSelectableFlowBlock) else { return nil }
 
@@ -672,18 +797,20 @@ enum MarkdownSelectionFormatter {
         let result = NSMutableAttributedString()
 
         for (index, block) in blocks.enumerated() {
-            guard let segment = segment(
-                for: block,
-                references: references,
-                bodyFont: bodyFont,
-                textColor: textColor,
-                linkColor: linkColor,
-                usesAccentSurface: usesAccentSurface,
-                foregroundStyle: foregroundStyle,
-                chatTextSize: chatTextSize
-            ) else {
-                return nil
+            func format() -> NSAttributedString? {
+                segment(
+                    for: block,
+                    references: references,
+                    bodyFont: bodyFont,
+                    textColor: textColor,
+                    linkColor: linkColor,
+                    usesAccentSurface: usesAccentSurface,
+                    foregroundStyle: foregroundStyle,
+                    chatTextSize: chatTextSize
+                )
             }
+            let made = streamed.map { $0.segment(at: index, for: block, format: format) } ?? format()
+            guard let segment = made else { return nil }
 
             if index > 0 {
                 // A nested list goes on the next line, as an outline's items
@@ -962,6 +1089,13 @@ enum MarkdownHeading {
     }
 }
 
+private extension MarkdownBlock {
+    var isHeading: Bool {
+        if case .heading = self { return true }
+        return false
+    }
+}
+
 struct MarkdownBlockView: View {
     let block: MarkdownBlock
     let blockIndex: Int
@@ -1000,7 +1134,8 @@ struct MarkdownBlockView: View {
                 font: headingFont(level),
                 selectionCoordinator: selectionCoordinator,
                 selectionSegment: blockDescriptor,
-                trailingCharacterOpacities: newestCharacterOpacities
+                trailingCharacterOpacities: newestCharacterOpacities,
+                isHeading: true
             )
                 .padding(.top, level <= 2 ? 6 : 2)
 
@@ -1556,6 +1691,7 @@ private struct InlineMarkdown: View {
     var selectionCoordinator: MarkdownSelectionCoordinator?
     var selectionSegment: MarkdownSelectionSegmentDescriptor?
     var trailingCharacterOpacities: [Double] = []
+    var isHeading = false
     @Environment(\.markdownReferences) private var references
     @Environment(\.chatTextSize) private var chatTextSize
 
@@ -1587,6 +1723,7 @@ private struct InlineMarkdown: View {
             selectionCoordinator: selectionCoordinator,
             selectionSegment: selectionSegment
         )
+        .heading(isHeading)
             .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
@@ -3244,12 +3381,6 @@ private struct GatewayMediaFileCard: View {
         return data.map(ChatAudioClipPlayer.LoadResult.loaded) ?? .unavailable
     }
 
-    private enum OpenOutcome {
-        case presented
-        case tooLarge
-        case failed
-    }
-
     private func open() {
         guard !loading, gatewayMediaFiles != nil || gatewayMediaDataURL != nil else { return }
         loading = true
@@ -3258,11 +3389,18 @@ private struct GatewayMediaFileCard: View {
         // Cancelled on disappear, so a slow fetch can't pop a preview over
         // whatever screen the user moved on to.
         openTask = Task {
-            let outcome = await fetchAndPresent()
+            let outcome = await HostFileOpener(path: path, name: displayName, kind: kind,
+                                               dataURL: gatewayMediaDataURL, files: gatewayMediaFiles).open()
             guard !Task.isCancelled else { return }
             loading = false
-            failed = outcome != .presented
-            tooLarge = outcome == .tooLarge
+            switch outcome {
+            case .presented: break
+            case .document(let document): markdown = document
+            case .tooLarge:
+                failed = true
+                tooLarge = true
+            case .failed: failed = true
+            }
             openTask = nil
         }
     }
@@ -3284,7 +3422,13 @@ private struct GatewayMediaFileCard: View {
         }
     }
 
-    private func fetchAndSave() async -> OpenOutcome {
+    private enum SaveOutcome {
+        case presented
+        case tooLarge
+        case failed
+    }
+
+    private func fetchAndSave() async -> SaveOutcome {
         if let gatewayMediaFiles {
             switch await gatewayMediaFiles.file(for: path) {
             case .downloaded(let download):
@@ -3298,92 +3442,6 @@ private struct GatewayMediaFileCard: View {
         guard !Task.isCancelled, let gatewayMediaDataURL,
               let dataURL = await gatewayMediaDataURL(path), !Task.isCancelled else { return .failed }
         return await MediaPreviewPresenter.shared.presentSaveToFiles(dataURL: dataURL, filename: path) ? .presented : .failed
-    }
-
-    /// The file itself, downloaded to disk, so a video over the 16 MB data
-    /// URL ceiling still opens (#569); the data URL when the download is
-    /// unavailable (an older Hermes, or no sign-in yet).
-    private func fetchAndPresent() async -> OpenOutcome {
-        let fileKind = WorkspaceFileKind(name: AppState.workspaceName(path))
-        let hermesText = kind == .document && (fileKind == .text || fileKind == .markdown)
-            && gatewayMediaFiles?.source == .hermes && !GroupRoomFilesClient.isStoredFile(at: path)
-        var resolvedPath: String?
-        if hermesText, !WorkspaceDocumentPolicy.isEnvironmentFile(path) {
-            resolvedPath = await gatewayMediaFiles?.resolvedDocumentPath(for: path)
-            guard resolvedPath != nil, !Task.isCancelled else { return .failed }
-        }
-        if gatewayMediaFiles?.source == .hermes,
-           WorkspaceDocumentPolicy.isEnvironmentFile(path, resolvedPath: resolvedPath) {
-            markdown = MarkdownDocument(name: displayName, path: path, text: "", gatewayMediaDataURL: nil,
-                                        gatewayMediaFiles: nil, resolvedPath: resolvedPath)
-            return .presented
-        }
-        if kind == .document, let document = await textDocument(resolvedPath: resolvedPath) {
-            guard !Task.isCancelled else { return .failed }
-            markdown = document
-            return .presented
-        }
-        guard !Task.isCancelled else { return .failed }
-        if kind == .document, gatewayMediaFiles?.source == .hermes,
-           WorkspaceDocumentPolicy.isConfiguration(path, resolvedPath: resolvedPath) {
-            markdown = MarkdownDocument(name: displayName, path: path, text: "",
-                                        gatewayMediaDataURL: nil, gatewayMediaFiles: nil, resolvedPath: resolvedPath,
-                                        revealFallback: { await fetchAndPresentAsFile() == .presented })
-            return .presented
-        }
-        return await fetchAndPresentAsFile()
-    }
-
-    private func fetchAndPresentAsFile() async -> OpenOutcome {
-        if let gatewayMediaFiles {
-            // A video or a sound plays as it arrives, never downloaded whole first.
-            if await gatewayMediaFiles.openStreamed(path) { return Task.isCancelled ? .failed : .presented }
-            guard !Task.isCancelled else { return .failed }
-            switch await gatewayMediaFiles.file(for: path) {
-            case .downloaded(let download):
-                guard !Task.isCancelled else {
-                    MediaPreviewPresenter.removeDirectory(download.directory)
-                    return .failed
-                }
-                return MediaPreviewPresenter.shared.present(downloaded: download) ? .presented : .failed
-            case .tooLarge:
-                return .tooLarge
-            case .unavailable:
-                break
-            }
-        }
-        guard !Task.isCancelled, let gatewayMediaDataURL,
-              let dataURL = await gatewayMediaDataURL(path), !Task.isCancelled else { return .failed }
-        return await MediaPreviewPresenter.shared.present(dataURL: dataURL, filename: path) ? .presented : .failed
-    }
-
-    /// The file's text for the document sheet, or nil for the usual viewer.
-    private func textDocument(resolvedPath: String?) async -> MarkdownDocument? {
-        let files = gatewayMediaFiles
-        var read = gatewayMediaDataURL
-        if read == nil, let files {
-            read = { path in await files.dataURL(for: path) }
-        }
-        guard let read else { return nil }
-        let formatted = MarkdownArtifact.isMarkdown(path)
-        let plain = WorkspaceFileKind(name: AppState.workspaceName(path)) == .text
-        let editor = formatted || plain ? files?.documentEditor(for: path) : nil
-        let readOriginal = { (path: String) in
-            if let editor { return await editor.dataURL() }
-            return await read(path)
-        }
-        let text: String?
-        if formatted {
-            text = await MarkdownArtifact.load(path: path, allowEmpty: editor != nil, dataURL: readOriginal)
-        } else if plain && files?.source == .hermes && (editor != nil || WorkspaceDocumentPolicy.isConfiguration(path, resolvedPath: resolvedPath)) {
-            text = await MarkdownArtifact.loadPlainText(path: path, dataURL: readOriginal)
-        } else {
-            return nil
-        }
-        guard let text else { return nil }
-        return MarkdownDocument(name: displayName, path: path, text: text,
-                                gatewayMediaDataURL: formatted ? read : nil,
-                                gatewayMediaFiles: formatted ? files : nil, editor: editor, resolvedPath: resolvedPath)
     }
 }
 

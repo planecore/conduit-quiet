@@ -379,6 +379,8 @@ final class AppState: ObservableObject {
             if oldValue.dashboards != savedDashboardRegistry.dashboards {
                 PlainHTTPApprovals.shared.revokeOrigins(leftBy: oldValue.dashboards, keeping: savedDashboardRegistry.dashboards)
             }
+            // The share sheet offers one's own Hermes only while there is one.
+            if oldValue.dashboards.isEmpty != savedDashboardRegistry.dashboards.isEmpty { publishShareDraftSettings() }
             if oldValue.activeDashboardID != savedDashboardRegistry.activeDashboardID {
                 clearNeedsYouWidget()
                 // A switch makes the chat on screen this dashboard's until
@@ -725,6 +727,8 @@ final class AppState: ObservableObject {
     /// Drafts the user put off choosing a dashboard for: not asked about
     /// again until Conduit next comes to the front.
     var postponedSharedDraftIDs: Set<UUID> = []
+    /// A draft for a shared bot is on its way into its chat (AppState+GuestShareDraft).
+    var isOpeningGuestDraft = false
     /// This run, for the mark a shared draft carries while it opens: a mark
     /// from another run means that run stopped before the draft reached the
     /// composer (issue 4482).
@@ -1402,6 +1406,8 @@ final class AppState: ObservableObject {
     /// Every chat Hermes waits on the user in, every profile's (issue 1705;
     /// AppState+NeedsYou). Its own observable, as `chatCards`.
     let needsYou = NeedsYouStore()
+    /// The Bots, Sessions and Tasks tabs' dots (AppState+TabMarks).
+    let tabMarks = TabMarksStore()
     var needsYouWidgetGeneration: UInt64 = 0
     /// A finished pass of this dashboard's waits, published once the other
     /// combined dashboards' reads beside it end.
@@ -1651,10 +1657,18 @@ final class AppState: ObservableObject {
             objectWillChange.send()
         }
     }
+    /// Who started the Shared chats guests did, by chat id, from the same read
+    /// (GET /guests' shared_sessions): the label on those rows. A chat not in
+    /// it has none.
+    var guestChatStarters: [UUID: [String: GuestChatStarter]] = [:] {
+        didSet { if guestChatStarters != oldValue { objectWillChange.send() } }
+    }
     /// When each dashboard's Private guest chats were last asked for, so a chat list read asks again at most every 10 s.
     var guestPrivateReadAt: [UUID: Date] = [:]
     /// Sequence allocated when a Private-session request starts on each dashboard.
     var guestPrivateReadGeneration: [UUID: Int] = [:]
+    /// The last read begun when a guest's name was changed here: it and older ones may still answer with the old one.
+    var guestStarterEditGeneration: [UUID: Int] = [:]
     /// Last successful answer by start sequence. Failed reads never advance this watermark.
     var guestPrivateAppliedGeneration: [UUID: Int] = [:]
     /// Each profile's archived calls as last read, which a catalog read
@@ -1840,6 +1854,9 @@ final class AppState: ObservableObject {
         set { shownRuntime.botChatWorkspaceProfiles = newValue }
     }
     var botChatOpenFlights: [String: BotChatOpenFlight] = [:]
+    /// Opens of a Bot Chat's saved copy on their way (`showKeptBotChat`):
+    /// until the copy is up, its chat looks live with none of its rows shown.
+    var savedBotChatOpens = 0
     @Published var botChatOnItsWay: BotChatOnItsWay? {
         didSet {
             guard oldValue != botChatOnItsWay else { return }
@@ -2299,8 +2316,13 @@ final class AppState: ObservableObject {
         // It covers the chat: closing it reads what's on screen.
         didSet { if oldValue, !livePagesWidgetSheetOpen { clearShownChatNotifications() } }
     }
-    /// Unread feed reports across the stores the Inbox reads, for its dot.
+    /// Unread feed reports across the stores the Inbox reads.
     @Published private(set) var feedsUnreadCount = 0
+    /// Those of them that light the Inbox dot, by each feed's own setting.
+    @Published private(set) var feedsDotCount = 0
+    /// The stores whose feeds were read at least once: until the Inbox's are
+    /// all here, no unread count is no word on what's unread.
+    @Published private(set) var feedStoresRead: Set<FeedSource> = []
     /// The Inbox's feeds (AppState+Feeds.swift), read by its page and its
     /// background reader alike.
     lazy var feedsList: FeedsListModel = {
@@ -2308,6 +2330,11 @@ final class AppState: ObservableObject {
         model.onRowsChange = { [weak self] rows in
             let unread = FeedsListModel.unread(rows)
             if self?.feedsUnreadCount != unread { self?.feedsUnreadCount = unread }
+            let dot = FeedsListModel.dotUnread(rows)
+            if self?.feedsDotCount != dot { self?.feedsDotCount = dot }
+        }
+        model.onStoresRead = { [weak self] stores in
+            if self?.feedStoresRead != stores { self?.feedStoresRead = stores }
         }
         return model
     }()
@@ -2847,6 +2874,9 @@ final class AppState: ObservableObject {
     /// on the host's search backend, read when it starts.
     var gptLiveWebLookUps = false
 
+    /// What the GPT-Live call under way started on, for its reconnects.
+    var gptLiveStartedBilling: GPTLiveBilling?
+
     /// The active GPT-Live call's configured automatic recall budget (ms).
     var gptLiveAutomaticMemoryTimeoutMilliseconds: Int {
         gptLiveMemoryContext?.automaticRecallTimeoutMilliseconds
@@ -2879,6 +2909,7 @@ final class AppState: ObservableObject {
                 // A reconnect after a drop (issue 3874) gives the new
                 // session the call so far, after the chat it was seeded with.
                 let seed = self?.liveVoiceResumeContext
+                if let self, self.gptLiveStartedBilling == nil { self.gptLiveStartedBilling = self.gptLiveCallBilling }
                 let history = recap.map { VoiceResumeContext.reconnecting(seed: seed, call: $0).gptLiveHistory }
                 let session = GPTLiveSession(
                     client: client,
@@ -2906,6 +2937,7 @@ final class AppState: ObservableObject {
                 guard let self else { return try await client.availability() }
                 self.beginGPTLiveMemorySetup()
                 let setup = self.gptLiveMemorySetup
+                self.gptLiveStartedBilling = nil
                 self.gptLivePersonality = nil
                 self.gptLiveWebLookUps = false
                 let status = try await self.availabilityAsCallSpeaker({ $0.isAvailable }) {
@@ -3862,7 +3894,7 @@ final class AppState: ObservableObject {
     /// TTS-only: independent of the voice conversation and of STT.
     lazy var messageReadAloudController = MessageReadAloudController(
         reportError: { [weak self] message in
-            self?.errorMessage = message
+            self?.readAloudFailed(message)
         }
     )
     /// The bridge instance the read aloud gateway was built against. The
@@ -3968,6 +4000,21 @@ final class AppState: ObservableObject {
     }
     var responseHapticConclusionTask: Task<Void, Never>?
     var responseHaptics = ResponseHapticState()
+    /// Replies that ended in the open chat, for its screen to say with
+    /// VoiceOver (ChatAnnouncements.swift).
+    let finishedReplies = PassthroughSubject<FinishedReply, Never>()
+    /// The requests VoiceOver was told of, by id: Hermes sends one again.
+    var announcedWaits: Set<String> = []
+    /// Says a card that waits, ahead of what VoiceOver is saying; false when
+    /// nobody was there to hear it. Tests listen here.
+    var sayInChat: @MainActor (String) -> Bool = { ChatAnnouncement.post($0, first: true) }
+    /// The card errors and refusals said and still showing, by what they're of.
+    var saidErrors: [String: String] = [:]
+    /// The Inbox report on screen that says its own Read Aloud failures
+    /// (feedReadAloudID).
+    var shownFeedReadAloudID: String?
+    /// The replies already told of, by row: Hermes can repeat a completion.
+    var toldReplies: Set<String> = []
     var scenePhaseTask: Task<Void, Never>?
     var scenePhaseAttemptID: UUID?
     /// Keeps the chat socket answering Hermes' pings for a short while
@@ -4815,6 +4862,8 @@ final class AppState: ObservableObject {
     /// the shown status is from the highest one accepted, so a read answering
     /// late can't replace what a newer read or a save set.
     var hermesCallsStatusGeneration: UInt64 = 0
+    /// Numbers the checks of the Watch's voices: only the newest's answers count.
+    var watchCallVoiceChecks: UInt64 = 0
     var hermesCallsStatusAcceptedGeneration: UInt64 = 0
     /// Per dashboard and profile, the number of its last save: a read of
     /// that profile asked before it is older than what was saved. Other
@@ -5537,6 +5586,7 @@ final class AppState: ObservableObject {
         let store = BotWorkStore()
         store.onWorkstreamsChanged = { [weak self] in self?.workstreamsChanged() }
         store.onWorkChanged = { [weak self] in self?.searchedWorkChanged() }
+        store.onRefusalGone = { [weak self] in self?.forgetSaidError($0) }
         return store
     }()
     /// An empty inert store used when a far chat's kept connection dropped,
@@ -5622,6 +5672,9 @@ final class AppState: ObservableObject {
     lazy var presentedScreens: PresentedScreensSync = {
         let sync = PresentedScreensSync(defaults: defaults)
         sync.onCards = { [weak self] cards in self?.showPresentedCards(cards) }
+        sync.onWaiting = { dashboard, profile, ids, askedAt in
+            Task { await Self.clearAnsweredConfirms(dashboardID: dashboard, profile: profile, waiting: ids, askedAt: askedAt) }
+        }
         return sync
     }()
     /// Lightweight mirror flags for the lazy `floatingLiveCard` controller so
@@ -5762,6 +5815,13 @@ final class AppState: ObservableObject {
         set { shownRuntime.historyPageRefusedScopes = newValue }
     }
 
+    /// Scopes whose plugin couldn't run the route or never answered, and when
+    /// it's asked again (`HistoryPage.pausesScope`).
+    var historyPagePausedScopes: [String: Date] {
+        get { shownRuntime.historyPagePausedScopes }
+        set { shownRuntime.historyPagePausedScopes = newValue }
+    }
+
     /// Profile list reads sent, and the newest of them whose list (with
     /// names) was taken, so an older answer landing after it doesn't commit.
     var profileListReadsSent: UInt64 {
@@ -5805,6 +5865,10 @@ final class AppState: ObservableObject {
     var keptAnswerTurns = 0
     /// The number of the answer kept, per dashboard, profile and route.
     var keptAnswerTurnsKept: [String: Int] = [:]
+    /// What changed the kept answers since a read still out was asked.
+    var keptAnswerChanges = KeptAnswerChanges()
+    /// The screens' reads on their way, by where their answers will be kept.
+    var screenReadsOut: [ScreenReadOut] = []
 
     /// Bumped by each busy mode picked, so a read that was already out
     /// doesn't put the old one back.
@@ -5837,25 +5901,25 @@ final class AppState: ObservableObject {
     /// lost its send to an ownership fence, and only an authoritative replay
     /// of the still-open request can make it answerable again.
     var liveInputPromptSubmissions = Set<String>()
-    /// Clarify answers this device is sending right now, counted by request
-    /// id (a form sends its questions one after another; separate cards'
+    /// Clarify answers this device is sending right now, counted by card
+    /// (its request id on its own dashboard and profile; a form sends its questions one after another; separate cards'
     /// questions can overlap). Like `liveApprovalSubmissions`: a reopened
     /// chat keeps a `.submitting` question whose answer is still on its way,
     /// relay answers included, instead of reading it as lost (issue 2571).
-    var liveClarifySubmissions = [String: Int]()
+    var liveClarifySubmissions = [ClarifySendKey: Int]()
     /// Clarify requests Hermes reported `resolved` while this device was
     /// still sending an answer: the send owns the card, and if it then fails
     /// the card settles as answered elsewhere rather than offer the question
     /// again (issue 3131). Cleared when the request's last send settles.
-    var resolvedInFlightClarifyRequests = Set<String>()
+    var resolvedInFlightClarifyRequests = Set<ClarifySendKey>()
     /// Requests whose card settles as answered elsewhere when their last
     /// send ends, with the dashboard and profile whose card it is: a send
     /// refused after `resolved` (3131).
-    var clarifySettlesOnLastSend = [String: ClarifySendOwner]()
+    var clarifySettlesOnLastSend = [ClarifySendKey: ClarifySendOwner]()
     /// Questions a fenced-off send left marked sending while another send of
-    /// their request was still on its way, by request id: they go back to
+    /// their request was still on its way, by card: they go back to
     /// answerable once the request's last send settles (#2636's review).
-    var staleClarifyQuestionIds = [String: Set<String>]()
+    var staleClarifyQuestionIds = [ClarifySendKey: Set<String>]()
     /// Connect-card answers on their way, by operation: which submission
     /// and the seq it went out at. A resume that rebuilds the card keeps
     /// its buttons waiting, and only that submission's failure reopens them.

@@ -570,18 +570,20 @@ struct ClarifyActivity: Codable, Equatable {
         !isExpired && questions.contains { $0.isAnswerable || $0.status == .submitting }
     }
 
-    /// Whether an answer of the card is being sent or was given (a form
-    /// between its sends, or a relay answer no resume lists): only that
-    /// answer's completion settles the card.
-    var hasAnswerOnItsWay: Bool {
-        questions.contains { $0.status == .submitting || $0.status == .answered }
-    }
-
     /// Whether the session authority's list of open questions speaks for
     /// the card: a relay card (`conduit-push-…`) was asked by another Hermes
     /// process, which no resume lists, so its own wait decides it.
     var isTheAuthoritys: Bool {
         !requestId.hasPrefix(PendingDecisionPayload.relayRequestPrefix)
+    }
+
+    /// How Hermes names the requests it sends its clients itself.
+    static let serverRequestPrefix = "srq-"
+
+    /// Whether the question came as one of those requests: any Hermes that
+    /// sends them also lists the ones still open in a resume.
+    var isAServerRequest: Bool {
+        requestId.hasPrefix(Self.serverRequestPrefix)
     }
 
     /// The card's user-facing state. A partially active batch can have an
@@ -1390,6 +1392,16 @@ struct SessionSummary: Identifiable, Equatable, Codable {
     /// labelled with. Nil for a group or channel, a local chat, and a row
     /// whose listing carried no origin, which are never labelled.
     var inboundDMAuthor: String? = nil
+    /// Hermes gave the row no title: `title` shows its first message, which
+    /// can read like any name, "Bot Chat" too (desktop#2586). Nil when it
+    /// has one, and in rows saved before this.
+    var isUntitled: Bool? = nil
+
+    /// The row under a title someone gave it.
+    mutating func rename(to title: String) {
+        self.title = title
+        isUntitled = nil
+    }
 }
 
 /// A server-owned workspace from Hermes' `projects.*` capability. Projects are
@@ -1716,17 +1728,22 @@ enum TurnState: Equatable {
         return running ? .running : .idle
     }
 
-    func composerAction(hasText: Bool, hasAttachments: Bool, busyInputMode: BusyInputMode) -> ComposerAction {
+    /// `filesInterrupt`: this Hermes lets a message with files stop the
+    /// reply (`HermesClient.interruptibleAdmission`).
+    func composerAction(
+        hasText: Bool, hasAttachments: Bool, busyInputMode: BusyInputMode, filesInterrupt: Bool = false
+    ) -> ComposerAction {
         switch self {
         case .synchronizing, .reconnecting, .unsupportedGateway:
             return .unavailable
         case .idle:
             return hasText || hasAttachments ? .send : .unavailable
         case .running:
-            // Attachments go only as Queue (#1146): Hermes' steer takes
-            // text alone, and a busy prompt.submit carrying staged images
+            // Attachments go as Queue (#1146), or stop the reply with
+            // Interrupt: Hermes' steer takes text alone, and on `hermes
+            // dashboard` a busy prompt.submit carrying staged images
             // always queues them as their own turn, whatever the mode.
-            if hasAttachments { return .queue }
+            if hasAttachments { return filesInterrupt && busyInputMode == .interrupt ? .interrupt : .queue }
             guard hasText else { return .stop }
             return busyInputMode.composerAction
         }
@@ -1848,11 +1865,17 @@ enum ComposerSendChoice: String, CaseIterable, Identifiable {
 
     /// The other ways to send a typed message, in menu order. While Hermes
     /// works: the busy modes the tap doesn't use, then the side agents.
-    /// While idle: the side agents. None for attachments (only Queue takes
-    /// them, and the tap already does) or a slash command (it runs as
-    /// typed).
-    static func choices(for action: ComposerAction, hasAttachments: Bool, isSlashCommand: Bool) -> [ComposerSendChoice] {
-        guard !hasAttachments, !isSlashCommand else { return [] }
+    /// While idle: the side agents. Attachments take Queue, and Interrupt
+    /// where Hermes can (`filesInterrupt`), so only the one of those two the
+    /// tap doesn't use. None for a slash command (it runs as typed).
+    static func choices(
+        for action: ComposerAction, hasAttachments: Bool, isSlashCommand: Bool, filesInterrupt: Bool = false
+    ) -> [ComposerSendChoice] {
+        guard !isSlashCommand else { return [] }
+        if hasAttachments {
+            guard filesInterrupt else { return [] }
+            return action == .interrupt ? [.queue] : action == .queue ? [.interrupt] : []
+        }
         switch action {
         case .send:
             return [.background, .btw]
@@ -1940,7 +1963,14 @@ struct ProfileDisplayPreferences: Equatable, Codable {
     /// when a visual materially improves understanding, even without an
     /// explicit request. Conduit's own key; unset is off.
     var proactiveBoards = false
+    /// `display.conduit_read_whole_replies`: VoiceOver (a screen reader on a
+    /// computer) says a finished reply whole, or only that it's ready.
+    /// Conduit's own key; unset is whole.
+    var readsWholeReplies = true
 
+    static let wholeRepliesConfigName = "conduit_read_whole_replies"
+    /// The settings row's key, the config value itself.
+    static let wholeRepliesConfigKey = "display.\(wholeRepliesConfigName)"
     static let foldNotesConfigName = "conduit_fold_progress_notes"
     /// The settings row's key, the config value itself.
     static let foldNotesConfigKey = "display.\(foldNotesConfigName)"
@@ -1998,12 +2028,13 @@ extension ProfileDisplayPreferences {
             openRunningSteps: display[ToolCardsOpenMode.openRunningConfigKey] as? Bool ?? true,
             openThinking: ThinkingOpenMode(configValue: display[ThinkingOpenMode.configName]),
             foldsProgressNotes: display[Self.foldNotesConfigName] as? Bool ?? false,
-            proactiveBoards: display[Self.proactiveBoardsConfigName] as? Bool ?? false
+            proactiveBoards: display[Self.proactiveBoardsConfigName] as? Bool ?? false,
+            readsWholeReplies: display[Self.wholeRepliesConfigName] as? Bool ?? true
         )
     }
 
     private enum CodingKeys: String, CodingKey {
-        case showReasoning, thinkingOnRequest, showToolProgress, expandToolsByDefault, showReviews, openRunningSteps, openThinking, foldsProgressNotes, proactiveBoards
+        case showReasoning, thinkingOnRequest, showToolProgress, expandToolsByDefault, showReviews, openRunningSteps, openThinking, foldsProgressNotes, proactiveBoards, readsWholeReplies
     }
 
     /// Kept on the device: a field an older Conduit didn't keep takes its
@@ -2020,7 +2051,8 @@ extension ProfileDisplayPreferences {
             openRunningSteps: try container.decodeIfPresent(Bool.self, forKey: .openRunningSteps) ?? defaults.openRunningSteps,
             openThinking: ThinkingOpenMode(configValue: try container.decodeIfPresent(String.self, forKey: .openThinking)),
             foldsProgressNotes: try container.decodeIfPresent(Bool.self, forKey: .foldsProgressNotes) ?? defaults.foldsProgressNotes,
-            proactiveBoards: try container.decodeIfPresent(Bool.self, forKey: .proactiveBoards) ?? defaults.proactiveBoards
+            proactiveBoards: try container.decodeIfPresent(Bool.self, forKey: .proactiveBoards) ?? defaults.proactiveBoards,
+            readsWholeReplies: try container.decodeIfPresent(Bool.self, forKey: .readsWholeReplies) ?? defaults.readsWholeReplies
         )
     }
 }

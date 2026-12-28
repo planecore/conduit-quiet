@@ -157,6 +157,84 @@ extension AppState {
         notifierPlugin.reports(ArtifactPinsClient.capability)
     }
 
+    /// Whether the host's notifier plugin takes an artifact out of the lists
+    /// and leaves its file alone.
+    var supportsArtifactRemove: Bool {
+        notifierPlugin.reports(ArtifactRemovalClient.removeCapability)
+    }
+
+    /// Whether the host's notifier plugin deletes an artifact's file, once
+    /// it has said which file that is.
+    var supportsArtifactDelete: Bool {
+        notifierPlugin.reports(ArtifactRemovalClient.deleteCapability)
+    }
+
+    /// Removals and deletes on `dashboard`, the one on screen as they
+    /// began: once another is, nothing more is sent, least of all there.
+    func artifactRemovalClient(on dashboard: UUID?) -> ArtifactRemovalClient {
+        ArtifactRemovalClient(request: { [weak self] path, body, readsOnly in
+            guard let self, self.activeDashboardID == dashboard, let bridge = self.dashboardTicketBridge else {
+                throw ArtifactRemovalClient.Failure.movedOn
+            }
+            let sending = ArtifactRequestSending()
+            do {
+                return try await bridge.requestJSON(
+                    path: path, method: "POST", body: body, timeoutMilliseconds: 35_000, readsOnly: readsOnly,
+                    beforeSend: { [weak self] in
+                        guard self?.activeDashboardID == dashboard else { throw ArtifactRemovalClient.Failure.movedOn }
+                        sending.began = true
+                    }
+                )
+            } catch DashboardTicketBridgeError.signInRequired where sending.began {
+                // Sign-in came up with the request out (`settleOnSignIn`), or
+                // refused it: which one isn't told, and it may have worked.
+                throw ArtifactRemovalClient.Failure.unanswered
+            }
+        })
+    }
+
+    /// Changes every Artifacts list the profile keeps on that dashboard, the
+    /// one open or not, as its Hermes took a removal, an Undo or a delete:
+    /// the page's, each chat's own, and Saved. One left as it was would open
+    /// on a row that's gone, offline for good.
+    func changeKeptArtifacts(_ change: ArtifactsClient.KeptChange, profile: String, on dashboardID: UUID?) async {
+        guard let dashboardID, !change.hostIDs.isEmpty else { return }
+        await changeKeptAnswers(dashboardID: dashboardID, profile: profile) { route, answer in
+            ArtifactsClient.answer(answer, keptFor: route, after: change)
+        }
+    }
+
+    /// The same for the other `profiles` whose kept lists have a deleted
+    /// path. On this host it's the file just deleted; on a machine of the
+    /// profile's own it isn't, so its host is asked, and one it still has
+    /// stays as it is. `deleted`: by the profile each was deleted in.
+    func changeArtifactsKeptElsewhere(deleted: [String: Set<String>], among profiles: Set<String>, on dashboardID: UUID?) async {
+        guard let dashboardID else { return }
+        let client = artifactRemovalClient(on: dashboardID)
+        let paths = deleted.values.reduce(into: Set<String>()) { $0.formUnion($1) }
+        for profile in profiles {
+            let others = paths.subtracting(deleted[profile] ?? [])
+            guard !others.isEmpty else { continue }
+            let found = ArtifactsFound()
+            await offlineChatCache.changeAnswers(dashboardID: dashboardID, profile: profile) { route, answer in
+                found.ids.formUnion(ArtifactsClient.kept(others, in: answer, for: route))
+                return nil
+            }
+            // One still on its way has nothing kept to look in yet, and may
+            // have been answered before the delete: all of them are asked
+            // about then (issue 5521).
+            if screenReadsOut.contains(where: {
+                $0.dashboardID == dashboardID && $0.profile == profile && ArtifactsClient.isKeptList($0.route)
+            }) { found.ids.formUnion(others) }
+            // Only what its own lists have: its host needn't hear of the rest.
+            guard !found.ids.isEmpty else { continue }
+            let gone = await client.gone(found.ids.sorted(), profile: profile)
+            await changeKeptArtifacts(.deleted(gone), profile: profile, on: dashboardID)
+            // A list opened meanwhile may show what was kept before.
+            if !gone.isEmpty { ArtifactsShownFeeds.forget(dashboard: dashboardID) }
+        }
+    }
+
     /// Whether the host's notifier plugin keeps project pinboards
     /// (capability `project-pins`, FEATURE_MAP "Project pinboard").
     var supportsProjectPins: Bool {
@@ -362,4 +440,16 @@ extension AppState {
             requestOpenSession(item.sessionID)
         }
     }
+}
+
+/// Whether a request was handed over to be sent.
+@MainActor
+private final class ArtifactRequestSending {
+    var began = false
+}
+
+/// What a look through the kept answers found; written on the
+/// store's queue, read once the look is over.
+private final class ArtifactsFound: @unchecked Sendable {
+    var ids: Set<String> = []
 }

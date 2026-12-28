@@ -492,6 +492,11 @@ struct SettingsView: View {
                         destinationView(destination)
                             .environment(\.settingsLanding, landing?.page == destination && path.count == 1 ? landing : nil)
                             .environment(\.settingsScroll, proxy)
+                            .environment(\.settingsScopes, SettingsScopes(
+                                destination,
+                                profileName: appState.profileDisplayName(appState.activeProfile),
+                                syncs: appState.sharesSyncedPreferences
+                            ))
                     }
                     .readableSettingsColumn()
                     .v2TabBarClearance()
@@ -767,15 +772,7 @@ struct SettingsView: View {
                         setEnabled: { appState.setGPTLiveEnabled($0) },
                         checkAvailability: { billing in
                             do {
-                                let status = try await appState.gptLiveClient.availability(billing: billing)
-                                // The Watch's GPT-Live is always the subscription's: an API-key
-                                // check says nothing about it.
-                                await MainActor.run {
-                                    if billing == .subscription {
-                                        appState.noteWatchCallVoice(.gptLive, ready: status.isAvailable)
-                                    }
-                                }
-                                return .success(status)
+                                return .success(try await appState.checkGPTLive(billing))
                             } catch {
                                 return .failure(error)
                             }
@@ -802,10 +799,14 @@ struct SettingsView: View {
                             guard appState.activeProfile == snapshot.profile, appState.activeDashboardID == snapshot.dashboardID else { return }
                             appState.setGPTLiveAPIVoice(voice)
                         },
+                        nousVoice: appState.gptLiveNousVoice,
+                        setNousVoice: { appState.setGPTLiveNousVoice($0) },
                         apiMaxMinutes: appState.gptLiveAPIMaxMinutes,
                         setAPIMaxMinutes: { appState.setGPTLiveAPIMaxMinutes($0) },
                         apiHermesCalls: appState.gptLiveAPIHermesCalls,
                         setAPIHermesCalls: { appState.setGPTLiveAPIHermesCalls($0) },
+                        nousHermesCalls: appState.gptLiveNousHermesCalls,
+                        setNousHermesCalls: { appState.setGPTLiveNousHermesCalls($0) },
                         keptStatus: appState.keptLiveVoiceStatus(.gptLive),
                         keepStatus: appState.gptLiveStatusKeeper()
                     ),
@@ -1042,7 +1043,7 @@ struct SettingsView: View {
         case .shortcutInbox:
             ShortcutInboxSettingsPage()
         case .carPlayWatch:
-            SettingsDetailContainer {
+            SettingsDetailContainer(saysScope: true) {
                 HandsFreeProfileSettingsSection()
                 CarPlaySettingsSection()
                 WatchSettingsSection()
@@ -1342,7 +1343,7 @@ private struct SettingsHome: View {
                 SettingsHomeGroupSection(group: group, perform: perform)
             }
         }
-        Text("Hermes settings follow the active profile. Appearance, notifications, and privacy controls stay on this device unless you turn on Sync across devices.")
+        Text(AppLocalization.string("Each page says who its settings are for: this profile, every profile on this Hermes, or only this device. Sync across devices shares your preferences with your other devices.", table: .settings))
             .scaledFont(.footnote)
             .foregroundStyle(.secondary)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -1361,6 +1362,8 @@ private struct SettingsHome: View {
         let rows = groups.flatMap { group in group.rows.map { [group.title, $0.id, $0.title, $0.detail].joined(separator: "\u{1F}") } }
         let key = [
             "\(appLanguage.selection)", appState.activeDashboardID?.uuidString ?? "", appState.activeProfile,
+            // What a result's scope says.
+            appState.profileDisplayName(appState.activeProfile), "\(appState.sharesSyncedPreferences)",
             // What the schema says, read with it: a changed answer builds
             // the index again, the same one read again doesn't.
             SettingsSearch.schemaFingerprint(schema),
@@ -1371,26 +1374,33 @@ private struct SettingsHome: View {
     private func searchResults(_ groups: [SettingsHomeGroup], schema keptSchema: ProfileConfigSchema?) -> [SettingsSearch.Result] {
         var pageTitles: [SettingsDestination: String] = [:]
         var results: [SettingsSearch.Result] = []
+        var scopes: [SettingsDestination: SettingsScopes] = [:]
+        let profileName = appState.profileDisplayName(appState.activeProfile)
+        let syncs = appState.sharesSyncedPreferences
         for group in groups {
             for row in group.rows {
                 var page: SettingsDestination?
                 if case .open(let destination) = row.action {
                     page = destination
                     if pageTitles[destination] == nil { pageTitles[destination] = row.title }
+                    if scopes[destination] == nil { scopes[destination] = SettingsScopes(destination, profileName: profileName, syncs: syncs) }
                 }
-                results.append(SettingsSearch.Result(id: "home:" + row.id, label: row.title, place: [group.title], page: page, homeRow: row.id, anchors: [], words: [row.detail]))
+                // A page whose settings differ leaves it to each of them.
+                let pageScopes = page.flatMap { scopes[$0] }
+                let rowScope = pageScopes.flatMap { $0.isUniform ? $0.label($0.page) : nil }
+                results.append(SettingsSearch.Result(id: "home:" + row.id, label: row.title, place: [group.title], page: page, homeRow: row.id, anchors: [], words: [row.detail], scope: rowScope))
             }
         }
         // A section the page doesn't draw (Guests without the guests plugin) isn't found by search.
         var hidden: Set<SettingsSearch.Words> = appState.canShareWithGuests ? [] : [.key("Guests", .rooms)]
         if QuietPreference.isOn { hidden.formUnion(QuietHiddenSettings.chatCards) } // QUIET
-        results += SettingsSearch.cardResults(pageTitles: pageTitles, excluding: hidden)
+        results += SettingsSearch.cardResults(pageTitles: pageTitles, scopes: scopes, excluding: hidden)
         // The config pages, built from their fields.
         // Only the fields this Hermes has: its pages leave the others out.
         let schema = keptSchema ?? ProfileConfigSchema()
         func fields(_ page: SettingsDestination, _ sections: [SettingsSearch.FieldCard]) {
             guard let pageTitle = pageTitles[page] else { return }
-            results += SettingsSearch.fieldResults(page: page, pageTitle: pageTitle, sections: SettingsSearch.shown(sections, schema: schema))
+            results += SettingsSearch.fieldResults(page: page, pageTitle: pageTitle, sections: SettingsSearch.shown(sections, schema: schema), scope: SettingsScope.profile.label(profileName: profileName))
         }
         func cards(_ sections: [ProfileSettingSection]) -> [SettingsSearch.FieldCard] {
             sections.map { SettingsSearch.FieldCard(title: $0.title, fields: $0.fields) }
@@ -1764,7 +1774,7 @@ private struct ProfileSettingsDetail: View {
     }
 
     var body: some View {
-        SettingsDetailContainer {
+        SettingsDetailContainer(saysScope: true) {
             ConduitSettingsSection(title: AppLocalization.string("Active profile", table: .settings), symbol: "person.crop.circle.fill", tint: .conduitAccent) {
                 SettingsMetricRow(label: AppLocalization.string("Profile"), value: currentDisplayName)
                 Text("Choose a different profile from the session drawer. Chat, model, workspace, and memory preferences on the other settings pages follow that profile.")
@@ -1772,6 +1782,7 @@ private struct ProfileSettingsDetail: View {
             }
             ConduitSettingsSection(title: namedOnDevice ? AppLocalization.string("On this device", table: .settings) : AppLocalization.string("Name"), symbol: "pencil", tint: .conduitAccent) {
                 Text("Display name").scaledFont(.subheadline.weight(.semibold))
+                SettingsScopeLine(namedOnDevice ? .profileOnDevice : .profile)
                 TextField("Hermes", text: $name)
                     .textInputAutocapitalization(.words)
                     // What's typed mid-save would be replaced by the saved name.
@@ -1918,6 +1929,7 @@ struct ChatSettingsDetail: View {
         .init(key: ToolCardsOpenMode.settingKey, label: AppLocalization.string("Open tool cards", table: .settings), help: AppLocalization.string("Always keeps steps and tool details open. While running opens the steps Hermes is working on, then folds them when the reply is done. When I open them keeps steps folded until you open them.", table: .settings), control: .labeledOptions([(value: ToolCardsOpenMode.always.rawValue, label: AppLocalization.string("Always")), (value: ToolCardsOpenMode.running.rawValue, label: AppLocalization.string("While running", table: .settings)), (value: ToolCardsOpenMode.never.rawValue, label: AppLocalization.string("When I open them", table: .settings))], defaultValue: ToolCardsOpenMode.running.rawValue)),
         .init(key: ProfileDisplayPreferences.foldNotesConfigKey, label: AppLocalization.string("Fold progress notes", table: .settings), help: AppLocalization.string("Folds what Hermes says while it works, with its steps, into one row that shows how long it worked. The reply stays out. Open tool cards decides when the row opens.", table: .settings), control: .toggle(defaultValue: false)),
         .init(key: ProfileDisplayPreferences.proactiveBoardsConfigKey, label: AppLocalization.string("Proactive boards", table: .settings), help: AppLocalization.string("Hermes draws a board or a diagram without being asked when a picture makes an answer easier to understand, like how a system fits together or the steps of a process. The explanation stays in its reply. Off, it draws only when you ask or an answer would be hard to read without one. Needs a Conduit plugin update.", table: .settings), control: .toggle(defaultValue: false)),
+        .init(key: ProfileDisplayPreferences.wholeRepliesConfigKey, label: AppLocalization.string("Read finished replies in full", table: .settings), help: AppLocalization.string("On, VoiceOver reads each finished reply. Off, it only says that the reply is ready.", table: .settings), control: .toggle(defaultValue: true)),
         .init(key: "display.memory_notifications", label: AppLocalization.string("Self-improvement updates", table: .settings), help: AppLocalization.string("Choose whether Conduit follows Hermes, always shows, or never shows maintenance updates.", table: .settings), control: .labeledOptions([(value: "default", label: AppLocalization.string("Use Hermes default", table: .settings)), (value: "on", label: AppLocalization.string("Always show", table: .settings)), (value: "off", label: AppLocalization.string("Never show", table: .settings))], defaultValue: "default")),
         .init(key: "agent.image_input_mode", label: AppLocalization.string("Image attachments", table: .settings), help: AppLocalization.string("How Hermes supplies images to a model.", table: .settings), control: .options(["auto", "native", "text"], defaultValue: "auto")),
         .init(key: "sessions.auto_archive", label: AppLocalization.string("Auto-archive stale chats", table: .settings), help: AppLocalization.string("Archive chats nobody has touched for a while. Pinned chats stay, and nothing is deleted.", table: .settings), control: .toggle(defaultValue: false), requiresSchema: true),
@@ -3560,9 +3572,10 @@ struct ProfileConfigSettingsPage: View {
     private static let savedConfirmationDuration: Duration = .seconds(2)
     /// The card whose header Settings search moved VoiceOver to.
     @AccessibilityFocusState private var focusedCard: Int?
+    @Environment(\.settingsScopes) private var scopes
 
     var body: some View {
-        SettingsDetailContainer {
+        SettingsDetailContainer(saysScope: true) {
             if let leadingSection { leadingSection }
             if !subtitle.isEmpty {
                 Text(subtitle).scaledFont(.footnote).foregroundStyle(.secondary).padding(.horizontal, 16)
@@ -3618,6 +3631,11 @@ struct ProfileConfigSettingsPage: View {
             if let title = card.title {
                 SettingsSectionHeader(title: title, symbol: card.symbol, tint: .conduitAura)
                     .accessibilityFocused($focusedCard, equals: card.id)
+            }
+            // Config fields are always the profile's, on Hermes.
+            if let scopes, scopes.page != .profile {
+                SettingsScopeLabel(scope: .profile, text: scopes.label(.profile))
+                    .padding(.horizontal, 16)
             }
             VStack(spacing: 0) {
                 ForEach(Array(card.fields.enumerated()), id: \.element.id) { index, field in
@@ -3974,7 +3992,7 @@ private struct GatewaySettingsDetail: View {
         appState.isConnected ? .green : (appState.showsRecoveringConnection ? .orange : .red)
     }
     var body: some View {
-        SettingsDetailContainer {
+        SettingsDetailContainer(saysScope: true) {
             ConduitSettingsSection(title: AppLocalization.string("Connection"), symbol: "radio", tint: .conduitAura) {
                 SettingsMetricRow(label: AppLocalization.string("Server", table: .settings), value: snapshot.server ?? "—", lineLimit: 1)
                 // The live state, as the Settings row reads it: the snapshot
@@ -4112,7 +4130,7 @@ private struct AppearanceSettingsDetail: View {
     init(theme: ThemePreference, saveTheme: @escaping (ThemePreference) -> Void) { self.theme = theme; self.saveTheme = saveTheme; _selected = State(initialValue: theme) }
     private var isPad: Bool { UIDevice.current.userInterfaceIdiom == .pad }
     var body: some View {
-        SettingsDetailContainer {
+        SettingsDetailContainer(saysScope: true) {
             // QUIET: the way back from the full Conduit UI.
             if !quietEnabled {
                 ConduitSettingsSection(title: String(localized: "Quiet"), symbol: "leaf", tint: .conduitAccent) {
@@ -4639,7 +4657,7 @@ private struct NotificationsSettingsDetail: View {
     }
 
     var body: some View {
-        SettingsDetailContainer {
+        SettingsDetailContainer(saysScope: true) {
             ConduitSettingsSection(title: AppLocalization.string("This iPhone", table: .settings), symbol: "bell.badge", tint: .conduitAura) {
                 SettingsMetricRow(
                     label: AppLocalization.string("Status"),
@@ -4731,6 +4749,7 @@ private struct NotificationsSettingsDetail: View {
                     .tint(.conduitAccent)
                     .disabled(!liveActivitiesEnabled)
                     .accessibilityIdentifier("notifications.live-activities.computer")
+                    SettingsRowScopeLine("Messages from your computer", in: "Lock Screen")
                 }
             }
 
@@ -4865,8 +4884,7 @@ private struct NotificationsSettingsDetail: View {
                                     Label(AppLocalization.string("Rotate encryption keys", table: .settings), systemImage: "arrow.triangle.2.circlepath")
                                 }
                                 .scaledFont(.footnote)
-                                // A tap while keys are being set up would only
-                                // wait for the next connect.
+                                // Keys being set up may be new ones already.
                                 .disabled(notifications.isProvisioningEncryption)
                                 Text("Conduit gives this dashboard's hosts new keys by itself every 7 days. The old keys still open notifications already on their way for 7 days.")
                                     .scaledFont(.footnote)
@@ -5540,12 +5558,18 @@ private struct AboutSettingsDetail: View {
 /// line.
 struct SettingsDetailContainer<Content: View>: View {
     var compact = false
+    /// A page Settings home opens: it says who its settings are for. Not a
+    /// sheet or a page under it, which take its environment.
+    var saysScope = false
     @ViewBuilder let content: Content
     var body: some View {
         ZStack {
             SettingsBackdrop()
             ScrollView {
-                VStack(alignment: .leading, spacing: compact ? 18 : 24) { content }
+                VStack(alignment: .leading, spacing: compact ? 18 : 24) {
+                    if saysScope { SettingsPageScopeLine() }
+                    content
+                }
                     .padding(.horizontal, 16)
                     .padding(.top, 8)
                     .padding(.bottom, 24)
@@ -5586,6 +5610,7 @@ struct ConduitSettingsSection<Content: View>: View {
         VStack(alignment: .leading, spacing: 8) {
             SettingsSectionHeader(title: title, symbol: symbol, tint: tint)
                 .accessibilityFocused($headerFocused)
+            SettingsCardScopeLine(title: title)
             VStack(alignment: .leading, spacing: 14) {
                 content
             }

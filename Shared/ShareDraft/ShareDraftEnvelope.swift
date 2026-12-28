@@ -7,7 +7,8 @@
 //  app picks it up when it comes to the front and puts it in the composer of
 //  the chat it was meant for, where nothing is sent until the user sends it;
 //  a share marked Sort it out or Remember it opens a new chat instead and is
-//  sent there with its instruction (ShareDraftAction).
+//  sent there with its instruction (ShareDraftAction). One for a bot someone
+//  shares with this device names that bot (`guest`) and no dashboard.
 //  Compiled into the app and the share extension.
 //
 
@@ -155,6 +156,10 @@ struct ShareDraftAttachment: Codable, Equatable {
 
 struct ShareDraftEnvelope: Codable, Equatable {
     static let currentSchemaVersion = 1
+    /// A shared bot's draft. A Conduit from before those reads version 1 only,
+    /// and would open such a draft on the person's own dashboard: it refuses
+    /// this one. Build 316 wrote them as version 1, so that still reads.
+    static let guestSchemaVersion = 2
 
     let schemaVersion: Int
     let id: UUID
@@ -169,6 +174,9 @@ struct ShareDraftEnvelope: Codable, Equatable {
     /// What Hermes is asked to do with it. An envelope written before
     /// there was a choice reads as `.chat`.
     let action: ShareDraftAction
+    /// The shared bot it's for (guest access). Such a draft names no
+    /// dashboard and is never opened on one.
+    let guest: ShareDraftGuest?
 
     init(
         id: UUID = UUID(),
@@ -177,9 +185,10 @@ struct ShareDraftEnvelope: Codable, Equatable {
         target: ShareDraftTarget,
         text: String,
         attachments: [ShareDraftAttachment],
-        action: ShareDraftAction = .chat
+        action: ShareDraftAction = .chat,
+        guest: ShareDraftGuest? = nil
     ) {
-        schemaVersion = Self.currentSchemaVersion
+        schemaVersion = guest == nil ? Self.currentSchemaVersion : Self.guestSchemaVersion
         self.id = id
         self.createdAt = createdAt
         self.workspace = workspace
@@ -187,11 +196,12 @@ struct ShareDraftEnvelope: Codable, Equatable {
         self.text = text
         self.attachments = attachments
         self.action = action
+        self.guest = guest
     }
 
     /// The rules a draft must keep to be picked up at all.
     var isValid: Bool {
-        guard schemaVersion == Self.currentSchemaVersion,
+        guard schemaVersion == (guest == nil ? Self.currentSchemaVersion : Self.guestSchemaVersion),
               workspace.map(\.isValid) ?? true,
               text.count <= ShareDraftLimits.maximumTextCharacters,
               text.utf8.count <= ShareDraftLimits.maximumTextBytes,
@@ -201,6 +211,10 @@ struct ShareDraftEnvelope: Codable, Equatable {
               Set(attachments.map(\.storedName)).count == attachments.count,
               // Sort it out and Remember it always start a chat of their own.
               !(action.sendsOnPickup && target != .newChat) else { return false }
+        // A guest's draft starts a new chat with that bot, for the guest to send.
+        if let guest {
+            guard guest.isValid, workspace == nil, target == .newChat, action == .chat else { return false }
+        }
         if case .conversation(let reference) = target {
             // A chat is always named within a workspace, and a dashboard
             // chat within that workspace's profile.
@@ -216,13 +230,14 @@ struct ShareDraftEnvelope: Codable, Equatable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case schemaVersion, id, createdAt, workspace, target, text, attachments, action
+        case schemaVersion, id, createdAt, workspace, target, text, attachments, action, guest
     }
 
     init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         let version = try values.decode(Int.self, forKey: .schemaVersion)
-        guard version == Self.currentSchemaVersion else {
+        let guest = try values.decodeIfPresent(ShareDraftGuest.self, forKey: .guest)
+        guard version == Self.currentSchemaVersion || (version == Self.guestSchemaVersion && guest != nil) else {
             throw DecodingError.dataCorruptedError(forKey: .schemaVersion, in: values, debugDescription: "Unsupported shared draft schema")
         }
         self.init(
@@ -232,7 +247,8 @@ struct ShareDraftEnvelope: Codable, Equatable {
             target: try values.decode(ShareDraftTarget.self, forKey: .target),
             text: try values.decode(String.self, forKey: .text),
             attachments: try values.decode([ShareDraftAttachment].self, forKey: .attachments),
-            action: try values.decodeIfPresent(ShareDraftAction.self, forKey: .action) ?? .chat
+            action: try values.decodeIfPresent(ShareDraftAction.self, forKey: .action) ?? .chat,
+            guest: guest
         )
         guard isValid else {
             throw DecodingError.dataCorruptedError(forKey: .attachments, in: values, debugDescription: "Invalid shared draft")

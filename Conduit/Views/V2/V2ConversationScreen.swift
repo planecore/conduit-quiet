@@ -56,6 +56,23 @@ struct V2ComposerTypingKey: PreferenceKey {
     }
 }
 
+/// The composer holds words: a guide over it goes for them, and leaves them
+/// alone (WorkstreamsGuide).
+/// Whether they're being typed comes with them: told apart from a draft that
+/// waits, also at the first character, when both change at once.
+struct V2ComposerDraftKey: PreferenceKey {
+    struct Words: Equatable {
+        var holds = false
+        var typing = false
+    }
+
+    static let defaultValue = Words()
+    static func reduce(value: inout Words, nextValue: () -> Words) {
+        let next = nextValue()
+        value = Words(holds: value.holds || next.holds, typing: value.typing || next.typing)
+    }
+}
+
 /// A Bot Chat and its workstreams show in one pushed screen (the
 /// conversation in the Bots stack), so going between them pushes nothing:
 /// the screen slides the new chat's transcript in instead, a workstream from
@@ -1291,6 +1308,12 @@ private struct V2ConversationMenu: View {
                         Label(AppLocalization.string("Bot's Screen", table: .chat), systemImage: "display")
                     }
                     .disabled(!appState.chatIsConnected)
+                }
+                // The Workstreams guide, whenever it's wanted again.
+                if appState.workstreamsGuidePlace != nil {
+                    Button { DiscoveryGuides.shared.ask() } label: {
+                        Label(WorkstreamsGuideDock.menuTitle, systemImage: "sparkles")
+                    }
                 }
                 if let session = appState.chatOnScreenSessionSummary {
                     Section {

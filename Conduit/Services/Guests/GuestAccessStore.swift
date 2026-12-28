@@ -8,6 +8,8 @@ struct GuestBot: Codable, Equatable, Hashable, Identifiable, Sendable {
     let name: String
     /// The bot's own picture, offered by the owner (stage 3); nil draws the starter face.
     var avatar: Avatar? = nil
+    /// Takes Live calls, on its owner's OpenAI key; nil from an owner without them.
+    var live: Bool? = nil
 
     struct Avatar: Codable, Equatable, Hashable, Sendable {
         let file: String
@@ -23,7 +25,7 @@ struct GuestBot: Codable, Equatable, Hashable, Identifiable, Sendable {
            let revision = row["avatar"]?["revision"]?.string, !revision.isEmpty, revision.count <= 128 {
             avatar = Avatar(file: file, revision: revision)
         }
-        self.init(id: id, name: name, avatar: avatar)
+        self.init(id: id, name: name, avatar: avatar, live: row["live"]?.bool == true ? true : nil)
     }
 
     /// The rows of an invite or a welcome a guest can use. One with no name,
@@ -42,10 +44,11 @@ struct GuestBot: Codable, Equatable, Hashable, Identifiable, Sendable {
         return !id.isEmpty && id == id.trimmingCharacters(in: padding) && !name.trimmingCharacters(in: padding).isEmpty
     }
 
-    init(id: String, name: String, avatar: Avatar? = nil) {
+    init(id: String, name: String, avatar: Avatar? = nil, live: Bool? = nil) {
         self.id = id
         self.name = name
         self.avatar = avatar
+        self.live = live
     }
 }
 
@@ -112,6 +115,12 @@ struct GuestInvite: Equatable, Sendable {
     }
 }
 
+/// The Live call and the handover a turn answers.
+struct GuestLiveTurn: Codable, Equatable, Sendable {
+    let call: String
+    let delegation: String
+}
+
 /// A turn this device sent that hasn't closed yet, kept so a relaunch can
 /// ask after it (sync) instead of sending it again.
 struct GuestOpenTurn: Codable, Equatable, Sendable {
@@ -128,6 +137,12 @@ struct GuestOpenTurn: Codable, Equatable, Sendable {
     /// The owner took the turn (set at accept): its staged copies are done and never reload.
     var accepted: Bool? = nil
     var classic: String? = nil
+    /// A resend stays that Live call's, so it never runs after it.
+    var live: GuestLiveTurn? = nil
+    /// Which sharing of its bot it was sent under (`GuestAccess.botShares`): never sent again under a later one.
+    var share: String? = nil
+    /// The guest pressed Stop, whether or not the owner heard: nothing on this device is read for it, a relaunch included.
+    var stopped: Bool? = nil
 }
 
 /// A closed turn kept until the page holds it, so a relaunch still draws a failed or lost reply,
@@ -156,6 +171,59 @@ struct GuestKeptTurn: Codable, Equatable, Sendable {
     }
 }
 
+/// What a guest can let a bot read on this device (stage 6).
+enum GuestPhoneKind: String, Codable, CaseIterable, Identifiable, Sendable {
+    case calendar, reminders, location
+    var id: String { rawValue }
+}
+
+/// What one bot may read on this device. All off until the guest turns one on, and kept here only:
+/// the owner's Hermes is told with each message, and asks again for every read.
+struct GuestPhoneChoices: Codable, Equatable, Sendable {
+    /// The owner's marker of the grant these were chosen under. Taken back and shared again, replaced, or
+    /// its chats made Shared or Private: another marker, and these count for nothing.
+    let grant: String
+    /// Which sharing of the bot (`GuestAccess.botShares`).
+    let share: String?
+    var kinds: [GuestPhoneKind] = []
+    /// Location without asking each time.
+    var alwaysLocation = false
+    /// Chats others can see where the guest allowed a kind for the whole chat.
+    var chats: [String: [GuestPhoneKind]] = [:]
+}
+
+/// A bot's ask to read this device (`guest.phone`).
+struct GuestPhoneAsk: Equatable, Identifiable, Sendable {
+    let id: String
+    let turn: String
+    let chat: String
+    let bot: String
+    let grant: String
+    let kind: GuestPhoneKind
+    /// Days here, both included (`2026-12-27`).
+    let from: String?
+    let to: String?
+    /// Whether others can see the chat the answer lands in. Anything but a plain "private" counts as yes.
+    let shared: Bool
+    let until: Date
+
+    init?(json body: GuestJSON) {
+        guard let id = body["ask"]?.string, !id.isEmpty, let turn = body["turn"]?.string, let chat = body["chat"]?.string,
+              let bot = body["bot"]?.string, let grant = body["grant"]?.string,
+              let kind = body["kind"]?.string.flatMap(GuestPhoneKind.init(rawValue:)), let until = body["until"]?.int else { return nil }
+        self.id = id
+        self.turn = turn
+        self.chat = chat
+        self.bot = bot
+        self.grant = grant
+        self.kind = kind
+        from = body["from"]?.string
+        to = body["to"]?.string
+        shared = body["audience"]?.string != "private"
+        self.until = Date(timeIntervalSince1970: TimeInterval(until))
+    }
+}
+
 /// Everything this device keeps for one owner who shares bots with it.
 struct GuestAccess: Codable, Equatable, Identifiable, Sendable {
     /// The owner's guest inbox: one record per owner.
@@ -180,9 +248,13 @@ struct GuestAccess: Codable, Equatable, Identifiable, Sendable {
     var openTurns: [GuestOpenTurn]
     /// Closed turns kept across a relaunch until the page holds them (stage 2 leftovers).
     var keptTurns: [GuestKeptTurn]? = nil
-    /// What the owner's plugin takes beyond text ("files", "push"), from the welcome and each bots reply.
+    /// What the owner's plugin takes beyond text ("files", "push", "reminders", "phone"), from the welcome and each bots reply.
     /// Nil on an owner whose plugin sends none (0.309 or older), or a record from before stage 3.
     var featureList: [String]? = nil
+    /// Arrived `guest.reminder` cards, newest first, until dismissed (stage 5). Nil on older records.
+    var arrivedReminders: [GuestArrivedReminder]? = nil
+    /// Envelope ids of arrived reminders already shown, newest last, so a redelivery never shows twice.
+    var seenReminderIDs: [String]? = nil
     /// The id this device's notifications pairing for this owner is minted under, made once.
     var pushDashboardID: UUID? = nil
     /// When the current notification pairing registration started; a crash before
@@ -195,10 +267,20 @@ struct GuestAccess: Codable, Equatable, Identifiable, Sendable {
     /// Consumed assistant reply rows, by bot and chat, so one stored answer can never retire a
     /// second kept reply after a relaunch.
     var usedReplyRows: [String: [String: String]]? = nil
+    /// Which sharing of a bot this is: an id made at the join and each time the owner shares one that
+    /// wasn't on the list; none on a record from before this. What waits in a chat's box belongs to
+    /// one sharing.
+    var botShares: [String: String]? = nil
+    /// What each bot may read on this device, by bot (stage 6). Nil until something is turned on.
+    var phoneChoices: [String: GuestPhoneChoices]? = nil
+    /// On this guest's iPhone, while their Apple Watch is on for this owner (GuestWatch): made anew each time.
+    var watchEpoch: String? = nil
 
     var features: Set<String> { Set(featureList ?? []) }
     var takesFiles: Bool { features.contains("files") }
     var takesPush: Bool { features.contains("push") }
+    var takesReminders: Bool { features.contains("reminders") }
+    var takesPhone: Bool { features.contains("phone") }
 
     struct PendingJoin: Codable, Equatable, Sendable {
         let req: String

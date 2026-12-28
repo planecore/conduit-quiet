@@ -117,6 +117,10 @@ enum WatchVoiceWire {
         var url: String
         var version: Int
         var engines: [String]
+        /// Who the host said pays for the bridge's GPT-Live (a
+        /// `GPTLiveBilling`); nil from an older plugin or iPhone, the
+        /// subscription.
+        var billing: String? = nil
     }
 
     /// Everything a Watch call to GPT-Live through the host's audio bridge
@@ -379,8 +383,9 @@ enum WatchVoiceWire {
         /// jobs of `carryJobsFrom` (the call's grant with jobs) to it.
         case directGrant(callID: UInt32, carryJobsFrom: String? = nil)
         /// A Watch call through the host's audio bridge (GPT-Live) wants
-        /// its grant and briefing.
-        case bridgeStart(callID: UInt32, version: Int, engine: String, ring: String? = nil, profile: String? = nil)
+        /// its grant and briefing. `showsBilling`: its call screen says who
+        /// pays; an older Watch's doesn't, so its call never uses credits.
+        case bridgeStart(callID: UInt32, version: Int, engine: String, ring: String? = nil, profile: String? = nil, showsBilling: Bool? = nil)
         /// A Watch call to Grok wants its setup and the grant that opens
         /// the host's audio bridge.
         case grokStart(callID: UInt32, version: Int, ring: String? = nil, profile: String? = nil)
@@ -399,7 +404,12 @@ enum WatchVoiceWire {
         /// and control it from its call screen (`callOnPhone`); nil from
         /// an older Watch, which can't.
         case callsToken(token: String?, key: String? = nil, engine: String? = nil, phoneHeadset: Bool? = nil)
+        /// A guest's Watch wants the one-time invite for `owner`'s bots
+        /// (WatchGuests); `epoch` is the switch it was turned on with.
+        case guestInvite(owner: String, epoch: String)
         // iPhone → Watch
+        /// The answer to `guestInvite`: the invite, or why not.
+        case guestInvited(owner: String, invite: String?, code: String?)
         /// Why the iPhone can't serve the call, as the Watch shows it.
         case callRefused(callID: UInt32, reason: String)
         /// The answer to `directStart`; a refusal comes as `callRefused`.
