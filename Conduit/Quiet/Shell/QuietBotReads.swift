@@ -19,6 +19,11 @@ enum QuietBotReads {
         return Int(min(seen, activity ?? seen).rounded(.up))
     }
 
+    /// One reading of the bots at a time (`quietReadBotsAgain`).
+    @MainActor static var rereading: Task<Void, Never>?
+    /// How often a device with a dot on a bot asks what the others read.
+    static let asksEvery: Duration = .seconds(60)
+
     /// What to take: only a later time than this device's own.
     static func taken(_ value: Any?, seen: TimeInterval?, now: Date) -> Date? {
         guard let time = (value as? NSNumber)?.doubleValue, time > seen ?? 0 else { return nil }
@@ -47,4 +52,26 @@ extension AppState {
             )
         }
     }
+}
+
+extension AppState {
+    /// Hermes said chats moved, and the catalog was read for it: the bots are
+    /// read again too, for the time of each one's newest message.
+    ///
+    /// Upstream reads them again only while Bots Home shows. Quiet shows a
+    /// bot's dot wherever it stands, and tells the other devices how far a
+    /// chat was read by that time (`QuietBotReads.told`): left as it was at
+    /// connecting, a reply read here was told as read up to the message
+    /// before it, and kept its dot everywhere else.
+    func quietReadBotsAgain() {
+        guard QuietPreference.isOn, isSceneActive, isConnected, QuietBotReads.rereading == nil else { return }
+        QuietBotReads.rereading = Task { @MainActor [weak self] in
+            await self?.refreshBotRoster()
+            QuietBotReads.rereading = nil
+        }
+    }
+
+    /// The time of each bot's newest message, as last read: a change is
+    /// news for the other devices (`QuietPreferenceSync`).
+    var quietBotActivity: [Double] { shownBotRoster.map { Self.botChatActivity($0) ?? 0 } }
 }

@@ -149,6 +149,7 @@ struct QuietRootView: View {
         .tint(QuietTheme.accent)
         .modifier(QuietShellDuties(
             chatIsVisible: chatIsVisible,
+            botsHaveNews: model.sidebar.agents.contains { $0.isUnread && !$0.isCurrent },
             showChat: showChat,
             openSettings: { sheet = .upstreamSettings($0) },
             openHome: { open($0) },

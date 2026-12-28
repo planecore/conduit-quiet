@@ -99,6 +99,7 @@ struct QuietMacRootView: View {
         .focusedSceneValue(\.quietMac, menuActions)
         .modifier(QuietShellDuties(
             chatIsVisible: destination == .chat,
+            botsHaveNews: model.sidebar.agents.contains { $0.isUnread && !$0.isCurrent },
             showChat: { open(.chat) },
             openSettings: { sheet = .upstreamSettings($0) },
             openHome: { open($0) },

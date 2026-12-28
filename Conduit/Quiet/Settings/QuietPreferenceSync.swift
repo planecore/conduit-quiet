@@ -6,6 +6,9 @@ import SwiftUI
 /// shares its settings, and takes the host's side, so nothing here goes over
 /// them. While it's on, Quiet's own settings go along.
 struct QuietPreferenceSync: ViewModifier {
+    /// A bot has a dot here that another device may have read away.
+    var botsHaveNews = false
+
     @EnvironmentObject private var appState: AppState
 
     /// The dashboards where the switch was set, by Quiet or by the person.
@@ -40,6 +43,20 @@ struct QuietPreferenceSync: ViewModifier {
                 if !isEmpty { Task { await appState.quietSyncSettings() } }
             }
             .onReceive(Self.changes) { _ in Task { await appState.quietSyncSettings(onlyIfChanged: true) } }
+            // How far a chat was read is told by its newest message's time,
+            // so hearing of a newer one is something to tell.
+            .onChange(of: appState.quietBotActivity) { _, _ in
+                Task { await appState.quietSyncSettings(onlyIfChanged: true) }
+            }
+            // Nothing says when another device read a chat: while a bot has
+            // a dot, this one asks.
+            .task(id: botsHaveNews && dashboard != nil) {
+                guard botsHaveNews, dashboard != nil else { return }
+                while (try? await Task.sleep(for: QuietBotReads.asksEvery)) != nil {
+                    guard appState.isSceneActive else { continue }
+                    await appState.quietSyncSettings()
+                }
+            }
     }
 
     /// The dashboard to ask, once it is connected and known to keep them.

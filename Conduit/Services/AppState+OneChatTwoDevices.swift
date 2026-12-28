@@ -446,6 +446,7 @@ extension AppState {
         if catalogChangeSignal.takeRead(now: now, turnRunningHere: turnState.isRunning) {
             let signaled = catalogChangeSignal.takeSignal()
             refreshCatalogAfterLeavingChat(reportingFailure: false, readingChange: true)
+            if signaled { quietReadBotsAgain() } // QUIET: its bots' dots show everywhere
             // The open Bot Chat, even covered by the list, is owed one read of
             // its stored tail per signal, kept until it lands (BotChatTailRead);
             // the catalog's retry of a failed read owes it none.

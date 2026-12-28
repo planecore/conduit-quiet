@@ -5,6 +5,8 @@ import SwiftUI
 /// the requests its services send to the interface.
 struct QuietShellDuties: ViewModifier {
     let chatIsVisible: Bool
+    /// Another bot has a dot (`QuietPreferenceSync`).
+    var botsHaveNews = false
     let showChat: () -> Void
     let openSettings: (ConduitAppLink.SettingsLink) -> Void
     let openHome: (QuietDestination) -> Void
@@ -43,7 +45,7 @@ struct QuietShellDuties: ViewModifier {
         content
             .quietReads($seen, Facts.init)
             .background { HermesInboxReader() }
-            .modifier(QuietPreferenceSync())
+            .modifier(QuietPreferenceSync(botsHaveNews: botsHaveNews))
             .task(id: facts.pulse) { await appState.quietReadPulse() }
             #if DEBUG
             .task { await QuietTouchedText.run() }
