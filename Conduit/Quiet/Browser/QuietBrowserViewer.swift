@@ -23,7 +23,7 @@ enum QuietBrowserAddress {
     /// The viewer's password, once it was right. By address and port.
     static func password(_ base: URL) -> String? { passwords[name(base)] }
     static func keep(password: String?, for base: URL) { passwords[name(base)] = password }
-    private static let passwords = QuietSecrets(service: "com.matan.quiet.browser")
+    private static let passwords = QuietSecrets(service: "com.matan.quiet.browser", syncs: true)
     private static func name(_ base: URL) -> String { "\(base.host() ?? ""):\(base.port ?? 443)" }
 
     /// noVNC's own page and settings. It always opens to look only.

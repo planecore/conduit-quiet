@@ -84,8 +84,8 @@ Once, on the server:
    `tailscale serve`. Never publish the port itself: whoever opens it drives the browser.
 3. Enter the address in Settings, Agent's browser.
 
-A viewer with a password asks for it once, in the app. The password is typed into noVNC's own form, kept in this
-device's Keychain once it was right, and given by itself from then on, so the live view in the chat works too. VNC
+A viewer with a password asks for it once, in the app. The password is typed into noVNC's own form, kept in
+iCloud Keychain once it was right, and given by itself from then on, so the live view in the chat works too. VNC
 itself reads only the first 8 characters. Settings, Agent's browser, forgets it.
 
 **Only the browser's window shows.** The stream is always the server's whole screen, `VNC_RESOLUTION`, black around the

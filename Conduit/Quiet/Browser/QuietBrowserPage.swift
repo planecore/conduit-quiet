@@ -455,7 +455,7 @@ private struct QuietFloats: ViewModifier {
     }
 }
 
-/// The viewer's password, asked once and kept on this device.
+/// The viewer's password, asked once and kept in iCloud Keychain.
 private struct QuietBrowserPassword: View {
     let isRefused: Bool
     let unlock: (String) -> Void
