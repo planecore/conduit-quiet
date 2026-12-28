@@ -547,8 +547,13 @@ final class HealthSyncEngine: ObservableObject {
     }
 
     fileprivate func acknowledged(_ update: (inout HealthSyncState) -> Void) {
+        // QUIET: written only when it changed. A pass asks every stream, most
+        // have nothing new, and each write is a few milliseconds of the main
+        // thread: a tenth of a second of them each time the app wakes. The
+        // pass's own end still saves whatever it leaves.
+        let before = state
         update(&state)
-        store.save(state)
+        if state != before { store.save(state) }
     }
 
     /// An upload that would change what the host has for the choice is
