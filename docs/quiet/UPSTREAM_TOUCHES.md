@@ -20,6 +20,7 @@ List them again after a merge:
 | `Conduit/ConduitApp.swift` | Quiet's accent instead of the saved one, which is never written; Quiet's widget links; a tapped Live Activity settles its card; web links open in Safari's page inside the app (`QuietLinks`); a view (`ConduitRoot`) listens to AppState in the scenes' place, and the action that opens links is made once, so a change in AppState no longer draws every window whole |
 | `Conduit/Services/AppState+OneChatTwoDevices.swift` | The bots are read again when Hermes says chats moved, as upstream does only on Bots Home: Quiet shows their dots everywhere and tells a read by their times (`QuietBotReads`) |
 | `Conduit/Phone/PhoneSyncModels.swift`, `Conduit/Phone/PhoneSyncEngine.swift` | "Change without asking": this device's own switch that lets every change to the calendar, reminders, alarms and timers in without a card; the "Added" note stays for what was added |
+| `Conduit/Services/Guests/RoomEnvelope.swift` | The latest time an envelope may carry fits a 32-bit Apple Watch, which the Watch app still runs on: upstream's literal alone doesn't compile there |
 | `Conduit/Views/Components/HTMLPreviewBlock.swift` | Links in an agent's page open there too; a page takes its bubble's whole width |
 | `Conduit/Views/ProviderSettingsViews.swift` | A provider's sign-in page still opens in Safari, with the code to type left in sight |
 | `Conduit/Theme.swift` | A flat backdrop, with nothing drifting; `conduitAttention` and the fallback accent are Quiet's |

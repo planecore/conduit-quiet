@@ -64,7 +64,10 @@ enum RoomEnvelope {
     static let version = 1
     static let maxBytes = 262_144
     static let label = Data("conduit-rooms-envelope-v1".utf8)
-    static let maxAt = 4_102_444_800
+    // QUIET: the year 2100, or as far as an Int goes: on a 32-bit Apple
+    // Watch (arm64_32), which the Watch app still runs on, the literal alone
+    // doesn't compile.
+    static let maxAt = Int(exactly: 4_102_444_800 as Int64) ?? Int.max
     static let clockSkew = 3600
     static let maxAge = 7 * 86400 + 3600
 
