@@ -1835,8 +1835,10 @@ final class TranscriptScrollerTests: XCTestCase {
         surface.layOut()
         XCTAssertEqual(surface.contentOffsetY, 3280, "nothing moves before the room is laid out")
         XCTAssertTrue(scroller.replyHoldArmed)
-        XCTAssertEqual(scroller.replyRoomHeight, 4763)
-        XCTAssertEqual(surface.askedReserve, 4763)
+        // QUIET: its own gap under the top, where it is on.
+        let room = 4000 - TranscriptScroller.replyStartTopGap + 800
+        XCTAssertEqual(scroller.replyRoomHeight, room)
+        XCTAssertEqual(surface.askedReserve, room)
         return (scroller, surface)
     }
 
@@ -2857,7 +2859,7 @@ final class TranscriptScrollerTests: XCTestCase {
             finishLandingAnimation()
             streamReply(surface, 200)
             surface.applyBottomInset(340)
-            XCTAssertEqual(surface.contentOffsetY, 3963, "still all on screen")
+            XCTAssertEqual(surface.contentOffsetY, 4000 - TranscriptScroller.replyStartTopGap, "still all on screen")
             surface.applyBottomInset(0)
             streamReply(surface, 600)
             surface.applyBottomInset(340)
@@ -2874,7 +2876,7 @@ final class TranscriptScrollerTests: XCTestCase {
             scroller.replyStartLandingRequested()
             runScheduled()
             surface.applyBottomInset(340)
-            XCTAssertEqual(surface.contentOffsetY, 3163, "the reply runs past the screen")
+            XCTAssertEqual(surface.contentOffsetY, 3200 - TranscriptScroller.replyStartTopGap, "the reply runs past the screen")
             surface.userScroll(to: 1000)
             surface.applyBottomInset(0)
             surface.applyBottomInset(340)

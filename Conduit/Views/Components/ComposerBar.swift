@@ -2457,16 +2457,11 @@ struct ComposerBar: View {
         let submittedDraftBucket = draftStore.submissionBucket(for: submittedDraftKey, chatID: submittedRestoreKey.sessionID)
         let submissionContext = chat.composerSubmissionContext()
         let submittedDraftContent = ComposerDraft(text: text, attachments: attachments, replyReference: replyReference)
-        // QUIET: on a phone the keyboard stays until the message is in the
-        // chat. Going at the tap, the chat followed it down, and then went
-        // up after the message.
-        let quietHoldsKeyboard = QuietPreference.isOn && isFocused && !fromFullEditor && !ComposerLayout.keepsFocusAfterSend()
         rotateAttachmentGeneration()
-        let quietHeldField = editorIdentity
-        collapseSubmittedDraft(
-            clearingReply: submittedReply != nil, keepingFocus: wasTyping, fromFullEditor: fromFullEditor,
-            quietHoldsKeyboard: quietHoldsKeyboard
-        )
+        // QUIET: the chat keeps still from here until the message is in it,
+        // and takes it to the top as the keyboard goes (QuietSendLanding).
+        if QuietPreference.isOn, submittedAction == .send { QuietSendLanding.shared.sendBegan() }
+        collapseSubmittedDraft(clearingReply: submittedReply != nil, keepingFocus: wasTyping, fromFullEditor: fromFullEditor)
         // Unlike submittedDraftContent, capture what the collapse left in the
         // field (including a reply kept for the next message), not what we sent.
         let submittedBaseline = ComposerDraft(text: text, attachments: attachments, replyReference: replyReference)
@@ -2486,7 +2481,6 @@ struct ComposerBar: View {
             defer {
                 collapsedSubmission.finish(collapseID)
                 QuietKeptReplies.shared.sendEnded() // QUIET
-                if quietHoldsKeyboard { quietLetKeyboardGo(quietHeldField) } // QUIET
             }
             let didSubmit = await SendTrace.$sending.withValue(tap) {
                 // QUIET: the old message goes back first
@@ -3008,12 +3002,18 @@ struct ComposerBar: View {
     /// multiline field while the keyboard's safe area is already animating.
     /// `keepingFocus`: the user was typing (in the field or the full
     /// editor), which on a Mac or a hardware keyboard carries on.
-    private func collapseSubmittedDraft(
-        clearingReply: Bool, keepingFocus: Bool, fromFullEditor: Bool, quietHoldsKeyboard: Bool = false
-    ) {
-        // QUIET: held, it goes once the message is in the chat (quietLetKeyboardGo)
-        if quietHoldsKeyboard {
+    private func collapseSubmittedDraft(clearingReply: Bool, keepingFocus: Bool, fromFullEditor: Bool) {
+        // QUIET: on a phone the keyboard goes right after this change, not in
+        // it: in one change with the field emptying, a Duo drew the field's
+        // glass at the top of the chat and slid it down to its words.
+        if QuietPreference.isOn, isFocused, !fromFullEditor, !ComposerLayout.keepsFocusAfterSend() {
             isShowingSlashSuggestions = false
+            let field = editorIdentity
+            Task { @MainActor in
+                // It stays for words typed meanwhile.
+                guard editorIdentity == field, text.isEmpty, attachments.isEmpty else { return }
+                dismissComposer()
+            }
         } else {
             endInput(keepingFocus: keepingFocus, fromFullEditor: fromFullEditor)
         }
@@ -3384,21 +3384,6 @@ struct ComposerBar: View {
     private func dismissComposer() {
         isFocused = false
         isShowingSlashSuggestions = false
-    }
-
-    /// QUIET: the keyboard a send held goes now that its message is in the
-    /// chat, with room under it: the message stays where it stopped while
-    /// the keyboard leaves. It stays for words typed meanwhile, and a send
-    /// that failed, whose words are back in the field.
-    private func quietLetKeyboardGo(_ field: UUID) {
-        Task { @MainActor in
-            // Past the message's move to the top (TranscriptScroller's
-            // latestAnimationDuration): going during it, the keyboard cut
-            // the move short and the message finished it in steps.
-            try? await Task.sleep(for: .milliseconds(450))
-            guard editorIdentity == field, isFocused, text.isEmpty, attachments.isEmpty else { return }
-            dismissComposer()
-        }
     }
 
     /// A send or Stop: on a Mac or with a hardware keyboard the field keeps

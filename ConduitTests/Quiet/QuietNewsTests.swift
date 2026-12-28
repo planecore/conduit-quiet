@@ -210,12 +210,36 @@ final class QuietSentMessageStopTests: XCTestCase {
         UserDefaults.standard.set(before, forKey: QuietPreference.key)
     }
 
-    func testASentMessageStopsWhereUpstreamStopsItOnAPhone() {
-        // A row's gap under a Mac's toolbar; on a phone the gap that clears
-        // the lines under the bot's name, with Quiet on or off.
-        XCTAssertEqual(TranscriptScroller.replyStartTopGap, QuietMac.isMac ? TranscriptLayout.rowGap : 37)
+    func testASentMessageStopsRightUnderTheHeader() {
+        // A row's gap under a Mac's toolbar; on a phone close under the
+        // bot's name, so the message before it isn't left standing whole.
+        XCTAssertEqual(TranscriptScroller.replyStartTopGap,
+                       QuietMac.isMac ? TranscriptLayout.rowGap : TranscriptScroller.quietPhoneTopGap)
         UserDefaults.standard.set(false, forKey: QuietPreference.key)
         XCTAssertEqual(TranscriptScroller.replyStartTopGap, 37, "upstream's own stop, with Quiet off")
+    }
+
+    func testTheGlideEndsOnTheDotAndIsMostlyThereInHalfItsTime() {
+        XCTAssertEqual(QuietGlide.progress(0), 0, accuracy: 0.0001)
+        XCTAssertEqual(QuietGlide.progress(1), 1)
+        XCTAssertGreaterThan(QuietGlide.progress(0.5), 0.8)
+        XCTAssertLessThan(QuietGlide.progress(0.999), 1.0001)
+        var last = 0.0
+        for step in 1...20 {
+            let now = QuietGlide.progress(Double(step) / 20)
+            XCTAssertGreaterThanOrEqual(now, last, "never back")
+            last = now
+        }
+    }
+
+    func testASendIsComingUntilItsMessageLands() {
+        let landing = QuietSendLanding.shared
+        landing.landed()
+        XCTAssertFalse(landing.isComing)
+        landing.sendBegan()
+        XCTAssertTrue(landing.isComing)
+        landing.landed()
+        XCTAssertFalse(landing.isComing)
     }
 }
 
@@ -255,5 +279,27 @@ final class QuietBotReadsTests: XCTestCase {
         XCTAssertTrue(news.hasVisited("juniper", since: came))
         XCTAssertFalse(news.hasVisited("atlas", since: came))
         XCTAssertTrue(QuietNews(defaults: defaults).hasVisited("juniper", since: came), "after a restart too")
+    }
+}
+
+/// Hermes' own notes aren't an item's headline.
+final class QuietFeedNoticeTests: XCTestCase {
+    private let notice = "⚠️ Provider fallback: one/model unavailable; using other/model for this response."
+
+    func testTheWordsUnderANoticeOpenTheItem() {
+        let said = QuietFeedItem.withoutNotice(notice, AttributedString("Six new charges\nThe largest was the kiln."))
+        XCTAssertEqual(said.title, "Six new charges")
+        XCTAssertEqual(String(said.body.characters), "The largest was the kiln.")
+    }
+
+    func testANoticeAtTheHeadOfTheWordsGoes() {
+        let said = QuietFeedItem.withoutNotice("Six new charges", AttributedString(notice + "\nThe largest was the kiln."))
+        XCTAssertEqual(said.title, "Six new charges")
+        XCTAssertEqual(String(said.body.characters), "The largest was the kiln.")
+    }
+
+    func testAnItemThatSaysNothingElseKeepsItsTitle() {
+        XCTAssertEqual(QuietFeedItem.withoutNotice(notice, AttributedString()).title, notice)
+        XCTAssertEqual(QuietFeedItem.withoutNotice("Provider news: a new kiln", AttributedString("Words")).title, "Provider news: a new kiln")
     }
 }

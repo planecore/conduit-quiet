@@ -469,3 +469,26 @@ Found on the real Duo through Device Hub and iPhone Mirroring, and in the simula
   stops once that bot was opened after it came.
 - **The Mac's menu marks the bot** the dot is about, as the phone's did.
 - **The browser's password** goes through iCloud Keychain, never through Hermes: the plugin keeps the settings as plain text.
+
+## 19. A send is one move
+
+Checked against a recording of Claude's own app, which Matan sent as the mark to reach: there the keyboard drops and the
+message rises together in about a quarter of a second, and nothing of the exchange before stays in sight.
+
+- **What was wrong.** The message did stop at the same place every time, but that place was 37 pt under the bot's name, and
+  the header hides nothing: after a short message the whole bubble before it stood in the gap, so the one sent looked left
+  in the middle. And the send came in steps: the chat went up for "typing", up again for the message, then moved to the
+  top, and the keyboard left half a second later.
+- **Now** the keyboard goes at the tap, as upstream's does. The chat keeps still under it until the message is in it
+  (`quietWaitsForSentMessage`; `quietStillRoom` keeps UIKit from taking the chat down with the keyboard), and then one move
+  takes the message to the top, on the keyboard's own curve (`QuietGlide`, the transcript's own frame by frame: UIKit's
+  animated scroll has another curve and was cut short by the insets changing under it). A send that brings no message
+  gives up the wait after 0.7 s.
+- **The stop is 16 pt under the bot's name** on a phone. What shows above it is behind the header, which Matan said is fine.
+- **A message is tall from half the screen on**, not a third: seven lines lost their first under the bot's name.
+- **The empty chat reads the keyboard**, it doesn't wait to hear of it (`QuietKeyboard`): New Chat brings the page up with
+  the keyboard already there, and on a Duo the picture stood under the bot's name.
+- **Hermes' "Provider fallback" note isn't a headline.** Pulse took it for an item's title when another model answered. The
+  words under it open the item. Words Pulse cut short ("...") can't be made longer here: Show in chat opens where they came
+  from.
+

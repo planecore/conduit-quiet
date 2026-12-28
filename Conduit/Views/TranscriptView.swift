@@ -856,6 +856,7 @@ final class TranscriptCollectionView: UICollectionView, TranscriptScrollSurface 
     private var isScrollerWriting = false
     private var isInLayoutSubviews = false
     private let quietWidth = QuietMacWidth() // QUIET
+    private let quietGlide = QuietGlide() // QUIET
 
     override func layoutSubviews() {
         let wasInLayout = isInLayoutSubviews
@@ -941,6 +942,15 @@ final class TranscriptCollectionView: UICollectionView, TranscriptScrollSurface 
         let wasScrollerWriting = isScrollerWriting
         isScrollerWriting = true
         defer { isScrollerWriting = wasScrollerWriting }
+        // QUIET: on a phone the move is the transcript's own, on the
+        // keyboard's curve, and any other write ends it.
+        if animated, QuietGlide.isUsed {
+            quietGlide.start(from: contentOffset.y, to: y) { [weak self] y in self?.quietGlideStep(to: y) }
+            return
+        }
+        // The pin that follows a move, while a late frame still has it going.
+        if quietGlide.isHeading(to: y) { return }
+        quietGlide.stop()
         if animated {
             setContentOffset(target, animated: true)
         } else if isTracking || isDecelerating {
@@ -953,6 +963,18 @@ final class TranscriptCollectionView: UICollectionView, TranscriptScrollSurface 
             // by the delta (#3872).
             setContentOffset(target, animated: false)
         }
+    }
+
+    /// QUIET: one frame of `quietGlide`. A finger on the chat ends it.
+    private func quietGlideStep(to y: CGFloat) {
+        guard !isTracking, !isDragging else {
+            quietGlide.stop()
+            return
+        }
+        let wasScrollerWriting = isScrollerWriting
+        isScrollerWriting = true
+        defer { isScrollerWriting = wasScrollerWriting }
+        contentOffset = CGPoint(x: contentOffset.x, y: y)
     }
 
     func frame(ofRow id: String) -> TranscriptRowFrame? {

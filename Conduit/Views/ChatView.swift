@@ -1387,6 +1387,8 @@ struct ChatView: View {
             appState?.savedCopyScrollSessionKey != nil
         }
         scroller.holdsRepliesAtStart = { ChatReplyStartPreference.isOn }
+        scroller.quietSentMessageLands = { QuietSendLanding.shared.landed() } // QUIET
+        scroller.quietSendIsComing = { QuietSendLanding.shared.isComing } // QUIET
         scroller.onEvent = { [weak scroller = scroller, weak router] event in
             // Requests made while handling a UIKit callback can land in the
             // middle of a SwiftUI update; they run on the next turn.

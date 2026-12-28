@@ -217,7 +217,24 @@ final class TranscriptScroller: ObservableObject {
     /// QUIET: on a Mac a row's gap, so nothing of the message before shows
     /// under the toolbar. On a phone it passes behind the bot's face, and
     /// the wider gap clears the lines under the bot's name.
-    static var replyStartTopGap: CGFloat { QuietMac.isMac && QuietPreference.isOn ? ChatStepStyle.transcriptRowSpacing : 37 }
+    static var replyStartTopGap: CGFloat {
+        guard QuietPreference.isOn else { return 37 }
+        // On a phone the message stops right under the bot's name and the
+        // line under it. At upstream's 37 the message before it stood whole
+        // in the gap, and the one sent looked left in the middle.
+        return QuietMac.isMac ? ChatStepStyle.transcriptRowSpacing : quietPhoneTopGap
+    }
+    static let quietPhoneTopGap: CGFloat = 16
+    /// QUIET: told as a sent message goes to the top (QuietSendLanding).
+    var quietSentMessageLands: @MainActor () -> Void = {}
+    /// QUIET: the content height that keeps the chat where it is while the
+    /// keyboard leaves and a sent message is still to come.
+    private var quietStillRoom: CGFloat = 0
+    /// QUIET: a send was tapped and its message hasn't gone to the top yet.
+    var quietSendIsComing: @MainActor () -> Bool = { false }
+    /// QUIET: the latest user message before that send.
+    private var quietRowBeforeSend: String?
+    private var quietWaitScheduled = false
     /// How long after the reader opens or closes a row the scroller checks
     /// whether they are still at the end: the row animates open with
     /// ConduitMotion.response (a 0.34 s spring).
@@ -843,6 +860,12 @@ final class TranscriptScroller: ObservableObject {
     func explicitLatestRequested(animated: Bool, armsReplyHold: Bool = false) {
         // A finger on the transcript wins over a command.
         if surface?.isTracking == true { return }
+        // QUIET: the send's message was in the chat before its command came,
+        // and is on its way to the top already.
+        if armsReplyHold, QuietGlide.isUsed, latestAnimationInFlight, replyHoldArmed, replyRoomArmed, !replyRoomLanding,
+           mode == .following {
+            return
+        }
         dropRestoration()
         replyHoldArmed = armsReplyHold
         replyRoomArmed = armsReplyHold
@@ -862,7 +885,12 @@ final class TranscriptScroller: ObservableObject {
             // A send's hold is for the message being sent. Its row may reach
             // the scroller after this command, and the stop of the message
             // before it would leave the reader browsing above the new one.
-            pin(surface, ignoringHold: armsReplyHold)
+            if armsReplyHold, distance <= surface.viewportHeight, quietWaitsForSentMessage(on: surface) {
+                // QUIET: near the end already, it waits there for the one move.
+                pinOwed = true
+            } else {
+                pin(surface, ignoringHold: armsReplyHold)
+            }
         }
         refreshTrackedMessageVisibility()
         refreshJumpButton()
@@ -1322,7 +1350,38 @@ final class TranscriptScroller: ObservableObject {
         refreshJumpButton()
     }
 
+    /// QUIET: between a send's tap and its message's move to the top the
+    /// chat keeps still. Following its end, it stepped up for "typing", again
+    /// for the message, and only then moved; this way the message comes up
+    /// from behind the field in the one move. True while there is that move
+    /// to wait for.
+    private func quietWaitsForSentMessage(on surface: TranscriptScrollSurface) -> Bool {
+        guard QuietGlide.isUsed, holdsRepliesAtStart() else { return false }
+        guard quietSendIsComing() else {
+            quietRowBeforeSend = latestUserRowID
+            return false
+        }
+        // Its row and the room under it are laid out: the move starts.
+        let ready = replyRoomLanding && replyRoomArmed && latestUserRowID != nil && latestUserRowID != quietRowBeforeSend
+            && replyHoldOffset(on: surface) != nil
+            && replyRoomHeight > 0 && surface.contentHeight >= replyRoomHeight - 0.5
+        if ready { return false }
+        if !quietWaitScheduled {
+            // A send that brings no message: back to the end.
+            quietWaitScheduled = true
+            schedule(QuietSendLanding.patience + 0.05) { [weak self] in
+                self?.quietWaitScheduled = false
+                self?.pinIfShown()
+            }
+        }
+        return true
+    }
+
     private func pin(_ surface: TranscriptScrollSurface, ignoringHold: Bool = false) {
+        if !ignoringHold, quietWaitsForSentMessage(on: surface) {
+            pinOwed = true
+            return
+        }
         pinOwed = false
         var target = surface.maxOffsetY
         var landsAtHold = false
@@ -1363,11 +1422,18 @@ final class TranscriptScroller: ObservableObject {
         }
         // The sent message's move to the top, once its room is there: one
         // animated move, after which the reply fills in below.
-        let animates = replyRoomLanding && landsAtHold
-            && target - surface.contentOffsetY > Self.nearBottomTolerance && !prefersReducedMotion()
+        let lands = replyRoomLanding && landsAtHold
+        if lands { quietSentMessageLands() }
+        // QUIET: a short way is a move too, with the keyboard going beside it.
+        let animates = lands && !prefersReducedMotion()
+            && target - surface.contentOffsetY > (QuietGlide.isUsed ? 2 : Self.nearBottomTolerance)
         if landsAtHold { replyRoomLanding = false }
         guard abs(surface.contentOffsetY - target) > 0.5 else { return }
         if animates {
+            // QUIET: from far up, the last screen of the way is the move.
+            if QuietGlide.isUsed, target - surface.contentOffsetY > surface.viewportHeight {
+                write(target - surface.viewportHeight * 0.75, animated: false, on: surface, by: "pin")
+            }
             startLatestAnimation(to: target, on: surface, by: "pin")
             return
         }
@@ -1429,12 +1495,15 @@ final class TranscriptScroller: ObservableObject {
         var bottom = insetBottom ?? surface.insetBottom
         // QUIET: over a keyboard the screen is short enough to make one line
         // a tall message, which stops by its foot; the keyboard then goes
-        // (ComposerBar.quietLetKeyboardGo) and the message came back down.
+        // and the message came back down.
         // The stop is the one it has without the keyboard.
         if QuietPreference.isOn, !QuietMac.isMac { bottom = min(bottom, quietRestingSeen ?? Self.quietRestingInset) }
         let visibleHeight = surface.viewportHeight - surface.insetTop - bottom
         let messageTop = frame.minY - surface.insetTop - Self.replyStartTopGap
-        let messageTail = frame.maxY - surface.insetTop - visibleHeight / 3
+        // QUIET: a message is tall from half the screen on. At a third,
+        // seven lines lost their first under the bot's name.
+        let tall: CGFloat = QuietPreference.isOn && !QuietMac.isMac ? 2 : 3
+        let messageTail = frame.maxY - surface.insetTop - visibleHeight / tall
         return max(surface.minOffsetY, messageTop, messageTail)
     }
 
@@ -1451,9 +1520,18 @@ final class TranscriptScroller: ObservableObject {
             // more of the screen's height).
             guard let surface else { return }
             let insetBottom = min(surface.insetBottom, upcomingInsetBottom ?? surface.insetBottom)
-            guard let hold = replyHoldOffset(on: surface, insetBottom: insetBottom) else { return }
+            guard let hold = replyHoldOffset(on: surface, insetBottom: insetBottom) else {
+                // QUIET: the room that is there, and no less than keeps the chat still.
+                let still = quietStillRoomNow()
+                if still > replyRoomHeight {
+                    replyRoomHeight = still
+                    surface.reserveContentHeight(still)
+                }
+                return
+            }
             height = (hold + surface.viewportHeight - insetBottom).rounded(.up)
         }
+        height = max(height, quietStillRoomNow()) // QUIET
         guard height != replyRoomHeight else { return }
         ChatViewportTrace.shared.log(String(format: "replyRoom minContentHeight %.1f", height))
         replyRoomHeight = height
@@ -1472,9 +1550,21 @@ final class TranscriptScroller: ObservableObject {
     func bottomInsetWillShrink(to insetBottom: CGFloat) -> Bool {
         guard let surface, insetBottom < surface.insetBottom - 0.5 else { return false }
         upcomingInsetBottom = insetBottom
+        // QUIET: a send's keyboard is going before its message is here. The
+        // chat keeps its place: UIKit would take it down with the keyboard.
+        if QuietGlide.isUsed, holdsRepliesAtStart(), quietSendIsComing() {
+            quietStillRoom = max(quietStillRoom, (surface.contentOffsetY + surface.viewportHeight - insetBottom).rounded(.up))
+        }
         let before = replyRoomHeight
         refreshReplyRoom()
         return replyRoomHeight > before + 0.5
+    }
+
+    /// QUIET: `quietStillRoom`, while the send it is for is still coming.
+    private func quietStillRoomNow() -> CGFloat {
+        guard quietStillRoom > 0 else { return 0 }
+        if !quietSendIsComing() { quietStillRoom = 0 }
+        return quietStillRoom
     }
 
     /// The inset `bottomInsetWillShrink` named is on the view.

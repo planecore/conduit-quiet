@@ -128,6 +128,8 @@ extension AppState {
             SendTrace.shared.noteSend(client == nil ? "Held: no connection" : "Held: no chat open")
             return false
         }
+        // QUIET: any send, not only the composer's: the chat keeps still until its message is in it
+        if QuietPreference.isOn, !queued { QuietSendLanding.shared.sendBegan() }
         // A rewind counting this chat's turns (rewindLastTurns): a message
         // now would be the turn it takes back.
         guard !isRewindingTurns else {
