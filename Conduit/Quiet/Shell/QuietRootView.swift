@@ -694,7 +694,15 @@ struct QuietRootView: View {
 
     // MARK: Drawer
 
-    private func setDrawer(open: Bool) { drawer.set(open: open, motion) }
+    private func setDrawer(open: Bool) {
+        // The field lets go of the keyboard for good: kept, it came back up
+        // as the menu closed on another chat, and went down again.
+        if open {
+            QuietComingChat.shared.dropKeyboardAsk()
+            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        }
+        drawer.set(open: open, motion)
+    }
 
     // MARK: Going places
 
@@ -728,6 +736,7 @@ struct QuietRootView: View {
     /// thread busy, and the menu would stand still under the finger until
     /// it was through.
     private func leaveMenu(to chat: QuietChatPick, then opening: @escaping @MainActor () -> Void) {
+        QuietComingChat.shared.dropKeyboardAsk()
         comingChat?.cancel()
         trail.clear()
         let slides = drawer.isOut
@@ -766,6 +775,7 @@ struct QuietRootView: View {
     private func compose(_ agent: String?) {
         comingChat?.cancel()
         // The chat left goes at the tap, not when Hermes has the new one.
+        QuietComingChat.shared.askKeyboard()
         // A new chat already has nothing to take away, and stays in sight.
         if appState.activeSessionId != nil, !appState.messages.isEmpty {
             QuietComingChat.shared.begin(new: true)

@@ -801,6 +801,19 @@ struct ComposerBar: View {
             applyFocusRequest(chat.composerFocusRequest)
             focusOnOpen()
         }
+        // QUIET: New Chat brings the keyboard at the tap, and the field is
+        // the new chat's from then: words typed while Hermes makes the chat
+        // go with it, as upstream carries a New Chat's draft into its chat.
+        .onChange(of: QuietComingChat.shared.holdsField) { _, holds in
+            guard writesToChatOnScreen else { return }
+            if holds {
+                if !isFocused { isFocused = true }
+                handoffComposer(to: composerDraftKey(for: nil))
+            } else {
+                // No chat came: back to the one on screen.
+                handoffComposer(to: updates.inputs.draftKeyOnScreen)
+            }
+        }
         // QUIET
         .onReceive(quietEditing.$request) { message in
             guard let message, writesToChatOnScreen else { return }
@@ -1262,7 +1275,8 @@ struct ComposerBar: View {
             let currentEditorIdentity = editorIdentity
             if text.isEmpty {
                 // QUIET: "Message", whoever it is to
-                let quiet = QuietPreference.isOn && chat.composerTakesText ? AppLocalization.string("Message") : nil
+                let quiet = QuietPreference.isOn && (chat.composerTakesText || QuietComingChat.shared.holdsField)
+                    ? AppLocalization.string("Message") : nil
                 ComposerPlaceholderText(
                     text: quiet ?? heldLook?.placeholder ?? chat.composerPlaceholder,
                     short: quiet ?? heldLook?.shortPlaceholder ?? chat.composerShortPlaceholder
@@ -1281,6 +1295,7 @@ struct ComposerBar: View {
                 measuredHeight: $composerTextHeight,
                 enabled: chat.composerTakesText,
                 quietHoldsStill: QuietPreference.isOn && showsVoiceMessage, // QUIET
+                quietKeepsTyping: QuietPreference.isOn && QuietComingChat.shared.holdsField, // QUIET
                 onPastedImage: { pastedImage in
                     handlePastedImage(pastedImage, editorIdentity: currentEditorIdentity)
                 },
@@ -3807,14 +3822,16 @@ struct ComposerBar: View {
             }
         }
         composerErrorMessage = nil
-        isFocused = false
+        // QUIET: New Chat's keyboard came up at the tap, and stays into the new chat
+        let quietKeepsKeyboard = QuietPreference.isOn && isFocused && QuietComingChat.shared.holdsField
+        if !quietKeepsKeyboard { isFocused = false }
         isShowingSlashSuggestions = false
         rotateAttachmentGeneration()
         editorIdentity = UUID()
-        quietFieldIdentity = UUID() // QUIET: another chat's field is another field
+        if !quietKeepsKeyboard { quietFieldIdentity = UUID() } // QUIET: another chat's field is another field
         loadDraft(for: destinationKey)
         composerTextHeight = restingTextHeight
-        isFocused = false
+        isFocused = quietKeepsKeyboard
         // A prefill for this chat goes in over its draft; one for a chat
         // left behind is dropped.
         if let target = chat.composerPrefillDraftKey,
