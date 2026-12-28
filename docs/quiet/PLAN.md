@@ -454,4 +454,10 @@ Found on the real Duo through Device Hub and iPhone Mirroring, and in the simula
 - **Measured on the Duo** (Time Profiler over typing, a send, a long reply, the menu, Feed, Ideas and two chat switches):
   no stall of 250 ms or more; the main thread used 6.3 s of 77 s. A long reply's text was measured twice at every word
   to hug its width; one over 600 bytes fills the row and is measured once.
+- **New Chat's keyboard comes at the tap.** Upstream focuses the field once Hermes has made the chat, a third of a second
+  later, and has the composer off until then, which sends a keyboard that is up away and brings it back. At the tap the
+  field takes the keyboard, turns to the new chat's own words (the old chat keeps its draft) and stays on while the chat is
+  made; what is typed meanwhile goes with it, as upstream carries a New Chat's draft into its chat (`QuietComingChat`).
+  Opening the menu lets go of the keyboard for good.
+- **The lines over a reply are 28 pt**, working or done: at 34 the tool calls stood too far apart.
 

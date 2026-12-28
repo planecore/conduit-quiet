@@ -14,7 +14,7 @@ enum QuietBubbleMetrics {
     static let chipOverlap: CGFloat = 14
     /// The small line over a reply, while it works and once it has: one
     /// height, or the reply under it moves as it ends.
-    static let stepLineHeight: CGFloat = 34
+    static let stepLineHeight: CGFloat = 28
 }
 
 // MARK: - Agent
