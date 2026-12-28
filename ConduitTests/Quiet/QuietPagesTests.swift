@@ -976,6 +976,18 @@ final class QuietPagesTests: XCTestCase {
         XCTAssertEqual(shown[3].text.count, QuietWatchWire.longestMessage + 1)
     }
 
+    /// The iPhone is in a pocket when the Watch asks: with Conduit off
+    /// screen, only a run like this one may connect to Hermes again.
+    @MainActor func testTheWatchsRequestLetsConduitConnectOffScreen() async {
+        let appState = AppState()
+        appState.isSceneActive = false
+        XCTAssertFalse(appState.canRunTransportRecovery)
+        let during = await QuietWatchChats.whileConnecting(appState) { appState.canRunTransportRecovery }
+        XCTAssertTrue(during)
+        // A connect it started may still finish: nothing new starts.
+        XCTAssertEqual(appState.shortcutSendsRunning, 0)
+    }
+
     func testWidgetPicturesAreSmallInPixels() async throws {
         let big = UIGraphicsImageRenderer(size: CGSize(width: 1200, height: 800)).image { $0.fill(CGRect(x: 0, y: 0, width: 1200, height: 800)) }
         let small = await QuietWidgetPublisher.small(big)

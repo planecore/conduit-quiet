@@ -68,7 +68,7 @@ final class QuietWatchChats {
         Task {
             defer { endBackground() }
             let result: QuietWatchWire.Sending
-            do { result = .sent(heard: try await work()) } catch {
+            do { result = .sent(heard: try await self.whileConnecting(work)) } catch {
                 result = .failed((error as? LocalizedError)?.errorDescription ?? ShortcutSendError.notConnected.message)
             }
             if let index = sendings.firstIndex(where: { $0.id == id }) { sendings[index].state = result }
@@ -113,7 +113,27 @@ final class QuietWatchChats {
         return ShortcutPickedChat(dashboardID: dashboard, reference: reference, title: nil)
     }
 
+    /// While the Watch waits on Hermes, Conduit may connect by itself, as it
+    /// may for a shortcut's run. The iPhone is in a pocket then, off screen,
+    /// where nothing else lets it: the socket iOS let die stayed dead, and
+    /// the Watch was told Conduit couldn't reach Hermes until someone opened
+    /// Conduit on the iPhone.
+    private func whileConnecting<Result>(_ work: () async throws -> Result) async rethrows -> Result {
+        try await Self.whileConnecting(appState, work)
+    }
+
+    static func whileConnecting<Result>(_ appState: AppState, _ work: () async throws -> Result) async rethrows -> Result {
+        appState.shortcutSendsRunning += 1
+        defer { appState.endShortcutSend() }
+        appState.releaseLaunchDashboardChoice(for: "the Watch")
+        return try await work()
+    }
+
     private func chat(with profile: String) async -> QuietWatchWire.Answer {
+        await whileConnecting { await read(profile) }
+    }
+
+    private func read(_ profile: String) async -> QuietWatchWire.Answer {
         guard await appState.connectForBackgroundRun(deadline: Date().addingTimeInterval(20)) else {
             return .init(problem: ShortcutSendError.notConnected.message)
         }
@@ -131,7 +151,7 @@ final class QuietWatchChats {
             let now = (try? await live)?.first { target.owns(sessionID: $0.runtimeSessionId) || target.owns(sessionID: $0.storedSessionId) }
             return .init(messages: messages, isWorking: now?.isRunning == true, needsPhone: now?.status == "waiting")
         } catch {
-            targets[profile] = nil
+            targets = [:]
             return .init(problem: (error as? ShortcutSendError)?.message ?? ShortcutSendError.notConnected.message)
         }
     }
