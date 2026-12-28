@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Upstream's own page for one connection, with everything about it.
 enum QuietConnectionDetail: String, Identifiable, Hashable {
-    case phone, health, location, shortcutInbox, servers, skills
+    case phone, health, location, shortcutInbox, servers, skills, feeds
     var id: String { rawValue }
 }
 
@@ -121,6 +121,8 @@ struct QuietConnectionsForm: View {
         Section {
             more("MCP servers", .servers, symbol: "point.3.connected.trianglepath.dotted")
             more("Skills, tools and plugins", .skills, symbol: "hammer")
+            // Upstream makes a feed from its Inbox, which Quiet doesn't show.
+            more("Feeds", .feeds, symbol: "tray.full")
         } header: {
             Text("Your bots")
         } footer: {
@@ -465,6 +467,7 @@ struct QuietConnectionDetailPage: View {
             case .shortcutInbox: ShortcutInboxSettingsPage()
             case .servers: QuietServersPage()
             case .skills: CapabilitiesView()
+            case .feeds: QuietFeedsPage()
             }
         }
         .readableSettingsColumn()

@@ -59,7 +59,7 @@ struct QuietRootView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     private enum Sheet: Identifiable {
-        case agent, newAgent, search, settings, feedPrompt
+        case agent, newAgent, search, settings, feedPrompt, feeds
         case upstreamSettings(ConduitAppLink.SettingsLink)
 
         var id: String {
@@ -69,6 +69,7 @@ struct QuietRootView: View {
             case .search: "search"
             case .settings: "settings"
             case .feedPrompt: "feedPrompt"
+            case .feeds: "feeds"
             case .upstreamSettings(let link): "upstream-\(link)"
             }
         }
@@ -249,6 +250,7 @@ struct QuietRootView: View {
                     open(.chat)
                 }
             case .feedPrompt: QuietFeedPromptEditor(model: feed.digest)
+            case .feeds: QuietFeedsSheet { self.sheet = nil }
             case .upstreamSettings(let link): QuietUpstreamSettings(link: link)
             }
         }
@@ -491,7 +493,12 @@ struct QuietRootView: View {
     private func contextButton(_ place: QuietDestination) -> some View {
         switch place {
         case .feed:
-            Button("Feed prompt", systemImage: "slider.horizontal.3") { sheet = .feedPrompt }
+            Menu("Feed", systemImage: "slider.horizontal.3") {
+                QuietMenuItems {
+                    Button("Feed prompt", systemImage: "text.cursor") { sheet = .feedPrompt }
+                    Button("Feeds", systemImage: "tray.full") { sheet = .feeds }
+                }
+            }
         case .goals:
             Menu("More", systemImage: "ellipsis") {
                 QuietMenuItems {

@@ -1038,4 +1038,13 @@ final class QuietPagesTests: XCTestCase {
         XCTAssertNotEqual(failure, "Something older")
         XCTAssertEqual(appState.activeProfile, before)
     }
+
+    // MARK: Feeds
+
+    func testAFeedsRowSaysItsFolderAndThatItIsMutedOnlyWhenTheySaySomething() {
+        XCTAssertNil(QuietFeedWordsOfAFeed.detail(group: "  ", muted: false))
+        XCTAssertEqual(QuietFeedWordsOfAFeed.detail(group: "Home", muted: false), "Home")
+        XCTAssertEqual(QuietFeedWordsOfAFeed.detail(group: "", muted: true), "Muted")
+        XCTAssertEqual(QuietFeedWordsOfAFeed.detail(group: "Home ", muted: true), "Home · Muted")
+    }
 }

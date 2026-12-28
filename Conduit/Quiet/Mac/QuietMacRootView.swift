@@ -57,12 +57,13 @@ struct QuietMacRootView: View {
     @Environment(\.openWindow) private var openWindow
 
     private enum Sheet: Identifiable {
-        case feedPrompt, newAgent
+        case feedPrompt, newAgent, feeds
         case upstreamSettings(ConduitAppLink.SettingsLink)
 
         var id: String {
             switch self {
             case .feedPrompt: "feedPrompt"
+            case .feeds: "feeds"
             case .newAgent: "newAgent"
             case .upstreamSettings(let link): "upstream-\(link)"
             }
@@ -177,6 +178,7 @@ struct QuietMacRootView: View {
         .sheet(item: $sheet) { sheet in
             switch sheet {
             case .feedPrompt: QuietFeedPromptEditor(model: feed.digest)
+            case .feeds: QuietFeedsSheet { self.sheet = nil }
             case .newAgent: QuietNewAgent { switchAgent($0, greets: $1) }
             case .upstreamSettings(let link): QuietUpstreamSettings(link: link)
             }
@@ -267,6 +269,7 @@ struct QuietMacRootView: View {
                 switch destination {
                 case .feed:
                     Button("Feed prompt", systemImage: "slider.horizontal.3") { sheet = .feedPrompt }.help("Feed prompt")
+                    Button("Feeds", systemImage: "tray.full") { sheet = .feeds }.help("Feeds")
                 case .goals:
                     Menu("Create a goal", systemImage: "plus") {
                         ForEach(QuietGoalTopic.allCases) { topic in
