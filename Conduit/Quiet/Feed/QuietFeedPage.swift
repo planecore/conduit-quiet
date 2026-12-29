@@ -67,11 +67,7 @@ struct QuietFeedPage: View {
                 if QuietMac.isMac {
                     row.quietMacCard().quietRow(bottom: 12)
                 } else {
-                    VStack(spacing: 0) {
-                        QuietHairline()
-                        row.padding(.vertical, 18)
-                    }
-                    .quietRow()
+                    row.quietFeedCard().quietRow(bottom: 12)
                 }
             }
         }
@@ -177,12 +173,26 @@ private struct QuietFeedRow: View {
 
     @State private var showsSource = false
 
+    private var isRightToLeft: Bool { QuietTextDirection.isRightToLeft(item.title) == true }
+
     var body: some View {
-        QuietItemLayout(emoji: item.emoji, symbol: item.symbol) {
-            Text(verbatim: item.title)
-                .font(.headline)
-                .quietNaturalSide(of: item.title)
-                .accessibilityAddTraits(.isHeader)
+        VStack(alignment: .leading, spacing: 10) {
+            // Its picture, its title and where it came from, as one line
+            // that starts on the side the title reads from.
+            HStack(alignment: .top, spacing: 12) {
+                QuietEmojiTile(emoji: item.emoji, symbol: item.symbol)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: item.title)
+                        .font(.headline)
+                        .accessibilityAddTraits(.isHeader)
+                    Text(verbatim: "\(item.source) · \(QuietRelativeTime.text(item.date))")
+                        .font(.footnote)
+                        .foregroundStyle(QuietTheme.textSecondary)
+                        .lineLimit(1)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .environment(\.layoutDirection, isRightToLeft ? .rightToLeft : .leftToRight)
             if !item.body.characters.isEmpty {
                 QuietFeedText(words: item.words, showSource: showSource).id(item.id)
             }
@@ -235,9 +245,6 @@ private struct QuietFeedRow: View {
                 .contentShape(Rectangle())
             }
             Spacer(minLength: 0)
-            Text(verbatim: QuietRelativeTime.text(item.date))
-                .font(.footnote)
-                .foregroundStyle(QuietTheme.textSecondary)
             Button { showsSource = true } label: {
                 Image(systemName: "info.circle")
                     .foregroundStyle(QuietTheme.textSecondary)
@@ -270,6 +277,16 @@ private struct QuietFeedRow: View {
         .buttonStyle(.borderless)
         .foregroundStyle(QuietTheme.textPrimary)
         .lineLimit(1)
+    }
+}
+
+extension View {
+    /// A feed item on a phone: a card of its own, so one item ends and the
+    /// next begins without reading for it.
+    func quietFeedCard() -> some View {
+        padding(16)
+            .frame(maxWidth: .infinity, alignment: .topLeading)
+            .background(QuietTheme.agentBubble.opacity(0.55), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
     }
 }
 

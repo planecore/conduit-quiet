@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// An item's words: what it opens with, which is all a glance needs, and
-/// what follows, for whoever asks for more.
+/// An item's words: what it opens with, and what follows.
 struct QuietFeedWords: Equatable {
     enum Part: Equatable {
         case heading(String)
@@ -70,17 +69,23 @@ struct QuietFeedWords: Equatable {
     }
 }
 
-/// The first words at a glance; the rest behind More.
+/// An item's words: what it opens with, then its lists and their headings.
+/// A short one shows whole. A long one (a report, a morning's list) fades
+/// out after a glance's worth, with More under it, so the feed stays a feed
+/// and not a wall of text.
 struct QuietFeedText: View {
     let words: QuietFeedWords
     /// Opens the chat it was written from, for one that has it.
     var showSource: (() -> Void)?
 
     @State private var isExpanded = false
-    @State private var shownHeight: CGFloat = 0
     @State private var fullHeight: CGFloat = 0
+    /// About eight lines: enough for a short item whole, and for a long
+    /// one's opening and the start of its list. One a little taller stays
+    /// whole: More for the sake of two lines hides more than it saves.
+    @ScaledMetric(relativeTo: .body) private var glance: CGFloat = 190
+    private static let fade: CGFloat = 44
 
-    private static let glance = 3
     /// The writer cut its words short: they end in an ellipsis.
     private var endsCut: Bool {
         let last: AttributedString? = switch words.rest.last {
@@ -91,24 +96,28 @@ struct QuietFeedText: View {
         let end = String((last ?? AttributedString()).characters).trimmingCharacters(in: .whitespacesAndNewlines)
         return end.hasSuffix("...") || end.hasSuffix("…")
     }
-    private var hasMore: Bool { !words.rest.isEmpty || fullHeight > shownHeight + 1 }
+    private var hasMore: Bool { fullHeight > glance * 1.25 }
+    private var isCut: Bool { hasMore && !isExpanded }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if !words.lead.characters.isEmpty {
-                paragraph(words.lead)
-                    .lineLimit(isExpanded ? nil : Self.glance)
-                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { if !isExpanded { shownHeight = $0 } }
-                    .background(alignment: .top) {
-                        paragraph(words.lead)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { fullHeight = $0 }
-                            .hidden()
-                            .accessibilityHidden(true)
-                    }
-            }
-            if isExpanded {
+            VStack(alignment: .leading, spacing: 8) {
+                if !words.lead.characters.isEmpty { paragraph(words.lead) }
                 ForEach(Array(words.rest.enumerated()), id: \.offset) { _, part in row(part) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { fullHeight = $0 }
+            .frame(height: isCut ? glance : nil, alignment: .top)
+            .clipped()
+            .mask {
+                VStack(spacing: 0) {
+                    Color.black
+                    if isCut {
+                        LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
+                            .frame(height: Self.fade)
+                    }
+                }
             }
             if hasMore {
                 Button { isExpanded.toggle() } label: {
@@ -123,7 +132,7 @@ struct QuietFeedText: View {
                 .quietNaturalSide(of: String(words.lead.characters))
             }
             // All there is here, and the rest is in the chat it came from.
-            if let showSource, isExpanded || !hasMore, endsCut {
+            if let showSource, !isCut, endsCut {
                 Button(action: showSource) {
                     Label("Show in chat", systemImage: "bubble.left")
                         .font(.subheadline.weight(.medium))
