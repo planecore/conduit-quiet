@@ -7,6 +7,9 @@ struct QuietAvatarHeader: View {
     let model: QuietShellModel
     private var header: QuietShellModel.Header { model.header }
     let showAgent: () -> Void
+    /// Over the chat. Over another tab the side chat's name says nothing
+    /// about the page under it, and only what is going on shows.
+    var isOverChat = true
 
     private var appState: AppState { .quiet }
     /// The bot whose picture this loads.
@@ -24,7 +27,7 @@ struct QuietAvatarHeader: View {
     static let uprightLift: CGFloat = -56
 
     /// What is going on, else which side chat this is.
-    private var line: String? { header.status.text ?? header.chatTitle }
+    private var line: String? { header.status.text ?? (isOverChat ? header.chatTitle : nil) }
 
     var body: some View {
         if let identity = header.identity {

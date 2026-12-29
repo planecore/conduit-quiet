@@ -458,7 +458,7 @@ struct QuietRootView: View {
             otherPage(QuietDestination(tab))
                 .navigationBarTitleDisplayMode(.inline)
                 .modifier(QuietTopBar {
-                    QuietAvatarHeader(model: model, showAgent: { sheet = .agent })
+                    QuietAvatarHeader(model: model, showAgent: { sheet = .agent }, isOverChat: false)
                         .padding(.top, QuietAvatarHeader.navigationBarLift)
                         // The page's title starts beside the name.
                         .padding(.bottom, typeSize.isAccessibilitySize ? 8 : -44)
@@ -570,7 +570,7 @@ struct QuietRootView: View {
         if place != .chat {
             otherPage(place)
                 .modifier(QuietTopBar {
-                    QuietAvatarHeader(model: model, showAgent: { sheet = .agent })
+                    QuietAvatarHeader(model: model, showAgent: { sheet = .agent }, isOverChat: false)
                         .padding(.top, lift)
                         .padding(.bottom, 4)
                         .frame(maxWidth: .infinity)

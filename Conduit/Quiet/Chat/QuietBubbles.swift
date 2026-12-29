@@ -386,6 +386,7 @@ struct QuietMessageMenu: ViewModifier {
 
     @Environment(\.chatRowState) private var rowState
     @Environment(\.chatRowActions) private var rowActions
+    @State private var selects = false
 
     private var text: String {
         message.role == .user ? UserMessageCopyButton.copyText(for: message) : message.content
@@ -409,6 +410,13 @@ struct QuietMessageMenu: ViewModifier {
                             .controlGroupStyle(.palette)
                         }
                         Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = text }
+                        // A finger held on the words opens this menu, so it
+                        // can't start a selection in them: the words stand
+                        // alone on a sheet, where it can. A pointer selects
+                        // in the chat itself.
+                        if !QuietMac.isMac {
+                            Button("Select Text", systemImage: "character.cursor.ibeam") { selects = true }
+                        }
                         Button("Reply", systemImage: "arrowshape.turn.up.left") {
                             if message.role == .user {
                                 appState.quoteOwnMessageIntoComposer(message)
@@ -423,6 +431,11 @@ struct QuietMessageMenu: ViewModifier {
                         }
                         ShareLink(item: text)
                     }
+                }
+            }
+            .sheet(isPresented: $selects) {
+                QuietStepSheet(title: AppLocalization.string("Select Text")) {
+                    MarkdownText(source: text)
                 }
             }
     }
