@@ -83,4 +83,43 @@ final class QuietJumpMeter: NSObject {
         return UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.compactMap(look).first
     }
 }
+
+/// `-QUIET_UI_TEST_PROBE`: each scrolled frame of the transcript, the flick
+/// UIKit read from a swipe and where it aims the glide, and each late frame,
+/// in the viewport trace.
+@MainActor
+final class QuietScrollProbe: NSObject {
+    static let shared = QuietScrollProbe()
+    static let isOn = ProcessInfo.processInfo.arguments.contains("-QUIET_UI_TEST_PROBE")
+    private var last: CFTimeInterval = 0
+    private var link: CADisplayLink?
+    private var frame: CFTimeInterval = 0
+
+    func scrolled(_ view: UIScrollView) {
+        if link == nil {
+            let link = CADisplayLink(target: self, selector: #selector(tick))
+            link.add(to: .main, forMode: .common)
+            self.link = link
+        }
+        let now = CACurrentMediaTime()
+        let gap = last == 0 ? 0 : (now - last) * 1_000
+        last = now
+        ChatViewportTrace.shared.log(String(
+            format: "y %.0f +%.0f ms %@%@%@", view.contentOffset.y, gap,
+            view.isTracking ? "T" : "-", view.isDragging ? "D" : "-", view.isDecelerating ? "d" : "-"
+        ))
+    }
+
+    func willEnd(_ view: UIScrollView, velocity: CGPoint, target: CGPoint) {
+        ChatViewportTrace.shared.log(String(
+            format: "flick at y %.0f: velocity %.2f pt/ms, aims at %.0f", view.contentOffset.y, velocity.y, target.y
+        ))
+    }
+
+    @objc private func tick(_ link: CADisplayLink) {
+        let gap = frame == 0 ? 0 : (link.timestamp - frame) * 1_000
+        frame = link.timestamp
+        if gap > 30 { ChatViewportTrace.shared.log(String(format: "late frame %.0f ms", gap)) }
+    }
+}
 #endif

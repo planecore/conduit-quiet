@@ -113,6 +113,10 @@ final class TranscriptViewController: UIViewController, UICollectionViewDelegate
             swapMotion?.stage = self
         }
     }
+    private let quietFlick = QuietFlick() // QUIET
+    private let quietRows = QuietRowPool() // QUIET
+    private var quietBuiltAhead: Set<String> = [] // QUIET
+    private var quietScrolledUp = true // QUIET: a chat opens at its end
     /// Tells this transcript of a message sent from here.
     var sentDrip: SentBubbleDrip? {
         didSet {
@@ -276,8 +280,10 @@ final class TranscriptViewController: UIViewController, UICollectionViewDelegate
             // scrolling back after a turn keeps the rest (issue 2358).
             if let ids = environment.measurementChange(from: rowEnvironment).rowIDs(in: rows) {
                 layout.forgetMeasurements(of: ids)
+                quietBuiltAhead.subtract(ids) // QUIET: measured again ahead of their turn
             } else {
                 layout.forgetCurrentMeasurements()
+                quietBuiltAhead = [] // QUIET
             }
             rowEnvironment = environment
             for case let cell as TranscriptCell in collectionView.visibleCells {
@@ -515,6 +521,9 @@ final class TranscriptViewController: UIViewController, UICollectionViewDelegate
         appliedRows = rows
         hasAppliedRows = true
         rowsByID = Dictionary(rows.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        quietRows.keepOnly(Set(rowsByID.keys)) // QUIET
+        quietBuiltAhead.formIntersection(rowsByID.keys) // QUIET
+        quietBuildAheadSoon() // QUIET
         layout.setRows(rows, changed: redrawn + changes.inserted)
         if replyLeft { layout.replyBecame(rows.last { changes.inserted.contains($0.id) && $0.isWords }?.id) } // QUIET
         var snapshot = NSDiffableDataSourceSnapshot<Int, String>()
@@ -609,6 +618,7 @@ final class TranscriptViewController: UIViewController, UICollectionViewDelegate
             appState: appState,
             resized: { [weak self] size in self?.rowResized(id, to: size) }
         )
+        cell.quietPool = QuietRowPool.isUsed ? quietRows : nil // QUIET
         cell.host(root, rowID: id, in: self)
     }
 
@@ -713,6 +723,67 @@ final class TranscriptViewController: UIViewController, UICollectionViewDelegate
         }
     }
 
+    // MARK: - Rows built ahead (QUIET, QuietRowPool)
+
+    // QUIET: once the chat has stood still a moment, the rows next to the
+    // screen are built and measured, one at a time.
+    private func quietBuildAheadSoon() {
+        guard QuietRowPool.isUsed else { return }
+        quietRows.buildAheadSoon { [weak self] in self?.quietBuildNextRowAhead() ?? false }
+    }
+
+    // QUIET: builds the nearest row off screen that has no view yet, at the
+    // width its cell will have, and gives the layout its height: kept if
+    // there is room, else only measured. False when there is none to build
+    // or the chat is moving.
+    private func quietBuildNextRowAhead() -> Bool {
+        guard attached, view.window != nil, presentedViewController == nil,
+              !collectionView.isTracking, !collectionView.isDragging, !collectionView.isDecelerating else { return false }
+        let shown = collectionView.indexPathsForVisibleItems.map(\.item)
+        guard let first = shown.min(), let last = shown.max(),
+              let ids = dataSource?.snapshot().itemIdentifiers else { return false }
+        let width = layout.itemWidth
+        guard width > 0 else { return false }
+        let onScreen = Set(collectionView.visibleCells.compactMap { ($0 as? TranscriptCell)?.hostedRowID })
+        let keeps = quietRows.hasRoomAhead
+        var next: String?
+        for step in 1...QuietRowPool.reach where next == nil {
+            // The way the reader last went, first.
+            for index in quietScrolledUp ? [first - step, last + step] : [last + step, first - step] where ids.indices.contains(index) {
+                let id = ids[index]
+                guard !onScreen.contains(id), !quietBuiltAhead.contains(id), !quietRows.has(id), rowsByID[id] != nil,
+                      keeps || !layout.hasCurrentMeasurement(of: id, width: width) else { continue }
+                next = id
+                break
+            }
+        }
+        guard let id = next, let row = rowsByID[id] else { return false }
+        quietBuiltAhead.insert(id)
+        let root = TranscriptCellRoot(
+            rowID: id,
+            content: rowContent(row),
+            rowEnvironment: rowEnvironment,
+            appState: appState,
+            resized: { [weak self] size in self?.rowResized(id, to: size) }
+        )
+        let hosting = UIHostingController(rootView: root)
+        hosting.safeAreaRegions = []
+        hosting.view.backgroundColor = .clear
+        addChild(hosting)
+        hosting.didMove(toParent: self)
+        let size = hosting.sizeThatFits(in: CGSize(width: width, height: .greatestFiniteMagnitude))
+        let height = size.height.isFinite ? max(size.height, 1) : 1
+        hosting.view.frame = CGRect(x: 0, y: 0, width: width, height: height)
+        if keeps {
+            quietRows.keepAhead(hosting, for: id)
+        } else {
+            hosting.willMove(toParent: nil)
+            hosting.removeFromParent()
+        }
+        if size.height.isFinite, size.height > 0 { rowResized(id, to: CGSize(width: width, height: size.height)) }
+        return true
+    }
+
     // MARK: - Parked hosting controllers
 
     private func park(_ hosting: UIHostingController<TranscriptCellRoot>) {
@@ -735,14 +806,38 @@ final class TranscriptViewController: UIViewController, UICollectionViewDelegate
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
         let offsetY = scrollView.contentOffset.y
         if abs(offsetY - lastOffsetY) > 0.01 {
+            quietScrolledUp = offsetY < lastOffsetY // QUIET
             ChatViewportWatch.shared.offsetMoved(
                 from: lastOffsetY, to: offsetY, viewportHeight: scrollView.bounds.height,
                 byUser: scrollView.isTracking || scrollView.isDragging || scrollView.isDecelerating
             )
             lastOffsetY = offsetY
         }
+        if QuietFlick.isUsed { quietFlick.scrolled(to: offsetY) } // QUIET
+        quietBuildAheadSoon() // QUIET
+        #if DEBUG
+        if QuietScrollProbe.isOn { QuietScrollProbe.shared.scrolled(scrollView) }
+        #endif
         guard attached else { return }
         scroller.surfaceScrolled()
+    }
+
+    // QUIET: a Mac's trackpad swipe that UIKit read as far faster than it
+    // was comes to rest where the swipe itself would take it (QuietFlick).
+    func scrollViewWillEndDragging(_ scrollView: UIScrollView, withVelocity velocity: CGPoint,
+                                   targetContentOffset: UnsafeMutablePointer<CGPoint>) {
+        #if DEBUG
+        if QuietScrollProbe.isOn { QuietScrollProbe.shared.willEnd(scrollView, velocity: velocity, target: targetContentOffset.pointee) }
+        #endif
+        guard QuietFlick.isUsed else { return }
+        let top = -scrollView.adjustedContentInset.top
+        let end = max(top, scrollView.contentSize.height + scrollView.adjustedContentInset.bottom - scrollView.bounds.height)
+        guard let rest = quietFlick.rest(from: scrollView.contentOffset.y, velocity: velocity.y,
+                                         proposed: targetContentOffset.pointee.y, within: top...end) else { return }
+        ChatViewportTrace.shared.log(String(
+            format: "flick %.1f pt/ms read too fast: rests at %.0f, not %.0f", velocity.y, rest, targetContentOffset.pointee.y
+        ))
+        targetContentOffset.pointee.y = rest
     }
 
     func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) {
@@ -768,8 +863,10 @@ final class TranscriptViewController: UIViewController, UICollectionViewDelegate
         case .began:
             ChatViewportTrace.shared.log(TranscriptTouchTrace.dragLine(.began, offset: collectionView.contentOffset.y))
             dripPlayer.stop()
+            if QuietFlick.isUsed { quietFlick.began(at: collectionView.contentOffset.y) } // QUIET
             scroller.userDragBegan()
         case .ended, .cancelled, .failed:
+            if QuietFlick.isUsed { quietFlick.ended(moved: recognizer.state == .ended) } // QUIET
             ChatViewportTrace.shared.log(TranscriptTouchTrace.dragLine(recognizer.state, offset: collectionView.contentOffset.y))
             scroller.userDragEnded()
         default:
@@ -965,6 +1062,15 @@ final class TranscriptCollectionView: UICollectionView, TranscriptScrollSurface 
         }
     }
 
+    // QUIET: `setContentOffset(_:animated: false)` is what stops a fling.
+    func quietStopFling() {
+        guard isDecelerating else { return }
+        let wasScrollerWriting = isScrollerWriting
+        isScrollerWriting = true
+        defer { isScrollerWriting = wasScrollerWriting }
+        setContentOffset(contentOffset, animated: false)
+    }
+
     /// QUIET: one frame of `quietGlide`. A finger on the chat ends it.
     private func quietGlideStep(to y: CGFloat) {
         guard !isTracking, !isDragging else {
@@ -1014,6 +1120,8 @@ final class TranscriptCell: UICollectionViewCell {
     /// The layout forgets them all when the chat's environment changes
     /// (TranscriptLayout.forgetCurrentMeasurements).
     var knowsHeight: (@MainActor (String, CGFloat) -> Bool)?
+    /// QUIET: where rows out of sight keep their built views, on a Mac.
+    var quietPool: QuietRowPool?
 
     /// The row draws inside it, cut off at the cell's top and bottom, so a
     /// row never draws over the rows above or under it: a row that grows
@@ -1049,6 +1157,7 @@ final class TranscriptCell: UICollectionViewCell {
     /// `parent`'s.
     func host(_ root: TranscriptCellRoot, rowID: String, in parent: UIViewController) {
         let otherRow = hostedRowID != rowID
+        let quietLastRow = hostedRowID // QUIET
         hostedRowID = rowID
         // Another row, or the same row drawing something else: measured
         // afresh until it reports how it draws.
@@ -1058,6 +1167,25 @@ final class TranscriptCell: UICollectionViewCell {
         root.resized = { [weak self] size in
             if let self, self.hostedRowID == rowID { self.drawnSize = size }
             resized(size)
+        }
+        // QUIET: on a Mac the row leaving this cell keeps its built view, and
+        // a row that has one takes it back (QuietRowPool), instead of being
+        // built from nothing each time it scrolls into view.
+        if otherRow, let pool = quietPool {
+            if let hosting, let quietLastRow {
+                self.hosting = nil
+                pool.keep(hosting, for: quietLastRow)
+            }
+            if let kept = pool.take(rowID) {
+                kept.view.frame = clipView.bounds.insetBy(dx: Self.sideOverhang, dy: 0)
+                kept.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+                clipView.addSubview(kept.view)
+                self.hosting = kept
+                var transaction = Transaction()
+                transaction.disablesAnimations = true
+                withTransaction(transaction) { kept.rootView = root }
+                return
+            }
         }
         if let hosting {
             guard otherRow else {

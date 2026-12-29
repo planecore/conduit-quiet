@@ -63,7 +63,10 @@ enum QuietUITestFixture {
         defaults.set([profile], forKey: "conduit.knownProfiles.v1")
 
         let sessions = sideChats
-        let transcripts = [mainChat: mainMessages + (showsSteps ? steps : browses ? browsing : isWorking ? [approval] : asks ? [question] : drawsPages ? pages : drawsLists ? lists : []),
+        // `-QUIET_UI_TEST_LONG`: the main chat has a long history over it,
+        // with tables, code and tool rows, to scroll through.
+        let history = ProcessInfo.processInfo.arguments.contains("-QUIET_UI_TEST_LONG") ? longMessages : []
+        let transcripts = [mainChat: history + mainMessages + (showsSteps ? steps : browses ? browsing : isWorking ? [approval] : asks ? [question] : drawsPages ? pages : drawsLists ? lists : []),
                            longChat: longMessages]
         var operations = ChatResumeLifecycleOperations(
             loadCatalog: { _, _ in sessions },

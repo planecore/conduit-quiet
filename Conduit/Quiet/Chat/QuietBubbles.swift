@@ -104,15 +104,51 @@ private struct QuietAgentWords: View, Equatable {
         .environment(\.inlinePreviewInteractionEnabled, false)
     }
 
+    @ViewBuilder
     private func words(_ source: String) -> some View {
-        HugsIdealWidth {
-            MarkdownText(
-                source: source,
-                gatewayMediaDataURL: gatewayResolver.map { resolver in
-                    { path in await resolver.dataURL(for: path) }
-                }
-            )
+        let text = MarkdownText(
+            source: source,
+            gatewayMediaDataURL: gatewayResolver.map { resolver in
+                { path in await resolver.dataURL(for: path) }
+            }
+        )
+        // A bubble is as wide as its words. Finding that out sets the whole
+        // text once more on one endless line, which for a long reply was a
+        // seventh of what a row cost to come on screen: one with a line that
+        // wraps anyway fills the row, and isn't measured for it.
+        if QuietBubbleMetrics.fillsRow(source) {
+            text
+        } else {
+            HugsIdealWidth { text }
         }
+    }
+}
+
+extension QuietBubbleMetrics {
+    /// A line this long is wider than any bubble, whatever it says.
+    static let wrapsFrom = 170
+
+    /// Whether some line of `source` is sure to wrap in a bubble. A link's
+    /// address isn't shown, so it isn't counted.
+    static func fillsRow(_ source: String) -> Bool {
+        guard source.utf8.count > wrapsFrom else { return false }
+        for line in source.split(whereSeparator: \.isNewline) where line.utf8.count > wrapsFrom {
+            var shown = 0
+            var inAddress = false
+            var last: Character = " "
+            for character in line {
+                if inAddress {
+                    if character == ")" { inAddress = false }
+                } else if character == "(", last == "]" {
+                    inAddress = true
+                } else {
+                    shown += 1
+                    if shown > wrapsFrom { return true }
+                }
+                last = character
+            }
+        }
+        return false
     }
 }
 

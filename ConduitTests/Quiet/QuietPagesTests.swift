@@ -988,6 +988,91 @@ final class QuietPagesTests: XCTestCase {
         XCTAssertEqual(appState.shortcutSendsRunning, 0)
     }
 
+    /// A reply with a line that wraps anyway fills its row without being
+    /// measured for it; short lines, however many, still hug.
+    func testOnlyAReplyWithALongLineFillsItsRow() {
+        XCTAssertFalse(QuietBubbleMetrics.fillsRow("Done. Ten o'clock."))
+        XCTAssertFalse(QuietBubbleMetrics.fillsRow((1...40).map { "\($0). Fill the flask" }.joined(separator: "\n")))
+        XCTAssertTrue(QuietBubbleMetrics.fillsRow(String(repeating: "Out along the coast with the wind behind you. ", count: 5)))
+        // A link's address is not on the line.
+        let linked = "See [the guide](https://example.com/" + String(repeating: "a", count: 300) + ") first."
+        XCTAssertFalse(QuietBubbleMetrics.fillsRow(linked))
+    }
+
+    // MARK: A Mac's trackpad swipe (QuietFlick)
+
+    private func frames(_ rows: [(Double, CGFloat)]) -> [QuietFlick.Sample] { rows.map { .init(at: $0.0, y: $0.1) } }
+
+    /// Frames a steady 8 ms apart: the swipe is as fast as UIKit says, and
+    /// its glide is left alone.
+    @MainActor func testACleanSwipeKeepsItsGlide() {
+        var samples: [QuietFlick.Sample] = []
+        for frame in 0..<6 {
+            samples.append(QuietFlick.Sample(at: 10 + Double(frame) * 0.008, y: 940 - CGFloat(frame) * 60))
+        }
+        let honest = QuietFlick.velocity(at: .init(at: 10.040, y: 640), since: .init(at: 10, y: 940), samples: samples)
+        XCTAssertEqual(honest, -7.5, accuracy: 0.3)
+        XCTAssertNil(QuietFlick.rest(from: 640, velocity: -7, honest: honest, proposed: -1_400, within: -52...8_000))
+    }
+
+    /// A swipe a Mac recorded (2026-12-29): fingers down, the app busy, then
+    /// 322 points in one step 2 ms after the frame before. UIKit read 30
+    /// points a millisecond; over the 54 ms since the fingers came down it
+    /// was 6.
+    @MainActor func testASwipeHandedOverAtOnceGlidesAsFarAsItWas() throws {
+        let touch = QuietFlick.Sample(at: 27.929, y: 6_274)
+        let samples = frames([(27.826, 6_274), (27.980, 6_282), (27.982, 6_604)])
+        let honest = QuietFlick.velocity(at: .init(at: 27.983, y: 6_604), since: touch, samples: samples)
+        XCTAssertEqual(honest, 6.1, accuracy: 0.3)
+        let rest = try XCTUnwrap(QuietFlick.rest(from: 4_000, velocity: 29.94, honest: honest, proposed: 14_000, within: -52...14_000))
+        XCTAssertGreaterThan(rest, 8_000)
+        XCTAssertLessThan(rest, 9_200)
+    }
+
+    /// The worst recorded: from a bounce past the chat's end, 40 points of
+    /// movement read as 83 points a millisecond, and the chat was at its top
+    /// a frame later.
+    @MainActor func testASmallMoveFromABounceDoesNotCrossTheChat() throws {
+        let touch = QuietFlick.Sample(at: 28.517, y: 7_954)
+        let samples = frames([(28.585, 7_928), (28.586, 7_914)])
+        let honest = QuietFlick.velocity(at: .init(at: 28.587, y: 7_914), since: touch, samples: samples)
+        XCTAssertEqual(honest, -0.57, accuracy: 0.1)
+        let rest = try XCTUnwrap(QuietFlick.rest(from: 7_914, velocity: -82.94, honest: honest, proposed: -52, within: -52...7_897))
+        XCTAssertGreaterThan(rest, 7_500)
+        // One that went the other way doesn't glide where UIKit says either.
+        let turned = try XCTUnwrap(QuietFlick.rest(from: 4_000, velocity: 30, honest: -3, proposed: 7_897, within: -52...7_897))
+        XCTAssertLessThan(turned, 4_100)
+    }
+
+    /// A long drag that ends in a flick is measured over its last stretch,
+    /// not from where the fingers came down.
+    @MainActor func testALongDragIsMeasuredAtItsEnd() {
+        var samples: [QuietFlick.Sample] = []
+        for frame in 0..<100 {
+            samples.append(QuietFlick.Sample(at: Double(frame) * 0.008, y: CGFloat(frame)))
+        }
+        for frame in 0..<10 {
+            samples.append(QuietFlick.Sample(at: 0.8 + Double(frame) * 0.008, y: 160 + CGFloat(frame) * 60))
+        }
+        let now = QuietFlick.Sample(at: 0.872, y: 700)
+        let honest = QuietFlick.velocity(at: now, since: QuietFlick.Sample(at: 0, y: 0), samples: samples)
+        XCTAssertEqual(honest, 7.5, accuracy: 0.8)
+    }
+
+    /// An ordinary flick reads up to twice its average speed, since a swipe
+    /// speeds up towards its end: it keeps the glide UIKit gives it.
+    @MainActor func testAnOrdinaryFlickKeepsItsGlide() {
+        XCTAssertNil(QuietFlick.rest(from: 5_248, velocity: -9.56, honest: -4.46, proposed: 2_051, within: -52...7_897))
+        XCTAssertNil(QuietFlick.rest(from: 5_841, velocity: 8.51, honest: 4.69, proposed: 7_897, within: -52...7_897))
+    }
+
+    /// A chat bouncing further out is UIKit's to bring back, and a slow
+    /// drift has nothing to rein in.
+    @MainActor func testAChatLeavingItsEndOrDriftingIsLeftAlone() {
+        XCTAssertNil(QuietFlick.rest(from: -120, velocity: -17, honest: -0.3, proposed: -52, within: -52...7_897))
+        XCTAssertNil(QuietFlick.rest(from: 500, velocity: 0.6, honest: 0, proposed: 620, within: -52...7_897))
+    }
+
     func testWidgetPicturesAreSmallInPixels() async throws {
         let big = UIGraphicsImageRenderer(size: CGSize(width: 1200, height: 800)).image { $0.fill(CGRect(x: 0, y: 0, width: 1200, height: 800)) }
         let small = await QuietWidgetPublisher.small(big)

@@ -36,6 +36,13 @@ protocol TranscriptScrollSurface: AnyObject {
     /// its next pass: room under a sent message for its reply (#1436). Zero
     /// for none.
     func reserveContentHeight(_ height: CGFloat)
+    /// QUIET: ends a fling where it is, for a command that then moves the
+    /// chat itself.
+    func quietStopFling()
+}
+
+extension TranscriptScrollSurface {
+    func quietStopFling() {} // QUIET
 }
 
 extension TranscriptScrollSurface {
@@ -868,6 +875,10 @@ final class TranscriptScroller: ObservableObject {
     func explicitLatestRequested(animated: Bool, armsReplyHold: Bool = false) {
         // A finger on the transcript wins over a command.
         if surface?.isTracking == true { return }
+        // QUIET: a chat still gliding from a swipe went on gliding, and the
+        // command's own move gave way to it: the button to the latest
+        // message did nothing until the glide was over.
+        if QuietPreference.isOn { surface?.quietStopFling() }
         // QUIET: the send's message was in the chat before its command came,
         // and is on its way to the top already.
         if armsReplyHold, QuietGlide.isUsed, latestAnimationInFlight, replyHoldArmed, replyRoomArmed, !replyRoomLanding,
@@ -942,6 +953,7 @@ final class TranscriptScroller: ObservableObject {
     /// Conversation-title tap: go to the top of the conversation.
     func explicitTopRequested() {
         if surface?.isTracking == true { return }
+        if QuietPreference.isOn { surface?.quietStopFling() } // QUIET
         dropRestoration()
         cancelLatestAnimation()
         disarmReplyHold()

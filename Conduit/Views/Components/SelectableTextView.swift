@@ -1720,9 +1720,26 @@ final class SelectableTextViewHostView: UIView {
     override var accessibilityElements: [Any]? {
         get {
             guard canvas != nil else { return super.accessibilityElements }
+            // QUIET: on a Mac something asks for these all the time (window
+            // tools, a pointer's hover), and a text view mounted for each
+            // row as it scrolled by was part of the chat's stutter. One that
+            // asks while the chat moves gets the drawing; at rest, as before.
+            if QuietMac.isMac, QuietPreference.isOn, quietIsScrolling { return super.accessibilityElements }
             return [mountTextViewForTouch()]
         }
         set { super.accessibilityElements = newValue }
+    }
+
+    /// QUIET: whether the scroll view this is in is moving.
+    private var quietIsScrolling: Bool {
+        var view = superview
+        while let current = view {
+            if let scroll = current as? UIScrollView, scroll.isScrollEnabled, scroll.bounds.height > 200 {
+                return scroll.isDragging || scroll.isDecelerating || scroll.isTracking
+            }
+            view = current.superview
+        }
+        return false
     }
 
     /// A touch gets the real text view, mounted in place of the drawing as
