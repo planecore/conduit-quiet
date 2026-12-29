@@ -47,8 +47,9 @@ struct ConduitWidgets: WidgetBundle {
         QuietTurnActivity() // QUIET: for HermesTurnLiveActivity
         #endif
         NewChatControl()
-        TalkControl()
-        VoiceMessageControl()
+        // QUIET: Call and Voice Message, each with a bot to pick, stand in
+        // for upstream's Talk and Voice Message, beside the Lock Screen's.
+        QuietQuickWidgets().body
     }
 }
 

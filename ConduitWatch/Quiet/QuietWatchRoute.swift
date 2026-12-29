@@ -8,6 +8,8 @@ enum QuietWatchRoute: String, Equatable {
     case chat
     /// The main bot's chat, already recording a voice message.
     case voice
+    /// The app as it was left.
+    case open
 
     var url: URL { URL(string: "conduitwatch://\(rawValue)")! }
 

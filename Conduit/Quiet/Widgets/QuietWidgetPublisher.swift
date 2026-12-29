@@ -151,6 +151,12 @@ final class QuietPlaceRequests: ObservableObject {
         }
     }
 
+    /// A control's press (`OpenQuietIntent`).
+    func take(_ link: QuietWidgetLink) {
+        guard QuietPreference.isOn else { return }
+        self.link = link
+    }
+
     /// Whether the address was one of Quiet's own.
     func take(_ url: URL) -> Bool {
         guard QuietPreference.isOn, let link = QuietWidgetLink(url: url) else { return false }

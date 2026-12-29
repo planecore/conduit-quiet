@@ -185,6 +185,8 @@ final class QuietWatchRouter: ObservableObject {
     /// False for a link that isn't one of Quiet's.
     func open(_ url: URL) -> Bool {
         guard let route = QuietWatchRoute(url: url) else { return false }
+        // The app is open by now, which is all it asked.
+        guard route != .open else { return true }
         asked = (route, Date())
         asks += 1
         return true

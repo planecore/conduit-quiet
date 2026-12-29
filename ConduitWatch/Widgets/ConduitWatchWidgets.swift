@@ -19,6 +19,7 @@ struct ConduitWatchWidgets: WidgetBundle {
         TalkToHermesControl()
         QuietVoiceMessageComplication() // QUIET
         QuietChatComplication() // QUIET
+        QuietOpenComplication() // QUIET
     }
 }
 

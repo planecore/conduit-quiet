@@ -62,6 +62,7 @@ final class ConduitAppDelegate: UIResponder, // QUIET: a responder, for the Mac'
             TalkControlRequests.voiceMessage = {
                 AppStateRuntimeRegistry.shared.appState.startVoiceMessageFromShortcut(profile: nil)
             }
+            QuietControlRequests.handler = { QuietPlaceRequests.shared.take($0) } // QUIET: Quiet's own controls
             // Calls from Hermes ring through PushKit (#449): a call that
             // launched Conduit is delivered once the registry is up.
             HermesNativeCalls.shared.activate()

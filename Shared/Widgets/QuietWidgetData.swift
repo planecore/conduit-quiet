@@ -98,8 +98,17 @@ struct QuietWidgetData: Codable, Equatable {
 enum QuietWidgetLink: Equatable {
     case chat, feed, ideas, goals, library
     case space(String)
+    /// A bot's chat, a call to it, and its chat recording a voice message,
+    /// from the Lock Screen and Control Center. With no bot named it is the
+    /// main one: the bot picked for Watch and Siri calls, else the one in use.
+    case bot(String?)
+    case call(String?)
+    case voice(String?)
+    /// Conduit as it was left.
+    case open
 
     private static let host = "quiet"
+    private static let botKey = "bot"
 
     var url: URL {
         var parts = URLComponents()
@@ -114,6 +123,10 @@ enum QuietWidgetLink: Equatable {
         case .space(let id):
             parts.path = "/space"
             parts.queryItems = [URLQueryItem(name: "id", value: id)]
+        case .bot(let bot): (parts.path, parts.queryItems) = ("/bot", Self.query(bot))
+        case .call(let bot): (parts.path, parts.queryItems) = ("/call", Self.query(bot))
+        case .voice(let bot): (parts.path, parts.queryItems) = ("/voice", Self.query(bot))
+        case .open: parts.path = "/open"
         }
         return parts.url ?? URL(string: "conduit://quiet/chat")!
     }
@@ -130,8 +143,20 @@ enum QuietWidgetLink: Equatable {
         case "/space":
             guard let id = parts.queryItems?.first(where: { $0.name == "id" })?.value, !id.isEmpty else { return nil }
             self = .space(id)
+        case "/bot": self = .bot(Self.bot(in: parts))
+        case "/call": self = .call(Self.bot(in: parts))
+        case "/voice": self = .voice(Self.bot(in: parts))
+        case "/open": self = .open
         default: return nil
         }
+    }
+
+    private static func query(_ bot: String?) -> [URLQueryItem]? {
+        bot.flatMap { $0.isEmpty ? nil : [URLQueryItem(name: botKey, value: $0)] }
+    }
+
+    private static func bot(in parts: URLComponents) -> String? {
+        parts.queryItems?.first { $0.name == botKey }?.value.flatMap { $0.isEmpty ? nil : $0 }
     }
 }
 
@@ -142,6 +167,15 @@ enum QuietWidgetKind {
     static let feed = "com.milim.relay.widgets.quiet.feed"
     static let goals = "com.milim.relay.widgets.quiet.goals"
     static let space = "com.milim.relay.widgets.quiet.space"
+    /// The Lock Screen's four, and the same four as controls.
+    static let call = "com.milim.relay.widgets.quiet.call"
+    static let voice = "com.milim.relay.widgets.quiet.voice"
+    static let botChat = "com.milim.relay.widgets.quiet.bot-chat"
+    static let open = "com.milim.relay.widgets.quiet.open"
+    static let callControl = "com.milim.relay.widgets.quiet.call.control"
+    static let voiceControl = "com.milim.relay.widgets.quiet.voice.control"
+    static let botChatControl = "com.milim.relay.widgets.quiet.bot-chat.control"
+    static let openControl = "com.milim.relay.widgets.quiet.open.control"
     /// Those that show an agent's face or the chats.
     static let withChats = [agent, shortcuts, chats]
 }

@@ -2,7 +2,7 @@
 
 Everything else Quiet adds is in `Conduit/Quiet/`, `ConduitWatch/Quiet/`, `ConduitWidgets/Quiet/`, `ConduitTests/Quiet/`,
 `Config/`, `docs/quiet/`, `.github/README.md`, `host/`, `project.quiet.yml`, `scripts/quiet-sync-upstream.sh`, `Shared/DateOrder/QuietAppIdentity.swift`,
-`Shared/WatchVoice/QuietWatchWire.swift`, `Shared/Widgets/QuietWidgetData.swift`, `ConduitWatch/Widgets/Quiet/` and the
+`Shared/WatchVoice/QuietWatchWire.swift`, `Shared/Widgets/QuietWidgetData.swift`, `Shared/Widgets/QuietControlIntents.swift`, `ConduitWatch/Widgets/Quiet/` and the
 `QuietAppIconPreview` set in the app's asset catalog. Each edit below is marked `QUIET:` in the
 source, and does nothing while `quiet.enabled` is off, except the identity ones, which follow the bundle id, the two texts under
 Contacts, the widgets and the Live Activity's look, and a Watch app that opens without starting a call. The Watch follows the
@@ -17,7 +17,7 @@ List them again after a merge:
 | File | Change |
 | --- | --- |
 | `Conduit/Views/RootView.swift` | `QuietShell` (`QuietRootView`, or `QuietMacRootView` on a Mac) in place of `V2Shell`; the older drawer shell's handlers stay off; upstream's crash-report offer stays off |
-| `Conduit/ConduitApp.swift` | Quiet's accent instead of the saved one, which is never written; Quiet's widget links; a tapped Live Activity settles its card; web links open in Safari's page inside the app (`QuietLinks`); a view (`ConduitRoot`) listens to AppState in the scenes' place, and the action that opens links is made once, so a change in AppState no longer draws every window whole |
+| `Conduit/ConduitApp.swift` | Quiet's accent instead of the saved one, which is never written; Quiet's widget links, and the handler its controls' intent calls (`QuietControlRequests`); a tapped Live Activity settles its card; web links open in Safari's page inside the app (`QuietLinks`); a view (`ConduitRoot`) listens to AppState in the scenes' place, and the action that opens links is made once, so a change in AppState no longer draws every window whole |
 | `Conduit/Services/AppState+OneChatTwoDevices.swift` | The bots are read again when Hermes says chats moved, as upstream does only on Bots Home: Quiet shows their dots everywhere and tells a read by their times (`QuietBotReads`) |
 | `Conduit/Phone/PhoneSyncModels.swift`, `Conduit/Phone/PhoneSyncEngine.swift` | "Change without asking": this device's own switch that lets every change to the calendar, reminders, alarms and timers in without a card; the "Added" note stays for what was added |
 | `Conduit/Services/Guests/RoomEnvelope.swift` | The latest time an envelope may carry fits a 32-bit Apple Watch, which the Watch app still runs on: upstream's literal alone doesn't compile there |
@@ -112,7 +112,7 @@ it answers yes, so upstream's own rules for a Mac hold.
 | File | Change |
 | --- | --- |
 | `Conduit/Services/LiveTurnActivities.swift` | A turn waits in `QuietLongTurns` until it proves long; one seen to its end in the app leaves at once; messages from the computer show none unless asked; a card is up, and its push address sent, before the app is suspended; every dashboard bot's ended turn settles its card |
-| `ConduitWidgets/LauncherWidgets.swift` | The bundle holds Quiet's widgets and Live Activity in place of upstream's; upstream's controls stay |
+| `ConduitWidgets/LauncherWidgets.swift` | The bundle holds Quiet's widgets and Live Activity in place of upstream's, and Quiet's Lock Screen widgets and controls (`QuietQuickWidgets`: a call, a voice message and a chat, each with a bot to pick, and Open Conduit); of upstream's controls New Chat stays, and Quiet's Call and Voice Message stand in for Talk and Voice Message |
 | `Conduit/Views/AuxiliaryViews.swift` | The same default on that switch |
 
 ## Widgets, Watch and CarPlay
@@ -123,7 +123,7 @@ it answers yes, so upstream's own rules for a Mac hold.
 | `Shared/WatchVoice/WatchCallVoices.swift`, `Conduit/Services/AppState+HermesCalls.swift` | The phone tells the Watch whether Quiet is on |
 | `Conduit/Watch/WatchVoiceLink.swift`, `ConduitWatch/WatchLink.swift` | Carry Quiet's own messages: chats, faces, words and recordings |
 | `ConduitWatch/ConduitWatchApp.swift`, `WatchCallView.swift`, `WatchTheme.swift` | `QuietWatchHome` and `QuietWatchCall`; blue on plain black; no mode's name as a title |
-| `ConduitWatch/ConduitWatchApp.swift`, `ConduitWatch/Widgets/ConduitWatchWidgets.swift` | Quiet's complications (`ConduitWatch/Widgets/Quiet/`): a voice message to the main bot and its chat, each a link the app opens (`QuietWatchRoute`, `QuietWatchRouter`) |
+| `ConduitWatch/ConduitWatchApp.swift`, `ConduitWatch/Widgets/ConduitWatchWidgets.swift` | Quiet's complications (`ConduitWatch/Widgets/Quiet/`): a voice message to the main bot, its chat and the app itself, each a link the app opens (`QuietWatchRoute`, `QuietWatchRouter`) |
 | `Conduit/Services/AppState+WatchCalls.swift`, `Conduit/Watch/WatchDirectBroker.swift`, `ConduitWatch/WatchBridgeCallModel.swift`, `ConduitWatch/WatchDirectCallModel.swift` | While a Watch call runs, its chats are held as on screen at Hermes, so their replies aren't sent to the wrist as notifications too (`QuietWatchCallHold`): the bot's own chat, and the chat of each job the call starts, which the Watch names to the iPhone as the job starts (`QuietWatchCallChats`) |
 | `ConduitWatch/WatchVoiceCall.swift` | Opening the Watch app no longer starts a call by itself |
 | `Conduit/CarPlay/CarPlayBrowseTemplates.swift`, `CarPlayVoiceCoordinator.swift`, `CarPlayVoiceArtwork.swift` | Two tabs, faces that call on a tap, and a plain ring around the face in a call (`QuietCar.swift`) |

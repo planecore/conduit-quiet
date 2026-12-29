@@ -177,6 +177,8 @@ struct QuietRootView: View {
         .onChange(of: requests.link, initial: true) { _, link in
             guard let link else { return }
             requests.link = nil
+            // Conduit as it was left.
+            guard link != .open else { return }
             sheet = nil
             browserIsOpen = false
             follow(link)
@@ -776,6 +778,16 @@ struct QuietRootView: View {
         case .goals: open(.goals)
         case .library: open(.library)
         case .space(let id): open(spaces.pinned.first { $0.id == id }.map(QuietDestination.space) ?? .library)
+        case .bot(let bot):
+            trail.clear()
+            open(.chat)
+            appState.quietOpenChat(with: bot)
+        case .call(let bot): appState.quietCall(bot)
+        case .voice(let bot):
+            trail.clear()
+            open(.chat)
+            appState.quietRecord(for: bot)
+        case .open: break
         }
     }
 

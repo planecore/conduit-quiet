@@ -1013,6 +1013,31 @@ final class QuietPagesTests: XCTestCase {
         XCTAssertEqual(body["hold_s"] as? Int, 90)
     }
 
+    // MARK: The Lock Screen's and Control Center's links
+
+    /// Each link comes back from its address as it went, with its bot or
+    /// with none.
+    func testABotsLinkKeepsItsBot() {
+        let links: [QuietWidgetLink] = [.bot("travel"), .bot(nil), .call("Ada Lovelace"), .call(nil), .voice("a/b&c"), .voice(nil), .open]
+        for link in links {
+            XCTAssertEqual(QuietWidgetLink(url: link.url), link, "\(link.url)")
+        }
+        XCTAssertEqual(QuietWidgetLink(url: URL(string: "conduit://quiet/call?bot=")!), .call(nil))
+        XCTAssertNil(QuietWidgetLink(url: URL(string: "conduit://quiet/ring")!))
+        XCTAssertEqual(QuietControlTarget.voice.link(bot: "travel"), .voice("travel"))
+        XCTAssertEqual(QuietControlTarget.chat.link(bot: nil), .bot(nil))
+        XCTAssertEqual(QuietControlTarget.open.link(bot: "travel"), .open)
+    }
+
+    /// A bot Hermes no longer has, or none, is the main bot.
+    func testALinkWithNoBotGoesToTheMainOne() {
+        let bots = ["default", "Travel"]
+        XCTAssertEqual(AppState.quietBot("travel", among: bots, main: "default"), "Travel")
+        XCTAssertEqual(AppState.quietBot(nil, among: bots, main: "default"), "default")
+        XCTAssertEqual(AppState.quietBot("  ", among: bots, main: "default"), "default")
+        XCTAssertEqual(AppState.quietBot("gone", among: bots, main: "Travel"), "Travel")
+    }
+
     // MARK: A Mac's trackpad swipe (QuietFlick)
 
     private func frames(_ rows: [(Double, CGFloat)]) -> [QuietFlick.Sample] { rows.map { .init(at: $0.0, y: $0.1) } }

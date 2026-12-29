@@ -2,7 +2,7 @@ import SwiftUI
 import WidgetKit
 
 /// Quiet's own complications, beside upstream's Talk to Hermes: a voice
-/// message to the main bot in one press, and its chat. Each only carries a
+/// message to the main bot in one press, its chat, and the app itself. Each only carries a
 /// link (`QuietWatchRoute`); the Watch app does the rest. Which bot is the
 /// app's to know: the complications share nothing with it, so they name none.
 struct QuietVoiceMessageComplication: Widget {
@@ -27,6 +27,19 @@ struct QuietChatComplication: Widget {
         }
         .configurationDisplayName("Chat")
         .description("Opens your bot's chat.")
+        .supportedFamilies([.accessoryCircular, .accessoryCorner, .accessoryRectangular, .accessoryInline])
+    }
+}
+
+struct QuietOpenComplication: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "com.matan.quiet.watch.open", provider: TalkToHermesProvider()) { _ in
+            QuietComplicationView(symbol: "bubble.left.and.text.bubble.right.fill", title: "Open Conduit")
+                .widgetURL(QuietWatchRoute.open.url)
+                .containerBackground(.fill.tertiary, for: .widget)
+        }
+        .configurationDisplayName("Open Conduit")
+        .description("Opens Conduit where you left it.")
         .supportedFamilies([.accessoryCircular, .accessoryCorner, .accessoryRectangular, .accessoryInline])
     }
 }
