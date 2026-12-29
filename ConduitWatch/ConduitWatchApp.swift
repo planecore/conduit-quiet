@@ -37,6 +37,7 @@ struct ConduitWatchApp: App {
                 .environmentObject(call)
                 .environmentObject(link)
                 .onOpenURL { url in
+                    if QuietWatchRouter.shared.open(url) { return } // QUIET: a Quiet complication
                     // The watch face complication.
                     if WatchCallURL.isTalk(url) { call.requestCall(source: "complication") }
                 }

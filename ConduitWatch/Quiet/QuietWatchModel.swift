@@ -243,3 +243,16 @@ final class QuietWatchRecorder: ObservableObject {
         return try? Data(contentsOf: file)
     }
 }
+
+/// A job a call started runs in a chat of its own at Hermes, whose reply
+/// Hermes would send as a notification: to the iPhone, and so to this wrist,
+/// in the middle of the call that asked for it. The Watch learns the chat as
+/// the job starts and tells the iPhone, which holds it as on screen
+/// (`QuietWatchCallHold`). Hermes names the chat only to the Watch until the
+/// call ends.
+enum QuietWatchCallChats {
+    @MainActor static func tell(_ session: String?) {
+        guard let session, !session.isEmpty else { return }
+        Task { _ = await WatchLink.shared.ask(.callChat(sessions: [session])) }
+    }
+}

@@ -1663,6 +1663,7 @@ final class WatchBridgeCallModel: ObservableObject {
                     if status == "started" || status == "accepted" {
                         var number: Int?
                         if let jobID = result["job_id"] {
+                            QuietWatchCallChats.tell(result["session_id"]) // QUIET
                             self.jobLog.started(jobID: jobID, title: result["title"] ?? "")
                             // News may have arrived before this receipt. Don't
                             // resurrect finished work or assign a second number.

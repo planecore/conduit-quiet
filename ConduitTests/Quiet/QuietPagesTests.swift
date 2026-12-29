@@ -999,6 +999,20 @@ final class QuietPagesTests: XCTestCase {
         XCTAssertFalse(QuietBubbleMetrics.fillsRow(linked))
     }
 
+    /// A Watch call's chat is held on screen by both its ids, under the
+    /// profile it lives in, for three renewals.
+    func testAWatchCallHoldsItsChatOnScreen() {
+        let chat = VoiceThreadTarget(runtimeSessionID: "run-1", storedSessionID: "kept-1", title: "Chat", profile: "travel")
+        let claim = QuietWatchCallHold.claim(for: chat, bot: "travel")
+        XCTAssertEqual(claim.profile, "travel")
+        XCTAssertEqual(Set(claim.sessionIDs), ["run-1", "kept-1"])
+        let plain = QuietWatchCallHold.claim(for: VoiceThreadTarget(runtimeSessionID: "run-2", storedSessionID: nil, title: "Chat"), bot: "default")
+        XCTAssertEqual(plain.profile, "default")
+        XCTAssertEqual(plain.sessionIDs, ["run-2"])
+        let body = ChatOnScreen.body(device: "iphone", claim: claim, holdSeconds: 90)
+        XCTAssertEqual(body["hold_s"] as? Int, 90)
+    }
+
     // MARK: A Mac's trackpad swipe (QuietFlick)
 
     private func frames(_ rows: [(Double, CGFloat)]) -> [QuietFlick.Sample] { rows.map { .init(at: $0.0, y: $0.1) } }

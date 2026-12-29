@@ -20,6 +20,7 @@ extension AppState {
     func setWatchVoiceCallActive(_ active: Bool) {
         if active { releaseLaunchDashboardChoice(for: "the Apple Watch") }
         isWatchVoiceCallActive = active
+        QuietWatchCallHold.shared.set(active, in: self) // QUIET
     }
 
     /// What a Watch call to Gemini Live starts with: the setup this

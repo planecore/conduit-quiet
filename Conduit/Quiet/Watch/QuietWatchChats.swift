@@ -32,6 +32,7 @@ final class QuietWatchChats {
     private func answer(_ request: QuietWatchWire.Request) async -> QuietWatchWire.Answer {
         switch request {
         case .face(let agent): return .init(face: face(of: profile(agent)))
+        case .callChat(let sessions): QuietWatchCallHold.shared.add(sessions, in: appState)
         case .chat(let agent, let sending):
             var answer = await chat(with: profile(agent))
             answer.sending = sending.map { state(of: $0) ?? .failed(Self.lost) }

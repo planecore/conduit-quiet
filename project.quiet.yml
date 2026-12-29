@@ -77,6 +77,9 @@ targets:
         CODE_SIGN_ENTITLEMENTS: Config/Entitlements/ConduitWatch.entitlements
         QUIET_COMPANION_BUNDLE_ID: $(QUIET_BUNDLE_ID)
   ConduitWatchWidgets:
+    sources:
+      # The link a Quiet complication carries, which the app reads.
+      - path: ConduitWatch/Quiet/QuietWatchRoute.swift
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(QUIET_BUNDLE_ID).watchkitapp.widgets

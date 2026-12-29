@@ -2,7 +2,7 @@
 
 Everything else Quiet adds is in `Conduit/Quiet/`, `ConduitWatch/Quiet/`, `ConduitWidgets/Quiet/`, `ConduitTests/Quiet/`,
 `Config/`, `docs/quiet/`, `.github/README.md`, `host/`, `project.quiet.yml`, `scripts/quiet-sync-upstream.sh`, `Shared/DateOrder/QuietAppIdentity.swift`,
-`Shared/WatchVoice/QuietWatchWire.swift`, `Shared/Widgets/QuietWidgetData.swift` and the
+`Shared/WatchVoice/QuietWatchWire.swift`, `Shared/Widgets/QuietWidgetData.swift`, `ConduitWatch/Widgets/Quiet/` and the
 `QuietAppIconPreview` set in the app's asset catalog. Each edit below is marked `QUIET:` in the
 source, and does nothing while `quiet.enabled` is off, except the identity ones, which follow the bundle id, the two texts under
 Contacts, the widgets and the Live Activity's look, and a Watch app that opens without starting a call. The Watch follows the
@@ -123,6 +123,8 @@ it answers yes, so upstream's own rules for a Mac hold.
 | `Shared/WatchVoice/WatchCallVoices.swift`, `Conduit/Services/AppState+HermesCalls.swift` | The phone tells the Watch whether Quiet is on |
 | `Conduit/Watch/WatchVoiceLink.swift`, `ConduitWatch/WatchLink.swift` | Carry Quiet's own messages: chats, faces, words and recordings |
 | `ConduitWatch/ConduitWatchApp.swift`, `WatchCallView.swift`, `WatchTheme.swift` | `QuietWatchHome` and `QuietWatchCall`; blue on plain black; no mode's name as a title |
+| `ConduitWatch/ConduitWatchApp.swift`, `ConduitWatch/Widgets/ConduitWatchWidgets.swift` | Quiet's complications (`ConduitWatch/Widgets/Quiet/`): a voice message to the main bot and its chat, each a link the app opens (`QuietWatchRoute`, `QuietWatchRouter`) |
+| `Conduit/Services/AppState+WatchCalls.swift`, `Conduit/Watch/WatchDirectBroker.swift`, `ConduitWatch/WatchBridgeCallModel.swift`, `ConduitWatch/WatchDirectCallModel.swift` | While a Watch call runs, its chats are held as on screen at Hermes, so their replies aren't sent to the wrist as notifications too (`QuietWatchCallHold`): the bot's own chat, and the chat of each job the call starts, which the Watch names to the iPhone as the job starts (`QuietWatchCallChats`) |
 | `ConduitWatch/WatchVoiceCall.swift` | Opening the Watch app no longer starts a call by itself |
 | `Conduit/CarPlay/CarPlayBrowseTemplates.swift`, `CarPlayVoiceCoordinator.swift`, `CarPlayVoiceArtwork.swift` | Two tabs, faces that call on a tap, and a plain ring around the face in a call (`QuietCar.swift`) |
 

@@ -14,6 +14,9 @@ enum QuietWatchWire {
         case say(agent: String, id: String, text: String)
         /// A recording, in parts: a message holds about 60 KB.
         case voice(agent: String, id: String, part: Int, of: Int, data: Data)
+        /// A job the running call started has this chat at Hermes: its reply
+        /// is not to be sent to the wrist as a notification too.
+        case callChat(sessions: [String])
     }
 
     struct Message: Codable, Equatable, Identifiable {

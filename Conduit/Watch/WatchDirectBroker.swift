@@ -204,6 +204,8 @@ final class WatchDirectBroker {
     /// The other combined dashboard the running call is on (a bot of that
     /// dashboard tapped on the Watch's Home), or nil for the iPhone's.
     var farDashboardID: UUID? { connection?.farDashboardID }
+    /// QUIET: the bot the running call talks to (QuietWatchCallHold).
+    var quietCallProfile: String? { connection?.profile }
 
     /// The bot a start names, split into its profile and the other combined
     /// dashboard it's on ("atlas@<uuid>", as the Watch's Home lists another

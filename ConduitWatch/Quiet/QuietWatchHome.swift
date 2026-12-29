@@ -9,6 +9,10 @@ struct QuietWatchHome: View {
     @State private var opened: WatchPhoneContext.WatchAgent?
     @State private var startsRecording = false
     @State private var showsSettings = false
+    @ObservedObject private var router = QuietWatchRouter.shared
+    /// Counts the chats a complication opened: one asked for again while it
+    /// is open is opened anew, so a voice message starts recording again.
+    @State private var routed = 0
 
     static let blue = Color(red: 0.16, green: 0.42, blue: 0.95)
 
@@ -52,7 +56,7 @@ struct QuietWatchHome: View {
                 QuietWatchChat(agent: opened, startsRecording: startsRecording) {
                     self.opened = nil
                 }
-                .id(opened.profile)
+                .id("\(opened.profile)|\(routed)")
             }
         }
         .background(Color.black.ignoresSafeArea())
@@ -68,11 +72,22 @@ struct QuietWatchHome: View {
         .onChange(of: agents.map(\.profile), initial: true) { _, profiles in
             if !profiles.contains(selected) { selected = profiles.first ?? "" }
         }
+        .onChange(of: router.asks, initial: true) { take() }
         #if DEBUG
         .onAppear {
             if ProcessInfo.processInfo.arguments.contains("-quietWatchChat") { open(shown) }
         }
         #endif
+    }
+
+    /// Opens what a complication asked for: the main bot's chat, recording at
+    /// once for a voice message.
+    private func take() {
+        guard let route = router.take() else { return }
+        showsSettings = false
+        selected = agents[0].profile
+        routed += 1
+        open(agents[0], recording: route == .voice)
     }
 
     private var shown: WatchPhoneContext.WatchAgent { agents.first { $0.profile == selected } ?? agents[0] }
@@ -150,5 +165,34 @@ struct QuietWatchFace: View {
             .clipShape(Circle())
         }
         .onAppear { faces.load(agent.profile) }
+    }
+}
+
+/// What a complication asked to open, kept until the faces are on screen to
+/// open it: the link arrives at the app, which may still be starting or
+/// showing a call.
+@MainActor
+final class QuietWatchRouter: ObservableObject {
+    static let shared = QuietWatchRouter()
+
+    /// Counts the asks, so the same place asked for twice opens twice.
+    @Published private(set) var asks = 0
+    private var asked: (route: QuietWatchRoute, at: Date)?
+    /// An ask that waited longer than this (a call was on screen) is dropped:
+    /// a recording that starts by itself a minute later is nobody's wish.
+    static let waits: TimeInterval = 15
+
+    /// False for a link that isn't one of Quiet's.
+    func open(_ url: URL) -> Bool {
+        guard let route = QuietWatchRoute(url: url) else { return false }
+        asked = (route, Date())
+        asks += 1
+        return true
+    }
+
+    func take() -> QuietWatchRoute? {
+        defer { asked = nil }
+        guard let asked, Date().timeIntervalSince(asked.at) < Self.waits else { return nil }
+        return asked.route
     }
 }

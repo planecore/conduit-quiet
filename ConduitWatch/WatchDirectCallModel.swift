@@ -2276,6 +2276,7 @@ final class WatchDirectCallModel: ObservableObject {
                 // "accepted": Hermes is still taking it, and its outcome
                 // comes as news.
                 if isStart, result["status"] == "started" || result["status"] == "accepted" {
+                    if result["job_id"] != nil { QuietWatchCallChats.tell(result["session_id"]) } // QUIET
                     if let jobID = result["job_id"] { self.jobLog.started(jobID: jobID, title: result["title"] ?? "") }
                     self.followJobs(on: self.jobsHolder(relay))
                 } else if wire.name == WatchJobAnswer.cancelJob {
