@@ -224,11 +224,16 @@ final class QuietWatchRecorder: ObservableObject {
 
     /// The recording, unless it is let go of or holds nothing.
     func stop(keeps: Bool) -> Data? {
-        let length = recorder?.currentTime ?? 0
+        // Nothing of its own to end. The chat asks this as it leaves the
+        // screen, which it does for a call too: ending the audio session
+        // then took the microphone from the call that had just started,
+        // for the nine to twenty-five seconds the call took to notice.
+        guard let recorder else { return nil }
+        let length = recorder.currentTime
         // Its own time limit may have ended it: then the file is whole.
-        let isWhole = recorder?.isRecording == false
-        recorder?.stop()
-        recorder = nil
+        let isWhole = !recorder.isRecording
+        recorder.stop()
+        self.recorder = nil
         meter?.cancel()
         isRecording = false
         levels = levels.map { _ in 0.08 }
