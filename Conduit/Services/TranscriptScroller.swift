@@ -323,10 +323,17 @@ final class TranscriptScroller: ObservableObject {
             if !replyHoldArmed {
                 replyRoomArmed = false
                 roomReplyStartID = nil
+                quietAtHold = false // QUIET
             }
             refreshReplyRoom()
         }
     }
+    /// QUIET: the chat stands at the reply's stop because following put it
+    /// there, and the reader hasn't moved it since. Rows over the message
+    /// that are measured again (the app coming back) move the stop under
+    /// it: that is not a reader who went on down, and the chat goes back to
+    /// the stop instead of on to the end.
+    private var quietAtHold = false
     /// The hold is for a reply still to come (a send, or a turn started
     /// elsewhere), not one already there (an unread chat opened): the
     /// transcript makes room under the message for it, and the first move
@@ -627,6 +634,7 @@ final class TranscriptScroller: ObservableObject {
         surfaceCallbackDepth += 1
         defer { surfaceCallbackDepth -= 1 }
         isDragging = true
+        quietAtHold = false // QUIET
         cancelDisclosureSettle()
         cancelLatestAnimation()
         dropRestoration()
@@ -867,6 +875,7 @@ final class TranscriptScroller: ObservableObject {
             return
         }
         dropRestoration()
+        quietAtHold = false // QUIET
         replyHoldArmed = armsReplyHold
         replyRoomArmed = armsReplyHold
         replyStartLandingPending = false
@@ -1389,7 +1398,14 @@ final class TranscriptScroller: ObservableObject {
             if replyRoomArmed, replyRoomHeight > 0, surface.contentHeight >= replyRoomHeight - 0.5 {
                 replyRoomLaidOut = true
             }
-            if surface.contentOffsetY > hold + 1 {
+            // QUIET: a sent message that hasn't gone to its stop yet is not
+            // a reader who came back down. In a chat shorter than the screen
+            // the keyboard had moved its rows up under the bot's name, and the
+            // stop is back down from there: given up here, a new chat's first
+            // message stayed under the name. Nor is a chat that stood at the
+            // stop and had it moved from under it (`quietAtHold`): given up
+            // here, coming back to the app found the reply's end.
+            if surface.contentOffsetY > hold + 1, !(QuietGlide.isUsed && (replyRoomLanding || quietAtHold)) {
                 // Already below the reply's start (the reader came back down
                 // to its end): following goes on to the end. Within a point
                 // is still the stop: the room is rounded up to whole points,
@@ -1405,6 +1421,7 @@ final class TranscriptScroller: ObservableObject {
                 // moment; what shows there is empty room, so the reader stays.
                 target = hold
                 landsAtHold = true
+                quietAtHold = true // QUIET
             } else if target > hold {
                 // The reply runs past the screen: stop at its start, where
                 // the pin of an earlier pass left off or just past it, never
@@ -1414,6 +1431,7 @@ final class TranscriptScroller: ObservableObject {
                 // hold stays armed: should the content shrink back under the
                 // stop, following stops here again as the reply grows.
                 target = hold
+                quietAtHold = true // QUIET
                 if surface.maxOffsetY - hold > Self.nearBottomTolerance {
                     setMode(.browsing)
                     emit(.persistSnapshot(renderedSessionKey))
@@ -1425,8 +1443,9 @@ final class TranscriptScroller: ObservableObject {
         let lands = replyRoomLanding && landsAtHold
         if lands { quietSentMessageLands() }
         // QUIET: a short way is a move too, with the keyboard going beside it.
-        let animates = lands && !prefersReducedMotion()
-            && target - surface.contentOffsetY > (QuietGlide.isUsed ? 2 : Self.nearBottomTolerance)
+        // And so is a move back down (a new chat's first message).
+        let way = QuietGlide.isUsed ? abs(target - surface.contentOffsetY) : target - surface.contentOffsetY
+        let animates = lands && !prefersReducedMotion() && way > (QuietGlide.isUsed ? 2 : Self.nearBottomTolerance)
         if landsAtHold { replyRoomLanding = false }
         guard abs(surface.contentOffsetY - target) > 0.5 else { return }
         if animates {
