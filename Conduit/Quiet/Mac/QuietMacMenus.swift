@@ -11,6 +11,9 @@ extension ConduitAppDelegate {
         builder.remove(menu: .document)
         builder.remove(menu: .format)
         builder.remove(menu: .find)
+        // Help had one item, which said there is no help: the menu keeps
+        // the system's search of the menus alone.
+        builder.remove(menu: .help)
     }
 }
 #endif
