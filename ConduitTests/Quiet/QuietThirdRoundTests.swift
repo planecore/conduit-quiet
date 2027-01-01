@@ -202,6 +202,26 @@ final class QuietChatOpenTests: XCTestCase {
         XCTAssertEqual(surface.contentOffsetY, 1680 - 800)
     }
 
+    func testTheFirstMessageOfANewChatIsNotHidden() {
+        let (scroller, surface) = make()
+        open("b", 0, on: scroller, surface)
+        runTimers()
+        settling = []
+        scroller.quietSendIsComing = { true }
+        open("b", 1, on: scroller, surface)
+        XCTAssertEqual(settling, [], "it is seen landing, over nothing that could jump")
+        scroller.quietSendIsComing = { false }
+    }
+
+    func testTheFirstRowsOfAChatStillBeingReadAre() {
+        let (scroller, surface) = make()
+        open("b", 0, on: scroller, surface)
+        runTimers()
+        settling = []
+        open("b", 4, on: scroller, surface)
+        XCTAssertEqual(settling, [true])
+    }
+
     func testItNeverStaysHiddenPastTheLimit() {
         let (scroller, surface) = make()
         settling = []

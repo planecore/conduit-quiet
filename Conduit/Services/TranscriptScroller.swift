@@ -904,8 +904,9 @@ final class TranscriptScroller: ObservableObject {
         let quietBefore = targetCache.targets // QUIET
         let quietWasEmpty = quietBefore.isEmpty
         let update = targetCache.update(for: messages, foldsNotes: foldsNotes)
-        // QUIET: the first rows of a chat that opened with none settle too
-        if quietWasEmpty, !targetCache.targets.isEmpty { quietBeginSettle() }
+        // QUIET: the first rows of a chat that opened with none settle too,
+        // but not the first message sent in a new one: it is seen landing.
+        if quietWasEmpty, !targetCache.targets.isEmpty, !quietSendIsComing() { quietBeginSettle() }
         renderedTranscriptRevision = transcriptRevision
         mirroredViewportTransitionGeneration = viewportTransitionGeneration
         let followsProvisionalRows = transcriptIsProvisional
