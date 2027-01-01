@@ -188,11 +188,12 @@
 	</array>
 	<key>UILaunchScreen</key>
 	<dict/>
+	<!-- QUIET: portrait alone for an iPhone, so one held sideways at launch
+	     isn't started sideways and then turned upright. What may turn later
+	     is the app delegate's to say (InterfaceOrientationGate). -->
 	<key>UISupportedInterfaceOrientations</key>
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>
-		<string>UIInterfaceOrientationLandscapeLeft</string>
-		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
 	<key>UISupportedInterfaceOrientations~ipad</key>
 	<array>

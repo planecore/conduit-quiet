@@ -15,15 +15,16 @@ final class InterfaceOrientationTests: XCTestCase {
     /// The iPhone lists landscape so a bot's screen in full screen can turn
     /// sideways; `InterfaceOrientationGate` keeps every other screen in
     /// portrait (#2172), and HermesClientTests checks the gate.
+    // QUIET: portrait alone. The app delegate's answer is what lets a
+    // screen turn (seen on iOS 27: a viewer turns with the phone and a
+    // forced turn is taken with portrait alone listed), and with landscape
+    // listed a phone held sideways at launch is started sideways and spun
+    // upright a second later.
     func testIPhoneOrientationsListLandscapeForTheGate() throws {
         let info = try appInfoDictionary()
         XCTAssertEqual(
             info["UISupportedInterfaceOrientations"] as? [String],
-            [
-                "UIInterfaceOrientationPortrait",
-                "UIInterfaceOrientationLandscapeLeft",
-                "UIInterfaceOrientationLandscapeRight"
-            ]
+            ["UIInterfaceOrientationPortrait"]
         )
     }
 
