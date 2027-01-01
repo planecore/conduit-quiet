@@ -40,7 +40,7 @@ final class QuietForgottenChatTests: XCTestCase {
     }
 }
 
-/// Waiting for the connection.
+/// Waiting for the connection, and for a message on its way.
 @MainActor
 final class QuietWaitsTests: XCTestCase {
     func testItAsksUntilThereIsAnAnswer() async {
@@ -60,6 +60,26 @@ final class QuietWaitsTests: XCTestCase {
         XCTAssertEqual(asked, 1)
         let never = await QuietLongTurns.waits(every: .milliseconds(1), atMost: 3) { nil }
         XCTAssertFalse(never)
+    }
+
+    func testAQuitWaitsForAMessageOnItsWay() async {
+        XCTAssertFalse(QuietSendsUnderWay.any)
+        let first = QuietSendsUnderWay.begin(), second = QuietSendsUnderWay.begin()
+        first()
+        first()
+        XCTAssertTrue(QuietSendsUnderWay.any, "one is still going, however often the other says it is over")
+        Task {
+            try? await Task.sleep(for: .milliseconds(60))
+            second()
+        }
+        await QuietSendsUnderWay.wait(limit: .seconds(5), every: .milliseconds(5)) { QuietSendsUnderWay.any }
+        XCTAssertFalse(QuietSendsUnderWay.any)
+    }
+
+    func testAQuitNeverHangs() async {
+        let began = ContinuousClock.now
+        await QuietSendsUnderWay.wait(limit: .milliseconds(80), every: .milliseconds(5)) { true }
+        XCTAssertLessThan(ContinuousClock.now - began, .seconds(3))
     }
 }
 

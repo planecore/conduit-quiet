@@ -138,6 +138,8 @@ extension AppState {
         }
         // QUIET: any send, not only the composer's: the chat keeps still until its message is in it
         if QuietPreference.isOn, !queued { QuietSendLanding.shared.sendBegan() }
+        let quietSent = QuietSendsUnderWay.begin() // QUIET: a Mac's Quit waits for it
+        defer { quietSent() }
         // A rewind counting this chat's turns (rewindLastTurns): a message
         // now would be the turn it takes back.
         guard !isRewindingTurns else {

@@ -43,6 +43,9 @@ final class QuietMacQuit {
     private var watches: [NSObjectProtocol] = []
     /// Long enough for what was being saved as the windows closed.
     static let grace: Duration = .seconds(1.5)
+    /// And for a message still going out. The windows are gone by then, so
+    /// nobody waits on it.
+    static let sendLimit: Duration = .seconds(30)
 
     func watch() {
         guard watches.isEmpty else { return }
@@ -61,9 +64,19 @@ final class QuietMacQuit {
         guard hasBeenInFront else { return }
         Task {
             try? await Task.sleep(for: Self.grace)
-            guard Self.wasQuit(policy: Self.activationPolicy, scenes: UIApplication.shared.connectedScenes.count) else { return }
+            if isQuit {
+                let endBackground = BackgroundTaskHold.begin("conduit.quiet.quit")
+                // Opened again meanwhile: this run goes on.
+                await QuietSendsUnderWay.wait(limit: Self.sendLimit) { QuietSendsUnderWay.any && self.isQuit }
+                endBackground()
+            }
+            guard isQuit else { return }
             exit(0)
         }
+    }
+
+    private var isQuit: Bool {
+        Self.wasQuit(policy: Self.activationPolicy, scenes: UIApplication.shared.connectedScenes.count)
     }
 
     /// Quit leaves no scene and takes the app out of the Dock; closing the

@@ -100,6 +100,8 @@ extension AppState {
         // background time (issue 4223).
         let endBackgroundTime = BackgroundTaskHold.begin("conduit.voiceMessage.send")
         defer { endBackgroundTime() }
+        let quietSent = QuietSendsUnderWay.begin() // QUIET: a Mac's Quit waits for it
+        defer { quietSent() }
         // Recorded while the chat was still being read back (issue 4224):
         // it goes once the chat is ready, as a typed message waits.
         if composerWaitsForResync, voiceMessageIsForChatOnScreen(recorder) {
