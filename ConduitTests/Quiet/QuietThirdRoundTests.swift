@@ -463,3 +463,44 @@ final class QuietTableCopyTests: XCTestCase {
         XCTAssertEqual(QuietTableCopy.width(table: 286, column: 640, isQuiet: false), 286)
     }
 }
+
+/// What the search of the messages leaves out and cleans (`QuietSearchTidy`).
+final class QuietSearchTidyTests: XCTestCase {
+    private func snippet(_ text: String) -> SessionSearchSnippet { SessionSearchSnippet.parse(text, query: "train") }
+
+    private func row(_ text: String, title: String = "Trip", role: String? = "assistant", chat: String = "abc") -> (title: String, snippet: SessionSearchSnippet)? {
+        QuietSearchTidy.row(title: title, snippet: snippet(text), role: role, chatID: chat)
+    }
+
+    func testWhatAToolReturnedIsLeftOut() {
+        XCTAssertNil(row("the >>>train<<< leaves at nine", role: "tool"))
+        XCTAssertNil(row("…true, \"data\": { \"web\": [ { \"title\": \">>>Train<<< times\""))
+        XCTAssertNil(row("{\"tools\": {\"mcp__notes__list\": \">>>train<<<\"}}", role: nil))
+    }
+
+    func testASubagentsChatAndAJobsPromptAreLeftOut() {
+        XCTAssertNil(row("the >>>train<<< leaves at nine", title: "Subagent: CONTEXT: #3"))
+        XCTAssertNil(row("Every morning, check the >>>train<<< times", role: "user", chat: "cron_abc_20261231_0700"))
+        XCTAssertNotNil(row("The >>>train<<< is on time", role: "assistant", chat: "cron_abc_20261231_0700"))
+    }
+
+    func testWhatWasSaidStaysAsPlainWords() throws {
+        let found = try XCTUnwrap(row("## Plan\\nTake the **>>>train<<<** from [Vienna](https://example.com) at `9:00`"))
+        XCTAssertEqual(found.snippet.plainText, "Plan Take the train from Vienna at 9:00")
+        XCTAssertTrue(found.snippet.hasMatch)
+    }
+
+    func testTheMainChatGoesByItsNameHere() {
+        XCTAssertEqual(row("the >>>train<<< leaves", title: "Bot Chat (ios 20260101_120000)")?.title, String(localized: "Main chat"))
+        XCTAssertEqual(row("the >>>train<<< leaves", title: "Untitled conversation")?.title, "Untitled conversation")
+    }
+
+    func testAHostWithoutRolesStillShowsWhatReadsAsWords() {
+        XCTAssertNotNil(row("the >>>train<<< leaves at nine", role: nil))
+    }
+
+    func testAQuoteInASentenceIsNotMachineText() {
+        XCTAssertFalse(QuietSearchTidy.isMachineText("She said \"fine\": the train it is."))
+        XCTAssertTrue(QuietSearchTidy.isMachineText("\"a\": 1, \"b\": 2"))
+    }
+}

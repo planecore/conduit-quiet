@@ -56,14 +56,14 @@ struct QuietSearchResults: View {
         trimmed.isEmpty ? [] : chats.filter { $0.title.localizedStandardContains(trimmed) }
     }
 
-    private var said: [SessionContentSearchRow] {
+    private var said: [QuietSearchTidy.Row] {
         guard !trimmed.isEmpty else { return [] }
         let shown = Set(titled.map(\.id))
-        return SessionContentSearch.rows(
+        return QuietSearchTidy.rows(SessionContentSearch.rows(
             hits: appState.withoutGuestPrivateHits(messages.hits),
             listed: [],
             known: appState.activeProfileSessions + appState.activeProfileCronSessions
-        ).filter { !shown.contains($0.openID) }
+        ).filter { !shown.contains($0.openID) })
     }
 
     var body: some View {
@@ -83,11 +83,13 @@ struct QuietSearchResults: View {
                         Button { open(row.openID) } label: {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(verbatim: row.title).lineLimit(1)
-                                Text(row.hit.snippet.attributed(matchColor: QuietTheme.accent))
+                                Text(row.snippet.attributed(matchColor: QuietTheme.accent))
                                     .font(.subheadline)
                                     .foregroundStyle(QuietTheme.textSecondary)
                                     .lineLimit(2)
                             }
+                            // A Mac's list sets one result right against the next.
+                            .padding(.vertical, QuietMac.isMac ? 4 : 0)
                         }
                     }
                 }

@@ -178,6 +178,8 @@ struct SessionContentSearchHit: Identifiable, Equatable {
     /// Another combined dashboard it was found on, through its kept
     /// connection (All in a combined group, no-switch stage 4b).
     var dashboardID: UUID? = nil
+    /// QUIET: who wrote the matched message ("user", "assistant", "tool"), where Hermes says.
+    var role: String? = nil
 
     var id: String { sessionID }
 
@@ -285,7 +287,8 @@ enum SessionContentSearch {
                 title: text(row["title"]) ?? "",
                 snippet: SessionSearchSnippet.parse(row["snippet"] as? String ?? "", query: query),
                 lastActive: epoch(row["last_active"]) ?? epoch(row["session_started"]) ?? epoch(row["started_at"]),
-                isArchived: row["archived"] as? Bool ?? false
+                isArchived: row["archived"] as? Bool ?? false,
+                role: text(row["role"]) // QUIET
             )
         }
         return Array(hits.prefix(resultLimit))
