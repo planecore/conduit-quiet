@@ -14,7 +14,6 @@ extension ConduitAppDelegate {
         // Help had one item, which said there is no help: the menu keeps
         // the system's search of the menus alone.
         builder.remove(menu: .help)
-        QuietMacAppKit.turnAutoFillMenuOff()
     }
 }
 
@@ -22,12 +21,11 @@ extension ConduitAppDelegate {
 enum QuietMacAppKit {
     /// Takes Edit > AutoFill (Contact, Passwords, Credit Card) out: nothing
     /// here takes them. AppKit appends it after the app's own menus are
-    /// built and reads this setting once, so it is kept for the next launch
-    /// too. A field that wants a password is still offered one in place.
+    /// built and reads this setting once. It is registered for this run
+    /// alone, as the app starts: nothing is written to the app's defaults.
+    /// A field that wants a password is still offered one in place.
     static func turnAutoFillMenuOff() {
-        let key = "NSAutoFillSystemInsertMenuEnabled"
-        UserDefaults.standard.register(defaults: [key: false])
-        if UserDefaults.standard.object(forKey: key) as? Bool != false { UserDefaults.standard.set(false, forKey: key) }
+        UserDefaults.standard.register(defaults: ["NSAutoFillSystemInsertMenuEnabled": false])
     }
 }
 
