@@ -40,6 +40,29 @@ final class QuietForgottenChatTests: XCTestCase {
     }
 }
 
+/// Waiting for the connection.
+@MainActor
+final class QuietWaitsTests: XCTestCase {
+    func testItAsksUntilThereIsAnAnswer() async {
+        var asked = 0
+        let yes = await QuietLongTurns.waits(every: .milliseconds(1), atMost: 50) {
+            asked += 1
+            return asked == 4 ? true : nil
+        }
+        XCTAssertTrue(yes)
+        XCTAssertEqual(asked, 4)
+    }
+
+    func testItStopsAtANoAndAtItsLimit() async {
+        var asked = 0
+        let no = await QuietLongTurns.waits(every: .milliseconds(1), atMost: 50) { asked += 1; return false }
+        XCTAssertFalse(no)
+        XCTAssertEqual(asked, 1)
+        let never = await QuietLongTurns.waits(every: .milliseconds(1), atMost: 3) { nil }
+        XCTAssertFalse(never)
+    }
+}
+
 /// Which drags over a Mac's window are the chat's (`QuietMacDropRule`).
 @MainActor
 final class QuietMacDropRuleTests: XCTestCase {

@@ -1,4 +1,4 @@
-import Foundation
+import UIKit
 
 /// Keeps the Lock Screen for work worth following. A turn is held here
 /// instead of getting a Live Activity as it is sent; it gets one when the
@@ -106,6 +106,15 @@ final class QuietLongTurns {
     var unconfirmedProfiles: Set<String> { Set(turns.filter { !$0.isConfirmed }.compactMap(\.profile)) }
 
     func clear() { turns = [] }
+
+    /// Asks `answer` until it says yes or no; no once it was asked `atMost` times.
+    static func waits(every pause: Duration, atMost: Int, until answer: () -> Bool?) async -> Bool {
+        for _ in 0..<atMost {
+            if let answer = answer() { return answer }
+            guard (try? await Task.sleep(for: pause)) != nil else { return false }
+        }
+        return answer() ?? false
+    }
 }
 
 extension AppState {
@@ -113,9 +122,25 @@ extension AppState {
     /// for one missing from its list, so one whose turn had ended goes.
     func quietCheckCards() async {
         let endBackground = BackgroundTaskHold.begin("conduit.liveActivity.quietCheck")
-        defer { endBackground() }
+        let isReached = await QuietLongTurns.waits(every: .milliseconds(500), atMost: 20) { self.isConnected ? true : nil }
+        if isReached {
+            await quietAskAboutCards()
+            return endBackground()
+        }
+        // No connection as the app was left: once more when there is one.
+        // The time iOS gives is over by then, so this goes on only while
+        // the app runs; back on screen, `quietSettleTurns` asks instead.
+        endBackground()
+        guard await QuietLongTurns.waits(every: .seconds(2), atMost: 300, until: {
+            UIApplication.shared.applicationState == .active ? false : self.isConnected ? true : nil
+        }) else { return }
+        let endSecond = BackgroundTaskHold.begin("conduit.liveActivity.quietCheck")
+        await quietAskAboutCards()
+        endSecond()
+    }
+
+    private func quietAskAboutCards() async {
         for _ in 0..<3 {
-            for _ in 0..<20 where !isConnected { try? await Task.sleep(for: .milliseconds(500)) }
             guard isConnected, let client, let activities = LiveTurnActivities.shared else { return }
             var asksAgain = false
             for profile in activities.quietProfiles {
@@ -125,14 +150,18 @@ extension AppState {
             }
             guard asksAgain else { return }
             try? await Task.sleep(for: .seconds(LiveTurnActivities.registryAbsenceSpan + 1))
+            _ = await QuietLongTurns.waits(every: .milliseconds(500), atMost: 20) { self.isConnected ? true : nil }
         }
     }
 
     /// Asks Hermes which of the turns that were on the Lock Screen still
     /// run, whichever agent they are of.
     func quietSettleTurns() async {
-        for _ in 0..<20 where !isConnected { try? await Task.sleep(for: .milliseconds(500)) }
-        guard isConnected, let client else { return }
+        // As long as the app stays in front: a launch without a connection
+        // that got one later left a turn that had ended held.
+        guard await QuietLongTurns.waits(every: .milliseconds(500), atMost: 600, until: {
+            self.isConnected ? true : UIApplication.shared.applicationState == .background ? false : nil
+        }), let client else { return }
         let dashboard = activeDashboardID?.uuidString
         for profile in QuietLongTurns.shared.unconfirmedProfiles {
             guard let rows = try? await client.activeSessions(inProfile: profile), client === self.client else { continue }
