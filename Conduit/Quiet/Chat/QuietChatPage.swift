@@ -44,9 +44,6 @@ struct QuietChatPage: View {
                                 .padding(.top, lift)
                                 .padding(.bottom, 8)
                                 .frame(maxWidth: .infinity)
-                                // What scrolls up goes behind the page's
-                                // color, not under the face and the name.
-                                .background { QuietHeaderVeil(model: model) }
                         })
                 } else {
                     QuietUpstreamChat()

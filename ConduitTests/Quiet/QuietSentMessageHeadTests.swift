@@ -23,10 +23,9 @@ final class QuietSentMessageHeadTests: XCTestCase {
         XCTAssertFalse(TranscriptScroller.quietStopsByItsHead(messageHeight: tallest + 1, visibleHeight: 440, topGap: gap))
     }
 
-    func testAPhonesStopClearsTheFadeUnderTheNamesSecondLine() {
-        // The second line grows 18 pt over the chat from 8 pt above the
-        // header's foot, and the veil fades out under it.
-        XCTAssertGreaterThanOrEqual(TranscriptScroller.quietPhoneTopGap, 18 - QuietHeaderVeil.foot + QuietHeaderVeil.fade)
+    func testAPhonesStopClearsTheNamesSecondLine() {
+        // It grows 18 pt over the chat from 8 pt above the header's foot.
+        XCTAssertGreaterThanOrEqual(TranscriptScroller.quietPhoneTopGap, 18 - QuietHeaderRoom.foot)
     }
 }
 

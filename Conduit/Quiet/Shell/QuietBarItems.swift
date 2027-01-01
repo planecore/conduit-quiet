@@ -133,3 +133,13 @@ private struct QuietBarMarkView: UIViewRepresentable {
         view.moved = moved
     }
 }
+
+extension ToolbarContent {
+    /// Kept in the bar when there is no room for all of it: the others go
+    /// into the system's menu first. A Duo's strip is short over a keyboard
+    /// with a Live Activity in it.
+    @ToolbarContentBuilder
+    func quietStaysInBar() -> some ToolbarContent {
+        if #available(iOS 27, *) { visibilityPriority(.high) } else { self }
+    }
+}

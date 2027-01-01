@@ -481,8 +481,6 @@ struct ChatView: View {
             // shows, not for every redraw of this view.
             ComposerBarGate(appState: appState).equatable()
         }
-        // QUIET: the chat goes behind the page's color under the composer, not through its glass
-        .background { if QuietPreference.isOn { QuietVeil(side: .bottom) } }
         .chatFoldDeck(foldDeck)
         .animation(ConduitMotion.ease(reduceMotion: composerReduceMotion), value: cardInDeckID)
         .background { DeckCardErrors(cardInDeck: cardInDeckID) }
@@ -983,9 +981,9 @@ struct ChatView: View {
                     }
                 )
             }
-                QuietChatSettle.shared.left(scroller) // QUIET
             .onDisappear {
                 scroller.viewDisappeared()
+                QuietChatSettle.shared.left(scroller) // QUIET
                 // Reinstalled on appear; late events go nowhere meanwhile.
                 scroller.onEvent = nil
                 backfillTask?.cancel()
@@ -1218,11 +1216,11 @@ struct ChatView: View {
                     savedAt: offline.displayedTranscript?.savedAt,
                     showsCopy: !offline.displayedMessages.isEmpty
                 )
+                // QUIET: words passing under the banner don't show through its own
+                .background { if QuietPreference.isOn { RoundedRectangle(cornerRadius: 16, style: .continuous).fill(QuietTheme.background) } }
                 .padding(.horizontal, 18)
                 .padding(.top, 10)
                 .padding(.bottom, 4)
-                // QUIET: the chat passes behind the page's color, not through the banner's glass
-                .background { if QuietPreference.isOn { QuietVeil(side: .top, fade: 12) } }
                 .transition(.opacity)
             } else {
                 pinnedReplyBar
@@ -1524,10 +1522,6 @@ private struct ChatJumpControls: View {
         ZStack(alignment: .bottom) {
             // Keeps the onChange below in place while no button shows.
             Color.clear.frame(width: 0, height: 0)
-            // QUIET: the button stands on the page's color, not on the words under it
-            if QuietPreference.isOn, inputs.showsJumpToLatest || hasPendingClarify {
-                QuietJumpVeil().transition(.opacity)
-            }
             // Both actions share this overlay slot; the offscreen pending
             // question takes priority, and latest reappears when it is visible.
             if inputs.showsJumpToLatest || hasPendingClarify {

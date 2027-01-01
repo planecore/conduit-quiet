@@ -157,3 +157,21 @@ struct QuietAgentFace: View {
         .clipShape(Circle())
     }
 }
+
+/// The room the face and the name take over a chat.
+enum QuietHeaderRoom {
+    /// The name's second line at the usual text size, which grows down over
+    /// the chat without moving it.
+    static let line: CGFloat = 18
+    /// The room the header keeps under the name's pill.
+    static let foot: CGFloat = 8
+    /// What stays free between that line and a sent message's first.
+    static let gap: CGFloat = 16
+
+    /// Where a sent message stops under the header. It grows with the text
+    /// as the line does: fixed at the usual size's, a sent message's first
+    /// line stood behind the name at the large sizes.
+    nonisolated static var clearance: CGFloat {
+        UIFontMetrics(forTextStyle: .footnote).scaledValue(for: line) - foot + gap
+    }
+}

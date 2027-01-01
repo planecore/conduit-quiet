@@ -310,10 +310,9 @@ final class QuietAfterReviewSmallRulesTests: XCTestCase {
         XCTAssertEqual(part.timestamp, "now")
     }
 
-    func testTheStopUnderTheHeaderIsTheVeilsReachAtTheUsualTextSize() {
-        XCTAssertEqual(QuietHeaderVeil.line - QuietHeaderVeil.foot + QuietHeaderVeil.fade + 2, 26)
-        // Whatever the size, a sent message stops under the veil's end.
-        let line = UIFontMetrics(forTextStyle: .footnote).scaledValue(for: QuietHeaderVeil.line)
-        XCTAssertGreaterThan(TranscriptScroller.quietPhoneTopGap, line - QuietHeaderVeil.foot + QuietHeaderVeil.fade)
+    func testASentMessageStopsUnderTheNamesSecondLineAtEveryTextSize() {
+        XCTAssertEqual(QuietHeaderRoom.line - QuietHeaderRoom.foot + QuietHeaderRoom.gap, 26)
+        let line = UIFontMetrics(forTextStyle: .footnote).scaledValue(for: QuietHeaderRoom.line)
+        XCTAssertEqual(TranscriptScroller.quietPhoneTopGap, line - QuietHeaderRoom.foot + QuietHeaderRoom.gap)
     }
 }
