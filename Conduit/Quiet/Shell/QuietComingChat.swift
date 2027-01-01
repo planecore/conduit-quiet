@@ -141,12 +141,23 @@ final class QuietComingChat {
         if isLanding { isLanding = false }
     }
 
-    /// The main chat is on its way in the place of the one brought back.
-    func landsSoon() {
+    /// The main chat is on its way in the place of the one brought back: the
+    /// cover stays until it is open (`arrived`), or until `isComing` says
+    /// twice in a row that nothing opens it any more. A clock ended this
+    /// after three seconds, whatever had happened: a connection that took
+    /// that long showed the chat brought back for a moment, and the main
+    /// chat took its place. The looks are counted, not the time, so a main
+    /// thread busy laying the chat out doesn't run them down.
+    func landsSoon(isComing: @escaping @MainActor () -> Bool) {
         guard isLanding else { return }
         landing?.cancel()
         landing = Task { [weak self] in
-            guard (try? await Task.sleep(for: .seconds(3))) != nil else { return }
+            var idle = 0
+            for _ in 0..<24 {
+                guard (try? await Task.sleep(for: Self.look)) != nil else { return }
+                idle = isComing() ? 0 : idle + 1
+                if idle == 2 { break }
+            }
             self?.landed()
         }
     }

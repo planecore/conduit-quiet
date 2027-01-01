@@ -98,7 +98,17 @@ extension AppState {
     /// chat of its own choosing.
     var quietRouteIsUnderWay: Bool {
         explicitSessionOpenRequestID != nil || isOpeningNotificationSession || hasPendingExplicitNavigation
-            || chatScreenOpening != nil || linkedBotChatWaitingRequest != nil
+            || quietScreenOpensElsewhere || linkedBotChatWaitingRequest != nil
+    }
+
+    /// A chat is opening that isn't the main chat of the bot in use. That
+    /// one's open is the launch's own: taken for a route, it ended the
+    /// launch's cover as it began, and the chat brought back showed for the
+    /// half second the main chat took to come.
+    private var quietScreenOpensElsewhere: Bool {
+        guard let opening = chatScreenOpening else { return false }
+        if case .botChat(let bot) = opening.target, Self.profilesMatch(bot, activeProfile) { return false }
+        return true
     }
 
     /// Opens a chat without leaving the page the person is on: upstream

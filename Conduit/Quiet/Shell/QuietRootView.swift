@@ -916,7 +916,7 @@ struct QuietRootView: View {
         if appState.quietMainChatIsOpen || appState.quietMainBot == nil {
             QuietComingChat.shared.landed()
         } else {
-            QuietComingChat.shared.landsSoon()
+            QuietComingChat.shared.landsSoon { [appState] in appState.quietOpenIsUnderWay }
         }
         appState.openQuietMainChat()
         #if DEBUG
