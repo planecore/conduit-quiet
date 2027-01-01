@@ -65,8 +65,10 @@ class Mail(unittest.TestCase):
     # The agent
 
     def test_it_registers_one_tool_that_says_it_never_sends(self):
-        tools = []
-        plugin.register(types.SimpleNamespace(register_tool=lambda **tool: tools.append(tool)))
+        tools, hooks = [], []
+        plugin.register(types.SimpleNamespace(
+            register_tool=lambda **tool: tools.append(tool), register_hook=lambda name, work: hooks.append(name)))
+        self.assertEqual(hooks, ["pre_tool_call"])
         self.assertEqual([tool["name"] for tool in tools], ["quiet_mail_draft"])
         self.assertIn("NEVER sends", tools[0]["schema"]["description"])
         manifest = (ROOT / "plugin.yaml").read_text()
@@ -87,7 +89,7 @@ class Mail(unittest.TestCase):
     def test_what_it_refuses(self):
         for args, word in [
             ({"to": ["mei"]}, "address"), ({"to": ["a@example.com\r\nBcc: b@example.com"]}, "address"), ({"to": ["a@example.com, b@example.com"]}, "address"),
-            ({"subject": "a\nBcc: b@example.com"}, "one line"), ({"in_reply_to": "<a@b>\nX: y", "body": "x"}, "Message-ID"), ({}, "Give the email"),
+            ({"subject": "a\nBcc: b@example.com"}, "one line"), ({}, "Give the email"),
             ({"draft_id": "draft-../../x"}, "no draft"), ({"draft_id": "draft-00000000000000000000", "body": "x"}, "no draft"),
             ({"attachments": ["/nowhere/at/all"]}, "isn't a file"), ({"attachments": ["relative.txt"]}, "isn't a file"), ({"body": "x" * 200_001}, "characters"),
         ]:
@@ -110,6 +112,60 @@ class Mail(unittest.TestCase):
         self.assertEqual(self.tool(draft_id=draft)["state"], "declined")
         self.tool(draft_id=draft, body="Shorter.")
         self.assertEqual(self.read(draft)["state"], "draft")
+
+    # Replies
+
+    LETTER = {
+        "message_id": "<9@example.com>", "references": ["<1@example.com>"], "all": False, "from": "Mei Lin <mei@example.com>",
+        "to": ["dana@example.com"], "cc": [], "subject": "Kiln", "date": "Fri, 1 Jan 2027 10:00:00 +0000", "quote": "When?\n",
+    }
+
+    def test_a_reply_takes_who_and_what_from_the_email(self):
+        kept = self.read(self.tool(body="Friday.", reply=self.LETTER)["draft_id"])
+        self.assertEqual((kept["to"], kept["subject"]), (["Mei Lin <mei@example.com>"], "Re: Kiln"))
+        self.assertEqual((kept["reply"]["message_id"], kept["reply"]["all"], kept["reply"]["quote"]), ("<9@example.com>", False, "When?\n"))
+        kept = self.read(self.tool(body="x", reply={**self.LETTER, "subject": "RE: Kiln", "reply_to": "list@example.com"})["draft_id"])
+        self.assertEqual((kept["to"], kept["subject"]), (["list@example.com"], "RE: Kiln"))
+
+    def test_a_reply_to_everyone_is_said_and_never_guessed(self):
+        self.assertIn("reply.all", self.tool(body="x", reply={**self.LETTER, "all": None})["error"])
+        kept = self.read(self.tool(body="x", reply={**self.LETTER, "all": True})["draft_id"])
+        self.assertEqual(kept["to"], [], "who everyone is, is for the agent to write and the person to read")
+
+    def test_a_reply_cant_carry_headers(self):
+        for change in ({"message_id": "<a@b>\nBcc: x@example.com"}, {"message_id": "<a@b> <c@d>"}, {"message_id": ""}, {"references": ["<a@b>\n<c@d>"]},
+                       {"references": ["a@b"]}):
+            self.assertFalse(self.tool(body="x", reply={**self.LETTER, **change})["ok"], change)
+        kept = self.read(self.tool(body="x", to=["mei@example.com"], reply={
+            **self.LETTER, "from": "Mei\r\nBcc: x@example.com", "subject": "Kiln\r\nX: y", "date": "now\n"})["draft_id"])
+        self.assertEqual((kept["reply"]["from"], kept["subject"], kept["reply"]["date"]), ("Mei Bcc: x@example.com", "Re: Kiln X: y", "now"))
+
+    def test_the_persons_edit_keeps_what_it_answers(self):
+        draft = self.tool(body="Friday.", reply=self.LETTER)["draft_id"]
+        self.post(draft, "edit", revision=1, to=["mei@example.com"], cc=[], bcc=[], subject="Kiln", body="x", attachments=[])
+        self.assertEqual(self.read(draft)["reply"]["message_id"], "<9@example.com>")
+
+    # Himalaya
+
+    def test_himalaya_reads_and_never_sends(self):
+        sends = [
+            "himalaya message send < a.eml", "cat a.eml | himalaya template send", "himalaya message reply 42 --all", "himalaya --account work message write",
+            "FOO=1 /opt/homebrew/bin/himalaya -a work message forward 4", "cd /tmp && himalaya template reply 42 | sed s/a/b/ | himalaya template send",
+            "himalaya send < a", "himalaya message compose --to a@example.com --send", "echo $(himalaya message send < x)", "sudo himalaya write",
+            'subprocess.run(["himalaya", "message", "send"], input=mail)', "if true; then himalaya message send; fi",
+        ]
+        reads = [
+            "himalaya envelope list", "himalaya envelope list subject send", "himalaya message read 42", "himalaya message export 42 --full",
+            "himalaya template reply 42", "himalaya template write", "himalaya folder list", "himalaya attachment download 42", "himalaya --version",
+            "grep 'himalaya message send' notes.md", "echo send | cat", 'subprocess.run(["himalaya", "envelope", "list", "send"])',
+        ]
+        call = lambda command: plugin.himalaya.before_tool(tool_name="terminal", args={"command": command}, task_id="t")
+        for command in sends:
+            self.assertEqual((call(command) or {}).get("action"), "block", command)
+            self.assertIn("quiet_mail_draft", call(command)["message"])
+        for command in reads:
+            self.assertIsNone(call(command), command)
+        self.assertIsNone(plugin.himalaya.before_tool(tool_name="x", args=None))
 
     # Files
 
@@ -223,7 +279,7 @@ class Mail(unittest.TestCase):
         routes = {(method, route.path) for route in api.router.routes for method in route.methods}
         self.assertEqual({path for method, path in routes if method == "POST"},
                          {"/drafts/{draft_id}/edit", "/drafts/{draft_id}/claim", "/drafts/{draft_id}/outcome"})
-        for file in ("__init__.py", "drafts.py", "dashboard/plugin_api.py"):
+        for file in ("__init__.py", "drafts.py", "himalaya.py", "dashboard/plugin_api.py"):
             text = (ROOT / file).read_text()
             for word in ("smtplib", "imaplib", "urllib", "socket", "subprocess", "requests"):
                 self.assertNotIn(word, text)

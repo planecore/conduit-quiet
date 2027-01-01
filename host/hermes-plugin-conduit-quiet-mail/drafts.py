@@ -32,6 +32,8 @@ MOST_PEOPLE = 100
 MOST_BODY = 200_000
 MOST_SUBJECT = 500
 MOST_FILES = 10
+MOST_QUOTE = 20_000
+_ANSWERS = re.compile(r"(re|aw|sv|antw|השב|תגובה)\s*:", re.IGNORECASE)
 # iCloud takes 20 MB a message, and files grow by a third on the way.
 MOST_BYTES = 14_000_000
 # A send that said nothing for this long may or may not have happened.
@@ -120,18 +122,54 @@ def _clean(given: dict[str, Any]) -> dict[str, Any]:
         if key == "subject" and re.search(r"[\r\n]", text):
             raise Refused("The subject is one line.")
         found[key] = text
-    if given.get("in_reply_to") is not None:
-        reply = str(given["in_reply_to"]).strip()
-        if reply and not MESSAGE_ID.fullmatch(reply):
-            raise Refused("in_reply_to is the other email's Message-ID header, with its < and >.")
-        found["in_reply_to"] = reply or None
-    if given.get("references") is not None:
-        chain = given["references"]
-        chain = chain.split() if isinstance(chain, str) else chain
-        if not isinstance(chain, list) or not all(isinstance(one, str) and MESSAGE_ID.fullmatch(one.strip()) for one in chain):
-            raise Refused("references is a list of Message-ID headers, each with its < and >.")
-        found["references"] = [one.strip() for one in chain][-20:]
+    if given.get("reply") is not None:
+        found["reply"] = _reply(given["reply"])
     return found
+
+
+def _one_line(value: Any, most: int = 400) -> str:
+    return re.sub(r"[\x00-\x20\x7f]+", " ", value).strip()[:most] if isinstance(value, str) else ""
+
+
+def _reply(given: Any) -> dict[str, Any] | None:
+    """The email this one answers, as the agent read it. It is shown beside
+    the draft and threads it, and is taken for nothing more."""
+    if not given:
+        return None
+    if not isinstance(given, dict):
+        raise Refused("reply is what you read of the email you answer: message_id, from, subject and the rest.")
+    message_id = str(given.get("message_id") or "").strip()
+    if not MESSAGE_ID.fullmatch(message_id) or len(message_id) > 300:
+        raise Refused("reply.message_id is the one Message-ID header of the email you answer, with its < and >.")
+    chain = given.get("references") or []
+    chain = chain.split() if isinstance(chain, str) else chain
+    if not isinstance(chain, list) or not all(isinstance(one, str) and MESSAGE_ID.fullmatch(one.strip()) for one in chain):
+        raise Refused("reply.references is that email's References header: Message-IDs, each with its < and >.")
+    if not isinstance(given.get("all"), bool):
+        raise Refused("Say in reply.all whether this goes to everyone on that email (true) or only to who wrote it (false).")
+    people = {}
+    for key in ("to", "cc"):
+        some = given.get(key) or []
+        people[key] = [_one_line(one) for one in ([some] if isinstance(some, str) else some if isinstance(some, list) else [])][:MOST_PEOPLE]
+    quote = given.get("quote")
+    return {
+        "message_id": message_id, "references": [one.strip() for one in chain][-20:], "all": given["all"],
+        "from": _one_line(given.get("from")), "reply_to": _one_line(given.get("reply_to")), **people,
+        "subject": _one_line(given.get("subject"), MOST_SUBJECT), "date": _one_line(given.get("date"), 100),
+        "quote": quote[:MOST_QUOTE] if isinstance(quote, str) else "",
+    }
+
+
+def _answer_headers(draft: dict[str, Any], fields: dict[str, Any]) -> None:
+    """What a reply takes from the email it answers when the agent leaves it
+    out: who wrote it, and its subject."""
+    reply = fields.get("reply")
+    if not reply:
+        return
+    if not reply["all"] and "to" not in fields and not draft["to"]:
+        fields.update(_clean({"to": [reply["reply_to"] or reply["from"]]}))
+    if "subject" not in fields and not draft["subject"] and reply["subject"]:
+        fields["subject"] = reply["subject"] if _ANSWERS.match(reply["subject"]) else f"Re: {reply['subject']}"
 
 
 def _take_files(draft_id: str, paths: Any) -> list[dict[str, Any]]:
@@ -192,7 +230,8 @@ def save(given: dict[str, Any], session: str | None) -> dict[str, Any]:
                 }[draft["state"]])
         else:
             draft = {"id": "draft-" + secrets.token_hex(10), "revision": 0, "to": [], "cc": [], "bcc": [], "subject": "", "body": "",
-                     "in_reply_to": None, "references": [], "attachments": []}
+                     "reply": None, "attachments": []}
+        _answer_headers(draft, fields)
         before = draft["attachments"]
         if given.get("attachments") is not None:
             draft["attachments"] = _take_files(draft["id"], given["attachments"])

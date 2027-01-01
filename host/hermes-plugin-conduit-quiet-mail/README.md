@@ -8,10 +8,28 @@ says how one stands. The app shows the draft as a card in the chat with every
 recipient and every word. On Send the app itself signs in to the person's mail
 server and sends what it showed.
 
-This plugin has no password, no mail server and no way to send. An agent that
-was talked into something, even one with a shell on this computer, can put a
-draft in front of the person and nothing more. Without the plugin the app
-works as before, without email cards.
+This plugin has no password, no mail server and no way to send. Without it the
+app works as before, without email cards. What it can't stop is under "What
+this can't stop": read that if the agent can also read the mailbox.
+
+## With Himalaya
+
+Reading stays with Himalaya, Hermes' mail client, where it is set up. The
+agent reads an email with it, then drafts the answer here:
+
+- It fills in `reply` from that email: its Message-ID and References, so the
+  answer joins the same conversation, and who wrote it, to whom, when and
+  what. The card shows that beside the draft, with the quote folded. The quote
+  isn't sent.
+- `reply.all` says whether the answer goes to everyone on it or only to who
+  wrote it. The agent has to say which.
+- The app warns when an answer goes to someone who wasn't on that email, or
+  to another address than the sender's.
+
+The tool tells the agent never to run `himalaya message send`, `reply`,
+`forward`, `write` or `template send`, and a `pre_tool_call` hook turns those
+commands back with a pointer to the draft tool. That is a rail against a
+mistake. It is not security: a command can be written in many ways.
 
 Its routes, under `/api/plugins/hermes-plugin-conduit-quiet-mail/` behind
 Hermes' own sign-in:
@@ -37,8 +55,50 @@ then restart Hermes, so the agent gets the tool in its next chat. Hermes keeps
 plugins per profile, so do it in each one that has its own. Then in the app:
 Settings, Mail.
 
-If the agent has another way to send email (a skill, an MCP server, a command
-line mail client), turn that off: this plugin can't stop it from using it.
+If the agent has another way to send email (Hermes' email gateway, an MCP
+server, a command line mail client), turn that off.
+
+## What this can't stop
+
+The password the app sends with is on the person's device and never here. But
+an iCloud app-specific password isn't limited to reading: the same one signs
+in to IMAP and to SMTP. If Himalaya's configuration holds one, or a command
+that prints one, then anything with a shell as that user can send with it, or
+take it elsewhere, however read-only Himalaya is set up to be. It can also
+change and delete mail.
+
+Ways to close that, best first:
+
+1. **A mirror of the mailbox, made by another user.** A service under its own
+   user holds the password and copies mail down every few minutes, one way
+   (isync's `mbsync` with `Sync Pull`, for example), into a Maildir the
+   agent's user can read and not write. Himalaya reads that
+   (`backend.type = "maildir"`) and has no password at all. It costs disk for
+   the mail, a few minutes' delay and one service to keep running. The agent
+   can't mark, move or delete mail either. **This is the one to take.**
+2. **A read-only IMAP proxy, run by another user.** It holds the password and
+   offers the agent a mailbox of its own that can only be read (Dovecot can, with
+   `imapc` and its ACL plugin). Mail is live and nothing is copied, for more to
+   set up and to keep right: a mistake in its rules gives back what it took.
+3. **No way out to mail servers.** Block ports 25, 465 and 587 for the agent's
+   user or container (nftables' `meta skuid`, a container's network rules, pf's
+   `user`). A few lines, if the agent has no root. It stops sending from this
+   computer. It doesn't stop the password from being read and used from
+   somewhere else, so it goes with 1 or 2 rather than in their place.
+4. **The hook in this plugin**, and Himalaya's own configuration without
+   `message.send`. Free, and only against mistakes.
+
+Whichever it is, make the app its own app-specific password at
+account.apple.com, not the one Himalaya uses. Either can then be revoked
+alone, and a password that leaks says where it leaked from. If the agent's
+user can read Himalaya's password today, make a new one for the mirror when
+you set it up, and revoke the old.
+
+Email is also how someone else talks to the agent: a letter can tell it to
+write to a stranger or to attach a file. Nothing goes out without the person,
+so what is left is a draft that looks right and isn't. That is what the card's
+warnings are for: an address never written to, a name that says another
+address, an answer to someone who wasn't asked.
 
 ## Test
 
