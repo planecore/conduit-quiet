@@ -2,7 +2,7 @@ import XCTest
 @testable import Conduit
 
 /// Where a sent message stops under the header (`TranscriptScroller`).
-final class QuietSentMessageStopTests: XCTestCase {
+final class QuietSentMessageHeadTests: XCTestCase {
     private let gap: CGFloat = 26
 
     func testAMessageThatFitsTheScreenStopsByItsHead() {
