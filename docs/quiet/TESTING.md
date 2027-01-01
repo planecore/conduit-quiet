@@ -578,6 +578,8 @@ as of 1 January 2027. None was looked into here. A name that isn't below is new.
 and 2 of 3 before these rounds. It takes the first request sent for the one it waits for, and another can come before it.
 `testANotificationOpenTheUserNavigatedAwayFromStandsDown` and `testAPopOrARoomChatTheUserOpenedStandsARouteRetryDown`
 passed in the last whole run.
+`AppStateVoiceCapabilityTests.testASecondTapLeavesTheFirstCallsScreenInQuiet` isn't in the list either: with the Mac busy it
+failed in one whole run and 1 of 5 times alone, and then passed 20 of 20. It counts on 40 ms being short.
 
 After cards and email the whole suite ran twice, about 13,860 tests each. Every name that failed in both is below. In the
 second, on a busy Mac, `AppStateVoiceCapabilityTests` failed `testASecondTapLeavesTheFirstCallsScreenInQuiet` and
