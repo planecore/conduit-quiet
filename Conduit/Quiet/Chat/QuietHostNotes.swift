@@ -115,3 +115,23 @@ struct QuietDigestReportRow: View {
         .buttonStyle(.plain)
     }
 }
+
+/// Words written into a message for the bot alone, which Hermes stores with
+/// it: the note that says whom an @mention means, and the plugin's rule
+/// under a message handed over from another bot. The person reads the
+/// message without them.
+enum QuietBotNotes {
+    /// The plugin's sentences under a handed-over message, to the end of it.
+    private static let handoff = "One-way handoff for the user:"
+
+    static func without(_ text: String) -> String {
+        var words = BotMentions.strippingAnnotation(text)
+        if let note = words.range(of: handoff, options: .backwards),
+           // Its own paragraph, and the message's last.
+           words[..<note.lowerBound].last.map(\.isNewline) ?? true,
+           !words[note.upperBound...].contains("\n\n") {
+            words = String(words[..<note.lowerBound])
+        }
+        return words == text ? text : words.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+}

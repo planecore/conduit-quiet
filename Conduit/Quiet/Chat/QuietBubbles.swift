@@ -40,7 +40,7 @@ struct QuietAgentMessage: View {
                 VStack(alignment: .leading, spacing: 0) {
                     QuietAgentWords(
                         message: message,
-                        source: appLinks.naming(shownContent ?? message.content),
+                        source: appLinks.naming(QuietBotNotes.without(shownContent ?? message.content)),
                         gatewayResolver: gatewayResolver,
                         boards: message.role == .assistant ? rowState.placedBoards(in: message.id) : [],
                         sizeCategory: sizeCategory,
@@ -389,7 +389,7 @@ struct QuietUserWords: View {
         let reply = parts == nil ? ReplyQuoteEnvelope.parse(message.content) : nil
         let text = parts?.message ?? reply?.message ?? message.content
         let voice = VoiceMessage.parse(text)
-        let words = voice?.transcript ?? text
+        let words = QuietBotNotes.without(voice?.transcript ?? text)
         VStack(alignment: .leading, spacing: 10) {
             if let parts {
                 QuotedPartsCards(parts: parts.parts, quotedIn: message.id)
