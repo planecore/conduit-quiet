@@ -23,6 +23,8 @@ enum QuietWatchWire {
         var id: String
         var isMine: Bool
         var text: String
+        /// Said on the way to more work, not the reply itself. Left out for a reply.
+        var isAside: Bool? = nil
     }
 
     enum Sending: Codable, Equatable {

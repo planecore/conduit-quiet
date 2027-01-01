@@ -80,7 +80,7 @@ final class QuietWatchChatModel: ObservableObject {
     /// The iPhone has taken a while to answer: the wait says what it is for.
     @Published private(set) var isSlow = false
     private var sending: String?
-    private var lastSeen: String?
+    private var rules = QuietWatchRules()
     /// The chat's newest of the person's own when something was sent.
     private var lastMine: String?
     /// Counts the reads asked, so an answer that comes after a later one's
@@ -131,11 +131,15 @@ final class QuietWatchChatModel: ObservableObject {
         if let messages = answer.messages {
             if self.messages != messages { self.messages = messages }
             if pending != nil, sending == nil, messages.last(where: \.isMine)?.id != lastMine { pending = nil }
-            let last = messages.last
+            // "Not sent" stood beside the message in the chat.
+            if let unsent, sending == nil, QuietWatchRules.went(unsent, since: lastMine, in: messages) {
+                self.unsent = nil
+                failed = false
+                problem = nil
+            }
             // As the reply shows, not when Hermes counts the turn as over,
             // which came ten to twenty seconds after the words.
-            if hasLoaded, let last, !last.isMine, last.id != lastSeen { WKInterfaceDevice.current().play(.notification) }
-            if let last, !last.isMine { lastSeen = last.id }
+            if rules.taps(for: messages) { WKInterfaceDevice.current().play(.notification) }
             hasLoaded = true
             if sending == nil, !failed { problem = nil }
         } else if let problem = answer.problem, !failed {
@@ -170,6 +174,8 @@ final class QuietWatchChatModel: ObservableObject {
         WKInterfaceDevice.current().play(.failure)
     }
 
+    /// One at a time (`isBusySending`): there is one place for a message on
+    /// its way, and a second would take the first one's.
     private func begin(_ shown: String) -> String {
         let id = UUID().uuidString
         failed = false
@@ -182,11 +188,12 @@ final class QuietWatchChatModel: ObservableObject {
 
     func say(_ text: String) async {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return }
+        guard !text.isEmpty, !isBusySending else { return }
         await deliver(begin(text)) { [.say(agent: self.agent, id: $0, text: text)] }
     }
 
     func say(recording: Data) async {
+        guard !isBusySending else { return }
         let parts = QuietWatchWire.parts(of: recording)
         await deliver(begin("")) { id in
             parts.enumerated().map { .voice(agent: self.agent, id: id, part: $0.offset, of: parts.count, data: $0.element) }
@@ -194,9 +201,6 @@ final class QuietWatchChatModel: ObservableObject {
     }
 
     private func deliver(_ id: String, _ requests: (String) -> [QuietWatchWire.Request]) async {
-        // One at a time: there is one place for a message on its way, and a
-        // second would take the first one's.
-        guard !isSending, sending == nil else { return }
         isSending = true
         defer { isSending = false }
         let sent = await waiting {

@@ -84,7 +84,7 @@ struct QuietWatchHome: View {
             // from the last launch isn't in the list that stands in for it.
             guard link.phoneContext?.agents?.isEmpty == false || profiles.count > 1 else { return }
             if !profiles.contains(selected) { selected = profiles.first ?? "" }
-            if let opened, !profiles.contains(opened.profile) { self.opened = nil }
+            if let opened, QuietWatchRules.closes(chatWith: opened.profile, bots: profiles) { self.opened = nil }
         }
         .onChange(of: router.asks, initial: true) { take() }
         #if DEBUG

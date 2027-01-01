@@ -115,3 +115,94 @@ final class QuietComingChatTests: XCTestCase {
         XCTAssertTrue(coming.isComing)
     }
 }
+
+/// What the Watch makes of the chat the iPhone sends (`QuietWatchRules`).
+final class QuietWatchRulesTests: XCTestCase {
+    private func mine(_ id: String, _ text: String = "Book it") -> QuietWatchWire.Message { .init(id: id, isMine: true, text: text) }
+    private func reply(_ id: String, aside: Bool = false) -> QuietWatchWire.Message {
+        .init(id: id, isMine: false, text: "Words", isAside: aside ? true : nil)
+    }
+
+    func testOneTapForAReplyAndNoneForWhatIsSaidOnTheWay() {
+        var rules = QuietWatchRules()
+        XCTAssertFalse(rules.taps(for: [mine("1")]))
+        // Four steps, a line before each, then the reply.
+        var taps = 0
+        for step in 2...5 where rules.taps(for: [mine("1"), reply("\(step)", aside: true)]) { taps += 1 }
+        XCTAssertEqual(taps, 0)
+        XCTAssertTrue(rules.taps(for: [mine("1"), reply("6")]))
+        // The same rows at the next polls.
+        XCTAssertFalse(rules.taps(for: [mine("1"), reply("6")]))
+        XCTAssertFalse(rules.taps(for: [mine("1"), reply("6")]))
+    }
+
+    func testNoTapForWhatWasThereWhenTheChatOpened() {
+        var rules = QuietWatchRules()
+        XCTAssertFalse(rules.taps(for: [mine("1"), reply("2")]))
+        XCTAssertFalse(rules.taps(for: [mine("1"), reply("2")]))
+        XCTAssertTrue(rules.taps(for: [mine("1"), reply("2"), mine("3"), reply("4")]))
+    }
+
+    func testNoTapForThePersonsOwnMessage() {
+        var rules = QuietWatchRules()
+        XCTAssertFalse(rules.taps(for: [reply("1")]))
+        XCTAssertFalse(rules.taps(for: [reply("1"), mine("2")]))
+    }
+
+    func testAReplyWithNoMessageBeforeItTapsToo() {
+        var rules = QuietWatchRules()
+        XCTAssertFalse(rules.taps(for: [mine("1"), reply("2")]))
+        // A job's result, written into the chat by itself.
+        XCTAssertTrue(rules.taps(for: [mine("1"), reply("2"), reply("3")]))
+    }
+
+    func testAMessageGivenUpOnThatIsInTheChatIsNoLongerUnsent() {
+        let unsent = mine("local", "Book the 9:40 train")
+        // Conduit closed on the iPhone as it went out, and Hermes had it.
+        XCTAssertTrue(QuietWatchRules.went(unsent, since: "1", in: [mine("1"), reply("2"), mine("3", "Book the 9:40 train")]))
+        // Nothing new of the person's: it didn't go.
+        XCTAssertFalse(QuietWatchRules.went(unsent, since: "1", in: [mine("1"), reply("2")]))
+        XCTAssertFalse(QuietWatchRules.went(unsent, since: nil, in: []))
+        // Something else, sent from the iPhone meanwhile.
+        XCTAssertFalse(QuietWatchRules.went(unsent, since: "1", in: [mine("1"), mine("3", "Never mind")]))
+    }
+
+    func testARecordingWhoseWordsArentKnownGoesByTheNewMessageAlone() {
+        XCTAssertTrue(QuietWatchRules.went(mine("local", ""), since: "1", in: [mine("1"), mine("3", "Whatever was heard")]))
+    }
+
+    func testItsWordsAreComparedAsTheChatShowsThem() {
+        // The chat's copy is plain speech, and cut when long.
+        let long = String(repeating: "word ", count: 400)
+        XCTAssertTrue(QuietWatchRules.went(mine("local", long), since: nil, in: [mine("3", String(long.prefix(1_600)) + "…")]))
+        XCTAssertTrue(QuietWatchRules.went(mine("local", "**Yes**, book it!"), since: nil, in: [mine("3", "Yes, book it!")]))
+    }
+
+    func testTheChatOpenedBeforeTheBotsAreKnownStaysOpen() {
+        // A complication's chat, recording: the list arriving doesn't close it.
+        XCTAssertFalse(QuietWatchRules.closes(chatWith: "", bots: ["work", "home"]))
+        XCTAssertTrue(QuietWatchRules.closes(chatWith: "gone", bots: ["work", "home"]))
+        XCTAssertFalse(QuietWatchRules.closes(chatWith: "home", bots: ["work", "home"]))
+    }
+
+    func testAnAsideIsMarkedForTheWatchAndAReplyIsNot() throws {
+        func row(_ id: String, _ role: MessageRole, _ text: String, aside: ChatMessage.Aside? = nil) -> ChatMessage {
+            var row = ChatMessage(id: id, role: role, content: text, timestamp: "")
+            row.aside = aside
+            return row
+        }
+        let shown = QuietWatchChats.shown([
+            row("1", .user, "Book it"), row("2", .assistant, "Looking now", aside: .beforeTool),
+        ])
+        XCTAssertEqual(shown.map(\.isAside), [nil, true])
+        let done = QuietWatchChats.shown([
+            row("1", .user, "Book it"), row("2", .assistant, "Looking now", aside: .beforeTool), row("3", .assistant, "Booked"),
+        ])
+        XCTAssertEqual(done.map(\.id), ["1", "3"])
+        XCTAssertNil(done[1].isAside)
+        // An older Watch app reads the same message, and a newer one an older iPhone's.
+        let wire = try JSONEncoder().encode(QuietWatchWire.Message(id: "3", isMine: false, text: "Booked"))
+        XCTAssertFalse(String(decoding: wire, as: UTF8.self).contains("isAside"))
+        XCTAssertNil(try JSONDecoder().decode(QuietWatchWire.Message.self, from: wire).isAside)
+    }
+}

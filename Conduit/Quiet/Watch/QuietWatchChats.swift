@@ -209,7 +209,7 @@ final class QuietWatchChats {
                 text = text.prefix(QuietWatchWire.longestMessage) + "…\n\n" + String(localized: "The rest is in Conduit on your iPhone.")
             }
             if !isMine, messages.last?.isMine == false { messages.removeLast() }
-            messages.append(.init(id: row.id, isMine: isMine, text: text))
+            messages.append(.init(id: row.id, isMine: isMine, text: text, isAside: !isMine && row.aside != nil ? true : nil))
         }
         return messages.suffix(QuietWatchWire.shownMessages)
     }
