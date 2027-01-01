@@ -34,11 +34,14 @@ final class QuietWatchChats {
         case .face(let agent): return .init(face: face(of: profile(agent)))
         case .callChat(let sessions): QuietWatchCallHold.shared.add(sessions, in: appState)
         case .chat(let agent, let sending):
-            var answer = await chat(with: profile(agent))
+            let bot = profile(agent)
+            var answer = await chat(with: bot)
+            answer.agent = bot
             answer.sending = sending.map { state(of: $0) ?? .failed(Self.wasTaken($0) ? Self.cutShort : Self.lost) }
             return answer
         case .say(let agent, let id, let text):
-            begin(id) { try await self.send(text, to: self.profile(agent)) }
+            let bot = profile(agent)
+            begin(id) { try await self.send(text, to: bot) }
         case .voice(let agent, let id, let part, let count, let data):
             guard state(of: id) == nil, (1...20).contains(count), (0..<count).contains(part) else { break }
             var recording = recordings[id] ?? Recording(count: count)
@@ -47,7 +50,8 @@ final class QuietWatchChats {
             guard recording.parts.count == recording.count else { break }
             recordings = [:]
             let sound = (0..<count).reduce(into: Data()) { $0.append(recording.parts[$1] ?? Data()) }
-            begin(id) { try await self.send(sound: sound, to: self.profile(agent)) }
+            let bot = profile(agent)
+            begin(id) { try await self.send(sound: sound, to: bot) }
         }
         return .init()
     }
@@ -71,7 +75,15 @@ final class QuietWatchChats {
         defaults.stringArray(forKey: takenKey)?.contains(id) == true
     }
 
-    private func profile(_ agent: String) -> String { agent.isEmpty ? appState.activeProfile : agent }
+    private func profile(_ agent: String) -> String { Self.bot(agent, in: appState) }
+
+    /// Nobody named is the main bot, which the Watch is told of first
+    /// (`watchAgents`), not the one open on the iPhone: a complication asks
+    /// before the Watch knows the bots, and a recording for the main bot
+    /// went to whichever was open here.
+    static func bot(_ agent: String, in appState: AppState) -> String {
+        agent.isEmpty ? appState.handsFreeProfile : agent
+    }
 
     // MARK: Sending
 
@@ -92,7 +104,7 @@ final class QuietWatchChats {
             do { result = .sent(heard: try await self.whileConnecting(work)) } catch {
                 result = .failed((error as? LocalizedError)?.errorDescription ?? ShortcutSendError.notConnected.message)
             }
-            if let index = sendings.firstIndex(where: { $0.id == id }) { sendings[index].state = result }
+            if let index = sendings.firstIndex(where: { $0.id == id }) { sendings[index] = (id, result) }
             // The bot may be in a new chat by now: a message goes to the one
             // it is in, and the Watch read the one before for up to a minute.
             targets = [:]

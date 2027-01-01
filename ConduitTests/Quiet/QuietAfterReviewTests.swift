@@ -237,11 +237,12 @@ final class QuietWatchRulesTests: XCTestCase {
         XCTAssertTrue(QuietWatchRules.went(mine("local", "**Yes**, book it!"), since: nil, in: [mine("3", "Yes, book it!")]))
     }
 
-    func testTheChatOpenedBeforeTheBotsAreKnownStaysOpen() {
-        // A complication's chat, recording: the list arriving doesn't close it.
-        XCTAssertFalse(QuietWatchRules.closes(chatWith: "", bots: ["work", "home"]))
-        XCTAssertTrue(QuietWatchRules.closes(chatWith: "gone", bots: ["work", "home"]))
-        XCTAssertFalse(QuietWatchRules.closes(chatWith: "home", bots: ["work", "home"]))
+    func testTheChatOpenedBeforeTheBotsAreKnownGoesOnAsTheMainBots() {
+        // A complication's chat, recording: the list arriving doesn't close
+        // it, and it is the main bot's, not whichever is open on the iPhone.
+        XCTAssertEqual(QuietWatchRules.bot(ofChatWith: "", in: ["work", "home"]), "work")
+        XCTAssertNil(QuietWatchRules.bot(ofChatWith: "gone", in: ["work", "home"]), "its bot is gone: it closes")
+        XCTAssertEqual(QuietWatchRules.bot(ofChatWith: "home", in: ["work", "home"]), "home")
     }
 
     func testAnAsideIsMarkedForTheWatchAndAReplyIsNot() throws {

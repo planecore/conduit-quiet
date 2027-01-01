@@ -11,16 +11,10 @@ struct QuietWatchHome: View {
     /// when the call ended the Watch was on the first bot's face, where the
     /// next tap on Talk recorded for a bot nobody chose (`QuietWatchPlace`).
     @ObservedObject private var place = QuietWatchPlace.shared
-    private var opened: WatchPhoneContext.WatchAgent? {
-        get { place.opened }
-        nonmutating set { place.opened = newValue }
-    }
+    private var opened: WatchPhoneContext.WatchAgent? { place.opened }
     @State private var startsRecording = false
     @State private var showsSettings = false
     @ObservedObject private var router = QuietWatchRouter.shared
-    /// Counts the chats a complication opened: one asked for again while it
-    /// is open is opened anew, so a voice message starts recording again.
-    @State private var routed = 0
 
     static let blue = Color(red: 0.16, green: 0.42, blue: 0.95)
 
@@ -64,9 +58,9 @@ struct QuietWatchHome: View {
             }
             if let opened {
                 QuietWatchChat(agent: opened, startsRecording: startsRecording) {
-                    self.opened = nil
+                    place.close()
                 }
-                .id("\(opened.profile)|\(routed)")
+                .id(place.visit)
             }
         }
         .background(Color.black.ignoresSafeArea())
@@ -83,8 +77,8 @@ struct QuietWatchHome: View {
             // Not before the iPhone has said who the bots are: the one kept
             // from the last launch isn't in the list that stands in for it.
             guard link.phoneContext?.agents?.isEmpty == false || profiles.count > 1 else { return }
-            if !profiles.contains(selected) { selected = profiles.first ?? "" }
-            if let opened, QuietWatchRules.closes(chatWith: opened.profile, bots: profiles) { self.opened = nil }
+            if !profiles.contains(selected) || opened?.profile.isEmpty == true { selected = profiles.first ?? "" }
+            place.meet(agents)
         }
         .onChange(of: router.asks, initial: true) { take() }
         .onChange(of: link.phoneContext != nil && needsPhone, initial: true) { _, isSignedOut in
@@ -108,7 +102,6 @@ struct QuietWatchHome: View {
         guard let route = router.take() else { return }
         showsSettings = false
         selected = agents[0].profile
-        routed += 1
         open(agents[0], recording: route == .voice)
     }
 
@@ -125,7 +118,7 @@ struct QuietWatchHome: View {
 
     private func open(_ agent: WatchPhoneContext.WatchAgent, recording: Bool = false) {
         startsRecording = recording
-        opened = agent
+        place.open(agent)
     }
 
     private var buttons: some View {
@@ -202,7 +195,25 @@ struct QuietWatchCircle: ButtonStyle {
 @MainActor
 final class QuietWatchPlace: ObservableObject {
     static let shared = QuietWatchPlace()
-    @Published var opened: WatchPhoneContext.WatchAgent?
+    @Published private(set) var opened: WatchPhoneContext.WatchAgent?
+    /// Counts the chats opened. One asked for again by a complication is
+    /// opened anew, so a voice message starts recording again, and one that
+    /// only learns whose it is stays the same, with what it records.
+    private(set) var visit = 0
+
+    func open(_ agent: WatchPhoneContext.WatchAgent) {
+        visit += 1
+        opened = agent
+    }
+
+    func close() { opened = nil }
+
+    /// The iPhone has said who the bots are.
+    func meet(_ agents: [WatchPhoneContext.WatchAgent]) {
+        guard let opened else { return }
+        let bot = QuietWatchRules.bot(ofChatWith: opened.profile, in: agents.map(\.profile))
+        if bot != opened.profile { self.opened = agents.first { $0.profile == bot } }
+    }
 }
 
 /// An agent's picture in a circle, or its letter on grey.
@@ -233,7 +244,7 @@ struct QuietWatchFace: View {
             .background(Color(white: 0.17))
             .clipShape(Circle())
         }
-        .onAppear { faces.load(agent.profile) }
+        .onChange(of: agent.profile, initial: true) { _, profile in faces.load(profile) }
     }
 }
 

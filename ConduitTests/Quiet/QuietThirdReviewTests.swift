@@ -2,9 +2,9 @@ import SwiftUI
 import XCTest
 @testable import Conduit
 
-/// A sign-out on the iPhone, as the Watch hears of it (`QuietWatchSignOuts`).
+/// Whose chat a message from the Watch goes to, and a sign-out on the iPhone.
 @MainActor
-final class QuietWatchSignOutTests: XCTestCase {
+final class QuietWatchMainBotTests: XCTestCase {
     private var dashboard: SavedDashboard!
 
     private func makeAppState(others: [SavedDashboard] = []) -> AppState {
@@ -16,6 +16,17 @@ final class QuietWatchSignOutTests: XCTestCase {
                         dashboardRegistry: .init(activeDashboardID: dashboard.id, dashboards: [dashboard] + others),
                         clearSessionPresentationCache: {},
                         sessionPresentationCache: SessionPresentationCache(defaults: defaults))
+    }
+
+    func testAMessageForNobodyByNameGoesToTheMainBotAndNotTheOneOpenHere() {
+        let appState = makeAppState()
+        appState.profiles = ["work", "home"]
+        appState.activeProfile = "work"
+        appState.setHandsFreeProfileChoice("home")
+        addTeardownBlock { @MainActor in appState.setHandsFreeProfileChoice(nil) }
+        XCTAssertEqual(QuietWatchChats.bot("", in: appState), "home")
+        XCTAssertEqual(appState.watchAgents()?.first?.profile, "home", "the one the Watch is told of first")
+        XCTAssertEqual(QuietWatchChats.bot("work", in: appState), "work")
     }
 
     // MARK: Signing out
@@ -67,13 +78,6 @@ final class QuietWatchSignOutTests: XCTestCase {
         XCTAssertEqual(QuietWatchSignOuts.count(of: other.id, in: appState.defaults), 1, "told once it is the one in use")
     }
 
-    func testWhatWasAskedBeforeASignOutIsNotKeptAfterIt() {
-        XCTAssertTrue(QuietWatchRules.isStale(askedOn: "a", now: nil))
-        XCTAssertTrue(QuietWatchRules.isStale(askedOn: "a", now: "a#1"))
-        XCTAssertFalse(QuietWatchRules.isStale(askedOn: "a", now: "a"))
-        XCTAssertFalse(QuietWatchRules.isStale(askedOn: nil, now: "a"), "asked before the iPhone's first word")
-    }
-
     func testAnIPhoneThatDoesntTellOfSignOutsIsUnderstood() {
         // An iPhone that doesn't tell of sign-outs: the dashboard alone, as the chats are kept today.
         var context = WatchPhoneContext(activeDashboardID: "a")
@@ -82,6 +86,13 @@ final class QuietWatchSignOutTests: XCTestCase {
         context.activeDashboardID = nil
         XCTAssertTrue(context.quietNeedsPhone)
         XCTAssertNil(context.quietAccount)
+    }
+
+    func testWhatWasAskedBeforeASignOutIsNotKeptAfterIt() {
+        XCTAssertTrue(QuietWatchRules.isStale(askedOn: "a", now: nil))
+        XCTAssertTrue(QuietWatchRules.isStale(askedOn: "a", now: "a#1"))
+        XCTAssertFalse(QuietWatchRules.isStale(askedOn: "a", now: "a"))
+        XCTAssertFalse(QuietWatchRules.isStale(askedOn: nil, now: "a"), "asked before the iPhone's first word")
     }
 }
 

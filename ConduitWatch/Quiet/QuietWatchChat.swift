@@ -80,6 +80,8 @@ struct QuietWatchChat: View {
             #endif
             await model.follow()
         }
+        // The list of bots came while this was open, perhaps recording.
+        .onChange(of: agent.profile) { _, bot in model.move(to: bot) }
         .onChange(of: link.phoneContext?.quietAccount) { before, _ in model.accountChanged(from: before) }
         .onDisappear { _ = recorder.stop(keeps: false) }
     }

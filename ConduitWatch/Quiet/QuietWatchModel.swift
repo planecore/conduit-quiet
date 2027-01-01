@@ -87,7 +87,8 @@ extension WatchLink {
 /// One agent's chat on the wrist.
 @MainActor
 final class QuietWatchChatModel: ObservableObject {
-    let agent: String
+    /// Empty until the iPhone has said who the bots are: its main bot.
+    private(set) var agent: String
     @Published private(set) var messages: [QuietWatchWire.Message] = []
     @Published private(set) var isWorking = false
     @Published private(set) var needsPhone = false
@@ -119,6 +120,17 @@ final class QuietWatchChatModel: ObservableObject {
     }
 
     private var kept: [QuietWatchWire.Message] { account.map { keep.messages(of: agent, on: $0) } ?? [] }
+
+    /// The iPhone has said who the bots are, and this chat is that one's:
+    /// what was said in it so far, and a recording under way, go with it.
+    func move(to bot: String) {
+        guard bot != agent else { return }
+        agent = bot
+        messages = kept
+        (hasLoaded, isWorking, needsPhone) = (false, false, false)
+        rules = .init()
+        Task { await read() }
+    }
 
     /// The iPhone has someone else signed in, or nobody: the words on
     /// screen were the last one's.
@@ -152,20 +164,23 @@ final class QuietWatchChatModel: ObservableObject {
 
     private func read() async {
         let asked = sending
-        let askedOn = account
+        let (bot, askedOn) = (agent, account)
         asks += 1
         let ask = asks
-        let reply = hasLoaded ? await WatchLink.shared.ask(.chat(agent: agent, sending: asked))
-            : await waiting { await WatchLink.shared.ask(.chat(agent: agent, sending: asked)) }
+        let reply = hasLoaded ? await WatchLink.shared.ask(.chat(agent: bot, sending: asked))
+            : await waiting { await WatchLink.shared.ask(.chat(agent: bot, sending: asked)) }
         guard let answer = reply else {
             if !Task.isCancelled, ask > shown { problem = String(localized: "Can't reach your iPhone.") }
             return
         }
         // One asked before a newer one that has already answered: old news.
         guard !Task.isCancelled, ask > shown else { return }
-        // Of an account that has been signed out since.
-        guard !QuietWatchRules.isStale(askedOn: askedOn, now: account) else { return }
+        // Another bot's, or of an account that has been signed out since.
+        guard bot == agent || answer.agent == agent,
+              !QuietWatchRules.isStale(askedOn: askedOn, now: account) else { return }
         shown = ask
+        // The main bot has a name now: the next message goes to it by that.
+        if agent.isEmpty, let named = answer.agent, !named.isEmpty { agent = named }
         if let state = answer.sending, asked == sending { settle(state) }
         if let messages = answer.messages {
             if self.messages != messages {

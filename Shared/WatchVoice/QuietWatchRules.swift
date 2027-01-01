@@ -34,12 +34,12 @@ struct QuietWatchRules: Equatable {
         String(text.lowercased().filter { $0.isLetter || $0.isNumber }.prefix(120))
     }
 
-    /// The open chat's bot is gone from the iPhone's list. Not the one that
-    /// stands in before the list arrives: a complication opens that chat at
-    /// launch and records in it, and the list arriving closed it and threw
-    /// the recording away.
-    static func closes(chatWith profile: String, bots profiles: [String]) -> Bool {
-        !profile.isEmpty && !profiles.contains(profile)
+    /// Whose chat the open one is, now that the iPhone has said who the bots
+    /// are; nil when its bot is gone, and it closes. A complication opens a
+    /// chat at launch, before the list is there, and records in it: that one
+    /// (`profile` is empty) goes on as the main bot's, the first of the list.
+    static func bot(ofChatWith profile: String, in profiles: [String]) -> String? {
+        profile.isEmpty ? profiles.first : profiles.contains(profile) ? profile : nil
     }
 
     /// An answer asked for while the iPhone was signed in to `asked`, come

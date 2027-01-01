@@ -8,7 +8,8 @@ enum QuietWatchWire {
 
     enum Request: Codable, Equatable {
         /// An agent's profile as WatchPhoneContext lists it; empty is the
-        /// one in use. `sending` names a message this Watch waits on.
+        /// main bot, the one it lists first, asked for before the list is
+        /// there. `sending` names a message this Watch waits on.
         case chat(agent: String, sending: String?)
         case face(agent: String)
         case say(agent: String, id: String, text: String)
@@ -40,6 +41,8 @@ enum QuietWatchWire {
         /// Waits for an approval or an answer the Watch can't give.
         var needsPhone = false
         var sending: Sending?
+        /// Whose chat it is, where the Watch asked for the main bot's.
+        var agent: String? = nil
         var face: Data?
         var problem: String?
     }
