@@ -61,3 +61,17 @@ struct QuietCardButtons: View {
         }
     }
 }
+
+/// A card's menu of choices under its label, which a Mac would write a
+/// second time beside it. An iPhone's menu begins 12 points in.
+struct QuietCardPicker: ViewModifier {
+    func body(content: Content) -> some View {
+        if QuietPreference.isOn {
+            content.labelsHidden()
+                .fixedSize(horizontal: QuietMac.isMac, vertical: false)
+                .padding(.leading, QuietMac.isMac ? 0 : -12)
+        } else {
+            content
+        }
+    }
+}

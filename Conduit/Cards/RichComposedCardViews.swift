@@ -605,7 +605,7 @@ private struct RichFieldView: View {
                 Text(verbatim: field.label ?? field.id)
             }
             .pickerStyle(.menu)
-            .padding(.leading, QuietPreference.isOn ? -12 : 0) // QUIET: its words line up with the label over them
+            .modifier(QuietCardPicker()) // QUIET: under the label, in line with it
         case .toggle:
             Toggle(isOn: Binding(get: { value == "on" }, set: { value = $0 ? "on" : "off" })) {
                 Text(verbatim: field.label ?? field.id).scaledFont(.subheadline)

@@ -56,7 +56,7 @@ struct QuietMailCard: View {
                     ProgressView().frame(maxWidth: .infinity, minHeight: 120)
                 }
             }
-            .frame(maxWidth: 560, alignment: .leading)
+            .frame(maxWidth: QuietBubbleMetrics.cardWidth, alignment: .leading)
             // As tall as its words: a row a moment behind would cut them short.
             .fixedSize(horizontal: false, vertical: true)
         }

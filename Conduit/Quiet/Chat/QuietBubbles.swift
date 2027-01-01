@@ -10,6 +10,8 @@ enum QuietBubbleMetrics {
     static let rowInset = QuietTheme.chatMargin - 18
     /// What an agent's bubble leaves free beside it.
     static let agentTrailingGap: CGFloat = 20
+    /// What is inside a card, at its widest: as wide as upstream's boards, which stop at 560.
+    static let cardWidth = 560 - agentTrailingGap - 2 * rowInset - 2 * horizontalPadding
     static let userLeadingGap: CGFloat = 48
     static let chipOverlap: CGFloat = 14
     /// The small line over a reply, while it works and once it has: one

@@ -82,6 +82,7 @@ struct QuietApprovalReceipt: View {
                 let command = ApprovalDisplayText.revealingHidden(HermesApprovalText.command(approval.command))
                 if isOpen, !command.isEmpty { QuietCommand(text: command) }
             }
+            .frame(maxWidth: QuietBubbleMetrics.cardWidth, alignment: .leading)
         }
     }
 }
