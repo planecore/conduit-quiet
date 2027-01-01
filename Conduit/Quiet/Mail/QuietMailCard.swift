@@ -111,14 +111,19 @@ struct QuietMailCard: View {
             note("The connection was lost at the very end, so nobody knows. Look in your Sent folder, or ask them, before you send it again.")
             paper(draft)
             notes(draft)
-            if let letter = model.letter(from: identity.sender) {
-                Button("Send again…") { asksAgain = true }
+            QuietAnswerButtons {
+                if let letter = model.letter(from: identity.sender) {
+                    Button("Send again…") { asksAgain = true }
+                        .buttonStyle(QuietAnswerButtonStyle())
+                        .confirmationDialog("Send it again?", isPresented: $asksAgain, titleVisibility: .visible) {
+                            Button("Send again") { send(letter, again: true) }
+                        } message: {
+                            Text("They may get it twice.")
+                        }
+                }
+            } main: {
+                Button("It did arrive") { arrived(draft) }
                     .buttonStyle(QuietAnswerButtonStyle())
-                    .confirmationDialog("Send it again?", isPresented: $asksAgain, titleVisibility: .visible) {
-                        Button("Send again") { send(letter, again: true) }
-                    } message: {
-                        Text("They may get it twice.")
-                    }
             }
         }
     }
@@ -245,6 +250,17 @@ struct QuietMailCard: View {
     }
 
     /// The chat this card is in, as its words to the agent are kept for it.
+    private func arrived(_ draft: QuietMailDraft) {
+        guard let host else { return }
+        let chat = chat
+        Haptics.selection()
+        rowDisclosure?.willToggle(nil, row: message.id, to: false)
+        Task {
+            await outbox.arrived(draft, in: chat, through: host)
+            await load(from: host)
+        }
+    }
+
     private var chat: String? { rowActions?.appState.richCardChat }
 
     private func load(from host: QuietMailHost) async {

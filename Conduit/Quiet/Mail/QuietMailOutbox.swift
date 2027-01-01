@@ -228,6 +228,22 @@ final class QuietMailOutbox: ObservableObject {
         change(id) { $0.isKept = kept != nil }
     }
 
+    /// The person found one that may have been sent: it did arrive.
+    func arrived(_ draft: QuietMailDraft, in chat: String?, through host: QuietMailHost) async {
+        let id = draft.id, before = records[id]
+        guard !busy.contains(id), before?.stage == .uncertain || before == nil && draft.state == .uncertain else { return }
+        busy.insert(id)
+        defer { busy.remove(id) }
+        problems[id] = nil
+        journal.known.formUnion(draft.content.everyone.map(\.key))
+        let people = draft.content.everyone.map(\.address).formatted(.list(type: .and)), subject = Self.named(draft.content.subject)
+        hold(subject.isEmpty
+            ? String(localized: "The email to \(people) did arrive.")
+            : String(localized: "The email “\(subject)” to \(people) did arrive."), about: id, for: chat)
+        note(id, Record(stage: .sent, revision: before?.revision ?? draft.revision, digest: before?.digest ?? "", at: before?.at ?? draft.since ?? Date()))
+        await report(id, to: host)
+    }
+
     /// The person's No. Nothing was sent, and the agent hears so.
     func decline(_ draft: QuietMailDraft, in chat: String?, through host: QuietMailHost) async {
         guard !busy.contains(draft.id), records[draft.id] == nil else { return }

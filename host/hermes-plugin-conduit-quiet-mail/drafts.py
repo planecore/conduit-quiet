@@ -325,7 +325,7 @@ def settle(draft_id: str, state: str, device: str) -> dict[str, Any]:
                 raise Conflict("The draft isn't waiting any more.")
         elif now == "sent" and state != "sent":
             raise Conflict("The draft was sent.")
-        elif now in ("sending", "uncertain") and draft["claimed_by"] != device:
+        elif now == "sending" and draft["claimed_by"] != device or now == "uncertain" and state != "sent" and draft["claimed_by"] != device:
             raise Conflict("The draft is another device's.")
         elif now in ("draft", "declined") and state != "sent":
             return draft

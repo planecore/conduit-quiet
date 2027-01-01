@@ -265,6 +265,34 @@ final class QuietMailOutboxTests: XCTestCase {
         XCTAssertEqual(later.records[id]?.stage, .sent)
     }
 
+    /// Only the person can find out, and the agent hears what they found.
+    func testAnUncertainOneDidArrive() async {
+        let box = outbox()
+        await box.arrived(host.draft, in: chat, through: host)
+        XCTAssertEqual(standing(box), .waiting, "one that was never sent didn't arrive")
+        post.end = .losesTheAnswer
+        await box.send(letter(), in: chat, through: host)
+        await box.tell(in: chat) { XCTFail($0); return true }
+        // Another device can say it too, and hears of it here.
+        let other = QuietMailOutbox(
+            file: file.deletingLastPathComponent().appending(path: "other.json"), transport: post.transport, account: { [account] in account }, confirm: { true }
+        )
+        await other.arrived(host.draft, in: chat, through: host)
+        XCTAssertEqual(host.draft.state, .sent)
+        guard case .sent(_, here: true) = standing(other) else { return XCTFail("\(standing(other))") }
+        guard case .sent = standing(box) else { return XCTFail("\(standing(box))") }
+        await box.arrived(host.draft, in: chat, through: host)
+        for box in [box, other, outbox()] {
+            await box.send(letter(), in: chat, through: host)
+            await box.send(letter(), in: chat, through: host, again: true)
+        }
+        XCTAssertEqual(post.letters.count, 1, "and it is never sent again")
+        var said: [String] = []
+        await other.tell(in: chat) { said.append($0); return true }
+        await other.tell(in: chat) { said.append($0); return true }
+        XCTAssertEqual(said, ["The email “Kiln” to mei@example.com did arrive."])
+    }
+
     func testTheLastStepIsOnTheDiskBeforeItIsTaken() async {
         await outbox().send(letter(), in: chat, through: host)
         XCTAssertEqual(post.journalAtTheEnd?.contains("handedOver"), true)

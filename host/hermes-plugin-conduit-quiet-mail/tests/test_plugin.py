@@ -310,6 +310,15 @@ class Mail(unittest.TestCase):
         self.post(draft, "outcome", device=PHONE, state="sent")
         self.assertEqual(self.read(draft)["state"], "sent")
 
+    def test_the_person_can_say_it_did_arrive_from_any_device(self):
+        draft = self.draft()
+        self.post(draft, "claim", revision=1, device=PHONE)
+        self.post(draft, "outcome", 409, device=MAC, state="sent")
+        self.post(draft, "outcome", device=PHONE, state="uncertain")
+        self.post(draft, "outcome", 409, device=MAC, state="draft")
+        self.assertEqual(self.post(draft, "outcome", device=MAC, state="sent")["state"], "sent")
+        self.post(draft, "claim", 409, revision=1, device=PHONE, again=True)
+
     # The rest
 
     def test_a_chats_drafts_newest_first(self):
