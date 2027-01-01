@@ -3916,7 +3916,9 @@ struct ComposerBar: View {
             identity: chat.activeChatScrollSessionIdentity
         ) else { return }
         chat.consumeComposerPrefill(chat.composerPrefillToken)
-        replaceComposerText(chat.composerPrefillText)
+        // QUIET: what is typed next goes after the words put there ("Discuss"
+        // left the cursor before them: "helloAbout this from my feed: …").
+        replaceComposerText(chat.composerPrefillText, cursorAtEnd: QuietPreference.isOn)
         isFocused = !text.isEmpty
         isShowingSlashSuggestions = Self.shouldShowSlashSuggestions(for: text, isProgrammaticDraftRestore: false)
     }
