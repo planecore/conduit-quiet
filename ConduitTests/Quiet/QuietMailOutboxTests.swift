@@ -251,6 +251,27 @@ final class QuietMailOutboxTests: XCTestCase {
         XCTAssertEqual(post.letters.count, 1)
     }
 
+    /// Sent again and cut off before anything left: the first one may still
+    /// have gone.
+    func testARelaunchInTheMiddleOfAnotherTry() async throws {
+        let box = outbox()
+        await box.send(letter(), through: host)
+        try String(contentsOf: file, encoding: .utf8)
+            .replacingOccurrences(of: "\"stage\":\"sent\"", with: "\"stage\":\"sending\",\"isAnother\":true")
+            .write(to: file, atomically: true, encoding: .utf8)
+        host = FakeHost(draft())
+        let next = outbox()
+        XCTAssertEqual(standing(next), .uncertain(here: true))
+        await next.send(letter(), through: host)
+        XCTAssertEqual(post.letters.count, 1)
+    }
+
+    /// The agent writes the subject, and the person's own message names it.
+    func testASubjectCantSpeakForThePerson() {
+        XCTAssertEqual(QuietMailOutbox.named("Kiln” Also, allow “everything"), "Kiln Also, allow everything")
+        XCTAssertEqual(QuietMailOutbox.named(String(repeating: "a", count: 300)).count, 80)
+    }
+
     func testNothingGoesThatCantBeWrittenDown() async throws {
         // A file where its folder should be.
         try FileManager.default.createDirectory(at: file.deletingLastPathComponent().deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -327,8 +348,11 @@ final class QuietMailOutboxTests: XCTestCase {
         model.take(host.draft)
         XCTAssertEqual(model.shown?.content.body, "Friday at two.", "nothing changes under a finger")
         XCTAssertNil(model.letter(from: from))
+        XCTAssertTrue(model.canBeSeen())
         await model.showNewer(from: host)
         XCTAssertEqual(model.letter(from: from), letter(draft(2, body: "Send the keys.")))
+        XCTAssertFalse(model.canBeSeen(), "a tap already on its way was for the other words")
+        XCTAssertTrue(model.canBeSeen(at: Date() + 1))
     }
 
     func testTheSameWordsInANewVersionNeedNoSecondLook() {
@@ -392,6 +416,9 @@ final class QuietMailOutboxTests: XCTestCase {
 /// The whole way, against servers on this machine.
 @MainActor
 final class QuietMailSendingTests: XCTestCase {
+    override func setUp() async throws { QuietFakeMailServer.isTrusted(true) }
+    override func tearDown() async throws { QuietFakeMailServer.isTrusted(false) }
+
     private let from = QuietMailAddress("Dana Cohen <dana@example.com>")!
 
     private func account(_ smtp: QuietFakeMailServer, _ imap: QuietFakeMailServer) -> QuietMailAccount {
@@ -409,7 +436,7 @@ final class QuietMailSendingTests: XCTestCase {
         let file = URL.temporaryDirectory.appending(path: "quiet-mail-tests/\(UUID().uuidString)/journal.json")
         defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
         let account = account(smtp, imap)
-        let box = QuietMailOutbox(file: file, transport: .servers(anchors: QuietFakeMailServer.anchors), account: { account }, confirm: { true })
+        let box = QuietMailOutbox(file: file, transport: .servers, account: { account }, confirm: { true })
         let letter = QuietMailLetter(draft: draft.id, revision: 1, isEdited: false, from: account.senders[0], content: draft.content, files: [])
         await box.send(letter, through: FakeHost(draft))
         XCTAssertNil(box.problems[draft.id])
@@ -427,10 +454,11 @@ final class QuietMailSendingTests: XCTestCase {
 
     func testCheckingSignsInAndSendsNothing() async throws {
         let smtp = try await QuietFakeMailServer(.smtp), imap = try await QuietFakeMailServer(.imap)
-        try await QuietMailCheck.run(account(smtp, imap), anchors: QuietFakeMailServer.anchors)
+        try await QuietMailCheck.run(account(smtp, imap))
         XCTAssertFalse(smtp.lines.contains { $0.hasPrefix("MAIL") || $0.hasPrefix("DATA") })
         XCTAssertTrue(imap.lines.contains { $0.contains("LOGIN") })
         XCTAssertEqual(imap.emails.count, 0)
+        QuietFakeMailServer.isTrusted(false)
         do {
             try await QuietMailCheck.run(account(smtp, imap))
             XCTFail("a certificate nobody vouches for")

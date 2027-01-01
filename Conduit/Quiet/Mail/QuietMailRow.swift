@@ -74,6 +74,10 @@ final class QuietMailCardModel: ObservableObject {
     @Published var showsAll = false
     /// A settled card, opened again.
     @Published var isOpen = false
+    /// When the words on the screen last became others.
+    private var changed = Date.distantPast
+    /// A tap this soon after was meant for what stood there before.
+    static let glance: TimeInterval = 0.7
     /// The row it was last drawn in: a new row has shown nothing yet.
     private var row = ""
     private var isLoading = false
@@ -105,12 +109,15 @@ final class QuietMailCardModel: ObservableObject {
     func take(_ draft: QuietMailDraft, isNewRow: Bool = false) {
         guard let shown, !isNewRow, shown.content != draft.content || shown.unreadable != draft.unreadable else {
             if shown?.content.attachments != draft.content.attachments { files = [:] }
+            if let shown, shown.content != draft.content { changed = Date() }
             shown = draft
             newer = nil
             return
         }
         newer = draft
     }
+
+    func canBeSeen(at now: Date = Date()) -> Bool { now.timeIntervalSince(changed) > Self.glance }
 
     func showNewer(from host: QuietMailHost) async {
         guard let newer else { return }

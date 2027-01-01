@@ -47,21 +47,24 @@ final class QuietMailWire: @unchecked Sendable {
     private let hello = QuietStartTLS.Hello()
     private var buffer = Data()
 
-    /// `anchors` are trusted in place of the system's roots, by the tests'
-    /// own server only.
-    init(_ server: QuietMailServer, anchors: [SecCertificate] = []) {
+    #if DEBUG
+    /// The tests' own server has a certificate no system trusts, and they
+    /// check it themselves. In the app that ships there is no such way in.
+    nonisolated(unsafe) static var testCheck: ((SecTrust, _ host: String) -> Bool)?
+    #endif
+
+    init(_ server: QuietMailServer) {
         self.server = server
         let tls = NWProtocolTLS.Options()
         sec_protocol_options_set_min_tls_protocol_version(tls.securityProtocolOptions, .TLSv12)
         sec_protocol_options_set_tls_server_name(tls.securityProtocolOptions, server.host)
-        if !anchors.isEmpty {
+        #if DEBUG
+        if let check = Self.testCheck {
             sec_protocol_options_set_verify_block(tls.securityProtocolOptions, { _, trust, done in
-                let trust = sec_trust_copy_ref(trust).takeRetainedValue()
-                SecTrustSetPolicies(trust, SecPolicyCreateSSL(true, server.host as CFString))
-                SecTrustSetAnchorCertificates(trust, anchors as CFArray)
-                done(SecTrustEvaluateWithError(trust, nil))
+                done(check(sec_trust_copy_ref(trust).takeRetainedValue(), server.host))
             }, Self.queue)
         }
+        #endif
         let tcp = NWProtocolTCP.Options()
         tcp.connectionTimeout = 20
         let parameters = NWParameters(tls: nil, tcp: tcp)

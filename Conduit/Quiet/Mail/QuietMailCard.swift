@@ -203,7 +203,7 @@ struct QuietMailCard: View {
                     // The letter of this very drawing: what is on the screen
                     // as the finger comes down is what goes.
                     let letter = model.letter(from: identity.sender)
-                    Button("Send") { if let letter { send(letter) } }
+                    Button("Send") { if let letter, model.canBeSeen() { send(letter) } }
                         .buttonStyle(QuietAnswerButtonStyle(kind: .primary, isSending: isSending))
                         .disabled(letter == nil)
                         .accessibilityLabel(isSending ? Text("Sending") : Text("Send"))

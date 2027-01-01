@@ -30,7 +30,15 @@ final class QuietFakeMailServer: @unchecked Sendable {
     /// The test certificate's own key. It opens nothing but this server.
     private static let p12 = "MIIDugIBAzCCA3gGCSqGSIb3DQEHAaCCA2kEggNlMIIDYTCCAlcGCSqGSIb3DQEHBqCCAkgwggJEAgEAMIICPQYJKoZIhvcNAQcBMBwGCiqGSIb3DQEMAQYwDgQI3j0xQ3FOwa4CAggAgIICEAzyVTqXd28/McQyAhM8trKyCj7DOaF2KHArhmopRDmMSAvei7HwyWaHh+o4EXRDGxXmPO2vIY85JFwCjkx2UTWekD6Tg/aclPywzeyxUXRsw7J/x8GZ4GU6PEApHwi62RIPDE6nws6VMy3QL7rJWM5m0kPpz9SuwTfNMx/qEyBD/jOCozwl6Sm3VEOeCoBQ20xosoxDzQ15I8dmt56H5Rp9zoc3ZFnTyMcgZqoWKJnAUBMQkkSiD4zy6wj5OL9T6FTf5wZzN7drPxFbufSpHmy5lTn1WCZ3YJnPHoJCDvzlvjYWWSngk7skNKWcP+TEKwd3tz45J4ihc0CxbXv5aqoCWLyK5n56vtgW0kv2QFWFlsINNu9/N45TKzybHiwM6wMSQJhwarFi4rZZglSNRAj0mhxiGHKLtDBuyBxfKWKZgMOp362RaWOaWPLUaikJF5ucQM8hvrdPz8oCXa5Mg8GswQxrUHrAK3X4+FJncpIRbFU3l4CZdeDh4lKkR9H8RVOGFxYMrQNDcOsl0e2URJyxD/eFCMIyR9rgLQA3raus5rNGBbjyHxrMPVfVfYjvdmBgeKb1racMSQapmScLaPslNUssKV6SEZyDAyZirO2+bzAyeqnN0RtAV7DKHz5fYW68cRhdpwH8LFNJ6VdL0eapVDKZ1ToLQ3gk1gtURo70tnEVJKfceGopSoMKmLSjiTCCAQIGCSqGSIb3DQEHAaCB9ASB8TCB7jCB6wYLKoZIhvcNAQwKAQKggbQwgbEwHAYKKoZIhvcNAQwBAzAOBAjOMiaBPZK7bQICCAAEgZCO+1rjoGgBTunUkuhVD+zE7FQcU8+pb32MfJHoQE3JHBGqAxiK0NJNZTU811t9DzV+3UmT8LcS1CsWbjkaxZa037FP4qt2dxmAIjw6Sj4tKjXlb7PS9yCv0vyasbC/hctJ7OI8LHmg1CtwXctaJmawjjMdEjK9/9DMnyr+8+KgmGOOeWPEhGANpkv2fEpfGPExJTAjBgkqhkiG9w0BCRUxFgQULRG0AS60CND5lB0GCyR1E2jq1jIwOTAhMAkGBSsOAwIaBQAEFA37/I+yyw1aVvZYPQJ4mx3s1Dg4BBCfWujHJSf2FAlEPCyzrJrZAgIIAA=="
 
-    static var anchors: [SecCertificate] { [SecCertificateCreateWithData(nil, Data(base64Encoded: caDER)! as CFData)!] }
+    /// Has the app take this server's root for a trusted one, or not.
+    static func isTrusted(_ on: Bool) {
+        QuietMailWire.testCheck = !on ? nil : { trust, host in
+            let root = SecCertificateCreateWithData(nil, Data(base64Encoded: caDER)! as CFData)!
+            SecTrustSetPolicies(trust, SecPolicyCreateSSL(true, host as CFString))
+            SecTrustSetAnchorCertificates(trust, [root] as CFArray)
+            return SecTrustEvaluateWithError(trust, nil)
+        }
+    }
 
     enum Kind { case smtp, imap }
 

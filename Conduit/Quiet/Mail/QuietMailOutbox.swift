@@ -31,11 +31,11 @@ struct QuietMailTransport {
         QuietMailMIME(from: letter.from, content: letter.content, files: letter.files, messageID: letter.messageID, date: date)
     }
 
-    static func servers(anchors: [SecCertificate] = []) -> QuietMailTransport {
+    static var servers: QuietMailTransport {
         QuietMailTransport(
             deliver: { account, letter, date, handingOver in
                 let smtp = try await QuietMailSMTP(
-                    account.smtp, login: .init(username: account.username, password: account.password), anchors: anchors
+                    account.smtp, login: .init(username: account.username, password: account.password)
                 )
                 defer { smtp.close() }
                 try await smtp.send(message(letter, date).data(), from: letter.from, to: letter.content.everyone, handingOver: handingOver)
@@ -43,7 +43,7 @@ struct QuietMailTransport {
             },
             keep: { account, letter, date in
                 let imap = try await QuietMailIMAP(
-                    account.imap, usernames: account.mailboxNames, password: account.password, anchors: anchors
+                    account.imap, usernames: account.mailboxNames, password: account.password
                 )
                 try await imap.saveSent(message(letter, date).data(showingBcc: true), messageID: letter.messageID, date: date)
                 await imap.close()
@@ -75,6 +75,9 @@ final class QuietMailOutbox: ObservableObject {
         var isKept: Bool?
         /// The host knows.
         var isReported = false
+        /// An earlier try may have gone, and this is another. However this
+        /// one ends, that stays true.
+        var isAnother: Bool?
     }
 
     /// Why nothing was sent.
@@ -120,7 +123,7 @@ final class QuietMailOutbox: ObservableObject {
 
     init(
         file: URL = URL.applicationSupportDirectory.appending(path: "QuietMail/journal.json"),
-        transport: QuietMailTransport = .servers(),
+        transport: QuietMailTransport = .servers,
         account: @escaping () -> QuietMailAccount? = { QuietMailKeychain().load() },
         confirm: @escaping () async -> Bool = QuietMailOutbox.askWhoItIs
     ) {
@@ -131,6 +134,9 @@ final class QuietMailOutbox: ObservableObject {
         journal = (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode(Journal.self, from: $0) } ?? Journal()
         for (id, record) in journal.records {
             switch record.stage {
+            case .sending where record.isAnother == true:
+                journal.records[id]?.stage = .uncertain
+                problems[id] = .closed
             case .sending:
                 journal.records[id] = nil
                 problems[id] = .closed
@@ -152,17 +158,18 @@ final class QuietMailOutbox: ObservableObject {
         guard !busy.contains(id), before?.stage != .sent, before == nil || again else { return }
         busy.insert(id)
         problems[id] = nil
-        let background = UIApplication.shared.beginBackgroundTask(withName: "quiet.mail")
+        let background = Background()
         defer {
             busy.remove(id)
-            UIApplication.shared.endBackgroundTask(background)
+            background.end()
         }
         guard let account = account(), account.senders.contains(letter.from) else { return problems[id] = .noAccount }
         guard letter.isWhole else { return problems[id] = .notWhole }
         guard await confirm() else { return problems[id] = .notConfirmed }
 
         let date = Date()
-        guard note(id, Record(stage: .sending, revision: letter.revision, digest: letter.content.digest(from: letter.from), at: date)) else {
+        guard note(id, Record(stage: .sending, revision: letter.revision, digest: letter.content.digest(from: letter.from), at: date,
+                              isAnother: before == nil ? nil : true)) else {
             note(id, before)
             return problems[id] = .noRoom
         }
@@ -205,9 +212,10 @@ final class QuietMailOutbox: ObservableObject {
         problems[draft.id] = nil
         do {
             try await host.settle(draft.id, as: .declined, device: device)
-            journal.untold[draft.id] = draft.content.subject.isEmpty
+            let subject = Self.named(draft.content.subject)
+            journal.untold[draft.id] = subject.isEmpty
                 ? String(localized: "I won't send that email.")
-                : String(localized: "I won't send the email “\(draft.content.subject)”.")
+                : String(localized: "I won't send the email “\(subject)”.")
             save()
         } catch {
             problems[draft.id] = .host(error as? QuietMailHostFailure ?? .unreachable)
@@ -234,9 +242,17 @@ final class QuietMailOutbox: ObservableObject {
 
     func forgetProblem(_ id: String) { problems[id] = nil }
 
+    /// The subject, in a message the person is the one to say. The agent wrote
+    /// it, maybe from someone else's email, so it can't end its own quotes or
+    /// go on for long.
+    static func named(_ subject: String) -> String {
+        let plain = String(subject.filter { !"“”„\"".contains($0) })
+        return plain.count > 80 ? plain.prefix(79) + "…" : plain
+    }
+
     private static func words(for letter: QuietMailLetter) -> String {
         let people = letter.content.everyone.map(\.address).formatted(.list(type: .and))
-        let subject = letter.content.subject
+        let subject = named(letter.content.subject)
         switch (subject.isEmpty, letter.isEdited) {
         case (false, false): return String(localized: "I sent the email “\(subject)” to \(people).")
         case (false, true): return String(localized: "I sent the email “\(subject)” to \(people), with my own changes.")
@@ -306,6 +322,22 @@ final class QuietMailOutbox: ObservableObject {
     }
 
     private struct QuietMailNoRoom: Error {}
+
+    /// Time to finish with the app put aside. When iOS wants it back the app
+    /// is only stopped, not ended, and the connection says how it went.
+    private final class Background {
+        private var task = UIBackgroundTaskIdentifier.invalid
+
+        init() {
+            task = UIApplication.shared.beginBackgroundTask(withName: "quiet.mail") { [weak self] in self?.end() }
+        }
+
+        func end() {
+            guard task != .invalid else { return }
+            UIApplication.shared.endBackgroundTask(task)
+            task = .invalid
+        }
+    }
 }
 
 /// What a card says of its draft, from what this device did and what the host

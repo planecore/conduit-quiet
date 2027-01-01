@@ -17,8 +17,8 @@ final class QuietMailIMAP {
     /// pages say the name before the @ works for most, and the address for the rest.
     private(set) var username = ""
 
-    init(_ server: QuietMailServer, usernames: [String], password: String, anchors: [SecCertificate] = []) async throws {
-        wire = QuietMailWire(server, anchors: anchors)
+    init(_ server: QuietMailServer, usernames: [String], password: String) async throws {
+        wire = QuietMailWire(server)
         do {
             try await wire.open()
             guard Self.text(try await wire.line()).uppercased().hasPrefix("* OK") else { throw QuietMailFailure.dropped }

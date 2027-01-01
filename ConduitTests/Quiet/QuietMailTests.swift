@@ -243,6 +243,9 @@ final class QuietMailMIMETests: XCTestCase {
 
 /// The dialogue, against a server on this machine.
 final class QuietMailServerTests: XCTestCase {
+    override func setUp() async throws { QuietFakeMailServer.isTrusted(true) }
+    override func tearDown() async throws { QuietFakeMailServer.isTrusted(false) }
+
     private let login = QuietMailSMTP.Login(username: "dana@example.com", password: "abcd-efgh-ijkl-mnop")
     private let from = QuietMailAddress("dana@example.com")!
     private let mei = QuietMailAddress("mei@example.com")!, sam = QuietMailAddress("sam@example.com")!
@@ -252,7 +255,7 @@ final class QuietMailServerTests: XCTestCase {
     }
 
     private func send(_ server: QuietFakeMailServer, _ text: String = "Subject: a\r\n\r\n.b\r\n", handing: () async throws -> Void = {}) async throws {
-        let smtp = try await QuietMailSMTP(server.address, login: login, anchors: QuietFakeMailServer.anchors)
+        let smtp = try await QuietMailSMTP(server.address, login: login)
         defer { smtp.close() }
         try await smtp.send(Data(text.utf8), from: from, to: [mei, sam], handingOver: handing)
         await smtp.quit()
@@ -276,11 +279,13 @@ final class QuietMailServerTests: XCTestCase {
 
     func testNothingIsSaidWithoutACheckedCertificate() async throws {
         let server = try await QuietFakeMailServer(.smtp)
+        QuietFakeMailServer.isTrusted(false)
         let unknownRoot = await failure { _ = try await QuietMailSMTP(server.address, login: self.login) }
+        QuietFakeMailServer.isTrusted(true)
         XCTAssertEqual(unknownRoot as? QuietMailFailure, .notPrivate(host: "localhost"))
         var wrongName = server.address
         wrongName.host = "127.0.0.1"
-        let other = await failure { _ = try await QuietMailSMTP(wrongName, login: self.login, anchors: QuietFakeMailServer.anchors) }
+        let other = await failure { _ = try await QuietMailSMTP(wrongName, login: self.login) }
         XCTAssertEqual(other as? QuietMailFailure, .notPrivate(host: "127.0.0.1"))
         XCTAssertEqual(server.lines, [])
     }
@@ -288,7 +293,7 @@ final class QuietMailServerTests: XCTestCase {
     func testNoTLSNoPassword() async throws {
         for manners in [QuietFakeMailServer.Manners(offersTLS: false), .init(injects: true)] {
             let server = try await QuietFakeMailServer(.smtp, manners)
-            let error = await failure { _ = try await QuietMailSMTP(server.address, login: self.login, anchors: QuietFakeMailServer.anchors) }
+            let error = await failure { _ = try await QuietMailSMTP(server.address, login: self.login) }
             XCTAssertEqual(error as? QuietMailFailure, .notPrivate(host: "localhost"))
             XCTAssertEqual(server.lines, [])
         }
@@ -342,14 +347,14 @@ final class QuietMailServerTests: XCTestCase {
         let address = server.address
         server.stop()
         try await Task.sleep(for: .milliseconds(200))
-        let error = await failure { _ = try await QuietMailSMTP(address, login: self.login, anchors: QuietFakeMailServer.anchors) }
+        let error = await failure { _ = try await QuietMailSMTP(address, login: self.login) }
         XCTAssertEqual(error as? QuietMailFailure, .cannotReach(host: "localhost"))
     }
 
     func testTheSentFolderGetsACopyOnce() async throws {
         let server = try await QuietFakeMailServer(.imap, .init(usernames: ["dana@example.com"]))
         let imap = try await QuietMailIMAP(
-            server.address, usernames: ["dana", "dana@example.com"], password: login.password, anchors: QuietFakeMailServer.anchors
+            server.address, usernames: ["dana", "dana@example.com"], password: login.password
         )
         XCTAssertEqual(imap.username, "dana@example.com")
         try await imap.saveSent(Data("Subject: שלום\r\n\r\nx\r\n".utf8), messageID: "<1@example.com>", date: .now)
@@ -364,7 +369,7 @@ final class QuietMailServerTests: XCTestCase {
     func testAWrongMailboxPassword() async throws {
         let server = try await QuietFakeMailServer(.imap, .init(password: "other"))
         let error = await failure {
-            _ = try await QuietMailIMAP(server.address, usernames: ["dana"], password: self.login.password, anchors: QuietFakeMailServer.anchors)
+            _ = try await QuietMailIMAP(server.address, usernames: ["dana"], password: self.login.password)
         }
         XCTAssertEqual(error as? QuietMailFailure, .wrongPassword(server: "Authentication failed"))
     }

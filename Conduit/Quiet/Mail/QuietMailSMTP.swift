@@ -26,8 +26,8 @@ struct QuietMailSMTP {
     private var offers: [String: String] = [:]
 
     /// Connected and signed in, or it throws.
-    init(_ server: QuietMailServer, login: Login, anchors: [SecCertificate] = []) async throws {
-        wire = QuietMailWire(server, anchors: anchors)
+    init(_ server: QuietMailServer, login: Login) async throws {
+        wire = QuietMailWire(server)
         do {
             try await wire.open()
             if server.security == .tls { try expect(220, try await reply()) }

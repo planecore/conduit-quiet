@@ -60,7 +60,7 @@ struct QuietMailSettings: View {
             Section {
                 Button { check() } label: {
                     HStack {
-                        Text(hasPassword ? "Save and check connection" : "Check connection")
+                        hasPassword ? Text("Save and check connection") : Text("Check connection")
                         Spacer()
                         if isChecking { ProgressView() }
                     }
@@ -166,13 +166,13 @@ struct QuietMailSettings: View {
 }
 
 enum QuietMailCheck {
-    static func run(_ account: QuietMailAccount, anchors: [SecCertificate] = []) async throws {
+    static func run(_ account: QuietMailAccount) async throws {
         #if DEBUG
         if QuietSampleMail.isOn { return try await Task.sleep(for: .seconds(1)) }
         #endif
-        let smtp = try await QuietMailSMTP(account.smtp, login: .init(username: account.username, password: account.password), anchors: anchors)
+        let smtp = try await QuietMailSMTP(account.smtp, login: .init(username: account.username, password: account.password))
         await smtp.quit()
-        let imap = try await QuietMailIMAP(account.imap, usernames: account.mailboxNames, password: account.password, anchors: anchors)
+        let imap = try await QuietMailIMAP(account.imap, usernames: account.mailboxNames, password: account.password)
         await imap.close()
     }
 }
@@ -192,7 +192,7 @@ private struct QuietMailPluginSection: View {
             Section {
                 Button { install() } label: {
                     HStack {
-                        Text(state == .off ? "Turn on the mail plugin" : "Add the mail plugin to your Hermes")
+                        state == .off ? Text("Turn on the mail plugin") : Text("Add the mail plugin to your Hermes")
                         Spacer()
                         if isInstalling { ProgressView() }
                     }

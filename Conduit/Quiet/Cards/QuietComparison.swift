@@ -135,14 +135,16 @@ private struct QuietOptionSheet: View {
 
     private func choose(_ message: String, isChosen: Bool, can: Bool) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Button(isChosen ? "Chosen" : "Choose") {
+            Button {
                 Haptics.selection()
                 dismiss()
                 context?.send(message)
+            } label: {
+                isChosen ? Text("Chosen") : Text("Choose")
             }
             .buttonStyle(QuietAnswerButtonStyle(kind: .primary))
             .disabled(isChosen || !can)
-            Text(can || isChosen ? "Tells your bot. Nothing is bought or booked." : "You can choose once your bot is free and the message field is empty.")
+            (can || isChosen ? Text("Tells your bot. Nothing is bought or booked.") : Text("You can choose once your bot is free and the message field is empty."))
                 .font(.footnote)
                 .foregroundStyle(QuietTheme.textSecondary)
         }
