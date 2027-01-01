@@ -543,6 +543,8 @@ enum MarkdownRenderCache {
 
         if let cached = cache.object(forKey: key) { return cached }
         if isStreaming, let cached = streamingCache.object(forKey: key) { return cached }
+        // QUIET: a table's first line waits until it is a table
+        let source = isStreaming && QuietPreference.isOn ? QuietStreamedTable.withoutUnfinishedHead(source) : source
         let document = MarkdownParser.parseDocument(source, recognizesGatewayMedia: recognizesGatewayMedia)
         let references = document.references.withLineBreaks(kept: keepsLineBreaks)
         // Settled, a reply's text is kept by the cache of settled ones.

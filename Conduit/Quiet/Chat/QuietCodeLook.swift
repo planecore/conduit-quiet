@@ -50,3 +50,36 @@ private enum UTTypeNames {
         ["png", "jpg", "jpeg", "heic", "heif", "gif", "webp", "tiff", "tif", "bmp"].contains(ext.lowercased())
     }
 }
+
+/// A reply that is still being written can end in a table's first line, or
+/// in that and a piece of the rule under it. Drawn then, it showed as the
+/// words `| Route | Distance |` for a moment and turned into a table. The
+/// lines wait out of sight until they are a table, or are more than a
+/// table's start could be.
+enum QuietStreamedTable {
+    static func withoutUnfinishedHead(_ source: String) -> String {
+        guard source.contains("|") else { return source }
+        var lines = source.components(separatedBy: "\n")
+        func isBlank(_ line: String) -> Bool { line.trimmingCharacters(in: .whitespaces).isEmpty }
+        func opensTable(_ line: String) -> Bool { line.trimmingCharacters(in: .whitespaces).hasPrefix("|") }
+        // The line being written may not have begun.
+        var end = lines.count
+        while end > 0, isBlank(lines[end - 1]) { end -= 1 }
+        // One blank line at most: after more, the line was no table's start.
+        guard lines.count - end <= 1 else { return source }
+        // The lines at the end that could be a table's start.
+        var start = end
+        while start > 0, opensTable(lines[start - 1]) { start -= 1 }
+        let run = end - start
+        guard run == 1 || run == 2 else { return source }
+        // The rule is there: a table.
+        if TranscriptDirectives.isTableHeader(Array(lines[..<end]), at: start) { return source }
+        // Two lines with a second that is no rule's beginning: words.
+        if run == 2, lines[start + 1].contains(where: { !"|-: \t".contains($0) }) { return source }
+        // In a fence the lines are the fence's own.
+        let fences = lines[..<start].filter { $0.trimmingCharacters(in: .whitespaces).hasPrefix("```") }.count
+        guard fences % 2 == 0 else { return source }
+        lines.removeSubrange(start...)
+        return lines.joined(separator: "\n")
+    }
+}
