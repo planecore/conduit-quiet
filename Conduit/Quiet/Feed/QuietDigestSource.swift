@@ -116,7 +116,26 @@ final class QuietJobDigestSource: QuietDigestSource {
         guard key == homeKey(kind) else { throw DashboardTicketBridgeError.notReady }
         // With one unread, the others are looked through again next time.
         if home.job != nil, refusal == nil { defaults.set(home.profile, forKey: key) }
+        if let job = home.job { Self.keep(job.id, as: kind, dashboard: appState.activeDashboardID, in: defaults) }
         return home
+    }
+
+    // MARK: Which jobs are the lists'
+
+    private nonisolated static func idsKey(_ dashboard: UUID?) -> String { "quiet.digests.jobs.\(dashboard?.uuidString ?? "none")" }
+
+    /// The job's id, kept on the device: a run is known as the Feed's or the
+    /// ideas' by it before Hermes' list of jobs is read, and whichever bot
+    /// is in use. That list is one bot's, loaded seconds after a launch.
+    nonisolated static func keep(_ jobID: String, as kind: QuietDigestKind, dashboard: UUID?, in defaults: UserDefaults) {
+        var kept = defaults.dictionary(forKey: idsKey(dashboard)) as? [String: String] ?? [:]
+        guard kept[jobID] != kind.rawValue else { return }
+        kept[jobID] = kind.rawValue
+        defaults.set(kept, forKey: idsKey(dashboard))
+    }
+
+    nonisolated static func keptKind(jobID: String, dashboard: UUID?, in defaults: UserDefaults = .standard) -> QuietDigestKind? {
+        (defaults.dictionary(forKey: idsKey(dashboard)) as? [String: String])?[jobID].flatMap(QuietDigestKind.init(rawValue:))
     }
 
     /// From when each agent had a list of its own: one job with all they
@@ -155,6 +174,7 @@ final class QuietJobDigestSource: QuietDigestSource {
         guard let job = place.job else { return nil }
         let brief = QuietDigestBrief(prompt: job.prompt ?? "")
         await silence(job, in: place.profile)
+        await keepLocal(job, in: place.profile)
         // Written by an older version, or for other agents. Not before Hermes
         // has said who they are.
         if !appState.quietTeam.isEmpty, Self.refreshed.insert(job.id).inserted {
@@ -213,9 +233,31 @@ final class QuietJobDigestSource: QuietDigestSource {
         guard appState.supportsCronNotifications, !done.contains(id),
               (try? await appState.cronNotificationsClient.setNotify(false, jobID: job.id, profile: profile)) != nil
         else { return }
+        // Read again: the other list's job may have been noted meanwhile.
+        done = defaults.stringArray(forKey: key) ?? []
         done.append(id)
         defaults.set(done, forKey: key)
         if profile == appState.activeProfile { await appState.refreshCronNotifications() }
+    }
+
+    /// The list is read from the job's runs. Set to deliver to a bot's chat,
+    /// by Hermes' own job editor or the bot's cron tool, each run also put
+    /// its JSON into that chat. Put back once for each job, so a delivery
+    /// the person sets after that stays.
+    private func keepLocal(_ job: CronJob, in profile: String) async {
+        let key = "quiet.digests.local"
+        let id = "\(appState.activeDashboardID?.uuidString ?? "none")|\(profile)|\(job.id)"
+        var done = defaults.stringArray(forKey: key) ?? []
+        guard !done.contains(id), Self.deliversElsewhere(job.deliver) else { return }
+        guard (try? await send(Self.path(job), profile, method: "PUT", body: ["updates": ["deliver": "local"]])) != nil else { return }
+        done = defaults.stringArray(forKey: key) ?? []
+        done.append(id)
+        defaults.set(done, forKey: key)
+    }
+
+    nonisolated static func deliversElsewhere(_ deliver: String?) -> Bool {
+        let deliver = deliver?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? ""
+        return !deliver.isEmpty && deliver != "local"
     }
 
     // MARK: Runs

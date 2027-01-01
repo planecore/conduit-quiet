@@ -492,3 +492,17 @@ message rises together in about a quarter of a second, and nothing of the exchan
   words under it open the item. Words Pulse cut short ("...") can't be made longer here: Show in chat opens where they came
   from.
 
+## 20. After the QA sweep of 2026-12-31
+
+Six testers used the iPhone, the Duo, the Mac and the Watch against the real Hermes. What changed, by what they found.
+
+- **A page the person chose stays.** Upstream says "show the chat" by uncovering it, at the end of things that take a
+  while: a bot switch, New Chat with another bot, a link's chat, Back from a work. One that was on its way when the person
+  went to the Feed pulled them back to the chat seconds later. Now what was already on its way opens under the page, and
+  only something asked for after it brings the chat (`QuietUncoverRule`, `QuietPlaceGuard`). A launch by a link or a
+  notification stays on its chat when the bots arrive after it.
+- **The host's notes for the bot aren't read to the person.** A report of the Feed's or the ideas' own job in a bot's chat
+  is one line that opens its page, not a card of JSON, and the job's delivery is put back to `local` once. A work's second
+  result note, written after the person read the result ("The user read the full result in its chat. Outcome: …"), is one
+  line with the outcome behind it, and draws no second card. A run is known as the Feed's or the ideas' by its job's id,
+  kept on the device, before Hermes' list of jobs is read.

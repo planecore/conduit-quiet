@@ -1737,14 +1737,20 @@ struct MessageBubble: View, Equatable {
     /// A finished workstream's result: the card, and its chat a tap away.
     private func workResult(_ note: WorkResultNote) -> some View {
         let split = BotWorkLinks.split(note.body, kept: keptWorkLinkURL)
+        // QUIET: the note written once the result was read is one line, its card inside
+        let read = QuietPreference.isOn ? QuietWorkRead.outcome(of: split?.text ?? note.body) : nil
         return VStack(alignment: .leading, spacing: 8) {
-            if QuietPreference.isOn { // QUIET: said by the agent
+            if let read {
+                QuietWorkReadRow(ref: note.ref, outcome: read, gatewayResolver: gatewayResolver) {
+                    ForEach(split?.links ?? [], id: \.ref) { workLinkCard($0).frame(maxWidth: 560, alignment: .leading) }
+                }
+            } else if QuietPreference.isOn { // QUIET: said by the agent
                 QuietWorkResult(ref: note.ref, text: split?.text ?? note.body, gatewayResolver: gatewayResolver)
             } else {
             WorkResultCard(ref: note.ref, text: split?.text ?? note.body, timestamp: message.timestamp,
                            gatewayResolver: gatewayResolver, disclosureID: message.id)
             }
-            ForEach(split?.links ?? [], id: \.ref) { written in
+            ForEach(read == nil ? split?.links ?? [] : [], id: \.ref) { written in
                 workLinkCard(written)
                     .frame(maxWidth: 560, alignment: .leading)
             }
@@ -1945,7 +1951,11 @@ struct MessageBubble: View, Equatable {
             } else if let report = CronBotChatReport.parse(message.content) {
                 // A cron job's report the bot wasn't asked to act on: the
                 // report itself, not a system line (cron_bot_chat).
+                if QuietPreference.isOn, let digest = QuietDigestKind.named(report.job) { // QUIET: its list is a page
+                    QuietDigestReportRow(kind: digest)
+                } else {
                 CronReportCard(report: report, timestamp: message.timestamp, gatewayResolver: gatewayResolver, disclosureID: message.id)
+                }
             } else if message.displayKind == "internal_notification",
                       let result = WorkResultNote.parse(message.content) {
                 // A finished workstream's result, posted here by its host

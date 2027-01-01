@@ -126,7 +126,8 @@ struct QuietActivity: Equatable {
 
     /// Each job's last answer, newest first, without the Feed's and the
     /// ideas' own jobs and what is listed as new.
-    static func answers(_ runs: [SessionSummary], jobs: [CronJob], new: [QuietJobAnswer]) -> [QuietJobAnswer] {
+    static func answers(_ runs: [SessionSummary], jobs: [CronJob], new: [QuietJobAnswer],
+                        isDigest: (_ jobID: String) -> Bool = { _ in false }) -> [QuietJobAnswer] {
         let digests = Set(jobs.filter { QuietDigestKind.of($0) != nil }.map(\.id))
         let names = Dictionary(jobs.map { ($0.id, $0.displayName) }) { first, _ in first }
         var known = Set(new.map { $0.jobID ?? $0.id })
@@ -135,7 +136,7 @@ struct QuietActivity: Equatable {
             .sorted { ($0.lastActivityAt ?? 0) > ($1.lastActivityAt ?? 0) }
             .compactMap { run -> QuietJobAnswer? in
                 let job = QuietJobAnswer.jobID(run: run.id)
-                if let job, digests.contains(job) { return nil }
+                if let job, digests.contains(job) || isDigest(job) { return nil }
                 guard known.insert(job ?? run.id).inserted else { return nil }
                 return QuietJobAnswer(id: run.id, profile: run.profile, title: job.flatMap { names[$0] } ?? title(run),
                                       date: run.lastActivityAt.map(Date.init(timeIntervalSince1970:)))
@@ -173,7 +174,8 @@ extension AppState {
             done: QuietActivity.done(work),
             background: quietBackgroundJobs,
             newAnswers: QuietNews.shared.unseen.answers,
-            answers: QuietActivity.answers(cronSessions, jobs: cronJobs, new: QuietNews.shared.unseen.answers)
+            answers: QuietActivity.answers(cronSessions, jobs: cronJobs, new: QuietNews.shared.unseen.answers,
+                                           isDigest: { self.quietDigestKind(jobID: $0) != nil })
         )
     }
 

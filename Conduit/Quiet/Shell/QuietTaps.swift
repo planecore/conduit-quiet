@@ -73,11 +73,17 @@ extension AppState {
         return target.profile.map { profilesMatch($0, pulseHomeProfile) } ?? true
     }
 
+    /// Whether a job is the Feed's or the ideas' own: by the list of jobs
+    /// where it is loaded and the job is this bot's, else by what the lists
+    /// noted of their jobs.
+    func quietDigestKind(jobID id: String) -> QuietDigestKind? {
+        cronJobs.first { $0.id == id }.flatMap(QuietDigestKind.of)
+            ?? QuietJobDigestSource.keptKind(jobID: id, dashboard: activeDashboardID)
+    }
+
     func quietPlace(of target: ConduitNotificationTarget) -> QuietTapPlace? {
         guard QuietPreference.isOn else { return nil }
-        return .of(target, isPulse: quietIsPulse(target)) { id in
-            cronJobs.first { $0.id == id }.flatMap(QuietDigestKind.of)
-        }
+        return .of(target, isPulse: quietIsPulse(target), digest: quietDigestKind)
     }
 
     /// Goes there as the tap comes in, ahead of Hermes. False for one that opens a chat.
