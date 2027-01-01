@@ -2,7 +2,8 @@
 
 A calm interface over [hermes-conduit](https://github.com/kaishi00/hermes-conduit). The services, the bridges and the
 push code are upstream's own. Quiet is a new shell and new pages in `Conduit/Quiet/`, plus small marked edits, so
-upstream can be merged in at any time. Hermes and its notifier plugin need no change.
+upstream can be merged in at any time. Hermes and its notifier plugin need no change. Two optional plugins of Quiet's own
+are in `host/`: one fits the bot's browser to the screen, one lets the bot draft email.
 
 | File | What it says |
 | --- | --- |
@@ -98,6 +99,25 @@ Apple delivers a push only from a relay that holds a key of the team that signed
 
 Pushes arrive this way on a physical iPhone Duo with a build Xcode installed. The TestFlight setting hasn't been tried.
 
+## Email: the bot writes, you send
+
+1. Install the plugin on the Hermes host. Hermes takes plugins from a git repository only, so the folder
+   `host/hermes-plugin-conduit-quiet-mail` needs a copy in one of its own, as the browser's has. Then:
+
+       hermes plugins install planecore/hermes-plugin-conduit-quiet-mail --enable
+       hermes gateway restart
+
+   Restart the dashboard as well: it takes new plugins' routes in at its start. To try it from this folder: copy it to `~/.hermes/plugins/hermes-plugin-conduit-quiet-mail`, then
+   `hermes plugins enable hermes-plugin-conduit-quiet-mail` and restart.
+2. At account.apple.com, under Sign-In and Security, make an app-specific password for the app alone. It needs two-factor
+   authentication. Don't reuse the one a mail client on the host has.
+3. In the app: Settings > Mail. Enter your name, address and that password, and tap Check connection. It signs in and sends
+   nothing. Each device needs this once: nothing of it is synced.
+4. Ask the bot to draft an email, first to yourself.
+
+Mail can go to any address at once, so read [what the host can and can't do](HOST_CONTRACT.md#email-drafts) before the
+bot gets to read your mailbox as well.
+
 ## CarPlay
 
 The car needs Apple's `com.apple.developer.carplay-voice-based-conversation` entitlement. Apple grants it to a paid team
@@ -148,6 +168,9 @@ More arguments choose what it shows:
 | `-QUIET_UI_TEST_STEPS` | Folded steps, reviews, a work and its result |
 | `-QUIET_UI_TEST_WORKING`, `-QUIET_UI_TEST_QUESTION` | A reply under way; a question with choices |
 | `-QUIET_UI_TEST_CARDS` | A job's report with a file, a login and a question to type into, and an approval |
+| `-QUIET_UI_TEST_FEED <file>` | The Feed's first run from a file, as an agent would answer it |
+| `-QUIET_UI_TEST_BOARDS ask` | Cards: an order and a check-in; `compare`, or `answered` for their receipts. A path to a JSON file of cards, such as `ConduitTests/Fixtures/card-vectors.json`, shows those, with `-QUIET_UI_TEST_BOARDS_KIND stats` only that type. "Order it" fails, since it needs a host; the other buttons send |
+| `-QUIET_UI_TEST_MAIL draft` | An email draft, and nothing that could send it. Also `reply`, `hebrew`, `long`, `odd`, `sent`, `declined`, `failed`, `uncertain`, and `nosetup`, without an account |
 | `-QUIET_UI_TEST_WORKING -QUIET_UI_TEST_ENDS` | That reply, over after 25 seconds |
 | `-QUIET_UI_TEST_BROWSER`, `-QUIET_UI_TEST_BRIDGES` | The browser card; a host that serves every bridge |
 | `-QUIET_UI_TEST_DRAWER 1` | Opens and closes the sidebar by itself and logs how late its frames were |

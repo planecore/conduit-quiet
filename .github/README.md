@@ -43,6 +43,9 @@ on in a few plain pages. The connection to Hermes, live voice, notifications and
 **Chat**
 - One main chat for each bot, and side chats for everything else.
 - Tools, thinking and reviews are one small folded line each. Tap one to see all of it.
+- Cards you answer in the chat: options to compare, an order to check, a question, a command to allow. An answered one
+  folds to a line, and opens again.
+- [Email](#conduit-quiet-mail-the-bot-writes-you-send): the bot writes a draft, and only your tap on Send sends it.
 - Suggested replies inside the last message, link previews, and editing a message you already sent.
 - Hold the microphone to record a voice message, and let go to send it. One begun from the Lock Screen has Send
   beside Stop.
@@ -50,7 +53,7 @@ on in a few plain pages. The connection to Hermes, live voice, notifications and
 - Long jobs run in a chat of their own, and Back returns to where you were.
 
 **Pages**
-- **Feed:** what your bots found for you, once a day, with pictures. You say what you want in it.
+- **Feed:** what your bots found for you, once a day, as pictures, charts, timelines and lists more than words. You say what you want in it.
 - **Ideas:** things the bots offer to do. Start one, or say it isn't for you.
 - **Goals:** what a bot is working toward, and how it's going.
 - **Library:** pages, files and the small apps your bots build on [a site of yours](#plugins). Pin any of them to the sidebar.
@@ -119,13 +122,14 @@ the app on sample data without a Hermes host.
 
 ## Plugins
 
-All three run on your Hermes host, and all are optional. Chat works without any of them.
+All four run on your Hermes host, and all are optional. Chat works without any of them.
 
 | Plugin | What it adds |
 | --- | --- |
 | [Hermes Conduit Notifier](https://github.com/kaishi00/hermes-conduit-notifier), by upstream | Notifications, live voice, cards and the phone features |
 | [Artifacts](https://github.com/planecore/hermes-plugin-artifacts), made for this app and usable without it | A site of your own for what your bots build |
 | [Conduit Quiet Browser](https://github.com/planecore/hermes-plugin-conduit-quiet-browser), made for this app | The bot's browser fits your screen |
+| [Conduit Quiet Mail](../host/hermes-plugin-conduit-quiet-mail), made for this app | The bot drafts email, and you send it from the app |
 
 ### Artifacts: a home for what your bots build
 
@@ -156,6 +160,16 @@ Open the bot's browser and tap **Fit to screen**. Or on the host:
     hermes plugins install planecore/hermes-plugin-conduit-quiet-browser --enable
 
 It needs Camofox 1.19 or later. Its code is also in [`host/`](../host/hermes-plugin-conduit-quiet-browser).
+
+### Conduit Quiet Mail: the bot writes, you send
+
+The bot can draft an email and answer one it read. It can't send: the plugin has no password and no way to. The draft is a
+card in the chat with everyone it goes to, every word and every file. **Send** sends exactly that, from your device,
+through iCloud Mail. Your app-specific password stays in the device's Keychain.
+
+Set it up in **Settings > Mail**. The [steps](../docs/quiet/README.md#email-the-bot-writes-you-send) have the plugin and
+the password. If your bot also reads your mailbox, read
+[what that password lets it do](../docs/quiet/HOST_CONTRACT.md#if-the-agent-can-read-the-mailbox).
 
 ### Notifications
 

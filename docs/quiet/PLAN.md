@@ -223,7 +223,7 @@ These replace what sections 2 to 7 say where they differ.
 - **Pages without a tab** (Library, Connectors, channels, spaces) hide the tab capsule on a Duo, as the reference does. This differs from the brief.
 - **iPad:** the open layout with Quiet's own rail.
 - **Upstream's orange is Quiet's blue** while Quiet is on, warnings included. Chart and avatar palettes keep theirs, and the full UI keeps its own accent.
-- **Approvals** offer Allow (once) and Don't allow. Wider permissions stay in the full UI.
+- **Approvals** offer Allow once and Don't allow. Wider permissions stay in the full UI.
 
 ## 10. Decided during Phase 2
 
@@ -646,3 +646,60 @@ Then what the review found.
 - **A main chat gone from the host is forgotten**, a tool without a duration counts as work until the next step, the bot
   tapped last is the one called, a connection that comes back late still asks about the Lock Screen's turns, and the Watch keeps
   nothing of an account that was signed out while it waited.
+
+## 24. Cards that ask, and email (2027-01-01)
+
+Two wishes of the owner's: interactive cards in the chat, like those in HQ's app, and email the agent writes and only the
+owner sends. HQ gave the ideas; its design, names and text were not used.
+
+**Cards**
+
+- **One engine.** Upstream's cards do all of it already, so Quiet gives them its look and adds no type and no tool.
+- **A card is a bubble of the chat**, with the chat's color, corners and margins. Inside a reply's own bubble it keeps
+  upstream's surface, to stand out from it.
+- **An answered card becomes one line, and opens again.** Only cards that ask for a decision do: a comparison, or a
+  composed card with a button for Hermes or two to answer with. What is there to be read or played with stays.
+- **The answer is read from the chat, not kept.** A button sends a message, and that message below the card is the answer.
+  It survives a relaunch, and every device shows it, with no change to the host. The last one counts, so Undo is: open it,
+  tap the other.
+- **A comparison is a list**, each option with its first facts, and everything else in a sheet with Choose. Upstream's columns
+  were cut off at the edge of an iPhone. Choose sends "Option · Title" and no more, and the sheet says so: nothing is bought or
+  booked by a card.
+- **A question** shows Hermes' "(Recommended)" as a tag, and always has Something else… for words of one's own.
+- **An approval says Allow once**, since once is what it means, and is a line with the command in it afterwards.
+- **A card of words reads from the side of its title.** In Hebrew its table, its buttons and its options too.
+- **Proactive boards stay in All settings > Chat.** The agent draws one when asked, or when an answer is hard to read
+  without; that switch lets it do so more often.
+- What each idea became: options to compare, `comparison`; an order with its total, and a check-in, `composed`; a question,
+  Hermes' clarify; an approval, Hermes' own; a draft email, a card of Quiet's.
+
+**Cards in the Feed**
+
+- **An item shows more and says less.** It can hold one of the chat's cards, and then its words are one short sentence. The
+  daily prompt says when, and gives the shapes. It asks for none where an item is a single thought.
+- **To look at, not to answer.** The Feed has no chat behind an item, so a card there has no button for Hermes. Discuss
+  starts a chat with what the card says in it. A comparison's options still open, without Choose.
+- **On the Feed's own warm color**, as Pulse's cards there are.
+- **Pictures come from the page an item names.** The agent was asked for a picture's address, which it almost never sees.
+  Now it gives the page, and the app finds the picture there. The item has a button that opens the page.
+
+**Email**
+
+- **The agent can't send, and the app sends only what was on the screen.** The plugin has one tool, for drafts. The password
+  is in the device's Keychain. So a misled agent with a shell has nothing of the app's to send with. It may have something of
+  Himalaya's: `HOST_CONTRACT.md` says what, and how to close it.
+- **Plugin and not a card of upstream's.** A composed card could show an email, but it carries no files, cuts long text, has no
+  versions and no turn between devices. The draft's own route has all four.
+- **Nothing that isn't encrypted and checked is spoken to.** With STARTTLS the server's certificate is checked before the
+  app says anything but hello.
+- **Sent once.** A device takes the turn on the host, writes down how far it is before the last line goes, and never tries
+  again by itself. If the answer is lost, the card says the email may have been sent, and only the owner can send it again.
+- **A draft changed since is another draft.** It has to be shown before it can be sent. A long one has to be opened to its end.
+- **The agent hears the outcome as the owner's message**, such as "I sent the email “…” to …". The subject in it is the
+  agent's, so it is kept short and can't close its own quotes.
+- **Send is in the chat's card alone.** A notification, the Watch, a widget and a call have none.
+- **Each device is set up for itself.** The password never leaves it. Face ID or Touch ID before Send is there, off.
+- **Plain text**, with the same words as HTML only where there is right-to-left writing, for the apps that would show it from
+  the left.
+- **Replies fit Himalaya**, which the owner reads mail with. It stays the reader, and the app has no mailbox.
+- **iCloud only on the screen.** The sending part takes any server with TLS.

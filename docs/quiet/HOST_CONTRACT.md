@@ -1,7 +1,7 @@
 # What Quiet asks of the host
 
 Quiet needs **no change to Hermes and none to the notifier plugin**. Everything below runs on routes they already
-have. The last section lists what would work better with a change, and what Quiet does without it.
+have, except what two small optional plugins of its own add: the browser's size and email drafts. The last section lists what would work better with a change, and what Quiet does without it.
 
 ## Feed and Ideas: two scheduled jobs
 
@@ -30,16 +30,23 @@ Each page is one ordinary Hermes scheduled job, created only when you tap Genera
 
 The prompt asks for one fenced JSON block as the whole answer:
 
-    Feed:  {"items": [{"emoji": "🎾", "title": "…", "body": "Markdown", "why": "…", "image": "https://…",
-                       "card": {"title": "…", "rows": [{"label": "…", "text": "…"}]}}]}
+    Feed:  {"items": [{"emoji": "🎾", "title": "…", "body": "Markdown", "why": "…", "link": "https://…",
+                       "image": "https://…", "card": {"type": "timeline", "timeline": […]}}]}
     Ideas: {"items": [{"emoji": "🎁", "title": "…", "body": "…", "theme": "Home", "start": "…",
                        "agent": "profile"}]}
 
 `title` is required; the rest may be missing. `Conduit/Quiet/Feed/QuietDigest.swift` is the exact shape, and
 `QuietDigestReader` skips anything it can't read rather than guessing.
 
-**Pictures.** `image` is a picture the agent saw on the page it read. Without one, the iPhone reads the head of the first
-page the item links and takes the picture that page names for links to it (`og:image`). Both are loaded by the iPhone
+**Cards.** A feed item's `card` is one of the chat's (`conduit_show`), in the same shape: a timeline, list, stats, chart,
+weather, comparison, places, table, progress or callout. The prompt shows the agent the shapes, so this needs no plugin
+and no tool. The Feed's are to look at: their buttons and `live` name are dropped, other kinds aren't shown, and neither is
+a photo that isn't on the open web. A card that can't be read is left out and its item stays. The older
+`{"title", "rows"}` is still read. A job from before gets the new prompt by itself, the next time Quiet opens the Feed.
+
+**Pictures.** `link` is the page an item is from. The iPhone reads that page's head, or the first page's the item's words
+link, and takes the picture it names for links to it (`og:image`). An agent reads a page as text and rarely sees such an
+address, so it is asked for the page and not for the picture. An `image` it does give comes first. Both are loaded by the iPhone
 itself, only over https and only from the open web, never from an address on your own network or tailnet, and without
 cookies. An item with no picture shows none.
 
@@ -122,6 +129,70 @@ an address on the host, which a phone can't open.
 Read in noVNC 1.3 and 1.6, Camofox and Hermes' Camofox plugin on 2026-12-25. The password was checked with noVNC 1.6's
 real page over a stand-in VNC server, and that a real one asks for a password; never signed in to a real Camofox. The
 plugin has its own tests against a stand-in Camofox, and has not run in a real Hermes.
+
+## Cards
+
+Nothing is asked of the host. The cards are upstream's (`conduit_show`, and `/boards/taps` for a button that Hermes acts
+on), and the tool's own description tells the agent when to use one. What was answered is read from the chat: a button
+or a choice sends a message, and that message below the card is its answer. So nothing is kept for it, on the host or
+on the device.
+
+What was typed or picked in a card's fields before a button is tapped is kept by upstream in memory only. It is gone
+after a relaunch, and isn't on other devices.
+
+## Email drafts
+
+The agent writes an email, the person reads it in the chat, and the app sends it. This needs the small plugin in
+`host/hermes-plugin-conduit-quiet-mail`. Without it the app works as before, and Settings > Mail says how to get it.
+
+**The host can't send with it.** The plugin has no password, no mail server and no route that sends. The app signs in to
+iCloud's server itself, with a password that is in that device's Keychain alone: not synced, not in `conduit-prefs`, not
+in a log, and not asked of the host.
+
+The agent gets one tool, `quiet_mail_draft`, which makes a draft, changes one or says how one stands. Its answer names the
+draft; the app then reads it from the plugin, behind Hermes' own sign-in:
+
+| Route, under `/api/plugins/hermes-plugin-conduit-quiet-mail/` | |
+| --- | --- |
+| `GET drafts/<id>`, `GET drafts?session=…` | A draft, or a chat's |
+| `GET drafts/<id>/attachments/<n>?revision=…` | A file's bytes. The app checks their size and SHA-256 against what the card lists |
+| `POST drafts/<id>/edit` | The person's own version, as a new revision |
+| `POST drafts/<id>/claim` | One device's turn to send one revision. 409 for any other device, and for an older revision |
+| `POST drafts/<id>/outcome` | `sent`, `uncertain`, `declined`, or `draft` when nothing was sent |
+
+- **What goes is what was on the screen.** The app sends its own copy of the card, never what the host has by then. A
+  draft the agent changed has a new revision: the card says so, and has no Send until the new one was shown.
+- **The host's word sends nothing.** Every state it reports, true or not, only changes what the card says. Send is a tap.
+- **The agent hears the outcome** as the person's own message in the chat, and can ask the tool. Neither can become a send.
+- Drafts are on the host in plain text for 90 days, readable by Hermes' user, as the chat itself is.
+
+### If the agent can read the mailbox
+
+Reading mail is Hermes' own: its Himalaya skill, for example. The app has no mailbox and doesn't look for one. The draft tool
+takes what the agent read of the email it answers (Message-ID, References, who, when, the quote), so a reply joins its
+conversation. The app checks the ids, and uses the rest only to show what is answered and to warn when a reply goes to
+someone who wasn't on it.
+
+**An iCloud app-specific password isn't limited to reading.** Apple has no read-only one: the same password signs in to
+IMAP and to SMTP. If Himalaya's configuration holds one, or a command that prints one, anything with a shell as that user can
+send with it, whatever "read only" means in Himalaya. Keeping the app's own password off the host doesn't change that, and
+neither does the plugin's hook, which turns back `himalaya message send` and the like. It is a rail against a mistake.
+
+What closes it, and what each costs. Written from documentation; none was set up or tried here.
+
+| Way | Closes | Costs |
+| --- | --- | --- |
+| **A mirror of the mailbox made by another user** (isync's `mbsync`, `Sync Pull`, to a Maildir the agent can only read, which Himalaya reads). **Recommended** | The agent's user has no password at all, so nothing to send with or to take | Disk for the mail, some minutes' delay, one service. The agent can't mark or move mail |
+| A read-only IMAP proxy run by another user (Dovecot, `imapc` with its ACL plugin) | The same, with live mail | More to set up, and a mistake in its rules gives it back |
+| No way out on ports 25, 465 and 587 for the agent's user or container | Sending from this host | A few lines; worth nothing against root, or a password used from elsewhere. Add it to one of the above |
+| The hook | The agent's own mistakes | Nothing |
+
+Make the app **its own** app-specific password, not the one Himalaya uses. Either can then be revoked alone. The plugin's
+README has the details.
+
+Mail is also other people's words. A letter can tell the agent to write to a stranger, or to attach a file. That ends as a
+draft on the screen, which is why the card names an address never written to, a name that shows another address, a letter
+in an address that only looks Latin, and a reply to someone who wasn't on the email.
 
 ## MCP servers
 

@@ -2,6 +2,7 @@
 
 For after a merge of upstream, and for a change of Quiet's own. It holds what four rounds of testing and fixing
 (to 1 January 2027) went through on an iPhone, an iPhone Duo, a Mac and a Watch, and every bug they found.
+Cards and email (SM16, SM17, CA, EM) came after them.
 
 1. [Smoke list](#smoke-list): about 15 minutes, after any merge or change.
 2. [What to test for which change](#what-to-test-for-which-change)
@@ -39,6 +40,8 @@ On an iPhone simulator signed in to a Hermes, then the Mac. Run the unit tests f
 | SM13 | Mac: click a message and type; drop a picture on the chat | The letters are in the field; the picture is attached |
 | SM14 | Mac: Bot > New Bot…, Esc, then ⌘Q | The sheet opens, and the app's process is gone in 2 s |
 | SM15 | Watch: build it; with a pair, open a chat and send one message | The reply comes, with one tap on the wrist |
+| SM16 | Ask the bot to compare three things on a card, and choose one | The sheet closes, one message of yours says which, and the card is one line that opens again |
+| SM17 | Ask for an email to an address of your own, read the card, and tap Send | It arrives once, as it was on the card; the card says Sent and when, and the bot knows. Ask the bot to send one itself: it can't |
 
 ## What to test for which change
 
@@ -51,7 +54,7 @@ Regressions are in *italics*.
 | `Views/ChatView.swift` | SM2–SM7, CO1–CO6, SE1–SE8, RE1–RE15, *all of "Sending and reading" and "Opening chats"*: *J6 F6 V10 L2 X5 Y1 Y5* are the ones another file's row doesn't name |
 | `Services/TranscriptScroller.swift`, `Views/TranscriptView.swift`, `TranscriptModel.swift`, `TranscriptLayout.swift` | SM2, SM3, SM6, SM7, CO1–CO6, SE1–SE8, KB1–KB5, *F5 F6 T1 J1 J2 J4 J7 S3 S5 P11 P24 X4 R5 R6 R7 V1 V10 V12 M3 M14 Y2 Y5 Y6 Y8* |
 | `Views/Components/MarkdownText.swift`, `SelectableText*.swift`, `MarkdownSelectionCoordinator.swift`, `MarkdownProseRun.swift` | SM4, RE1–RE8, MA8, *F9 J5 P19 P27 T2 M4* |
-| `Views/ChatActivityRows.swift`, `ChatRowState.swift`, `CronReportCard.swift` | RE9–RE13, *F2 F3 F4 P10 P22 P23 O3 Y1 Y11* |
+| `Views/ChatActivityRows.swift`, `ChatRowState.swift`, `CronReportCard.swift` | RE9–RE13, CA3, CA4, EM1, *F2 F3 F4 P10 P22 P23 O3 Y1 Y11* |
 | `Views/Components/ComposerBar.swift`, `ComposerPasteTextView.swift`, `ReturnKeyTextView.swift`, `ComposerLayout.swift` | SM2, SM7, RE1, KB1–KB9, MA6–MA10, *F6 P18 P27 M1 M3 M13 O1 V1 Y2* |
 | `Views/Components/ComposerVoiceMessageButton.swift`, `VoiceMessageBar.swift`, `Voice/*`, `V2VoiceButton.swift`, `LiveVoice*.swift`, `VoiceConversationSheet.swift`, `AppState+Voice*.swift` | VO1–VO6, DU1, DU2, *F7 V5 R10g R17d Y12* |
 | `Views/OfflineChatBanner.swift`, `AppState+Connection.swift`, `AppState+BotMode.swift`, `DashboardTicketBridge.swift` | SM9, NE1–NE8, *O1 O2 O3 O4 O5 O6 O7 O8 L3 N2 V4 V6 X5 P9* |
@@ -67,7 +70,9 @@ Regressions are in *italics*.
 | `CarPlay/`, `Intents/`, `Phone/`, `HealthSettingsViews.swift` | Unit tests only: nothing here was tried by hand |
 | `Conduit/Quiet/Shell/` | SM1, SM5, SM8, SM11, LA, CO, DU, PG8, *C2 C5 F1 F6 F7 F8 L4 M23 N1 V2 V7 V10 V12 S4 V11 P1 P3 P4 P5 P8 P15 R10f R11 R12 Y3 Y7* |
 | `Conduit/Quiet/Chat/` | SM2–SM7, CO, SE, RE, *"Sending and reading" and "Opening chats"; J6 M11 P26 Y1 Y2 Y5 Y6 Y8 Y11 Y13* |
-| `Conduit/Quiet/Feed/`, `Ideas/`, `Goals/` | PG1–PG5, *F2 F3 O5 P2 P20 R8 R10b R10c R10f R17e R17f V9 Y10* |
+| `Conduit/Cards/`, `Conduit/Quiet/Cards/` | SM16, CA1–CA9 |
+| `Conduit/Quiet/Mail/`, `host/hermes-plugin-conduit-quiet-mail/` | SM17, EM1–EM14, the plugin's own tests |
+| `Conduit/Quiet/Feed/`, `Ideas/`, `Goals/` | PG1–PG5, PG11, *F2 F3 O5 P2 P20 R8 R10b R10c R10f R17e R17f V9 Y10* |
 | `Conduit/Quiet/Library/`, `Servers/` | PG6, PG7, *P16 P28 R9 R17a* |
 | `Conduit/Quiet/Browser/` | PG9, *R16 R17b R17c* |
 | `Conduit/Quiet/Settings/`, `Agent/` | PG10, ST1–ST6, *P17 P20 P27 R10a Y10* |
@@ -138,6 +143,44 @@ P is an iPhone, C a Duo's cover, D a Duo open, M a Mac, W a Watch.
 | RE14 | P D | An approval: scroll Allow under the tabs, between them and the field, and under the bot's name, and press there | Nothing is allowed. Where Allow is clear of the bars it works |
 | RE15 | P D M | The first message of a new chat, recorded | It fades in at once. No blank page first |
 
+### Cards
+
+`-QUIET_UI_TEST_BOARDS` in `README.md` shows them without a host.
+
+| Id | On | Do | Expect |
+| --- | --- | --- | --- |
+| CA1 | P C D M | Each type in `card-vectors.json`, light and dark | One surface, the chat's corners and margins, nothing cut at the side. Maps and pictures keep their own shape |
+| CA2 | P D M | Tap a card's button; tap it twice | It waits in the button; one message, once. The others can't be tapped meanwhile |
+| CA3 | P M | Answer a card that asks; quit and open; look on another device | One line with a check and the answer, and the same on each |
+| CA4 | P M | Open that line and tap the other button | Your second message, and the line names the new answer |
+| CA5 | P | Tap a button of a card that Hermes acts on, out of reach | "That didn't reach your Hermes. Tap again to retry.", and the button is there to be tapped |
+| CA6 | P C D M | A comparison of three: open each, choose one | Every fact in the sheet; Choose always in reach; "Nothing is bought or booked" |
+| CA7 | P M | A question of Hermes' with a recommended choice; Something else… | The tag and not "(Recommended)" in the words; a field, and what was typed is the answer |
+| CA8 | P M | An approval: read the command, Allow once; open the line after | The whole command, in both. Don't allow beside it |
+| CA9 | P | The same at the largest text size, in Hebrew, and with VoiceOver | Buttons stack and nothing is cut; a Hebrew card from the right, its table too; each button says its name and whether it was sent |
+
+### Email
+
+`-QUIET_UI_TEST_MAIL` in `README.md` shows the card without a host or a server, and sends nothing. Use an address of your
+own for the rest.
+
+| Id | On | Do | Expect |
+| --- | --- | --- | --- |
+| EM1 | P C D M | Ask for a draft; ask for a change to it | One card, at the newest place, with From, everyone in To, Cc and Bcc, the subject, the text and each file with its size |
+| EM2 | P M | Set up Mail with a wrong password, then the right one; Check connection | "wrong" in plain words, with the way to Apple's page; then that it works. Nothing is sent |
+| EM3 | P M | Edit, change a word and someone in Cc, Save, Send | What arrives is the edited one, and the bot is told of your changes |
+| EM4 | P | Tap Send twice, fast; Send on two devices | One email. The other device says it was sent elsewhere |
+| EM5 | P | Ask the bot for a change while the card is on the screen | The card says it was changed, and has no Send until the new version was shown |
+| EM6 | P | Send out of reach of the network | "offline" in words, and Send is there again. Nothing goes later by itself |
+| EM7 | P | Kill the app during Send | "nothing was sent" or "may have been sent", and never a second email |
+| EM8 | P M | Don't send | One line; the bot hears it; opening the line lets you send after all |
+| EM9 | P | A draft of 60 lines | "Show all" stands where Send would, until it was opened |
+| EM10 | P M | Hebrew and English in the subject, the name, the text and a file's name | Right on the card, in Apple's Mail and in one other mail app |
+| EM11 | P M | A reply to an email the bot read with Himalaya; one to all | It joins that conversation in Mail; the card shows what it answers, with the quote folded |
+| EM12 | P | A name that looks like another address; an address with a Cyrillic letter; a reply to a stranger | Each has its own line under the person |
+| EM13 | P M | After a send, look in Sent | It is there once, with Bcc in it. The one who gets it can't see Bcc |
+| EM14 | P W | A notification of a turn with a draft; the same chat on the Watch; a call | No Send anywhere but on the card |
+
 ### Keyboard and field
 
 | Id | On | Do | Expect |
@@ -181,6 +224,7 @@ P is an iPhone, C a Duo's cover, D a Duo open, M a Mac, W a Watch.
 | PG8 | P C M | Search a word you said, one only a tool returned, and one that was both said and returned | The first and the last show the words around them. A chat where only a tool had it is there by its title alone. One tap closes the page |
 | PG9 | P M | A bot with a browser at work: watch, touch, type, fold | The page follows; the keyboard comes only when asked for |
 | PG10 | P C D M | The bot's page from its face: model, effort, answers, memory | The whole face is the button; jobs by name, in words |
+| PG11 | P C D M | Feed after the next morning's run (or Generate): scroll past each kind of card, over a chart and along a row of places; tap an option, a link and the page button; Discuss one | Items show more than they say. Scrolling over a chart scrolls. Nothing in a card asks for an answer. Discuss has the card's facts in the field |
 
 ### Settings
 
@@ -564,7 +608,7 @@ run tests before had 14 more, and every one of them passed on the new one or is 
     test_check_l10n_coverage: test_repo_catalog_covers_every_call_site
     test_check_hand_written_equality: test_the_repository_passes
 
-**`check-l10n-coverage.py`** fails on 310 keys: Quiet's own words are in English alone. It was 301 before these rounds.
+**`check-l10n-coverage.py`** fails on 404 keys: Quiet's own words are in English alone. It was 310 before cards and email, and 301 before these rounds.
 A new one is fine when it is Quiet's; an upstream one isn't. The other three checks pass.
 
 ## What was never tested
@@ -587,6 +631,21 @@ A new one is fine when it is Quiet's; an upstream one isn't. The other three che
 - Long use: a day in the background, a chat left open for hours, a full disk.
 - VoiceOver by ear. Names were read from the accessibility tree.
 - A light-appearance pass over every page on the Duo and the Mac.
+
+**Of cards and email (§24 of `PLAN.md`), which came after these rounds:**
+
+- **No email was ever sent to a real server.** Signing in, sending and keeping a copy were run against a mail server with
+  TLS made for the tests, on this Mac. Apple's may answer otherwise. SM17 is the first real one: to yourself.
+- Whether iCloud puts what is sent over SMTP in Sent by itself. Apple doesn't say. The app looks for the email there first, and
+  adds it only when it isn't, so EM13 is the check.
+- The plugin in a running Hermes, with a model using it. Hermes' own loader took it, its tool and its hook, in an empty home.
+- An email of the app's in another mail app, Hebrew above all (EM10), and a thread in Mail (EM11).
+- A tap that reaches Hermes (`/boards/taps`), and the card Hermes shows after it. In the samples that tap fails.
+- A Feed written by a real agent from the new prompt. Which cards it picks, and how often its pages have a picture, is
+  known only after a morning's run (PG11). The shapes it is given were each read and drawn from samples.
+- Cards on an iPad, and two chats side by side: the one beside shows an answered card whole.
+- Face ID before Send. VoiceOver by ear over either.
+- None of the ways in `HOST_CONTRACT.md` to keep an agent from Himalaya's password.
 
 **Needs a real device:**
 
