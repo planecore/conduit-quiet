@@ -130,7 +130,7 @@ struct QuietMailCard: View {
             draft: draft, sender: isSent ? nil : identity.sender, senders: isSent ? [] : identity.senders,
             known: isSent ? nil : outbox.known, files: model.files,
             // While it can be answered, the big button asks for the rest.
-            showsAll: $model.showsAll, offersAll: standing != .waiting && standing != .declined || !identity.isSetUp
+            showsAll: $model.showsAll, offersAll: standing != .waiting && standing != .declined || identity.isMissing
         ) { toggled { model.showsAll = true } }
     }
 
@@ -192,7 +192,7 @@ struct QuietMailCard: View {
                 Button("Edit") { edits = true }
                     .buttonStyle(QuietAnswerButtonStyle())
             } main: {
-                if !identity.isSetUp {
+                if identity.isMissing {
                     Button("Set up Mail") { setsUp = true }
                         .buttonStyle(QuietAnswerButtonStyle(kind: .primary))
                 } else if isLong {

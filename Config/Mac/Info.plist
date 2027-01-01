@@ -33,6 +33,8 @@
 			</array>
 		</dict>
 	</array>
+	<key>QuietMailKeychainGroup</key>
+	<string>$(AppIdentifierPrefix)$(QUIET_BUNDLE_ID).mail</string>
 	<key>ConduitDraftLanguages</key>
 	<array/>
 	<key>ITSAppUsesNonExemptEncryption</key>

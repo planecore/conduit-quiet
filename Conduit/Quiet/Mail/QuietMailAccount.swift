@@ -1,5 +1,7 @@
+import Combine
 import Foundation
 import Security
+import UIKit
 
 /// The person's mail account, as this device alone knows it.
 struct QuietMailAccount: Codable, Equatable, CustomStringConvertible, CustomReflectable {
@@ -41,20 +43,50 @@ struct QuietMailAccount: Codable, Equatable, CustomStringConvertible, CustomRefl
 /// One Keychain item for it: this device's only, readable while the device is
 /// unlocked, in no backup that another device can open and never in iCloud.
 struct QuietMailKeychain {
+    enum Found: Equatable {
+        case account(QuietMailAccount)
+        case none
+        /// The Keychain didn't say: the device is locked, for one.
+        case refused
+    }
+
     var service = "com.matan.quiet.mail"
+    /// The app's alone. On an iPhone its widgets and notifications have a
+    /// Keychain of their own anyway; a Mac's share one, for the sign-in.
+    var group = Self.ownGroup
+    var copy: (CFDictionary, UnsafeMutablePointer<CFTypeRef?>?) -> OSStatus = SecItemCopyMatching
     private static let account = "account"
+
+    private static var ownGroup: String? {
+        #if targetEnvironment(macCatalyst)
+        Bundle.main.object(forInfoDictionaryKey: "QuietMailKeychainGroup") as? String
+        #else
+        nil
+        #endif
+    }
 
     private var query: [String: Any] {
         [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: Self.account,
          kSecAttrSynchronizable as String: false]
     }
 
-    func load() -> QuietMailAccount? {
+    func load() -> QuietMailAccount? { if case .account(let account) = read() { account } else { nil } }
+
+    func read() -> Found {
         var query = query
         query[kSecReturnData as String] = true
+        query[kSecReturnAttributes as String] = true
         var found: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &found) == errSecSuccess, let data = found as? Data else { return nil }
-        return try? JSONDecoder().decode(QuietMailAccount.self, from: data)
+        let status = copy(query as CFDictionary, &found)
+        guard status == errSecSuccess, let item = found as? [String: Any] else { return status == errSecItemNotFound ? .none : .refused }
+        guard let data = item[kSecValueData as String] as? Data, let account = try? JSONDecoder().decode(QuietMailAccount.self, from: data)
+        else { return .none }
+        // Saved before it had a group of its own. Where it can't be moved (a
+        // build without a team) it stays as it was.
+        if let group, item[kSecAttrAccessGroup as String] as? String != group {
+            SecItemUpdate(self.query as CFDictionary, [kSecAttrAccessGroup as String: group] as CFDictionary)
+        }
+        return .account(account)
     }
 
     func save(_ account: QuietMailAccount) -> Bool {
@@ -64,7 +96,12 @@ struct QuietMailKeychain {
         ]
         let status = SecItemUpdate(query as CFDictionary, values as CFDictionary)
         guard status == errSecItemNotFound else { return status == errSecSuccess }
-        return SecItemAdd(query.merging(values) { $1 } as CFDictionary, nil) == errSecSuccess
+        let item = query.merging(values) { $1 }
+        if let group {
+            let status = SecItemAdd(item.merging([kSecAttrAccessGroup as String: group]) { $1 } as CFDictionary, nil)
+            guard status == errSecMissingEntitlement else { return status == errSecSuccess }
+        }
+        return SecItemAdd(item as CFDictionary, nil) == errSecSuccess
     }
 
     @discardableResult
@@ -83,6 +120,9 @@ final class QuietMailIdentity: ObservableObject {
     static let asksKey = "quiet.mail.asks"
 
     @Published private(set) var senders: [QuietMailAddress] = []
+    /// The Keychain has said that there is none. While it hasn't, nobody is
+    /// asked to set up what may be there.
+    @Published private(set) var isMissing = false
     /// The address picked last on a card.
     @Published var chosen: QuietMailAddress?
     let keychain: QuietMailKeychain
@@ -90,9 +130,13 @@ final class QuietMailIdentity: ObservableObject {
     init(keychain: QuietMailKeychain = QuietMailKeychain()) {
         self.keychain = keychain
         refresh()
+        // First needed while the device was locked, it couldn't be read then.
+        let times = [UIApplication.didBecomeActiveNotification, UIApplication.protectedDataDidBecomeAvailableNotification]
+        unlocks = Publishers.MergeMany(times.map { NotificationCenter.default.publisher(for: $0) })
+            .sink { [weak self] _ in MainActor.assumeIsolated { self?.refresh() } }
     }
+    private var unlocks: AnyCancellable?
 
-    var isSetUp: Bool { !senders.isEmpty }
     var sender: QuietMailAddress? { chosen.flatMap { senders.contains($0) ? $0 : nil } ?? senders.first }
 
     func refresh() {
@@ -101,8 +145,13 @@ final class QuietMailIdentity: ObservableObject {
             senders = sample.senders
             return
         }
+        if QuietSampleMail.isOn { return isMissing = true }
         #endif
-        senders = keychain.load()?.senders ?? []
+        let found = keychain.read()
+        guard found != .refused else { return }
+        let senders = if case .account(let account) = found { account.senders } else { [QuietMailAddress]() }
+        if self.senders != senders { self.senders = senders }
+        if isMissing != senders.isEmpty { isMissing = senders.isEmpty }
     }
 
     func save(_ account: QuietMailAccount) -> Bool {

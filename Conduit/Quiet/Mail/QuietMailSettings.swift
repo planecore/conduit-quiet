@@ -49,7 +49,7 @@ struct QuietMailSettings: View {
                 }
                 Link(destination: Self.passwordPage) { QuietSettingLabel(title: "Make an app-specific password", symbol: "arrow.up.forward.square") }
             } footer: {
-                Text("Your bot writes emails, and only you send them, from this device. iCloud Mail needs a password made for this app: open Sign-In and Security, then App-Specific Passwords. Make one for this app alone, so you can take it back alone.\n\nIt stays in this device's Keychain. Your other devices and your Hermes never get it, so set up Mail on each device you send from.")
+                Text("Your bot writes emails, and only you send them, from this device. iCloud Mail needs a password made for this app: open Sign-In and Security, then App-Specific Passwords. Make one for this app alone, so you can take it back alone.\n\nIt stays in this device's Keychain. Your other devices and your Hermes never get it, so set up Mail on each device you send from. It stays until you remove it below, also when you sign out of your Hermes.")
             }
             Section {
                 row("Other addresses", "at") { email("me@example.com", $others) }
@@ -82,7 +82,7 @@ struct QuietMailSettings: View {
                 }
             }
             QuietMailPluginSection(state: plugin, manage: manage) { plugin = .on }
-            if identity.isSetUp {
+            if !identity.isMissing {
                 Section {
                     Button("Remove from this device", role: .destructive) { asksToRemove = true }
                         .confirmationDialog("Remove your mail account from this device?", isPresented: $asksToRemove, titleVisibility: .visible) {
@@ -102,7 +102,12 @@ struct QuietMailSettings: View {
         .tint(QuietTheme.accent)
         .navigationTitle("Mail")
         .navigationBarTitleDisplayMode(.inline)
-        .onAppear(perform: fill)
+        .onAppear {
+            identity.refresh()
+            fill()
+        }
+        // Opened while the device was locked, or set up in another window.
+        .onChange(of: identity.senders) { if !hasPassword { fill() } }
         .task {
             guard let manage else { return }
             plugin = try? await QuietHostPlugin.mail.state(manage)

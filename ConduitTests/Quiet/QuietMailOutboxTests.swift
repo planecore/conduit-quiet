@@ -630,6 +630,63 @@ final class QuietMailSendingTests: XCTestCase {
         XCTAssertNil(keychain.load())
     }
 
+    /// A locked device says nothing of the account, and isn't asked for one.
+    func testALockedKeychainIsNotAnEmptyOne() throws {
+        let service = "com.matan.quiet.mail.tests.\(UUID().uuidString)"
+        var isLocked = true
+        var keychain = QuietMailKeychain(service: service)
+        defer { keychain.remove() }
+        keychain.copy = { isLocked ? errSecInteractionNotAllowed : SecItemCopyMatching($0, $1) }
+        XCTAssertTrue(keychain.save(QuietMailAccount(name: "Dana", address: from, password: "abcd")))
+        let identity = QuietMailIdentity(keychain: keychain)
+        XCTAssertEqual(keychain.read(), .refused)
+        XCTAssertNil(identity.sender)
+        XCTAssertFalse(identity.isMissing, "it may well be there")
+        isLocked = false
+        NotificationCenter.default.post(name: UIApplication.protectedDataDidBecomeAvailableNotification, object: nil)
+        XCTAssertEqual(identity.sender?.address, from.address)
+        isLocked = true
+        NotificationCenter.default.post(name: UIApplication.didBecomeActiveNotification, object: nil)
+        XCTAssertEqual(identity.sender?.address, from.address, "nor is it gone when it locks again")
+        isLocked = false
+        identity.remove()
+        XCTAssertTrue(identity.isMissing)
+    }
+
+    /// On a Mac the app's widgets and notifications read its first Keychain
+    /// group, for the sign-in. This is kept in another, and one from before
+    /// that is moved there.
+    func testItIsKeptInAGroupOfItsOwn() throws {
+        let group = "group.\(Bundle.main.bundleIdentifier ?? "").launcher"
+        var keychain = QuietMailKeychain(service: "com.matan.quiet.mail.tests.\(UUID().uuidString)")
+        defer { keychain.remove() }
+        func groups() -> [String] {
+            let query: [String: Any] = [
+                kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: keychain.service,
+                kSecReturnAttributes as String: true, kSecMatchLimit as String: kSecMatchLimitAll,
+            ]
+            var found: CFTypeRef?
+            SecItemCopyMatching(query as CFDictionary, &found)
+            return (found as? [[String: Any]] ?? []).compactMap { $0[kSecAttrAccessGroup as String] as? String }
+        }
+        keychain.group = nil
+        let account = QuietMailAccount(address: from, password: "abcd")
+        XCTAssertTrue(keychain.save(account))
+        XCTAssertEqual(groups().count, 1)
+        XCTAssertNotEqual(groups(), [group])
+        keychain.group = group
+        XCTAssertEqual(keychain.load(), account)
+        XCTAssertEqual(groups(), [group])
+        keychain.remove()
+        XCTAssertTrue(keychain.save(account))
+        XCTAssertEqual(groups(), [group])
+        // A build without a team has no such group, and still keeps it.
+        keychain.remove()
+        keychain.group = "TEAM.nobody.has.this"
+        XCTAssertTrue(keychain.save(account))
+        XCTAssertEqual(keychain.load(), account)
+    }
+
     func testAPrintedAccountHidesItsPassword() {
         let account = QuietMailAccount(name: "Dana", address: from, password: "abcd-efgh")
         var dumped = ""
