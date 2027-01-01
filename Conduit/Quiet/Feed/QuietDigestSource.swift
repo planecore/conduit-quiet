@@ -92,6 +92,7 @@ final class QuietJobDigestSource: QuietDigestSource {
         await appState.quietWaitForAgents()
         let key = homeKey(kind)
         if let home = defaults.string(forKey: key), let job = try? await jobs(kind, in: home) {
+            Self.keep(job.id, as: kind, dashboard: appState.activeDashboardID, in: defaults)
             return Place(profile: home, job: job)
         }
         let first = appState.quietFirstAgent
