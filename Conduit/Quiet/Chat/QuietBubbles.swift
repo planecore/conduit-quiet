@@ -543,6 +543,8 @@ struct QuietSystemLine: View {
 }
 
 struct QuietEmptyChat: View {
+    /// Where the name over a phone's chat ends, with its second line.
+    nonisolated private static let nameFoot: CGFloat = 184
     /// A Duo's keyboard leaves about half as much room as another iPhone's.
     /// Read, not heard of: New Chat brings this page up with the keyboard
     /// already there.
@@ -554,6 +556,11 @@ struct QuietEmptyChat: View {
                 .font(.system(size: 48))
                 .foregroundStyle(QuietTheme.textSecondary.opacity(0.6))
                 .accessibilityHidden(true)
+                // Gone before it slides under the bot's name, as a long
+                // draft over the keyboard pushes the two up there.
+                .visualEffect { [isShort] picture, proxy in
+                    picture.opacity(isShort || proxy.frame(in: .global).minY >= Self.nameFoot ? 1 : 0)
+                }
             Text("What's on your mind?")
                 .font(.title2.bold())
                 .foregroundStyle(QuietTheme.textSecondary)
