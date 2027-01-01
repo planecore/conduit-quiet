@@ -88,10 +88,12 @@ struct QuietWatchHome: View {
         }
         .onChange(of: router.asks, initial: true) { take() }
         .onChange(of: link.phoneContext != nil && needsPhone, initial: true) { _, isSignedOut in
-            if isSignedOut { QuietWatchKeep().forget() }
+            guard isSignedOut else { return }
+            QuietWatchKeep().forget()
+            QuietWatchFaces.shared.forget()
         }
-        .onChange(of: link.phoneContext?.activeDashboardID, initial: true) { _, dashboard in
-            if let dashboard { QuietWatchKeep().forget(allBut: dashboard) }
+        .onChange(of: link.phoneContext?.quietAccount, initial: true) { _, account in
+            if let account { QuietWatchKeep().forget(allBut: account) }
         }
         #if DEBUG
         .onAppear {

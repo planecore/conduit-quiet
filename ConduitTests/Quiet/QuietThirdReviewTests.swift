@@ -2,6 +2,89 @@ import SwiftUI
 import XCTest
 @testable import Conduit
 
+/// A sign-out on the iPhone, as the Watch hears of it (`QuietWatchSignOuts`).
+@MainActor
+final class QuietWatchSignOutTests: XCTestCase {
+    private var dashboard: SavedDashboard!
+
+    private func makeAppState(others: [SavedDashboard] = []) -> AppState {
+        KeychainHelper.useBackendForTesting(InMemoryKeychainBackend())
+        addTeardownBlock { KeychainHelper.useBackendForTesting(KeychainHelper.SystemKeychainBackend()) }
+        dashboard = SavedDashboard(id: UUID(), label: "Studio", normalizedURL: "https://studio.example")
+        let defaults = makeScratchDefaults("quiet-watch")
+        return AppState(defaults: defaults, loadSavedConnection: false,
+                        dashboardRegistry: .init(activeDashboardID: dashboard.id, dashboards: [dashboard] + others),
+                        clearSessionPresentationCache: {},
+                        sessionPresentationCache: SessionPresentationCache(defaults: defaults))
+    }
+
+    // MARK: Signing out
+
+    func testSigningOutTellsTheWatchToLetTheChatsGo() throws {
+        let appState = makeAppState()
+        appState.showLogin = false
+        appState.shareWatchCallVoices()
+        let before = try XCTUnwrap(WatchVoiceLink.shared.context)
+        XCTAssertFalse(before.quietNeedsPhone)
+        XCTAssertNotNil(before.quietAccount)
+
+        appState.signOutDashboard(dashboard.id)
+        let out = try XCTUnwrap(WatchVoiceLink.shared.context)
+        XCTAssertEqual(out.activeDashboardID, dashboard.id.uuidString, "upstream keeps the dashboard")
+        XCTAssertTrue(out.quietNeedsPhone)
+        XCTAssertNil(out.quietAccount)
+        // And the word of it reaches the Watch whole.
+        XCTAssertEqual(WatchPhoneContext.decode(out.encoded())?.quietNeedsPhone, true)
+        // A launch later the sign-in screen is still up.
+        appState.shareWatchCallVoices()
+        XCTAssertEqual(WatchVoiceLink.shared.context?.quietNeedsPhone, true)
+
+        // Someone signs in there again: not with the last one's chats, had
+        // the Watch been off all the while.
+        appState.showLogin = false
+        appState.shareWatchCallVoices()
+        let after = try XCTUnwrap(WatchVoiceLink.shared.context)
+        XCTAssertFalse(after.quietNeedsPhone)
+        XCTAssertNotEqual(after.quietAccount, before.quietAccount)
+    }
+
+    func testTheSignInScreenOfALaunchIsNoSignOut() {
+        let appState = makeAppState()
+        appState.showLogin = true
+        appState.shareWatchCallVoices()
+        XCTAssertEqual(WatchVoiceLink.shared.context?.quietNeedsPhone, false)
+    }
+
+    func testSigningOutOfAnotherDashboardLeavesThisOnesChats() throws {
+        let other = SavedDashboard(id: UUID(), label: "Office", normalizedURL: "https://office.example")
+        let appState = makeAppState(others: [other])
+        appState.showLogin = false
+        appState.shareWatchCallVoices()
+        let before = WatchVoiceLink.shared.context?.quietAccount
+        appState.signOutDashboard(other.id)
+        XCTAssertEqual(WatchVoiceLink.shared.context?.quietNeedsPhone, false)
+        XCTAssertEqual(WatchVoiceLink.shared.context?.quietAccount, before)
+        XCTAssertEqual(QuietWatchSignOuts.count(of: other.id, in: appState.defaults), 1, "told once it is the one in use")
+    }
+
+    func testWhatWasAskedBeforeASignOutIsNotKeptAfterIt() {
+        XCTAssertTrue(QuietWatchRules.isStale(askedOn: "a", now: nil))
+        XCTAssertTrue(QuietWatchRules.isStale(askedOn: "a", now: "a#1"))
+        XCTAssertFalse(QuietWatchRules.isStale(askedOn: "a", now: "a"))
+        XCTAssertFalse(QuietWatchRules.isStale(askedOn: nil, now: "a"), "asked before the iPhone's first word")
+    }
+
+    func testAnIPhoneThatDoesntTellOfSignOutsIsUnderstood() {
+        // An iPhone that doesn't tell of sign-outs: the dashboard alone, as the chats are kept today.
+        var context = WatchPhoneContext(activeDashboardID: "a")
+        XCTAssertEqual(context.quietAccount, "a")
+        XCTAssertFalse(context.quietNeedsPhone)
+        context.activeDashboardID = nil
+        XCTAssertTrue(context.quietNeedsPhone)
+        XCTAssertNil(context.quietAccount)
+    }
+}
+
 /// A launch whose first chat is a side chat (`QuietComingChat`).
 @MainActor
 final class QuietLaunchCoverTests: XCTestCase {

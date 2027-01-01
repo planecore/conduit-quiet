@@ -57,13 +57,13 @@ Regressions are in *italics*.
 | `Views/ChatActivityRows.swift`, `ChatRowState.swift`, `CronReportCard.swift` | RE9–RE13, CA3, CA4, EM1, *F2 F3 F4 P10 P22 P23 O3 Y1 Y11* |
 | `Views/Components/ComposerBar.swift`, `ComposerPasteTextView.swift`, `ReturnKeyTextView.swift`, `ComposerLayout.swift` | SM2, SM7, RE1, KB1–KB9, MA6–MA10, *F6 P18 P27 M1 M3 M13 O1 V1 Y2* |
 | `Views/Components/ComposerVoiceMessageButton.swift`, `VoiceMessageBar.swift`, `Voice/*`, `V2VoiceButton.swift`, `LiveVoice*.swift`, `VoiceConversationSheet.swift`, `AppState+Voice*.swift` | VO1–VO6, DU1, DU2, *F7 V5 R10g R17d Y12* |
-| `Views/OfflineChatBanner.swift`, `AppState+Connection.swift`, `AppState+BotMode.swift`, `DashboardTicketBridge.swift` | SM9, NE1–NE8, *O1 O2 O3 O4 O5 O6 O7 O8 L3 N2 V4 V6 X5 P9* |
+| `Views/OfflineChatBanner.swift`, `AppState+Connection.swift`, `AppState+BotMode.swift`, `DashboardTicketBridge.swift` | SM9, NE1–NE8, *O1 O2 O3 O4 O5 O6 O7 O8 L3 N2 V4 V6 X5 P9 Z4* |
 | `AppState+Reconciliation.swift`, `ChatResumeCoordinator.swift`, `AppState+OpenChat.swift`, `AppState+Session*.swift`, `AppState.swift` | SM1, SM5, SM6, LA1–LA6, CO1–CO8, *C2 F1 L1 L2 L3 L4 S2 S3 S4 S5 N1 V2 V7 X4 Y9* |
 | `AppState+SendMessage.swift`, `AppState+SlashCommands.swift`, `AppState+ResponseHaptics.swift`, `SentBubbleDrip.swift` | SM2, SM3, SE1–SE8, *F5 T1 J1 R5 R6 Y5 Y14* |
 | `SessionContentSearch.swift` | PG8, *P3 P8 Y3* |
 | `AppState+ScheduledJobs.swift`, `PushNotificationService.swift`, `AppState+AppIconBadge.swift`, `AppState+OneChatTwoDevices.swift` | PG1–PG5, LI4, *F2 F3 R10b R10c R17e R17f V9* |
 | `LiveTurnActivities.swift`, `ConduitWidgets/`, `AppState+Widgets.swift`, `Shared/Widgets/` | SM10, LI1–LI5, *R10d R10e C1 Y13* |
-| `Conduit/Watch/`, `ConduitWatch/`, `AppState+WatchCalls.swift`, `Shared/WatchVoice/` | SM15, WA1–WA12, *W2 W3 W4 W5 W6 W7 W8 W9 W12 W13 W14 W15 W16 W17 W18 W19 Y15* |
+| `Conduit/Watch/`, `ConduitWatch/`, `AppState+WatchCalls.swift`, `Shared/WatchVoice/` | SM15, WA1–WA12, *W2 W3 W4 W5 W6 W7 W8 W9 W12 W13 W14 W15 W16 W17 W18 W19 Y15 Z4* |
 | `ImageGalleryViewer.swift`, `HTMLPreviewBlock.swift` | RE6, RE7, MA11, DU3, *M20 M21 P14* |
 | `AuxiliaryViews.swift`, `WatchSettingsSection.swift`, `HandsFree…`, `Strings/*.xcstrings` | ST1–ST6, *M10 M22 P17 W14* |
 | `Views/Login/`, `ConnectionSetupView.swift` | ST7, NE7 |
@@ -78,7 +78,7 @@ Regressions are in *italics*.
 | `Conduit/Quiet/Settings/`, `Agent/` | PG10, ST1–ST6, *P17 P20 P27 R10a Y10* |
 | `Conduit/Quiet/Mac/`, `Config/Mac/` | SM12–SM14, all MA, *M1 M2 M3 M4 M5 M6 M7 M8 M9 M10 M11 M13 M14 M15 M20 M21 M22 P27 V1 V3 V5 V11 Y4 Y14* |
 | `Conduit/Quiet/Voice/` | VO1–VO6 |
-| `Conduit/Quiet/Watch/`, `ConduitWatch/Quiet/` | SM15, WA1–WA12, *W2 W3 W4 W5 W6 W7 W8 W9 W12 W13 W14 W15 W16 W17 W18 W19 Y15* |
+| `Conduit/Quiet/Watch/`, `ConduitWatch/Quiet/` | SM15, WA1–WA12, *W2 W3 W4 W5 W6 W7 W8 W9 W12 W13 W14 W15 W16 W17 W18 W19 Y15 Z4* |
 | `Conduit/Quiet/Widgets/` | LI1–LI5, *C1 R10d* |
 | A new iOS, macOS or Xcode | Everything. First DU1–DU9, MA4, MA9, MA15 and LA5: they lean on how the system behaves |
 
@@ -297,6 +297,7 @@ own for the rest.
 | WA10 | A call: start it, hang up | The faces, on the bot that was called |
 | WA11 | Each complication, each shape | It opens what it names |
 | WA12 | Leave the chat open for 30 min | It goes on following; nothing flickers |
+| WA15 | Sign out on the iPhone with the Watch's app shut, then open the chat on the Watch | No words of the account that left, and no faces |
 
 ### Live Activities, notifications and widgets
 
@@ -489,6 +490,7 @@ test alone, *read* only read and built. Where a test is named, it guards the rul
 
 | Id | To bring it back | Expect | Code | Test | Seen |
 | --- | --- | --- | --- | --- | --- |
+| Z4 | WA15 | WA15. The iPhone keeps the dashboard's id through a sign-out, and it was all the Watch heard | `QuietWatchSignOuts`, `QuietWatchKeep` | `QuietWatchMainBotTests` | test |
 | Z5 | SM1 on a slow connection | SM1. The side chat's id arriving ended the launch's cover | `QuietComingChat` | `QuietLaunchCoverTests` | app P, with the sample chats held back |
 | Z6 | VoiceOver, or a tap on the chat, in the moment a chat picked in the sidebar slides in | Neither reaches the chat that isn't drawn | `ChatView`, `quietHidesChat` | `QuietHiddenChatTests` | test. No touch got through before it either |
 

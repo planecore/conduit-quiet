@@ -1,5 +1,20 @@
 import Foundation
 
+extension WatchPhoneContext {
+    /// Conduit on the iPhone has nobody signed in.
+    var quietNeedsPhone: Bool {
+        quietSignedOut == true || (activeDashboardID == nil && agents?.isEmpty != false)
+    }
+
+    /// Whose chats the Watch may keep: the dashboard, and the sign-in there.
+    /// A dashboard keeps its id through a sign-out, and the next person to
+    /// sign in to it found the last one's chats. Nil with nobody signed in.
+    var quietAccount: String? {
+        guard !quietNeedsPhone else { return nil }
+        return (activeDashboardID ?? "") + (quietSignOuts.map { "#\($0)" } ?? "")
+    }
+}
+
 /// Each bot's chat as the Watch last saw it, kept on the Watch. Opened with
 /// the iPhone away or still waking Conduit, a chat was a spinner over
 /// nothing. Newer words take its place as soon as the iPhone answers.
@@ -31,8 +46,8 @@ struct QuietWatchKeep {
     /// The iPhone is signed out: nobody's chats stay on the wrist.
     func forget() { try? FileManager.default.removeItem(at: folder) }
 
-    /// The iPhone is on this dashboard now: the chats of any other go. A
-    /// sign-out and a sign-in elsewhere can both pass while the app is shut.
+    /// The iPhone is on this dashboard now (`quietAccount`): the chats of any
+    /// other go. A sign-out and a sign-in can both pass while the app is shut.
     func forget(allBut dashboard: String?) {
         let prefix = Self.encoded("\(dashboard ?? "")|")
         let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []

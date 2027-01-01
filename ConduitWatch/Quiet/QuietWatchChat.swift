@@ -11,6 +11,7 @@ struct QuietWatchChat: View {
     @StateObject private var model: QuietWatchChatModel
     @StateObject private var recorder = QuietWatchRecorder()
     @EnvironmentObject private var call: WatchVoiceCall
+    @EnvironmentObject private var link: WatchLink
     /// The face is as large as on the first screen, while this opens and closes.
     @State private var isFull = true
     @State private var recordingProblem: String?
@@ -79,6 +80,7 @@ struct QuietWatchChat: View {
             #endif
             await model.follow()
         }
+        .onChange(of: link.phoneContext?.quietAccount) { before, _ in model.accountChanged(from: before) }
         .onDisappear { _ = recorder.stop(keeps: false) }
     }
 

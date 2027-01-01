@@ -1313,6 +1313,7 @@ extension AppState {
         // domain are untouched.
         DashboardCookiePersistence.scheduleWebKitSessionClear(for: id)
         DashboardCookiePersistence.clearNativeCookies(dashboardID: id, baseURL: dashboard.normalizedURL)
+        QuietWatchSignOuts.signedOut(of: id, in: self) // QUIET
     }
 
     /// Hands the dashboard's refresh tokens to Hermes' logout before its

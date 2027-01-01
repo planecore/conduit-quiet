@@ -41,4 +41,10 @@ struct QuietWatchRules: Equatable {
     static func closes(chatWith profile: String, bots profiles: [String]) -> Bool {
         !profile.isEmpty && !profiles.contains(profile)
     }
+
+    /// An answer asked for while the iPhone was signed in to `asked`, come
+    /// after it left: nothing of it is shown or kept.
+    static func isStale(askedOn asked: String?, now account: String?) -> Bool {
+        asked != nil && asked != account
+    }
 }

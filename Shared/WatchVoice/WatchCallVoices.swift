@@ -110,6 +110,10 @@ struct WatchPhoneContext: Codable, Equatable {
     var agents: [WatchAgent]? = nil
     // QUIET: whether the iPhone runs Quiet's shell, which the Watch follows.
     var quiet: Bool? = nil
+    // QUIET: the person signed out of the active dashboard, whose id stays,
+    // and how often anyone has (`quietAccount`).
+    var quietSignedOut: Bool? = nil
+    var quietSignOuts: Int? = nil
     /// The owners whose bots a guest turned on for this Watch. Nil from an
     /// iPhone app without it, or one that can't read its guest records now.
     var guests: [WatchGuestOffer]? = nil

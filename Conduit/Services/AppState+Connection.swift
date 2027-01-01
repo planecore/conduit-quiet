@@ -1371,6 +1371,7 @@ extension AppState {
         defaults.removeObject(forKey: activeProfileKey)
         if let signingOutDashboardID { forgetActiveProfile(for: signingOutDashboardID) }
         clearDashboardWebSession(dashboardID: signingOutDashboardID, baseURL: dashboardBaseURL)
+        if let signingOutDashboardID { QuietWatchSignOuts.signedOut(of: signingOutDashboardID, in: self) } // QUIET
     }
 
     /// Clears a dashboard's web session at Sign Out / Remove. With a

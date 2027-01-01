@@ -322,6 +322,8 @@ extension AppState {
             botRingtones: HermesRingtoneStore().bots,
             agents: watchAgents(),
             quiet: QuietPreference.isOn, // QUIET
+            quietSignedOut: QuietWatchSignOuts.isSignedOut(self), // QUIET
+            quietSignOuts: activeDashboardID.flatMap { QuietWatchSignOuts.count(of: $0, in: defaults) }, // QUIET
             guestOnly: Self.watchGuestOnly(hasDashboard: !savedDashboardRegistry.dashboards.isEmpty,
                                            guests: guests ?? .shared, said: WatchVoiceLink.shared.saidGuestOnly)
         ))

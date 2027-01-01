@@ -11,6 +11,13 @@ final class QuietWatchFaces: ObservableObject {
     @Published private var faces: [String: UIImage] = [:]
     private var asked: Set<String> = []
 
+    /// The iPhone is signed out: nobody's faces stay either.
+    func forget() {
+        (faces, asked) = ([:], [])
+        let kept = (try? FileManager.default.contentsOfDirectory(at: .cachesDirectory, includingPropertiesForKeys: nil)) ?? []
+        for file in kept where file.lastPathComponent.hasPrefix("face-") { try? FileManager.default.removeItem(at: file) }
+    }
+
     private func file(_ agent: String) -> URL {
         URL.cachesDirectory.appending(path: "face-" + (agent.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "") + ".jpg")
     }
@@ -31,11 +38,13 @@ final class QuietWatchFaces: ObservableObject {
         let taken = try? file(agent).resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
         if faces[agent] != nil, let taken, Date().timeIntervalSince(taken) < Self.keptFor { return }
         asked.insert(agent)
+        let account = WatchLink.shared.phoneContext?.quietAccount
         Task {
             guard let answer = await WatchLink.shared.ask(.face(agent: agent)) else {
                 asked.remove(agent)
                 return
             }
+            guard !QuietWatchRules.isStale(askedOn: account, now: WatchLink.shared.phoneContext?.quietAccount) else { return }
             guard let data = answer.face, let image = UIImage(data: data) else { return }
             faces[agent] = image
             try? data.write(to: file(agent), options: .atomic)
@@ -69,10 +78,7 @@ extension WatchLink {
     }
 
     /// Conduit on the iPhone was never opened, or is signed out there.
-    var needsPhone: Bool {
-        guard let context = phoneContext else { return true }
-        return context.activeDashboardID == nil && context.agents?.isEmpty != false
-    }
+    var needsPhone: Bool { phoneContext?.quietNeedsPhone ?? true }
 
     /// The iPhone's shell: Quiet's, unless it says otherwise.
     var isQuiet: Bool { phoneContext?.quiet != false }
@@ -105,18 +111,20 @@ final class QuietWatchChatModel: ObservableObject {
     private var slowNote: Task<Void, Never>?
 
     private let keep = QuietWatchKeep()
-    private var dashboard: String? { WatchLink.shared.phoneContext?.activeDashboardID }
-
-    /// An answer asked for before a sign-out can come after it, and wrote
-    /// the chat back: only one for the dashboard still in use is kept.
-    private func keepAnswer(_ messages: [QuietWatchWire.Message], askedOn asked: String?) {
-        guard !WatchLink.shared.needsPhone, asked == dashboard else { return }
-        keep.keep(messages, of: agent, on: asked)
-    }
+    private var account: String? { WatchLink.shared.phoneContext?.quietAccount }
 
     init(agent: String) {
         self.agent = agent
-        messages = keep.messages(of: agent, on: dashboard)
+        messages = kept
+    }
+
+    private var kept: [QuietWatchWire.Message] { account.map { keep.messages(of: agent, on: $0) } ?? [] }
+
+    /// The iPhone has someone else signed in, or nobody: the words on
+    /// screen were the last one's.
+    func accountChanged(from before: String?) {
+        if before != nil { (messages, hasLoaded) = ([], false) }
+        if !hasLoaded, messages.isEmpty { messages = kept }
     }
 
     /// Reads while the chat shows, often only while something goes on.
@@ -144,7 +152,7 @@ final class QuietWatchChatModel: ObservableObject {
 
     private func read() async {
         let asked = sending
-        let askedOn = dashboard
+        let askedOn = account
         asks += 1
         let ask = asks
         let reply = hasLoaded ? await WatchLink.shared.ask(.chat(agent: agent, sending: asked))
@@ -155,12 +163,14 @@ final class QuietWatchChatModel: ObservableObject {
         }
         // One asked before a newer one that has already answered: old news.
         guard !Task.isCancelled, ask > shown else { return }
+        // Of an account that has been signed out since.
+        guard !QuietWatchRules.isStale(askedOn: askedOn, now: account) else { return }
         shown = ask
         if let state = answer.sending, asked == sending { settle(state) }
         if let messages = answer.messages {
             if self.messages != messages {
                 self.messages = messages
-                keepAnswer(messages, askedOn: askedOn)
+                if let account { keep.keep(messages, of: agent, on: account) }
             }
             if pending != nil, sending == nil, messages.last(where: \.isMine)?.id != lastMine { pending = nil }
             // "Not sent" stood beside the message in the chat.
