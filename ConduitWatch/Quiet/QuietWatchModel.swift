@@ -20,10 +20,16 @@ final class QuietWatchFaces: ObservableObject {
         faces[agent.profile] ?? agent.picture.flatMap(UIImage.init(data:))
     }
 
-    /// Asked for once a launch, so a changed picture arrives.
+    /// One kept this long is asked for again, so a changed picture arrives.
+    /// Each launch asked for every bot's, which woke Conduit on the iPhone
+    /// once for each.
+    private static let keptFor: TimeInterval = 6 * 3600
+
     func load(_ agent: String) {
         if faces[agent] == nil { faces[agent] = UIImage(contentsOfFile: file(agent).path) }
         guard !asked.contains(agent) else { return }
+        let taken = try? file(agent).resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+        if faces[agent] != nil, let taken, Date().timeIntervalSince(taken) < Self.keptFor { return }
         asked.insert(agent)
         Task {
             guard let answer = await WatchLink.shared.ask(.face(agent: agent)) else {
@@ -45,15 +51,18 @@ extension WatchLink {
         guard WCSession.default.isReachable else { return nil }
         return await withCheckedContinuation { continuation in
             var waiting: CheckedContinuation<QuietWatchWire.Answer?, Never>? = continuation
+            var limit: Task<Void, Never>?
             func finish(_ answer: QuietWatchWire.Answer?) {
                 waiting?.resume(returning: answer)
                 waiting = nil
+                // Each answered ask left a half-minute sleep behind it.
+                limit?.cancel()
             }
             sendQuiet(QuietWatchWire.encode(request)) { answer in
                 finish(answer.flatMap { QuietWatchWire.decode(QuietWatchWire.Answer.self, from: $0) })
             }
-            Task {
-                try? await Task.sleep(for: .seconds(30))
+            limit = Task {
+                guard (try? await Task.sleep(for: .seconds(30))) != nil else { return }
                 finish(nil)
             }
         }
@@ -89,7 +98,13 @@ final class QuietWatchChatModel: ObservableObject {
     private var shown = 0
     private var slowNote: Task<Void, Never>?
 
-    init(agent: String) { self.agent = agent }
+    private let keep = QuietWatchKeep()
+    private var dashboard: String? { WatchLink.shared.phoneContext?.activeDashboardID }
+
+    init(agent: String) {
+        self.agent = agent
+        messages = keep.messages(of: agent, on: dashboard)
+    }
 
     /// Reads while the chat shows, often only while something goes on.
     func follow() async {
@@ -129,7 +144,10 @@ final class QuietWatchChatModel: ObservableObject {
         shown = ask
         if let state = answer.sending, asked == sending { settle(state) }
         if let messages = answer.messages {
-            if self.messages != messages { self.messages = messages }
+            if self.messages != messages {
+                self.messages = messages
+                keep.keep(messages, of: agent, on: dashboard)
+            }
             if pending != nil, sending == nil, messages.last(where: \.isMine)?.id != lastMine { pending = nil }
             // "Not sent" stood beside the message in the chat.
             if let unsent, sending == nil, QuietWatchRules.went(unsent, since: lastMine, in: messages) {

@@ -87,6 +87,9 @@ struct QuietWatchHome: View {
             if let opened, QuietWatchRules.closes(chatWith: opened.profile, bots: profiles) { self.opened = nil }
         }
         .onChange(of: router.asks, initial: true) { take() }
+        .onChange(of: link.phoneContext != nil && needsPhone, initial: true) { _, isSignedOut in
+            if isSignedOut { QuietWatchKeep().forget() }
+        }
         #if DEBUG
         .onAppear {
             if ProcessInfo.processInfo.arguments.contains("-quietWatchChat") { open(shown) }
@@ -104,6 +107,16 @@ struct QuietWatchHome: View {
         open(agents[0], recording: route == .voice)
     }
 
+    /// Conduit on the iPhone was never opened, or is signed out there: the
+    /// face alone said nothing of it.
+    private var needsPhone: Bool {
+        #if DEBUG
+        if QuietWatchSample.agents != nil { return false }
+        #endif
+        guard let context = link.phoneContext else { return true }
+        return context.activeDashboardID == nil && context.agents?.isEmpty != false
+    }
+
     private var shown: WatchPhoneContext.WatchAgent { agents.first { $0.profile == selected } ?? agents[0] }
 
     private func open(_ agent: WatchPhoneContext.WatchAgent, recording: Bool = false) {
@@ -118,11 +131,23 @@ struct QuietWatchHome: View {
                 Button("Chat", systemImage: "message") { open(shown) }
                 Spacer(minLength: 4)
                 // A face alone doesn't tell two agents apart for everyone.
-                if agents.count > 1 {
+                if needsPhone {
+                    Text("Open Conduit on iPhone")
+                        .font(.caption2.weight(.medium))
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                        .lineLimit(3)
+                        .minimumScaleFactor(0.7)
+                        .dynamicTypeSize(...DynamicTypeSize.large)
+                } else if agents.count > 1 {
+                    // Two lines, and no larger than the room between the
+                    // buttons allows: "Juniper" read "Juni…".
                     Text(verbatim: shown.name)
                         .font(.footnote.weight(.semibold))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
+                        .multilineTextAlignment(.center)
+                        .lineLimit(shown.name.contains(" ") ? 2 : 1)
+                        .minimumScaleFactor(0.6)
+                        .dynamicTypeSize(...DynamicTypeSize.large)
                         .accessibilityHidden(true)
                 }
                 Spacer(minLength: 4)
@@ -134,6 +159,13 @@ struct QuietWatchHome: View {
         .padding(.bottom, 8)
         .ignoresSafeArea(.container, edges: .bottom)
     }
+}
+
+/// On the smallest Watch the two buttons and the face between them touched.
+enum QuietWatchSizes {
+    private static let isSmall = WKInterfaceDevice.current().screenBounds.width < 170
+    static let button: CGFloat = isSmall ? 40 : 44
+    static let smallFace: CGFloat = isSmall ? 44 : 50
 }
 
 struct QuietWatchCircle: ButtonStyle {
@@ -155,7 +187,7 @@ struct QuietWatchCircle: ButtonStyle {
                 .labelStyle(.iconOnly)
                 .font(.system(size: 17, weight: .medium))
                 .foregroundStyle(.white)
-                .frame(width: 44, height: 44)
+                .frame(width: QuietWatchSizes.button, height: QuietWatchSizes.button)
                 .background(fill, in: Circle())
                 .opacity(!isEnabled ? 0.35 : configuration.isPressed ? 0.6 : 1)
         }

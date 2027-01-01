@@ -93,6 +93,9 @@ final class QuietWatchChats {
                 result = .failed((error as? LocalizedError)?.errorDescription ?? ShortcutSendError.notConnected.message)
             }
             if let index = sendings.firstIndex(where: { $0.id == id }) { sendings[index].state = result }
+            // The bot may be in a new chat by now: a message goes to the one
+            // it is in, and the Watch read the one before for up to a minute.
+            targets = [:]
         }
     }
 

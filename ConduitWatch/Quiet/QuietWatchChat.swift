@@ -50,7 +50,7 @@ struct QuietWatchChat: View {
                     .frame(width: face.width, height: face.height)
                     .contentShape(Circle())
                     .onTapGesture(perform: leave)
-                    .scaleEffect(isFull ? 1 : 50 / face.width)
+                    .scaleEffect(isFull ? 1 : QuietWatchSizes.smallFace / face.width)
                     .position(x: face.midX, y: isFull ? face.midY : proxy.size.height - 30)
                     .accessibilityElement()
                     .accessibilityLabel(Text("Back to \(agent.name)"))
@@ -97,7 +97,7 @@ struct QuietWatchChat: View {
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(spacing: 6) {
-                    if !model.hasLoaded, model.problem == nil, !recorder.isRecording {
+                    if !model.hasLoaded, model.messages.isEmpty, model.problem == nil, !recorder.isRecording {
                         ProgressView().padding(.top, 30)
                         // The iPhone may have to open Conduit and connect.
                         if model.isSlow { Text("Waiting for your iPhone…").quietWatchNote() }
@@ -114,7 +114,13 @@ struct QuietWatchChat: View {
                         bubble(unsent).opacity(0.45)
                         Label("Not sent", systemImage: "exclamationmark.circle").quietWatchNote()
                     }
-                    if model.isSending, model.isSlow, model.hasLoaded { Text("Waiting for your iPhone…").quietWatchNote() }
+                    // The chat as last seen here, with the iPhone still to answer.
+                    if !model.hasLoaded, !model.messages.isEmpty, model.problem == nil, !model.isSending, !recorder.isRecording {
+                        if model.isSlow { Text("Waiting for your iPhone…").quietWatchNote() } else { ProgressView().padding(.vertical, 4) }
+                    }
+                    if model.isSending, model.isSlow, model.hasLoaded || !model.messages.isEmpty {
+                        Text("Waiting for your iPhone…").quietWatchNote()
+                    }
                     if recorder.isRecording { waves }
                     if model.isWorking, !recorder.isRecording {
                         Text("Working on it…").quietWatchNote()
@@ -256,7 +262,7 @@ private extension View {
 enum QuietWatchSample {
     static var agents: [WatchPhoneContext.WatchAgent]? {
         guard ProcessInfo.processInfo.arguments.contains(where: { $0.hasPrefix("-quietWatch") }) else { return nil }
-        return [.init(profile: "sample1", name: "Juniper"), .init(profile: "sample2", name: "Atlas"), .init(profile: "sample3", name: "Penny")]
+        return [.init(profile: "sample1", name: UserDefaults.standard.string(forKey: "quietWatchName") ?? "Juniper"), .init(profile: "sample2", name: "Atlas"), .init(profile: "sample3", name: "Penny")]
     }
 
     static var messages: [QuietWatchWire.Message]? {

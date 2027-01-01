@@ -779,3 +779,19 @@ final class QuietShortReturnTests: XCTestCase {
         XCTAssertFalse(turns.leaving())
     }
 }
+
+/// The chats the Watch keeps (`QuietWatchKeep`).
+final class QuietWatchKeepTests: XCTestCase {
+    func testAChatIsKeptForItsBotOnItsDashboard() {
+        let keep = QuietWatchKeep(folder: FileManager.default.temporaryDirectory.appending(path: "keep-\(UUID().uuidString)"))
+        defer { keep.forget() }
+        let words: [QuietWatchWire.Message] = [.init(id: "1", isMine: true, text: "Hello"), .init(id: "2", isMine: false, text: "Hi")]
+        XCTAssertEqual(keep.messages(of: "work", on: "a"), [])
+        keep.keep(words, of: "work", on: "a")
+        XCTAssertEqual(keep.messages(of: "work", on: "a"), words)
+        XCTAssertEqual(keep.messages(of: "work", on: "b"), [], "the same name on another dashboard is another bot")
+        XCTAssertEqual(keep.messages(of: "home", on: "a"), [])
+        keep.forget()
+        XCTAssertEqual(keep.messages(of: "work", on: "a"), [])
+    }
+}

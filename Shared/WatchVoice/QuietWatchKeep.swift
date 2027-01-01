@@ -1,0 +1,30 @@
+import Foundation
+
+/// Each bot's chat as the Watch last saw it, kept on the Watch. Opened with
+/// the iPhone away or still waking Conduit, a chat was a spinner over
+/// nothing. Newer words take its place as soon as the iPhone answers.
+struct QuietWatchKeep {
+    let folder: URL
+
+    init(folder: URL = URL.cachesDirectory.appending(path: "quiet-chats")) { self.folder = folder }
+
+    /// A bot of another dashboard may go by the same name.
+    private func file(_ agent: String, _ dashboard: String?) -> URL {
+        let name = "\(dashboard ?? "")|\(agent)".addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "chat"
+        return folder.appending(path: name + ".json")
+    }
+
+    func messages(of agent: String, on dashboard: String?) -> [QuietWatchWire.Message] {
+        guard let data = try? Data(contentsOf: file(agent, dashboard)) else { return [] }
+        return (try? JSONDecoder().decode([QuietWatchWire.Message].self, from: data)) ?? []
+    }
+
+    func keep(_ messages: [QuietWatchWire.Message], of agent: String, on dashboard: String?) {
+        guard let data = try? JSONEncoder().encode(messages) else { return }
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try? data.write(to: file(agent, dashboard), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+    }
+
+    /// The iPhone is signed out: nobody's chats stay on the wrist.
+    func forget() { try? FileManager.default.removeItem(at: folder) }
+}
