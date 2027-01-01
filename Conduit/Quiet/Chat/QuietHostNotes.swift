@@ -25,6 +25,14 @@ enum QuietHostNotes {
             words.substring(with: NSRange(location: start, length: end - start)).trimmingCharacters(in: .whitespacesAndNewlines)
         }
     }
+
+    /// The row as it would be with one of its notes alone.
+    static func row(_ row: ChatMessage, holding note: String) -> ChatMessage {
+        var part = row
+        part.content = note
+        part.rawContent = nil
+        return part
+    }
 }
 
 /// A result note the plugin writes once the person has read the result in

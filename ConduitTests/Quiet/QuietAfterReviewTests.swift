@@ -1,5 +1,6 @@
 import XCTest
 @testable import Conduit
+
 /// How long Quiet waits before asking after Hermes again (`QuietReconnectPace`).
 final class QuietReconnectPaceTests: XCTestCase {
     func testLookingGrowsSlowerUpToHalfAMinute() {
@@ -297,6 +298,16 @@ final class QuietAfterReviewSmallRulesTests: XCTestCase {
         // One that was never kept changes nothing.
         QuietJobDigestSource.forget(jobID: "job-9", dashboard: here, in: defaults)
         XCTAssertEqual(QuietJobDigestSource.keptKind(jobID: "job-2", dashboard: here, in: defaults), .feed)
+    }
+
+    func testAMergedRowsNoteAloneKeepsTheRowsPlace() {
+        var row = ChatMessage(id: "7", role: .system, content: "[one]\nfirst\n[two]\nsecond", timestamp: "now")
+        row.rawContent = "raw"
+        let part = QuietHostNotes.row(row, holding: "[two]\nsecond")
+        XCTAssertEqual(part.id, "7")
+        XCTAssertEqual(part.content, "[two]\nsecond")
+        XCTAssertNil(part.rawContent)
+        XCTAssertEqual(part.timestamp, "now")
     }
 
     func testTheStopUnderTheHeaderIsTheVeilsReachAtTheUsualTextSize() {

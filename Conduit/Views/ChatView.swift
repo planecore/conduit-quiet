@@ -1755,6 +1755,9 @@ struct MessageBubble: View, Equatable {
             }
         } else if let result = WorkResultNote.parse(text) {
             workResult(result)
+        } else {
+            // A head the splitter takes and neither reader does: its words, not nothing.
+            SystemBubble(message: QuietHostNotes.row(message, holding: text))
         }
     }
 
