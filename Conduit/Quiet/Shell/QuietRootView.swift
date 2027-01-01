@@ -678,6 +678,8 @@ struct QuietRootView: View {
     private func stripButtons(_ layout: QuietLayout) -> some ToolbarContent {
         if layout.isDuo, !(layout.isUpright && drawer.isOut) {
             sidebarItem(layout, placement: layout.isUpright ? .topBarLeading : .topBarTrailing)
+            // Held upright the face stands in the bar's row, as on a phone.
+            if layout.isUpright { faceTarget }
             if #available(iOS 26, *) { ToolbarSpacer(.fixed, placement: .topBarTrailing) }
             if destination == .chat {
                 if layout.isOpen, !trail.stops.isEmpty {
