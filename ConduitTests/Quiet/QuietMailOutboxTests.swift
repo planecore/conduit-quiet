@@ -7,6 +7,9 @@ private final class FakeHost: QuietMailHost {
     var draft: QuietMailDraft
     var files: [Int: Data] = [:]
     var isDown = false
+    /// How long a file takes, as with a real connection: let go of, it fails.
+    var fileTime = Duration.zero
+    var readTime = Duration.zero
     /// It does what it is asked, and its answer gets lost.
     var losesAnswers = false
     private(set) var claims = 0
@@ -16,6 +19,7 @@ private final class FakeHost: QuietMailHost {
 
     func read(_ id: String) async throws -> QuietMailDraft {
         if isDown { throw QuietMailHostFailure.unreachable }
+        if readTime > .zero { try await Task.sleep(for: readTime) }
         return draft
     }
     func newest() async throws -> QuietMailDraft? { try await read(draft.id) }
@@ -34,7 +38,11 @@ private final class FakeHost: QuietMailHost {
         outcomes.append(state)
         draft.state = state
     }
-    func file(_ file: QuietMailAttachment, of draft: QuietMailDraft) async throws -> Data { files[file.index] ?? Data() }
+    func file(_ file: QuietMailAttachment, of draft: QuietMailDraft) async throws -> Data {
+        if fileTime > .zero { try await Task.sleep(for: fileTime) }
+        guard let data = files[file.index] else { throw QuietMailHostFailure.unreachable }
+        return data
+    }
 }
 
 /// Counts what leaves, and ends each try as the test says.
@@ -67,6 +75,7 @@ private final class Post: @unchecked Sendable {
 @MainActor
 final class QuietMailOutboxTests: XCTestCase {
     private let id = "draft-0123456789abcdef0123"
+    private let chat = "home\u{1F}default\u{1F}kiln"
     private let from = QuietMailAddress("dana@example.com")!
     private let post = Post()
     private var file: URL!
@@ -103,31 +112,72 @@ final class QuietMailOutboxTests: XCTestCase {
 
     func testOneTapSendsTheLetterAndTellsEverybodyOnce() async {
         let box = outbox()
-        await box.send(letter(), through: host)
+        await box.send(letter(), in: chat, through: host)
         XCTAssertEqual(post.letters, [letter()])
         XCTAssertEqual(box.records[id]?.stage, .sent)
         XCTAssertEqual(box.records[id]?.isKept, true)
         XCTAssertEqual(box.known, ["mei@example.com"])
         XCTAssertEqual(host.outcomes, [.sent])
         var said: [String] = []
-        box.tell(id) { _ in false }
-        box.tell(id) { said.append($0); return true }
-        box.tell(id) { said.append($0); return true }
-        outbox().tell(id) { said.append($0); return true }
+        await box.tell(in: chat) { _ in false }
+        await box.tell(in: chat) { said.append($0); return true }
+        await box.tell(in: chat) { said.append($0); return true }
+        await outbox().tell(in: chat) { said.append($0); return true }
         XCTAssertEqual(said, ["I sent the email “Kiln” to mei@example.com."])
+    }
+
+    /// The chat it was tapped in hears it, whichever is open when it ends,
+    /// and after a relaunch.
+    func testOnlyTheChatItWasTappedInHears() async {
+        let other = "home\u{1F}default\u{1F}dinner"
+        let box = outbox()
+        post.isHeld = true
+        async let sending: Void = box.send(letter(), in: chat, through: host)
+        while !box.busy.contains(id) { await Task.yield() }
+        post.isHeld = false
+        await sending
+        var said: [String] = []
+        await box.tell(in: other) { XCTFail($0); return true }
+        // Another dashboard's or bot's chat with the same id isn't it either.
+        await box.tell(in: "away\u{1F}default\u{1F}kiln") { XCTFail($0); return true }
+        let next = outbox()
+        await next.tell(in: other) { XCTFail($0); return true }
+        XCTAssertEqual(next.untold.count, 1)
+        await next.tell(in: "home\u{1F}default\u{1F}kiln-2", isSame: { $0 + "-2" == $1 }) { said.append($0); return true }
+        XCTAssertEqual(said, ["I sent the email “Kiln” to mei@example.com."])
+        await outbox().tell(in: chat) { XCTFail($0); return true }
+    }
+
+    /// Cut off while it was being said, it isn't said again.
+    func testWhatIsBeingSaidIsOffTheDisk() async {
+        let box = outbox()
+        await box.send(letter(), in: chat, through: host)
+        await box.tell(in: chat) { _ in
+            XCTAssertEqual(self.outbox().untold, [:])
+            return false
+        }
+        XCTAssertEqual(outbox().untold[id]?.chat, chat, "the chat didn't take it")
+    }
+
+    func testAJournalFromBeforeChatsWereKeptStillKnowsWhatWasSent() async throws {
+        await outbox().send(letter(), in: nil, through: host)
+        try String(contentsOf: file, encoding: .utf8).replacingOccurrences(of: "\"untold\":{}", with: "\"untold\":{\"\(id)\":\"I sent it.\"}")
+            .write(to: file, atomically: true, encoding: .utf8)
+        XCTAssertEqual(outbox().records[id]?.stage, .sent)
+        XCTAssertEqual(outbox().untold, [:], "nobody knows which chat it was for")
     }
 
     func testTwoTapsSendOne() async {
         let box = outbox()
         post.isHeld = true
-        async let first: Void = box.send(letter(), through: host)
+        async let first: Void = box.send(letter(), in: chat, through: host)
         while !box.busy.contains(id) { await Task.yield() }
-        await box.send(letter(), through: host)
+        await box.send(letter(), in: chat, through: host)
         XCTAssertEqual(standing(box), .sending)
         post.isHeld = false
         await first
-        await box.send(letter(), through: host)
-        await box.send(letter(), through: host, again: true)
+        await box.send(letter(), in: chat, through: host)
+        await box.send(letter(), in: chat, through: host, again: true)
         XCTAssertEqual(post.letters.count, 1)
         XCTAssertEqual(host.claims, 1)
     }
@@ -139,15 +189,15 @@ final class QuietMailOutboxTests: XCTestCase {
         )
         XCTAssertNotEqual(box.device, other.device)
         post.isHeld = true
-        async let first: Void = box.send(letter(), through: host)
+        async let first: Void = box.send(letter(), in: chat, through: host)
         while host.claims == 0 { await Task.yield() }
-        await other.send(letter(), through: host)
+        await other.send(letter(), in: chat, through: host)
         XCTAssertEqual(other.problems[id], .host(.conflict))
         XCTAssertNil(other.records[id])
         XCTAssertEqual(standing(other), .sendingElsewhere)
         post.isHeld = false
         await first
-        await other.send(letter(), through: host)
+        await other.send(letter(), in: chat, through: host)
         XCTAssertEqual(post.letters.count, 1)
         guard case .sent(_, here: false) = standing(other) else { return XCTFail("\(standing(other))") }
     }
@@ -155,7 +205,7 @@ final class QuietMailOutboxTests: XCTestCase {
     func testADraftChangedSinceIsNotSent() async {
         host.draft = draft(2, body: "Send the keys.")
         let box = outbox()
-        await box.send(letter(), through: host)
+        await box.send(letter(), in: chat, through: host)
         XCTAssertEqual(box.problems[id], .host(.conflict))
         XCTAssertEqual(post.letters, [])
         XCTAssertEqual(host.draft.state, .draft)
@@ -164,30 +214,30 @@ final class QuietMailOutboxTests: XCTestCase {
     func testNothingLeavesWithoutTheHostsTurn() async {
         let box = outbox()
         host.isDown = true
-        await box.send(letter(), through: host)
+        await box.send(letter(), in: chat, through: host)
         XCTAssertEqual(box.problems[id], .host(.unreachable))
         XCTAssertNil(box.records[id])
         host.isDown = false
         // It gave the turn and its answer was lost: the turn goes back.
         host.losesAnswers = true
-        await box.send(letter(), through: host)
+        await box.send(letter(), in: chat, through: host)
         XCTAssertEqual(host.draft.state, .draft)
         XCTAssertEqual(post.letters, [])
         host.losesAnswers = false
-        await box.send(letter(), through: host)
+        await box.send(letter(), in: chat, through: host)
         XCTAssertEqual(post.letters.count, 1)
     }
 
     func testWhatTheServerRefusesCanBeSentAgain() async {
         let box = outbox()
         post.end = .failsBefore(.wrongPassword(server: "no"))
-        await box.send(letter(), through: host)
+        await box.send(letter(), in: chat, through: host)
         XCTAssertEqual(box.problems[id], .mail(.wrongPassword(server: "no")))
         XCTAssertEqual(standing(box), .waiting)
         XCTAssertEqual(host.outcomes, [.draft])
-        box.tell(id) { XCTFail($0); return true }
+        await box.tell(in: chat) { XCTFail($0); return true }
         post.end = .sent
-        await box.send(letter(), through: host)
+        await box.send(letter(), in: chat, through: host)
         XCTAssertNil(box.problems[id])
         XCTAssertEqual(post.letters.count, 1)
     }
@@ -195,35 +245,35 @@ final class QuietMailOutboxTests: XCTestCase {
     func testALostAnswerIsNeverTriedAgainByItself() async {
         let box = outbox()
         post.end = .losesTheAnswer
-        await box.send(letter(), through: host)
+        await box.send(letter(), in: chat, through: host)
         XCTAssertEqual(standing(box), .uncertain(here: true))
         XCTAssertEqual(host.draft.state, .uncertain)
         post.end = .sent
-        await box.send(letter(), through: host)
+        await box.send(letter(), in: chat, through: host)
         let later = outbox()
         await later.reconcile(host.draft, with: host)
-        await later.send(letter(), through: host)
+        await later.send(letter(), in: chat, through: host)
         XCTAssertEqual(post.letters.count, 1)
         // Failing at it leaves the first try as unsure as it was.
         post.end = .failsBefore(.offline)
-        await later.send(letter(), through: host, again: true)
+        await later.send(letter(), in: chat, through: host, again: true)
         XCTAssertEqual(standing(later), .uncertain(here: true))
         XCTAssertEqual(host.draft.state, .uncertain)
         post.end = .sent
-        await later.send(letter(), through: host, again: true)
+        await later.send(letter(), in: chat, through: host, again: true)
         XCTAssertEqual(post.letters.count, 2)
         XCTAssertEqual(later.records[id]?.stage, .sent)
     }
 
     func testTheLastStepIsOnTheDiskBeforeItIsTaken() async {
-        await outbox().send(letter(), through: host)
+        await outbox().send(letter(), in: chat, through: host)
         XCTAssertEqual(post.journalAtTheEnd?.contains("handedOver"), true)
     }
 
     /// The app dies at each step; the file is all the next launch has.
     func testARelaunchInTheMiddle() async throws {
         let box = outbox()
-        await box.send(letter(), through: host)
+        await box.send(letter(), in: chat, through: host)
         let whole = try String(contentsOf: file, encoding: .utf8)
         func relaunch(at stage: String) throws -> QuietMailOutbox {
             try whole.replacingOccurrences(of: "\"stage\":\"sent\"", with: "\"stage\":\"\(stage)\"").write(to: file, atomically: true, encoding: .utf8)
@@ -241,13 +291,13 @@ final class QuietMailOutboxTests: XCTestCase {
 
         let late = try relaunch(at: "handedOver")
         XCTAssertEqual(standing(late), .uncertain(here: true))
-        await late.send(letter(), through: host)
+        await late.send(letter(), in: chat, through: host)
         XCTAssertEqual(post.letters.count, 1)
 
         let done = try relaunch(at: "sent")
         await done.reconcile(host.draft, with: host)
         XCTAssertEqual(host.draft.state, .sent)
-        await done.send(letter(), through: host, again: true)
+        await done.send(letter(), in: chat, through: host, again: true)
         XCTAssertEqual(post.letters.count, 1)
     }
 
@@ -255,14 +305,14 @@ final class QuietMailOutboxTests: XCTestCase {
     /// have gone.
     func testARelaunchInTheMiddleOfAnotherTry() async throws {
         let box = outbox()
-        await box.send(letter(), through: host)
+        await box.send(letter(), in: chat, through: host)
         try String(contentsOf: file, encoding: .utf8)
             .replacingOccurrences(of: "\"stage\":\"sent\"", with: "\"stage\":\"sending\",\"isAnother\":true")
             .write(to: file, atomically: true, encoding: .utf8)
         host = FakeHost(draft())
         let next = outbox()
         XCTAssertEqual(standing(next), .uncertain(here: true))
-        await next.send(letter(), through: host)
+        await next.send(letter(), in: chat, through: host)
         XCTAssertEqual(post.letters.count, 1)
     }
 
@@ -277,7 +327,7 @@ final class QuietMailOutboxTests: XCTestCase {
         try FileManager.default.createDirectory(at: file.deletingLastPathComponent().deletingLastPathComponent(), withIntermediateDirectories: true)
         try Data().write(to: file.deletingLastPathComponent())
         let box = outbox()
-        await box.send(letter(), through: host)
+        await box.send(letter(), in: chat, through: host)
         XCTAssertEqual(box.problems[id], .noRoom)
         XCTAssertEqual(post.letters, [])
         XCTAssertEqual(host.claims, 0)
@@ -286,21 +336,21 @@ final class QuietMailOutboxTests: XCTestCase {
     func testItNeedsTheAccountThePersonAndTheFiles() async {
         let box = outbox()
         confirms = false
-        await box.send(letter(), through: host)
+        await box.send(letter(), in: chat, through: host)
         XCTAssertEqual(box.problems[id], .notConfirmed)
         confirms = true
         var content = draft().content
         content.attachments = [QuietMailAttachment(index: 0, name: "a.txt", size: 1, sha256: QuietMailAttachment.hash(Data("a".utf8)))]
-        await box.send(QuietMailLetter(draft: id, revision: 1, isEdited: false, from: from, content: content, files: []), through: host)
+        await box.send(QuietMailLetter(draft: id, revision: 1, isEdited: false, from: from, content: content, files: []), in: chat, through: host)
         XCTAssertEqual(box.problems[id], .notWhole)
         let other = QuietMailLetter(draft: id, revision: 1, isEdited: false, from: from, content: content, files: [Data("b".utf8)])
-        await box.send(other, through: host)
+        await box.send(other, in: chat, through: host)
         XCTAssertEqual(box.problems[id], .notWhole, "the bytes aren't those the card listed")
         account = nil
-        await box.send(letter(), through: host)
+        await box.send(letter(), in: chat, through: host)
         XCTAssertEqual(box.problems[id], .noAccount)
         account = QuietMailAccount(address: QuietMailAddress("sam@example.com")!, password: "x")
-        await box.send(letter(), through: host)
+        await box.send(letter(), in: chat, through: host)
         XCTAssertEqual(box.problems[id], .noAccount, "the account doesn't send as that address")
         XCTAssertEqual(host.claims, 0)
         XCTAssertEqual(post.letters, [])
@@ -309,17 +359,17 @@ final class QuietMailOutboxTests: XCTestCase {
     func testAMissingCopyInSentIsNoFailure() async {
         post.keeps = false
         let box = outbox()
-        await box.send(letter(), through: host)
+        await box.send(letter(), in: chat, through: host)
         XCTAssertEqual(box.records[id]?.stage, .sent)
         XCTAssertEqual(box.records[id]?.isKept, false)
     }
 
     func testNoIsToldAndCanBeTakenBack() async {
         let box = outbox()
-        await box.decline(host.draft, through: host)
+        await box.decline(host.draft, in: chat, through: host)
         XCTAssertEqual(standing(box), .declined)
         var said: [String] = []
-        box.tell(id) { said.append($0); return true }
+        await box.tell(in: chat) { said.append($0); return true }
         XCTAssertEqual(said, ["I won't send the email “Kiln”."])
         XCTAssertEqual(post.letters, [])
     }
@@ -328,7 +378,7 @@ final class QuietMailOutboxTests: XCTestCase {
     /// device's own word stands against it.
     func testTheHostsWordSendsNothing() async {
         let box = outbox()
-        await box.send(letter(), through: host)
+        await box.send(letter(), in: chat, through: host)
         host.draft.state = .draft
         guard case .sent(_, here: true) = standing(box) else { return XCTFail("\(standing(box))") }
         await box.reconcile(host.draft, with: host)
@@ -438,7 +488,7 @@ final class QuietMailSendingTests: XCTestCase {
         let account = account(smtp, imap)
         let box = QuietMailOutbox(file: file, transport: .servers, account: { account }, confirm: { true })
         let letter = QuietMailLetter(draft: draft.id, revision: 1, isEdited: false, from: account.senders[0], content: draft.content, files: [])
-        await box.send(letter, through: FakeHost(draft))
+        await box.send(letter, in: nil, through: FakeHost(draft))
         XCTAssertNil(box.problems[draft.id])
         XCTAssertEqual(box.records[draft.id]?.stage, .sent)
         XCTAssertEqual(box.records[draft.id]?.isKept, true)

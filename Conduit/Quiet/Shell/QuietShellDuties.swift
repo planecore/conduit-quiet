@@ -59,6 +59,7 @@ struct QuietShellDuties: ViewModifier {
             .quietReads($seen, Facts.init)
             .background { HermesInboxReader() }
             .modifier(QuietPreferenceSync(botsHaveNews: botsHaveNews))
+            .modifier(QuietMailTelling(chatIsVisible: chatIsVisible))
             .task(id: facts.pulse) { await appState.quietReadPulse() }
             .task(id: facts.waitsForHermes) { await appState.quietRetryWhenReachable() }
             .onChange(of: facts.waitsForHermes, initial: true) { _, waits in

@@ -163,7 +163,9 @@ draft; the app then reads it from the plugin, behind Hermes' own sign-in:
 - **What goes is what was on the screen.** The app sends its own copy of the card, never what the host has by then. A
   draft the agent changed has a new revision: the card says so, and has no Send until the new one was shown.
 - **The host's word sends nothing.** Every state it reports, true or not, only changes what the card says. Send is a tap.
-- **The agent hears the outcome** as the person's own message in the chat, and can ask the tool. Neither can become a send.
+- **The agent hears the outcome** as the person's own message in the chat Send was tapped in, and can ask the tool.
+  Neither can become a send. If that chat isn't open when it ends, the words wait on that device, over a relaunch too,
+  until it is.
 - Drafts are on the host in plain text for 90 days, readable by Hermes' user, as the chat itself is.
 
 ### If the agent can read the mailbox

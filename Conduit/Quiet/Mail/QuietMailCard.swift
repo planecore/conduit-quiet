@@ -62,12 +62,12 @@ struct QuietMailCard: View {
         }
         .animation(QuietTheme.motion(reduceMotion: reduceMotion), value: standing)
         .task(id: "\(message.id) \(scenePhase == .active) \(rowState.isBusy)") {
-            guard scenePhase == .active, keptChat == nil else { return }
-            await load()
+            // The chat's own from here on: another may be open by the next one.
+            guard scenePhase == .active, keptChat == nil, let host else { return }
+            await load(from: host)
             // Another device has the turn: it ends there, and shows here.
-            while standing == .sendingElsewhere, (try? await Task.sleep(for: .seconds(10))) != nil { await load() }
+            while standing == .sendingElsewhere, (try? await Task.sleep(for: .seconds(10))) != nil { await load(from: host) }
         }
-        .onChange(of: canTell, initial: true) { tell() }
         .sheet(isPresented: $edits) {
             if let draft = model.shown, let host {
                 QuietMailEditor(draft: draft, host: host) { model.take($0, isNewRow: true) }
@@ -179,12 +179,12 @@ struct QuietMailCard: View {
                 if standing != .declined {
                     Button("Don't send") {
                         guard let host else { return }
+                        let chat = chat
                         Haptics.selection()
                         rowDisclosure?.willToggle(nil, row: message.id, to: false)
                         Task {
-                            await outbox.decline(draft, through: host)
-                            await load()
-                            tell()
+                            await outbox.decline(draft, in: chat, through: host)
+                            await load(from: host)
                         }
                     }
                     .buttonStyle(QuietAnswerButtonStyle())
@@ -222,7 +222,7 @@ struct QuietMailCard: View {
             case .noPlugin: Label("The mail plugin isn't on your Hermes any more, so this draft can't be shown.", systemImage: "envelope")
             default:
                 Label("This email draft can't be reached right now.", systemImage: "envelope")
-                Button("Try again") { Task { await load() } }.buttonStyle(QuietAnswerButtonStyle())
+                Button("Try again") { if let host { Task { await load(from: host) } } }.buttonStyle(QuietAnswerButtonStyle())
             }
         }
         .font(.subheadline)
@@ -244,28 +244,24 @@ struct QuietMailCard: View {
         change()
     }
 
-    private func load() async {
-        guard let host else { return }
+    /// The chat this card is in, as its words to the agent are kept for it.
+    private var chat: String? { rowActions?.appState.richCardChat }
+
+    private func load(from host: QuietMailHost) async {
         await model.load(row, row: message.id, from: host)
     }
 
     private func send(_ letter: QuietMailLetter, again: Bool = false) {
+        // Both as they are at the tap: another chat may be open when it ends.
         guard let host else { return }
+        let chat = chat
         Haptics.selection()
         // Its own task: leaving the chat doesn't stop it half way.
         Task {
-            await outbox.send(letter, through: host, again: again)
+            await outbox.send(letter, in: chat, through: host, again: again)
             if outbox.records[letter.draft]?.stage == .sent { Haptics.success() } else if outbox.problems[letter.draft] != nil { Haptics.error() }
-            await load()
-            tell()
+            await load(from: host)
         }
-    }
-
-    private var canTell: Bool { rowState.cardsCanSend && keptChat == nil && standing != nil }
-
-    private func tell() {
-        guard canTell, let id = model.shown?.id, let appState = rowActions?.appState else { return }
-        outbox.tell(id) { appState.quietTellAboutMail($0) }
     }
 
     private static func sent(_ time: Date?, here: Bool) -> String {

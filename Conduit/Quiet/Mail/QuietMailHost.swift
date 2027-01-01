@@ -110,16 +110,4 @@ extension AppState {
             return try richChecklistBridge(for: dashboard)
         }
     }
-
-    /// Says how an email ended as the person's own message. False while the
-    /// chat can't take one: a reply under way, words already typed.
-    func quietTellAboutMail(_ words: String) -> Bool {
-        guard isConnected, let chat = richCardChat,
-              RichCardActionContext.mayFollowUp(
-                  tappedIn: chat, openChat: chat, composerIsEnabled: composerIsEnabled,
-                  draft: predictive.draft, stagedAttachments: predictive.hasStagedAttachments
-              ) else { return false }
-        requestBoardFollowUp(.send, text: words)
-        return true
-    }
 }

@@ -93,13 +93,32 @@ final class QuietMailOutbox: ObservableObject {
         case noRoom
     }
 
+    /// How an email ended, for the agent of the chat it was tapped in and no
+    /// other: this stays until that chat is open and has taken it.
+    struct Untold: Codable, Equatable {
+        var words: String
+        /// As `AppState.richCardChat` named it at the tap.
+        var chat: String
+    }
+
     private struct Journal: Codable {
         var device = UUID().uuidString
         var records: [String: Record] = [:]
         /// Addresses something was sent to.
         var known: Set<String> = []
-        /// What the agent is still to hear, by draft.
-        var untold: [String: String] = [:]
+        /// What the agents are still to hear, by draft.
+        var untold: [String: Untold] = [:]
+
+        init() {}
+
+        init(from decoder: Decoder) throws {
+            let values = try decoder.container(keyedBy: CodingKeys.self)
+            device = try values.decode(String.self, forKey: .device)
+            records = try values.decode([String: Record].self, forKey: .records)
+            known = try values.decode(Set<String>.self, forKey: .known)
+            // Once without their chat: then nobody can be told.
+            untold = (try? values.decode([String: Untold].self, forKey: .untold)) ?? [:]
+        }
     }
 
     static let shared: QuietMailOutbox = {
@@ -112,6 +131,9 @@ final class QuietMailOutbox: ObservableObject {
     @Published private(set) var records: [String: Record] = [:]
     @Published private(set) var problems: [String: Problem] = [:]
     @Published private(set) var busy: Set<String> = []
+    @Published private(set) var untold: [String: Untold] = [:]
+    /// Goes up with each thing there is to say.
+    @Published private(set) var held = 0
     private var journal: Journal
     private let file: URL
     private let transport: QuietMailTransport
@@ -148,11 +170,13 @@ final class QuietMailOutbox: ObservableObject {
         // The oldest are long settled on the host.
         for old in journal.records.sorted(by: { $0.value.at > $1.value.at }).dropFirst(500) { journal.records[old.key] = nil }
         records = journal.records
+        untold = journal.untold
     }
 
     /// Sends `letter`, unless it was sent, is being sent or may have been.
-    /// `again` is the person's own word about one that may have been.
-    func send(_ letter: QuietMailLetter, through host: QuietMailHost, again: Bool = false) async {
+    /// `again` is the person's own word about one that may have been. `chat`
+    /// is the one it was tapped in, whichever is open when it ends.
+    func send(_ letter: QuietMailLetter, in chat: String?, through host: QuietMailHost, again: Bool = false) async {
         let id = letter.draft
         let before = records[id]
         guard !busy.contains(id), before?.stage != .sent, before == nil || again else { return }
@@ -197,7 +221,7 @@ final class QuietMailOutbox: ObservableObject {
             return
         }
         journal.known.formUnion(letter.content.everyone.map(\.key))
-        journal.untold[id] = Self.words(for: letter)
+        hold(Self.words(for: letter), about: id, for: chat)
         change(id) { $0.stage = .sent }
         await report(id, to: host)
         let kept: Void? = try? await transport.keep(account, letter, date)
@@ -205,7 +229,7 @@ final class QuietMailOutbox: ObservableObject {
     }
 
     /// The person's No. Nothing was sent, and the agent hears so.
-    func decline(_ draft: QuietMailDraft, through host: QuietMailHost) async {
+    func decline(_ draft: QuietMailDraft, in chat: String?, through host: QuietMailHost) async {
         guard !busy.contains(draft.id), records[draft.id] == nil else { return }
         busy.insert(draft.id)
         defer { busy.remove(draft.id) }
@@ -213,9 +237,9 @@ final class QuietMailOutbox: ObservableObject {
         do {
             try await host.settle(draft.id, as: .declined, device: device)
             let subject = Self.named(draft.content.subject)
-            journal.untold[draft.id] = subject.isEmpty
+            hold(subject.isEmpty
                 ? String(localized: "I won't send that email.")
-                : String(localized: "I won't send the email “\(subject)”.")
+                : String(localized: "I won't send the email “\(subject)”."), about: draft.id, for: chat)
             save()
         } catch {
             problems[draft.id] = .host(error as? QuietMailHostFailure ?? .unreachable)
@@ -232,13 +256,29 @@ final class QuietMailOutbox: ObservableObject {
         }
     }
 
-    /// Says what the agent is still to hear, once: `say` is false while the
-    /// chat can't take a message.
-    func tell(_ id: String, _ say: (String) -> Bool) {
-        guard let words = journal.untold[id], say(words) else { return }
-        journal.untold[id] = nil
-        save()
+    /// Written down with the next `save`.
+    private func hold(_ words: String, about id: String, for chat: String?) {
+        guard let chat else { return }
+        untold[id] = Untold(words: words, chat: chat)
+        held += 1
     }
+
+    /// Says one of the things the open chat's agent is still to hear. Taken
+    /// off the disk first, so it is never said twice, and put back when
+    /// `say` answers that the chat didn't take it.
+    func tell(in chat: String, isSame: (String, String) -> Bool = { $0 == $1 }, _ say: (String) async -> Bool) async {
+        guard !isTelling, let (id, next) = untold.first(where: { isSame($0.value.chat, chat) }) else { return }
+        isTelling = true
+        defer { isTelling = false }
+        untold[id] = nil
+        // What can't be taken off would be said again at the next launch.
+        guard save() else { return untold[id] = next }
+        if await !say(next.words), untold[id] == nil {
+            untold[id] = next
+            save()
+        }
+    }
+    private var isTelling = false
 
     func forgetProblem(_ id: String) { problems[id] = nil }
 
@@ -298,6 +338,7 @@ final class QuietMailOutbox: ObservableObject {
     /// On the disk, not only on its way there, before it says so.
     @discardableResult
     private func save() -> Bool {
+        journal.untold = untold
         do {
             var folder = file.deletingLastPathComponent()
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
