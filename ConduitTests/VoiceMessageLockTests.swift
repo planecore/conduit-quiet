@@ -303,6 +303,77 @@ final class VoiceMessageLockTests: XCTestCase {
         XCTAssertEqual(harness.transport.prompts.map(\.session), ["chat-a"])
     }
 
+    // MARK: - QUIET: one tap sends a recording begun from the Lock Screen
+
+    /// Neither held nor locked: a Lock Screen control, a link, the Action
+    /// button or VoiceOver began it.
+    private func handsFree(in harness: Harness, _ rig: Rig, seconds: TimeInterval) async -> UInt64 {
+        openChat("chat-a", in: harness)
+        await harness.appState.startVoiceMessage(recorder: rig.recorder)
+        XCTAssertFalse(rig.recorder.isHeld || rig.recorder.isLocked)
+        rig.feed(seconds: seconds)
+        return rig.recorder.take
+    }
+
+    func testAHandsFreeRecordingGoesOnceHoweverOftenSendIsTapped() async {
+        let rig = Rig()
+        let harness = makeHarness()
+        let take = await handsFree(in: harness, rig, seconds: 2)
+
+        async let first = harness.appState.sendVoiceMessageWhenStopped(take: take, recorder: rig.recorder)
+        async let second = harness.appState.sendVoiceMessageWhenStopped(take: take, recorder: rig.recorder)
+        let results = await [first, second]
+        let late = await harness.appState.sendVoiceMessageWhenStopped(take: take, recorder: rig.recorder)
+
+        XCTAssertEqual(results.filter { $0 }.count, 1)
+        XCTAssertFalse(late)
+        XCTAssertEqual(harness.transport.uploads, ["chat-a"])
+        XCTAssertEqual(harness.transport.prompts.map(\.session), ["chat-a"])
+        XCTAssertTrue(harness.transport.prompts.first?.text.contains("[Voice message, 0:02. Transcript:]") ?? false)
+    }
+
+    func testSendInTheFirstInstantIsTheSlipStopTakesItFor() async {
+        let rig = Rig()
+        let harness = makeHarness()
+        let take = await handsFree(in: harness, rig, seconds: VoiceMessageRecorder.minimumDuration / 2)
+
+        let sent = await harness.appState.sendVoiceMessageWhenStopped(take: take, recorder: rig.recorder)
+
+        XCTAssertFalse(sent)
+        XCTAssertTrue(harness.transport.uploads.isEmpty && harness.transport.prompts.isEmpty)
+        XCTAssertEqual(rig.recorder.phase, .idle)
+    }
+
+    func testAHandsFreeRecordingHermesCannotTakeStaysToSendAgain() async {
+        let rig = Rig()
+        let harness = makeHarness()
+        let take = await handsFree(in: harness, rig, seconds: 2)
+        harness.transport.refusesUploads = true
+
+        let sent = await harness.appState.sendVoiceMessageWhenStopped(take: take, recorder: rig.recorder)
+        XCTAssertFalse(sent)
+        XCTAssertTrue(harness.transport.prompts.isEmpty)
+        XCTAssertEqual(rig.recorder.phase, .recorded, "the recording waits with its own Send")
+        XCTAssertNotNil(rig.recorder.recording)
+        XCTAssertFalse(rig.recorder.isSendRequested)
+        XCTAssertNotNil(rig.recorder.errorMessage, "and says so")
+        rig.recorder.cancel()
+    }
+
+    func testAHandsFreeRecordingInterruptedIsKeptAndNotSent() async throws {
+        let rig = Rig()
+        let harness = makeHarness()
+        let take = await handsFree(in: harness, rig, seconds: 2)
+
+        AudioSessionInterruption.began.post()
+        try await waitUntil { rig.recorder.phase == .recorded }
+        XCTAssertTrue(harness.transport.prompts.isEmpty, "a call coming in sends nothing by itself")
+
+        let sent = await harness.appState.sendVoiceMessageWhenStopped(take: take, recorder: rig.recorder)
+        XCTAssertTrue(sent, "a tap that crossed it still does")
+        XCTAssertEqual(harness.transport.prompts.count, 1)
+    }
+
     func testCancelWhileLockedSendsNothingAndTheNextRecordingStartsClean() async throws {
         let rig = Rig()
         let harness = makeHarness()

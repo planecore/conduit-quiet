@@ -16,6 +16,9 @@ struct VoiceMessageBar: View {
     /// Sends the recorded message. A closure rather than AppState, so the
     /// bar doesn't redraw with every AppState change.
     let send: () -> Void
+    /// QUIET: stops the recording `take` and sends it, in one tap. Nil
+    /// leaves a hands-free recording its Stop alone, as upstream has it.
+    var stopAndSend: ((_ take: UInt64) -> Void)? = nil
 
     private static let controlSize: CGFloat = 36
 
@@ -36,9 +39,15 @@ struct VoiceMessageBar: View {
                         lockedCancelButton
                     } else {
                         discardButton
+                        if let stopAndSend, !recorder.isHeld { // QUIET
+                            VoiceMessageRecordingRow(meter: recorder.meter, phase: recorder.phase, isHeld: false, fitsLevels: true)
+                            if !recorder.isSendRequested { stopButton }
+                            stopAndSendButton(stopAndSend)
+                        } else {
                         VoiceMessageRecordingRow(meter: recorder.meter, phase: recorder.phase, isHeld: recorder.isHeld)
                         if !recorder.isHeld {
                             stopButton
+                        }
                         }
                     }
                 }
@@ -132,6 +141,31 @@ struct VoiceMessageBar: View {
         .accessibilityLabel(AppLocalization.string("Stop recording", table: .voice))
     }
 
+    /// QUIET: a recording begun from the Lock Screen, a control, a link or
+    /// with VoiceOver goes with one tap, as a held one does when let go.
+    private func stopAndSendButton(_ stopAndSend: @escaping (UInt64) -> Void) -> some View {
+        let take = recorder.take
+        return Button { stopAndSend(take) } label: {
+            Group {
+                if recorder.isSendRequested {
+                    ProgressView().tint(Color.quietOnAccent)
+                } else {
+                    Image(systemName: "arrow.up")
+                        .scaledFont(.body.weight(.bold))
+                        .conduitFixedGlyph()
+                        .foregroundStyle(Color.quietOnAccent)
+                }
+            }
+            .frame(width: 44, height: 44)
+            .background(Color.conduitAccent, in: Circle())
+            .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .disabled(recorder.phase != .recording || recorder.isSendRequested)
+        .accessibilityLabel(AppLocalization.string("Send voice message", table: .voice))
+        .accessibilityIdentifier("voiceMessage.stopAndSend")
+    }
+
     private func preview(_ recording: VoiceMessageRecorder.Recording) -> some View {
         InlineAudioClipView(
             id: "voice-message-preview:\(recording.url.lastPathComponent)",
@@ -181,6 +215,8 @@ private struct VoiceMessageRecordingRow: View {
     /// The moving bars; a locked recording's row leaves them out for its
     /// Cancel, as the issue's mock draws it.
     var showsLevels = true
+    /// QUIET: as many bars as there is room for beside two buttons.
+    var fitsLevels = false
 
     var body: some View {
         HStack(spacing: 8) {
@@ -206,8 +242,15 @@ private struct VoiceMessageRecordingRow: View {
                 Text(AppLocalization.string("Starting…"))
                     .scaledFont(.footnote)
                     .foregroundStyle(.secondary)
+            } else if showsLevels, fitsLevels { // QUIET
+                ViewThatFits(in: .horizontal) {
+                    levelBars(VoiceMessageRecorder.levelCount)
+                    levelBars(20)
+                    levelBars(10)
+                    Color.clear.frame(width: 0, height: 22)
+                }
             } else if showsLevels {
-                levelBars
+                levelBars(VoiceMessageRecorder.levelCount)
             }
             Spacer(minLength: 0)
         }
@@ -218,9 +261,10 @@ private struct VoiceMessageRecordingRow: View {
             : AppLocalization.string("Recording voice message, \(VoiceMessage.durationLabel(meter.elapsed))", table: .voice))
     }
 
-    private var levelBars: some View {
+    /// The newest `count` of them (QUIET: all of them upstream).
+    private func levelBars(_ count: Int) -> some View {
         HStack(alignment: .center, spacing: 2) {
-            ForEach(Array(paddedLevels.enumerated()), id: \.offset) { _, level in
+            ForEach(Array(paddedLevels.suffix(count).enumerated()), id: \.offset) { _, level in
                 Capsule()
                     .fill(Color.primary.opacity(0.55))
                     .frame(width: 3, height: 4 + 18 * CGFloat(level))

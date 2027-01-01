@@ -1141,9 +1141,11 @@ struct ComposerBar: View {
                 .allowsHitTesting(!showsVoiceMessage)
                 .accessibilityHidden(showsVoiceMessage)
                 if showsVoiceMessage {
-                    VoiceMessageBar(recorder: voiceMessages) {
-                        Task { await appState.sendRecordedVoiceMessage() }
-                    }
+                    VoiceMessageBar(
+                        recorder: voiceMessages,
+                        send: { Task { await appState.sendRecordedVoiceMessage() } },
+                        stopAndSend: { take in Task { await appState.sendVoiceMessageWhenStopped(take: take) } }
+                    )
                 }
             }
             Group {
