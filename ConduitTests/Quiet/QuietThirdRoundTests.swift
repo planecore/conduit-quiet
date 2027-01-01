@@ -547,7 +547,7 @@ final class QuietSearchTidyTests: XCTestCase {
 /// A folded turn's time without the hours between two turns (`QuietWorkedTime`).
 final class QuietWorkedTimeTests: XCTestCase {
     private let day = Date(timeIntervalSince1970: 1_800_000_000)
-    private func step(_ after: TimeInterval, _ duration: TimeInterval) -> (start: Date, duration: TimeInterval) {
+    private func step(_ after: TimeInterval, _ duration: TimeInterval?) -> QuietWorkedTime.Step {
         (day.addingTimeInterval(after), duration)
     }
 
@@ -558,6 +558,13 @@ final class QuietWorkedTimeTests: XCTestCase {
     func testHoursBetweenTwoStepsAreNot() {
         // A step yesterday evening and a job's report this morning.
         XCTAssertEqual(QuietWorkedTime.active([step(0, 2), step(15 * 3600 + 13 * 60 + 55, 2)]), 4)
+    }
+
+    func testAToolWithNoDurationRanUntilTheNextStep() {
+        // A long build, then the reply: it was left out as a pause.
+        XCTAssertEqual(QuietWorkedTime.active([step(0, 3), step(3, nil), step(1_500, 5)]), 1_505)
+        // Nothing for most of a day after it is two turns all the same.
+        XCTAssertEqual(QuietWorkedTime.active([step(0, 3), step(3, nil), step(50_000, 5)]), 8)
     }
 
     func testStepsThatOverlapAreCountedOnce() {
