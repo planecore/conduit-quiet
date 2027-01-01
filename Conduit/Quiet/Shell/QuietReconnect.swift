@@ -1,3 +1,5 @@
+import Combine
+import SwiftUI
 import UIKit
 
 /// How long to wait before asking after Hermes again. Kept for as long as
@@ -40,6 +42,42 @@ final class QuietReconnect {
     /// Quiet is connecting by itself, behind the words that say Hermes
     /// can't be reached: they change once it has, not for each try.
     fileprivate(set) var isTrying = false
+    /// The person tapped Retry: the banner turns its button into a wait.
+    fileprivate(set) var isTryingByHand = false {
+        didSet { if oldValue != isTryingByHand { byHand.send(isTryingByHand) } }
+    }
+    let byHand = PassthroughSubject<Bool, Never>()
+}
+
+/// A turn that was running when Hermes dropped out. Upstream's turn state
+/// goes to "reconnecting", which isn't "running": the steps folded to
+/// "Worked · 1 tool" with no answer under them, as if the bot had finished
+/// and said nothing. Until the chat has been read back it counts as still
+/// working, which is the last thing known of it.
+struct QuietCutTurn: Equatable {
+    private var last: (chat: String?, turn: TurnState) = (nil, .idle)
+    private var cut: String?
+
+    static func == (lhs: QuietCutTurn, rhs: QuietCutTurn) -> Bool {
+        lhs.cut == rhs.cut && lhs.last.chat == rhs.last.chat && lhs.last.turn == rhs.last.turn
+    }
+
+    /// Told of the chat on screen, its turn and the connection each time
+    /// they are read. Upstream calls the turn idle again while it
+    /// reconnects, so only a chat read back over a connection ends the wait.
+    mutating func isWaiting(chat: String?, turn: TurnState, isConnected: Bool) -> Bool {
+        if chat != last.chat || turn == .unsupportedGateway {
+            cut = nil
+        } else if last.turn == .running, turn != .running, !isConnected {
+            cut = chat
+        } else if isConnected, turn == .running || turn == .idle {
+            cut = nil
+        }
+        last = (chat, turn)
+        return cut != nil && cut == chat
+    }
+
+    @MainActor static var shared = QuietCutTurn()
 }
 
 /// A launch that can't reach Hermes shows the saved copy, and upstream then
@@ -56,7 +94,40 @@ extension AppState {
     /// Hermes can't be reached, and nothing is on its way to reach it: the
     /// words for it say so, not that something is synchronizing.
     var quietCantReachHermes: Bool {
-        quietWaitsForHermes || (offlineChatPresentation != nil && !isConnected && !showsRecoveringConnection)
+        quietWaitsForHermes || quietHermesWentQuiet
+            || (offlineChatPresentation != nil && !isConnected && !showsRecoveringConnection)
+    }
+
+    /// An open chat whose Hermes went quiet: the connection is gone and the
+    /// first tries to get it back found nobody. Upstream goes on trying
+    /// every few seconds and says "Synchronizing with Hermes" with a
+    /// spinner for as long as that takes.
+    var quietHermesWentQuiet: Bool {
+        connection != nil && !isConnected && !isConnecting && networkPathUsable
+            && reconnectAttempts >= Self.quietReconnectAttempts
+    }
+
+    /// The turn on screen was running when Hermes dropped out (`QuietCutTurn`).
+    var quietTurnWaitsForHermes: Bool {
+        QuietPreference.isOn && QuietCutTurn.shared.isWaiting(chat: activeSessionId, turn: turnState, isConnected: isConnected)
+    }
+
+    /// Retry, tapped: the try runs behind the same words, and the banner's
+    /// button waits. Upstream hid the banner and turned the composer on for
+    /// the seconds a try takes, then took both back.
+    func quietRetryByHand() {
+        let reconnect = QuietReconnect.shared
+        guard !reconnect.isTryingByHand else { return }
+        guard offlineChatPresentation != nil, connection == nil, !isConnecting else { return retryFromOfflineChat() }
+        reconnect.isTrying = true
+        reconnect.isTryingByHand = true
+        retryFromOfflineChat()
+        Task {
+            await quietTryEnds()
+            reconnect.isTrying = false
+            reconnect.isTryingByHand = false
+            objectWillChange.send()
+        }
     }
 
     /// Connecting, as far as the person is told: not Quiet's own tries.
@@ -125,5 +196,57 @@ extension AppState {
         defer { session.finishTasksAndInvalidate() }
         guard let status = ((try? await session.data(for: request))?.1 as? HTTPURLResponse)?.statusCode else { return false }
         return QuietReconnectPace.isAnswer(status: status)
+    }
+}
+
+/// Retry in the offline banner while a try the person asked for runs: a
+/// small wait in the button's place.
+struct QuietRetryWaits: ViewModifier {
+    @State private var isTrying = QuietReconnect.shared.isTryingByHand
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(isTrying ? 0 : 1)
+            .overlay { if isTrying { ProgressView().controlSize(.small) } }
+            .onReceive(QuietReconnect.shared.byHand) { isTrying = $0 }
+    }
+}
+
+/// An error under the composer that a reconnect under way may clear by
+/// itself, such as "Failed to load gateway sessions" while a new chat is
+/// made on a slow connection: it flashed red and went. It shows if it is
+/// still there after a moment.
+struct QuietLateError: ViewModifier {
+    let error: String
+    let waits: Bool
+    @State private var hasWaited = false
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(!waits || hasWaited ? 1 : 0)
+            .frame(height: !waits || hasWaited ? nil : 0)
+            .clipped()
+            .task(id: "\(waits)|\(error)") {
+                hasWaited = false
+                guard waits, (try? await Task.sleep(for: .seconds(3))) != nil else { return }
+                hasWaited = true
+            }
+    }
+}
+
+/// Keeps the saved list of chats current. Upstream saves it as the app
+/// leaves the screen, so one that was closed while in front (or that
+/// crashed) came back, with Hermes out of reach, to a list without the chats
+/// made since it was last in the background.
+struct QuietKeepsChatList: ViewModifier {
+    let chats: [String]
+    let isConnected: Bool
+
+    func body(content: Content) -> some View {
+        content.task(id: chats) {
+            // Once the list has stood a moment: it comes in pages.
+            guard isConnected, !chats.isEmpty, (try? await Task.sleep(for: .seconds(3))) != nil else { return }
+            AppState.quiet.recordSavedChatList()
+        }
     }
 }

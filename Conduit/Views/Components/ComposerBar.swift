@@ -1734,6 +1734,8 @@ struct ComposerBar: View {
                     .scaledFont(.caption)
                     .foregroundStyle(.red)
                     .fixedSize(horizontal: false, vertical: true)
+                    // QUIET: one a reconnect may clear within seconds waits to see if it does
+                    .modifier(QuietLateError(error: error, waits: QuietPreference.isOn && chat.turnState == .reconnecting))
             }
 
             // Entering repair hands recovery authority to the user; the

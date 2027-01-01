@@ -69,7 +69,8 @@ struct OfflineChatBanner: View {
     private func bannerActions(singleLine: Bool) -> some View {
         AdaptiveStack(horizontalAlignment: .leading, verticalAlignment: .center, spacing: 12) {
             Button {
-                appState.retryFromOfflineChat()
+                // QUIET: the try runs behind the banner, which stays until it has connected
+                if QuietPreference.isOn { appState.quietRetryByHand() } else { appState.retryFromOfflineChat() }
             } label: {
                 Text(AppLocalization.string("Retry"))
                     .scaledFont(.footnote.weight(.semibold))
@@ -77,6 +78,7 @@ struct OfflineChatBanner: View {
                     .frame(minHeight: 44)
                     .padding(.horizontal, 4)
                     .contentShape(Rectangle())
+                    .modifier(QuietRetryWaits()) // QUIET
             }
             .buttonStyle(.plain)
             .foregroundStyle(Color.conduitAccent)

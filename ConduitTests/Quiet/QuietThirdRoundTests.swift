@@ -324,3 +324,40 @@ final class QuietLaunchChatTests: XCTestCase {
         XCTAssertFalse(QuietReadingPlaces.keepsMainChat(over: side, kept: main, profile: "work"))
     }
 }
+
+/// A turn that was running when Hermes dropped out (`QuietCutTurn`).
+final class QuietCutTurnTests: XCTestCase {
+    func testATurnCutOffByADropStillCountsAsWorking() {
+        var cut = QuietCutTurn()
+        XCTAssertFalse(cut.isWaiting(chat: "a", turn: .running, isConnected: true))
+        XCTAssertTrue(cut.isWaiting(chat: "a", turn: .reconnecting, isConnected: false))
+        // Upstream calls it idle again while it tries to reconnect.
+        XCTAssertTrue(cut.isWaiting(chat: "a", turn: .idle, isConnected: false))
+        XCTAssertTrue(cut.isWaiting(chat: "a", turn: .synchronizing, isConnected: true))
+        // Read back: still running, or over.
+        XCTAssertFalse(cut.isWaiting(chat: "a", turn: .running, isConnected: true))
+    }
+
+    func testItEndsOnceTheChatIsReadBackAsOver() {
+        var cut = QuietCutTurn()
+        _ = cut.isWaiting(chat: "a", turn: .running, isConnected: true)
+        XCTAssertTrue(cut.isWaiting(chat: "a", turn: .reconnecting, isConnected: false))
+        XCTAssertFalse(cut.isWaiting(chat: "a", turn: .idle, isConnected: true))
+    }
+
+    func testATurnThatEndedByItselfIsOver() {
+        var cut = QuietCutTurn()
+        _ = cut.isWaiting(chat: "a", turn: .running, isConnected: true)
+        XCTAssertFalse(cut.isWaiting(chat: "a", turn: .idle, isConnected: true))
+        // A drop after it changes nothing.
+        XCTAssertFalse(cut.isWaiting(chat: "a", turn: .reconnecting, isConnected: false))
+    }
+
+    func testAnotherChatIsNotWaiting() {
+        var cut = QuietCutTurn()
+        _ = cut.isWaiting(chat: "a", turn: .running, isConnected: true)
+        XCTAssertTrue(cut.isWaiting(chat: "a", turn: .reconnecting, isConnected: false))
+        XCTAssertFalse(cut.isWaiting(chat: "b", turn: .reconnecting, isConnected: false))
+        XCTAssertFalse(cut.isWaiting(chat: "a", turn: .reconnecting, isConnected: false), "coming back doesn't bring the wait back")
+    }
+}

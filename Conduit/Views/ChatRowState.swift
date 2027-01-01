@@ -145,7 +145,9 @@ struct ChatRowState: Equatable {
         agentGlowTint = appState.profileGlowTint(appState.conversationIdentityProfile)
         petProfile = appState.conversationIdentityProfile
         petDashboard = Self.petDashboard(inScope: appState.chatOnScreenIsInScope, chatDashboard: appState.chatOnScreenDashboardID)
-        isBusy = appState.chatOnScreenIsBusy
+        // QUIET: a turn cut off by a dropped connection isn't over. Asked each time: it follows the turn.
+        let quietWaits = appState.quietTurnWaitsForHermes
+        isBusy = appState.chatOnScreenIsBusy || quietWaits
         // By any id the chat answers to, as its workstream is found: a chat
         // opened again runs under a new one.
         coordinatorRows = appState.activeWorkstream?.item.coordinatorRows ?? [:]
