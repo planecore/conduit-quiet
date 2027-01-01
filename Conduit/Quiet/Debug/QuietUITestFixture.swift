@@ -97,8 +97,8 @@ enum QuietUITestFixture {
         // Changing to the other bot works, with nothing to connect to.
         operations.mintTicket = { _ in "sample" }
         operations.connectClient = { _ in try await Task.sleep(for: .milliseconds(600)) }
-        operations.findBotChat = { _, _ in
-            [BotChatLookupRow(id: mainChat, title: BotMode.canonicalChatTitle)]
+        operations.findBotChat = { _, bot in
+            [BotChatLookupRow(id: botChats[bot.lowercased()] ?? mainChat, title: BotMode.canonicalChatTitle)]
         }
         operations.createSession = { _, _ in
             try await Task.sleep(for: .milliseconds(400))
@@ -106,7 +106,11 @@ enum QuietUITestFixture {
             return (id, id, nil)
         }
         let owner = Box()
-        operations.sendPrompt = { _, _, _ in
+        operations.sendPrompt = { _, chat, words in
+            if answersPanels {
+                Task { @MainActor in await answer(words, in: chat, of: owner.appState) }
+                return .accepted
+            }
             if !QuietStreamSample.isOn { Task { @MainActor in
                 try? await Task.sleep(for: .seconds(1))
                 owner.appState?.turnState = .idle
@@ -187,6 +191,49 @@ enum QuietUITestFixture {
         bot("research", "Atlas", face: 6, chat: "quiet-atlas-1"),
         bot("money", "Penny", face: 4, chat: "quiet-penny-1"),
     ])])
+
+    private static let botChats = [profile: mainChat, "research": "quiet-atlas-1", "money": "quiet-penny-1"]
+
+    /// `-QUIET_UI_TEST_ANSWERS`: a message sent gets a reply, word by word,
+    /// in the chat it went to. One with "allow" in it waits for an approval.
+    private static var answersPanels: Bool { ProcessInfo.processInfo.arguments.contains("-QUIET_UI_TEST_ANSWERS") }
+
+    private static func answer(_ words: String, in chat: String, of appState: AppState?) async {
+        guard let appState else { return }
+        try? await Task.sleep(for: .milliseconds(500))
+        appState.handleStreamEvent(.messageStart(sessionId: chat))
+        if words.contains("allow") {
+            appState.handleStreamEvent(.approval(sessionId: chat, activity: ApprovalActivity(
+                sessionId: chat, requestId: "quiet-panel-approval", command: "rm -r ~/studio/photos/blurry",
+                description: "Delete 38 blurry photos of the same bowl", choices: ["once", "deny"],
+                allowPermanent: false, smartDenied: false, status: .pending
+            )))
+            return
+        }
+        let reply = """
+        The kiln is at **140°**, so give it until ten. Then, in this order:
+
+        1. Crack the lid and leave it a while
+        2. Lift out the bowls
+           - The celadon ones first, they chip
+        3. Check `firings.md`, where I wrote down the cone
+
+        | Shelf | Pieces |
+        |---|---|
+        | Top | Eleven bowls |
+        | Bottom | One vase |
+
+        והמפתח של הסטודיו אצל נורה. More in [the guide](https://example.com/guide).
+        """
+        var rest = Substring(reply)
+        while !rest.isEmpty {
+            appState.handleStreamEvent(.messageDelta(sessionId: chat, text: String(rest.prefix(6))))
+            rest = rest.dropFirst(6)
+            try? await Task.sleep(for: .milliseconds(30))
+        }
+        appState.handleStreamEvent(.messageComplete(sessionId: chat, messageId: nil, content: reply, reasoning: nil))
+        appState.handleStreamEvent(.sessionBusy(sessionId: chat, busy: false))
+    }
 
     private static func bot(_ id: String, _ name: String, face: Int, chat: String) -> AnyCodable {
         .object([
