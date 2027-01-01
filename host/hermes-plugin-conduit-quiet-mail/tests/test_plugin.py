@@ -83,6 +83,7 @@ class Mail(unittest.TestCase):
         self.assertEqual(hooks, ["pre_tool_call"])
         self.assertEqual([tool["name"] for tool in tools], ["quiet_mail_draft"])
         self.assertIn("NEVER sends", tools[0]["schema"]["description"])
+        self.assertIn("read --preview", tools[0]["schema"]["description"], "a read that marks nothing")
         manifest = (ROOT / "plugin.yaml").read_text()
         self.assertIn("quiet_mail_draft", manifest)
 

@@ -182,7 +182,7 @@ What closes it, and what each costs. Written from documentation; none was set up
 
 | Way | Closes | Costs |
 | --- | --- | --- |
-| **A mirror of the mailbox made by another user** (isync's `mbsync`, `Sync Pull`, to a Maildir the agent can only read, which Himalaya reads). **Recommended** | The agent's user has no password at all, so nothing to send with or to take | Disk for the mail, some minutes' delay, one service. The agent can't mark or move mail |
+| **A mirror of the mailbox made by another user** (isync's `mbsync`, `Sync Pull`, to a Maildir the agent can only read, which Himalaya reads). **Recommended** | The agent's user has no password at all, so nothing to send with or to take | Disk for the mail, some minutes' delay, one service. `mbsync` makes folders 0700 and emails 0600, so the service has to open them to a shared group after each sync; running `mbsync` as the agent's user instead gives the password back. The agent reads with `himalaya message read --preview`, as a read without it renames a file and likely fails there. `message export` and `attachment download` have no such option: they need a second copy the agent may write to |
 | A read-only IMAP proxy run by another user (Dovecot, `imapc` with its ACL plugin) | The same, with live mail | More to set up, and a mistake in its rules gives it back |
 | No way out on ports 25, 465 and 587 for the agent's user or container | Sending from this host | A few lines; worth nothing against root, or a password used from elsewhere. Add it to one of the above |
 | The hook | The agent's own mistakes | Nothing |

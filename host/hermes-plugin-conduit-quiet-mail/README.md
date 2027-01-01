@@ -25,8 +25,10 @@ agent reads an email with it, then drafts the answer here:
   wrote it. The agent has to say which.
 - The app warns when an answer goes to someone who wasn't on that email, or
   to another address than the sender's.
+- The tool tells the agent to read with `himalaya message read --preview`.
+  Without `--preview` Himalaya marks the email as read.
 
-The tool tells the agent never to run `himalaya message send`, `reply`,
+The tool also tells the agent never to run `himalaya message send`, `reply`,
 `forward`, `write` or `template send`, and a `pre_tool_call` hook turns those
 commands back with a pointer to the draft tool. That is a rail against a
 mistake. It is not security: a command can be written in many ways.
@@ -47,9 +49,12 @@ home, readable by its user only, for 90 days after their last change.
 
 ## Install
 
-On the Hermes host:
+Hermes installs plugins from a git repository, and this one has none of its
+own yet. Until it has, copy this folder. On the Hermes host:
 
-    hermes plugins install planecore/hermes-plugin-conduit-quiet-mail --enable
+    cp -R hermes-plugin-conduit-quiet-mail ~/.hermes/plugins/
+    hermes plugins enable hermes-plugin-conduit-quiet-mail
+    hermes gateway restart
 
 Then restart the dashboard (`hermes dashboard`, or its service) as well. The
 gateway gives the agent the tool in its next chat; the dashboard has the
@@ -89,11 +94,23 @@ Ways to close that, best first. None of them was tried with this plugin:
 
 1. **A mirror of the mailbox, made by another user.** A service under its own
    user holds the password and copies mail down every few minutes, one way
-   (isync's `mbsync` with `Sync Pull`, for example), into a Maildir the
-   agent's user can read and not write. Himalaya reads that
-   (`backend.type = "maildir"`) and has no password at all. It costs disk for
-   the mail, a few minutes' delay and one service to keep running. The agent
-   can't mark, move or delete mail either. **This is the one to take.**
+   (isync's `mbsync` with `Sync Pull`, for example), into a Maildir. Himalaya
+   reads that (`backend.type = "maildir"`) and has no password at all. It
+   costs disk for the mail, a few minutes' delay and one service to keep
+   running. What the agent marks, moves or deletes never reaches the mailbox.
+   **This is the one to take**, with two things to get right:
+   - `mbsync` makes its folders 0700 and its emails 0600, so the agent's user
+     can't read them. Make a group of the two users, and after each sync have
+     the same service open the modes again: `chgrp -R`, then `chmod -R
+     g+rX,o-rwx`. **Never run `mbsync` as the agent's user** to get around
+     this: that hands it the password.
+   - The agent can only read there, so it reads with `himalaya message read
+     --preview`. Without `--preview` Himalaya marks the email as read, which in
+     a Maildir renames a file, and the command likely fails. `himalaya message
+     export` and `himalaya attachment download` mark it too and have no such
+     option. If the agent needs those, let the service make a second copy after
+     each sync (`rsync -a --delete`) that the group may also write to, and
+     point Himalaya at that one.
 2. **A read-only IMAP proxy, run by another user.** It holds the password and
    offers the agent a mailbox of its own that can only be read (Dovecot can, with
    `imapc` and its ACL plugin). Mail is live and nothing is copied, for more to
