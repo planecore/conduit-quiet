@@ -1929,7 +1929,8 @@ struct ComposerBar: View {
     /// Scrolls inside the composer card: clipped to the card's width so a
     /// long row never runs past its rounded edges or off-screen (#334).
     private var attachmentStrip: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
+        // QUIET: more than fit show that the row scrolls
+        ScrollView(.horizontal, showsIndicators: QuietPreference.isOn) {
             HStack(spacing: 8) {
                 // A drop still staging says so, since Send waits for it (issue 3637); first, so
                 // chips filling the strip never push it out of sight.
@@ -1970,6 +1971,7 @@ struct ComposerBar: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 7)
         }
+        .modifier(QuietFlashesScroller())
         .frame(maxWidth: .infinity)
         .clipShape(Rectangle())
     }
@@ -3934,7 +3936,8 @@ struct ComposerBar: View {
         )
         addAttachment(
             data: pastedImage.data,
-            name: metadata.name,
+            // QUIET: a picture dropped from Finder keeps its own name
+            name: QuietPreference.isOn ? QuietDroppedName.name(pastedImage.name, standingIn: metadata.name) : metadata.name,
             mimeType: metadata.mimeType,
             kind: .image
         )

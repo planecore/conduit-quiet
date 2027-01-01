@@ -127,11 +127,17 @@ private struct QuietAgentWords: View, Equatable {
 extension QuietBubbleMetrics {
     /// A line this long is wider than any bubble, whatever it says.
     static let wrapsFrom = 170
+    /// A reply this long fills its row, written or being written.
+    static let fillsFrom = 600
 
     /// Whether some line of `source` is sure to wrap in a bubble. A link's
     /// address isn't shown, so it isn't counted.
     static func fillsRow(_ source: String) -> Bool {
         guard source.utf8.count > wrapsFrom else { return false }
+        // A long reply fills the row while it is written, whatever its
+        // lines, so it does once it is done: one of many short lines (a
+        // count, a table) shrank to its words as it ended or was stopped.
+        if source.utf8.count >= fillsFrom { return true }
         for line in source.split(whereSeparator: \.isNewline) where line.utf8.count > wrapsFrom {
             var shown = 0
             var inAddress = false
@@ -183,8 +189,6 @@ struct QuietStreamingMessage: View {
     let active: Bool
     let gatewayMediaDataURL: (String) async -> String?
 
-    private static let hugsUnder = 600
-
     private var words: some View {
         StreamingText(text: text, active: active, gatewayMediaDataURL: gatewayMediaDataURL)
     }
@@ -195,10 +199,11 @@ struct QuietStreamingMessage: View {
             // doesn't fill the row and then shrink. A long one fills the row
             // anyway, and isn't measured a second time at every word.
             Group {
-                if text.utf8.count < Self.hugsUnder {
-                    HugsIdealWidth { words }
-                } else {
+                // By the one rule the finished reply goes by.
+                if QuietBubbleMetrics.fillsRow(text) {
                     words
+                } else {
+                    HugsIdealWidth { words }
                 }
             }
             .modifier(QuietAgentBubble())

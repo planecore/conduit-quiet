@@ -18,6 +18,8 @@ private let imagePasteLogger = Logger(subsystem: "com.milim.relay", category: "I
 struct PastedImage: Equatable {
     let data: Data
     let typeIdentifier: String
+    // QUIET: the name a dropped file came with; a picture copied from a page has none
+    var name: String? = nil
 }
 
 /// A pasted image link's download, kept only when it is a picture, under
@@ -465,6 +467,8 @@ struct ComposerPasteTextView: UIViewRepresentable {
 }
 
 final class ImagePasteTextView: ReturnKeyTextView {
+    // QUIET: the name of the picture being taken in (`PastedImage.name`)
+    var quietPastedName: String?
     var onPastedImage: ((PastedImage) -> Void)?
     var onPastedImageError: ((String) -> Void)?
     var onDroppedFiles: (([NSItemProvider]) -> Void)?
@@ -637,6 +641,7 @@ final class ImagePasteTextView: ReturnKeyTextView {
     /// kept when `UIImage` can decode it: data that decodes is a picture
     /// whatever its identifier says. The image object is the last resort.
     func loadPastedImage(from provider: NSItemProvider, editorIdentity pasteEditorIdentity: UUID?) {
+        quietPastedName = provider.suggestedName // QUIET
         let imageTypes = imageTypeIdentifiers(for: provider)
         if !imageTypes.isEmpty {
             loadImageData(from: provider, types: imageTypes, editorIdentity: pasteEditorIdentity)
@@ -766,6 +771,10 @@ final class ImagePasteTextView: ReturnKeyTextView {
 
         DispatchQueue.main.async { [weak self] in
             guard let self, self.editorIdentity == pasteEditorIdentity else { return }
+            // QUIET: with the name its file came with
+            var pastedImage = pastedImage
+            pastedImage.name = self.quietPastedName
+            self.quietPastedName = nil
             self.onPastedImage?(pastedImage)
         }
     }

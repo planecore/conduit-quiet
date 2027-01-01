@@ -66,3 +66,37 @@ final class QuietHostNotesTests: XCTestCase {
         XCTAssertFalse(QuietJobDigestSource.deliversElsewhere(""))
     }
 }
+
+/// Small rules of the chat's words and files.
+final class QuietChatSmallRulesTests: XCTestCase {
+    func testADroppedPictureKeepsItsName() {
+        XCTAssertEqual(QuietDroppedName.name("qa-red", standingIn: "pasted-image.png"), "qa-red.png")
+        XCTAssertEqual(QuietDroppedName.name("qa-red.png", standingIn: "pasted-image.png"), "qa-red.png")
+        XCTAssertEqual(QuietDroppedName.name("photo.heic", standingIn: "pasted-image.png"), "photo.png")
+        XCTAssertEqual(QuietDroppedName.name("report v1.2", standingIn: "pasted-image.jpeg"), "report v1.2.jpeg")
+    }
+
+    func testACopiedPictureKeepsTheStandInName() {
+        XCTAssertEqual(QuietDroppedName.name(nil, standingIn: "pasted-image.png"), "pasted-image.png")
+        XCTAssertEqual(QuietDroppedName.name("  ", standingIn: "pasted-image.png"), "pasted-image.png")
+        XCTAssertEqual(QuietDroppedName.name("../up", standingIn: "pasted-image.png"), "pasted-image.png")
+    }
+
+    func testWordsInAnUnnamedFenceAreProseOnlyWithRightToLeftWriting() {
+        XCTAssertTrue(QuietCodeLook.isProse("שלום, זאת דוגמה\nרוחב: 20 ס\"מ", normalizedLanguage: "plain"))
+        XCTAssertFalse(QuietCodeLook.isProse("let x = 180", normalizedLanguage: "plain"))
+        XCTAssertFalse(QuietCodeLook.isProse("// הערה\nlet x = 1", normalizedLanguage: "swift"))
+        XCTAssertTrue(QuietCodeLook.isUnnamed("plain"))
+        XCTAssertFalse(QuietCodeLook.isUnnamed("python"))
+    }
+
+    func testAFeedItemThatSaysItsHeadingAgainSaysItOnce() {
+        let words = "The library asked yesterday by mail when it suits you to come and bring the books back."
+        XCTAssertTrue(QuietFeedItem.repeats(title: words, body: words))
+        XCTAssertTrue(QuietFeedItem.repeats(title: words, body: String(words.prefix(60)) + "…"))
+        XCTAssertTrue(QuietFeedItem.repeats(title: words, body: "  " + words + "\n"))
+        XCTAssertFalse(QuietFeedItem.repeats(title: "Trains", body: "The 8:14 is late by twenty minutes."))
+        XCTAssertFalse(QuietFeedItem.repeats(title: words, body: ""))
+        XCTAssertFalse(QuietFeedItem.repeats(title: "Weather today", body: "Weather"))
+    }
+}

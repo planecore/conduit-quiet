@@ -28,3 +28,25 @@ struct QuietFlashesScroller: ViewModifier {
         }
     }
 }
+
+/// A picture let go over the field comes with its file's name; one copied
+/// from a page comes with none. Both were called "pasted-image".
+enum QuietDroppedName {
+    /// `given` with the extension `standIn` has, or `standIn` without one.
+    static func name(_ given: String?, standingIn standIn: String) -> String {
+        guard let given = given?.trimmingCharacters(in: .whitespacesAndNewlines), !given.isEmpty,
+              !given.contains("/") else { return standIn }
+        let wanted = (standIn as NSString).pathExtension
+        let has = (given as NSString).pathExtension
+        if wanted.isEmpty || has.caseInsensitiveCompare(wanted) == .orderedSame { return given }
+        // "photo.heic" that was turned into a PNG on the way is "photo.png".
+        let stem = UTTypeNames.isPictureExtension(has) ? (given as NSString).deletingPathExtension : given
+        return stem + "." + wanted
+    }
+}
+
+private enum UTTypeNames {
+    static func isPictureExtension(_ ext: String) -> Bool {
+        ["png", "jpg", "jpeg", "heic", "heif", "gif", "webp", "tiff", "tif", "bmp"].contains(ext.lowercased())
+    }
+}

@@ -989,10 +989,14 @@ final class QuietPagesTests: XCTestCase {
     }
 
     /// A reply with a line that wraps anyway fills its row without being
-    /// measured for it; short lines, however many, still hug.
+    /// measured for it, and so does a long one; a short one of short lines hugs.
     func testOnlyAReplyWithALongLineFillsItsRow() {
         XCTAssertFalse(QuietBubbleMetrics.fillsRow("Done. Ten o'clock."))
-        XCTAssertFalse(QuietBubbleMetrics.fillsRow((1...40).map { "\($0). Fill the flask" }.joined(separator: "\n")))
+        XCTAssertFalse(QuietBubbleMetrics.fillsRow((1...12).map { "\($0). Fill the flask" }.joined(separator: "\n")))
+        // A long reply of short lines fills the row while it is written
+        // (`QuietStreamingMessage`), so it does when it is done: it shrank
+        // to its words as it ended, or was stopped.
+        XCTAssertTrue(QuietBubbleMetrics.fillsRow((1...40).map { "\($0). Fill the flask" }.joined(separator: "\n")))
         XCTAssertTrue(QuietBubbleMetrics.fillsRow(String(repeating: "Out along the coast with the wind behind you. ", count: 5)))
         // A link's address is not on the line.
         let linked = "See [the guide](https://example.com/" + String(repeating: "a", count: 300) + ") first."
