@@ -572,3 +572,37 @@ changed.
   reply taps the wrist. A chat opened before the iPhone's bots arrive stays open.
 - **New Bot opens on a Mac.** A sheet over the Mac's main window has no AppState in its environment, and the sheet that
   reads it there closed the app. The window's sheets are handed it. Why the environment stops at the sheet wasn't found.
+
+## 22. The rest of the sweep (2027-01-01)
+
+What §20 and §21 had left open, traced and mostly fixed. What was decided on the way.
+
+- **A launch opens at the end; a chat left in this sitting comes back where it was.** Upstream keeps one place for a
+  launch to restore, so a Mac opened partway up, and a chat left scrolled up came back at its end. The place is kept in
+  memory for each chat, until the app is closed (`QuietReadingPlaces`). The bot's main chat is the one a launch comes back to.
+- **A chat shows once it stands still.** Rows open at guessed heights and are measured a moment later. The page is clear
+  for that moment, 0.7 s at most (`QuietChatSettle`), and news in the chat is then reached in one move.
+- **Hermes gone quiet is said, and a cut turn isn't called finished.** "Can't connect. Trying again." stands in the field
+  from the first failed tries; the turn goes on "Working for…" until Hermes says what became of it (`QuietCutTurn`).
+- **An iPhone is portrait alone in Info.plist.** One held sideways at launch was started sideways and spun upright. The
+  viewers still turn: the app delegate's answer is what lets them. A Duo's cover does go by the list, so it asks
+  `QuietDuoTurning`, which says yes from the first time the phone is turned after a launch.
+- **The cover's strip has one glass for its buttons**, which needs less of it. With a Live Activity in the strip and the
+  keyboard up about 115 points are left, and three of the system's buttons need about 150: iOS shows the sidebar's and
+  puts Call and New chat in its "…" menu. Nothing an app can say keeps all three out there.
+- **The Library and Connectors stand without the tab bar** on a phone, as on a Duo: with it, Feed looked chosen.
+- **A Mac says Mac.** The wording is a table of its own put over upstream's in the built app, in every language, so
+  upstream's catalogs merge untouched.
+- **Quit ends a Mac's app.** The system kept it alive as a background app with no window. A push still starts it.
+- **A Mac takes a dropped file anywhere on its page.** What lay under the pointer decided whether SwiftUI gave the drop to
+  anyone. A clear view over the page answers a drag's hit test, and nothing else's (`QuietMacDropShield`). It knows one by
+  UIKit's private event name: if that changes, a drop works on the field alone again.
+- **A search finds what was said.** What tools returned, a subagent's chat and a job's prompt are left out.
+- **Notes for the bot are not shown to the person**: the note that says whom an @mention means, and the rule under a
+  handoff. Hermes may keep a person's message inside the job report before it; it gets its bubble back where its start can
+  be told (after a JSON list, or at a file or recording), and not after a report in prose.
+- **The Watch keeps each bot's chat**, until the iPhone is signed out, and shows it while it waits. It keeps the faces
+  for six hours before asking again.
+- **Left alone.** A Mac's first frame is an iPad's window for up to half a second: AppKit shows the window before any of the
+  app's code can reach it. One Watch control that can't find its intent takes the widget extension down inside WidgetKit;
+  seen on a fresh simulator only.

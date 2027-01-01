@@ -2,7 +2,7 @@
 
 Everything else Quiet adds is in `Conduit/Quiet/`, `ConduitWatch/Quiet/`, `ConduitWidgets/Quiet/`, `ConduitTests/Quiet/`,
 `Config/`, `docs/quiet/`, `.github/README.md`, `host/`, `project.quiet.yml`, `scripts/quiet-sync-upstream.sh`, `Shared/DateOrder/QuietAppIdentity.swift`,
-`Shared/WatchVoice/QuietWatchWire.swift`, `Shared/Widgets/QuietWidgetData.swift`, `Shared/Widgets/QuietControlIntents.swift`, `ConduitWatch/Widgets/Quiet/` and the
+`scripts/quiet-mac-wording.py`, `scripts/quiet-qa/`, `Shared/WatchVoice/QuietWatch*.swift`, `Shared/Widgets/QuietWidgetData.swift`, `Shared/Widgets/QuietControlIntents.swift`, `ConduitWatch/Widgets/Quiet/` and the
 `QuietAppIconPreview` set in the app's asset catalog. Each edit below is marked `QUIET:` in the
 source, and does nothing while `quiet.enabled` is off, except the identity ones, which follow the bundle id, the two texts under
 Contacts, the widgets and the Live Activity's look, and a Watch app that opens without starting a call. The Watch follows the
@@ -30,6 +30,9 @@ List them again after a merge:
 | `Conduit/Views/VoiceConversationSheet.swift` | Classic voice draws `QuietCallScreen` too |
 | `Conduit/Views/HealthSettingsViews.swift` | "Allow all" above the kinds of data |
 | `Conduit/Views/V2/V2VoiceButton.swift` | A plain button in toolbars, so the Duo's strip stacks it, with its name, so the menu a short strip folds into lists it; never disabled in a Mac's toolbar, which would keep it dimmed (`QuietMacToolbar`) |
+| `Conduit/Info.plist`, `ConduitTests/InterfaceOrientationTests.swift` | Portrait alone for an iPhone, so one held sideways isn't started sideways and spun upright. What turns later is the app delegate's to say |
+| `Conduit/Services/InterfaceOrientationGate.swift`, `Conduit/ConduitApp.swift` | A Duo's cover turns with the phone, which the list above would stop (`QuietDuoTurning`) |
+| `Conduit/Services/DashboardTicketBridge.swift` | The hidden page that holds the sign-in shows the host's status as text: hidden from VoiceOver, page and all |
 
 ## Chat
 
@@ -58,6 +61,14 @@ List them again after a merge:
 | `Conduit/Views/Components/SelectableTextView.swift`, `SelectableTextCanvas.swift` | Links in the words' color over a dotted line (`QuietLinkStyle`); a nested marker under its parent's first letter (`QuietListIndent`); each paragraph on the side it reads from (`QuietTextSide`) |
 | `Conduit/Views/Components/MarkdownSelectionCoordinator.swift` | A selection's place is asked of the text view, which keeps its layout (`QuietSelectionGeometry`); a Mac's ⌘C copies a selection that spans blocks (`QuietMacKeys`), from the field too when nothing is selected there (`ReturnKeyTextView.swift`) |
 | `Conduit/Views/LiveVoiceCallJobs.swift`, `LiveVoiceStyleViews.swift`, `ChatSupportSheets.swift`, `VoiceChatCallTranscriptSheet.swift`, `ConnectionSetupView.swift`, `V2/V2ArtifactsViews.swift`, `V2/V2PagesViews.swift`, `Components/MarkupBlock.swift`, `HTMLPreviewBlock.swift`, `DesktopCardBlock.swift`, `ChatCards.swift`, `ChatBackgroundWorkDock.swift`, `AuthorityQueueRows.swift` | A sheet's Done is a plain X (`QuietDoneButton`); its buttons come once it is on screen (`QuietSheetToolbar`) |
+| `Conduit/Services/TranscriptScroller.swift`, `Conduit/Views/ChatView.swift` | A chat shows once its rows stand still (`QuietChatSettle`); what is new in it is reached in one move (`QuietFreshRows`); a chat left in this sitting comes back at the line it was left at (`QuietReadingPlaces`); the jump button counts rows out of sight, not the empty room under a sent message |
+| `Conduit/Views/Components/MarkdownText.swift` | A streamed table's first line waits until it is a table (`QuietStreamedTable`); a column keeps its longest word whole, a wide table fades where it goes on, and its Copy button stands past its corner (`QuietTableWords`, `QuietTableEdge`, `QuietTableCopy`); code in a person's own message has the text's color |
+| `Conduit/Views/ChatActivityRows.swift` | A folded turn's time leaves out hours between two turns (`QuietWorkedTime`) |
+| `Conduit/Views/ChatView.swift` | A picture Hermes didn't give is asked for again with a tap (`QuietPictureRetry`); a person's message that Hermes kept inside a job's report has its own bubble (`QuietHostNotes.pieces`) |
+| `Conduit/Views/CronReportCard.swift` | A handoff's card without the rule written under it for the bot (`QuietBotNotes`) |
+| `Conduit/Views/TranscriptView.swift` | A tap on a row's words puts the keyboard away; on a Mac the transcript, holding the keys after a click, hands a typed letter to the field |
+| `Conduit/Views/Components/ComposerBar.swift`, `ComposerPasteTextView.swift` | Lines scrolled out of a full field fade at its edges, and a Mac's scroller inside it is gone; the cursor goes after words put in the field; a late connection error waits three seconds while a reconnect is under way |
+| `Conduit/Services/SessionContentSearch.swift` | A hit says who wrote the message, so a search leaves out what tools returned (`QuietSearchTidy`) |
 
 ## State
 
@@ -79,6 +90,9 @@ List them again after a merge:
 | `Conduit/Services/PushNotificationService.swift` | A tapped or shown notification knows it is Pulse's by its sealed words (`isPulse`) |
 | `Conduit/Services/AppState+OpenChat.swift` | A bot's main chat opens from where Hermes last said it is, and Hermes is asked behind it (`QuietMainChatLookup`); Pulse's notifications open the Feed and a job's its answer in the activity, at the tap and again once Hermes is there (`QuietTapPlace`) |
 | `Conduit/Services/AppState+AppIconBadge.swift` | The number counts only what Quiet shows as unread, and leaves out notifications seen in the Feed or the activity (`QuietNews`) |
+| `Conduit/Services/AppState+Reconciliation.swift`, `ChatResumeCoordinator.swift` | A launch opens at the newest message, and on the bot's main chat, which stays the chat a launch comes back to |
+| `Conduit/Views/ChatRowState.swift`, `Conduit/Services/AppState+BotMode.swift` | A turn cut off by the network is still working until Hermes says otherwise, and the field says it is being tried again (`QuietCutTurn`, `quietHermesWentQuiet`) |
+| `Conduit/Services/AppState+VoiceConversation.swift` | A second tap on the call button leaves the first one's call alone |
 
 ## Shortcuts
 
@@ -109,12 +123,14 @@ it answers yes, so upstream's own rules for a Mac hold.
 | `Conduit/Phone/PhoneAlarmSource.swift` | AlarmKit is left out on a Mac |
 | `ConduitWidgets/LauncherWidgets.swift` | `QuietTurnActivity` is left out on a Mac, which has no Live Activities |
 | `Shared/NotificationE2E.swift`, `Shared/Location/LocationSharedStore.swift`, `Shared/Widgets/PulseWidgetFeed.swift` | The keychain group a Mac's extensions share with the app |
+| `Conduit/Views/Components/ImageGalleryViewer.swift` | A Mac's picture stands under the viewer's bar, not behind it |
+| `Conduit/Strings/*.xcstrings`, `Conduit/Localizable.xcstrings` | Not edited. 57 of their strings that name the iPhone have a Mac's wording in `Config/Mac/QuietMac.xcstrings`, put over them in the built Mac app by `scripts/quiet-mac-wording.py`. A key upstream renames fails `scripts/tests/test_quiet_mac_wording.py` |
 
 ## Lock Screen
 
 | File | Change |
 | --- | --- |
-| `Conduit/Services/LiveTurnActivities.swift` | A turn waits in `QuietLongTurns` until it proves long; one seen to its end in the app leaves at once; messages from the computer show none unless asked; a card is up, and its push address sent, before the app is suspended; every dashboard bot's ended turn settles its card |
+| `Conduit/Services/LiveTurnActivities.swift` | A turn waits in `QuietLongTurns` until it proves long; one seen to its end in the app leaves at once; messages from the computer show none unless asked; a card is up, and its push address sent, before the app is suspended; every dashboard bot's ended turn settles its card; a card taken down by a look at the app goes up again as it is left, and Hermes is asked about it |
 | `ConduitWidgets/LauncherWidgets.swift` | The bundle holds Quiet's widgets and Live Activity in place of upstream's, and Quiet's Lock Screen widgets and controls (`QuietQuickWidgets`: a call, a voice message and a chat, each with a bot to pick, and Open Conduit); of upstream's controls New Chat stays, and Quiet's Call and Voice Message stand in for Talk and Voice Message |
 | `Conduit/Views/AuxiliaryViews.swift` | The same default on that switch |
 
