@@ -535,6 +535,11 @@ and 2 of 3 before these rounds. It takes the first request sent for the one it w
 `testANotificationOpenTheUserNavigatedAwayFromStandsDown` and `testAPopOrARoomChatTheUserOpenedStandsARouteRetryDown`
 passed in the last whole run.
 
+After cards and email the whole suite ran twice, about 13,860 tests each. Every name that failed in both is below. In the
+second, on a busy Mac, `AppStateVoiceCapabilityTests` failed `testASecondTapLeavesTheFirstCallsScreenInQuiet` and
+`testASecondTapOnAnotherBotIsThatBotsCallInQuiet` as well: the sample call didn't start within ten seconds. Both passed in
+the first, and in two runs of that class alone afterwards.
+
     AppStateChatResumeTests (34): testANotificationOpenTheUserNavigatedAwayFromStandsDown,
         testAPopOrARoomChatTheUserOpenedStandsARouteRetryDown, testAPushCardAfterTheLiveCardIsSupersededToo,
         testAReconnectResumesTheOpenChatWhileItsBotsAndListAreStillOut,
