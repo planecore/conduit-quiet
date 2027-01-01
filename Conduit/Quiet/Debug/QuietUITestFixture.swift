@@ -71,6 +71,7 @@ enum QuietUITestFixture {
         let history = ProcessInfo.processInfo.arguments.contains("-QUIET_UI_TEST_LONG") ? longMessages : []
         let transcripts = [mainChat: history + mainMessages + (QuietSampleMail.isOn ? mail : QuietSampleBoards.isOn ? QuietSampleBoards.rows : showsSteps ? steps : showsCards ? cards : browses ? browsing : isWorking ? [approval] : asks ? [question] : drawsPages ? pages : drawsLists ? lists : []),
                            longChat: longMessages]
+        let owner = Box()
         var operations = ChatResumeLifecycleOperations(
             loadCatalog: { _, _ in sessions },
             openSessionWithProfile: { _, id, _, _ in
@@ -82,7 +83,7 @@ enum QuietUITestFixture {
                 return SessionResumeResult(
                     sessionId: id,
                     storedSessionId: id,
-                    messages: messages,
+                    messages: messages + owner.stored[id, default: []],
                     snapshot: SessionRuntimeSnapshot(object: ["running": .bool((isWorking || showsCards) && id == mainChat)])
                 )
             },
@@ -105,10 +106,11 @@ enum QuietUITestFixture {
             let id = "quiet-new-\(UUID().uuidString)"
             return (id, id, nil)
         }
-        let owner = Box()
         operations.sendPrompt = { _, chat, words in
             if answersPanels {
-                Task { @MainActor in await answer(words, in: chat, of: owner.appState) }
+                if words.lowercased().contains("lose") { throw lose(words, in: chat, of: owner) }
+                owner.store(.user, words, in: chat)
+                Task { @MainActor in await answer(words, in: chat, of: owner) }
                 return .accepted
             }
             if !QuietStreamSample.isOn { Task { @MainActor in
@@ -116,6 +118,10 @@ enum QuietUITestFixture {
                 owner.appState?.turnState = .idle
             } }
             return .accepted
+        }
+
+        if answersPanels {
+            operations.executeSlash = { _, _, command in .object(["output": .string("\(command): two jobs, both at rest.")]) }
         }
 
         let dashboard = SavedDashboard(
@@ -171,7 +177,15 @@ enum QuietUITestFixture {
         return appState
     }
 
-    private final class Box { weak var appState: AppState? }
+    @MainActor private final class Box {
+        weak var appState: AppState?
+        /// What was said since the launch, as Hermes would have it.
+        var stored: [String: [ChatMessage]] = [:]
+
+        func store(_ role: MessageRole, _ text: String, in chat: String) {
+            stored[chat, default: []].append(message("\(chat)-said-\(stored[chat, default: []].count)", role, text))
+        }
+    }
 
     // MARK: Samples
 
@@ -196,10 +210,25 @@ enum QuietUITestFixture {
 
     /// `-QUIET_UI_TEST_ANSWERS`: a message sent gets a reply, word by word,
     /// in the chat it went to. One with "allow" in it waits for an approval.
+    /// With "lose" in it the connection goes as the message does, for four
+    /// seconds: it had arrived, and with "lose it" it hadn't. A command prints
+    /// a line.
     private static var answersPanels: Bool { ProcessInfo.processInfo.arguments.contains("-QUIET_UI_TEST_ANSWERS") }
 
-    private static func answer(_ words: String, in chat: String, of appState: AppState?) async {
-        guard let appState else { return }
+    private static func lose(_ words: String, in chat: String, of owner: Box) -> HermesError {
+        let arrives = !words.lowercased().contains("lose it")
+        if arrives { owner.store(.user, words, in: chat) }
+        owner.appState?.isConnected = false
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(4))
+            owner.appState?.isConnected = true
+            if arrives { await answer(words, in: chat, of: owner) }
+        }
+        return .connectionClosed
+    }
+
+    private static func answer(_ words: String, in chat: String, of owner: Box) async {
+        guard let appState = owner.appState else { return }
         try? await Task.sleep(for: .milliseconds(500))
         appState.handleStreamEvent(.messageStart(sessionId: chat))
         if words.contains("allow") {
@@ -231,6 +260,7 @@ enum QuietUITestFixture {
             rest = rest.dropFirst(6)
             try? await Task.sleep(for: .milliseconds(30))
         }
+        owner.store(.assistant, reply, in: chat)
         appState.handleStreamEvent(.messageComplete(sessionId: chat, messageId: nil, content: reply, reasoning: nil))
         appState.handleStreamEvent(.sessionBusy(sessionId: chat, busy: false))
     }

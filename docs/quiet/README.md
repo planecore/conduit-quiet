@@ -223,7 +223,7 @@ More arguments choose what it shows:
 | `-QUIET_UI_TEST_SETTINGS walk` | Switches Mac Settings pages, including Voice to General and leaving MCP servers. Look for `QUIET-SETTINGS done` |
 | `-QUIET_UI_TEST_PANEL quick` | The Mac's Quick Chat, `quick`, or the menu bar's window, `menu`, two seconds in, or `-QUIET_UI_TEST_PANEL_AFTER` that many |
 | `-QUIET_UI_TEST_PANEL_ASK "Hello"` | Sends that from Quick Chat; `-QUIET_UI_TEST_PANEL_BOT research` picks that bot first |
-| `-QUIET_UI_TEST_ANSWERS` | Every message gets a reply, word by word. One with "allow" in it waits for an approval |
+| `-QUIET_UI_TEST_ANSWERS` | Every message gets a reply, word by word. One with "allow" in it waits for an approval, and one with "lose" loses its connection as it goes ("lose it": before it arrived). `/status` prints a line |
 | `-QUIET_UI_TEST_HEAVY` | With `-QUIET_UI_TEST_PAGES`: the same pages with far more to draw |
 | `-QUIET_UI_TEST_PICTURE` | The bot with a see-through picture |
 | `-QUIET_UI_TEST_EMPTY` | The pages before there is anything in them |
