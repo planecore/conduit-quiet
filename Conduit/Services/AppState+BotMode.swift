@@ -541,7 +541,7 @@ extension AppState {
                 ? AppLocalization.string("\(chatBusyInputMode.title) \(conversationAgentIdentity.name)…")
                 : AppLocalization.string("\(chatBusyInputMode.title)…")
         case .synchronizing, .reconnecting:
-            if QuietPreference.isOn, quietHermesWentQuiet { return AppLocalization.string("Trying again every few seconds") } // QUIET
+            if QuietPreference.isOn, quietHermesWentQuiet { return AppLocalization.string("Can't connect. Trying again.", table: .connection) } // QUIET
             return (QuietPreference.isOn ? AppLocalization.string("Checking bot activity…") : AppLocalization.string("Checking agent activity…")) /* QUIET */
         case .unsupportedGateway:
             return AppLocalization.string("Update Hermes to use chat controls")
