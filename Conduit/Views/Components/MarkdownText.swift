@@ -2521,8 +2521,9 @@ private struct MarkdownTableMenu: ViewModifier {
         .overlay(alignment: .topLeading) {
             if isPointerOver {
                 GeometryReader { proxy in
+                    // QUIET: beside the table where the column has room, not over its last heading
                     copyTableButton
-                        .frame(width: min(tableWidth, proxy.size.width), alignment: .topTrailing)
+                        .frame(width: QuietTableCopy.width(table: tableWidth, column: proxy.size.width), alignment: .topTrailing)
                 }
             }
         }

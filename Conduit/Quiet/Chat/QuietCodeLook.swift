@@ -83,3 +83,18 @@ enum QuietStreamedTable {
         return lines.joined(separator: "\n")
     }
 }
+
+/// Where a table's Copy button stands while a pointer is over the table.
+/// Upstream puts it on the table's top corner, over the last heading
+/// ("Hours" read "H"). With room in the column it stands just past the
+/// corner instead.
+enum QuietTableCopy {
+    /// The button, with its padding.
+    static let room: CGFloat = 40
+
+    /// The width of the frame whose trailing edge the button is laid against.
+    static func width(table: CGFloat, column: CGFloat, isQuiet: Bool = QuietPreference.isOn) -> CGFloat {
+        let drawn = min(table, column)
+        return isQuiet && column - drawn >= room ? drawn + room : drawn
+    }
+}

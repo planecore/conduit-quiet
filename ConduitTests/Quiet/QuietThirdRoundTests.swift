@@ -415,3 +415,51 @@ final class QuietListKindsTests: XCTestCase {
         XCTAssertEqual(QuietPreference.isOn, QuietPreference.defaultValue)
     }
 }
+
+/// Job names as words (`QuietJobName`).
+final class QuietJobNameTests: XCTestCase {
+    func testAFileStyleNameBecomesWords() {
+        XCTAssertEqual(QuietJobName.readable("evening-news-digest"), "Evening news digest")
+        XCTAssertEqual(QuietJobName.readable("morning_brief"), "Morning brief")
+    }
+
+    func testTheTimeAfterTheNameIsKept() {
+        XCTAssertEqual(QuietJobName.readable("museum-hours-check · Jan 5 10:00"), "Museum hours check · Jan 5 10:00")
+    }
+
+    func testMachineIDsAreLeftOut() {
+        XCTAssertEqual(QuietJobName.readable("pocket-device-0a1b2c3d4e5f678-9a8b7c6d5e4f32101 · Jan 5 10:00"), "Pocket device · Jan 5 10:00")
+    }
+
+    func testANameAlreadyInWordsIsLeftAsItIs() {
+        XCTAssertEqual(QuietJobName.readable("Evening digest"), "Evening digest")
+        XCTAssertEqual(QuietJobName.readable("Check the 5-day forecast"), "Check the 5-day forecast")
+        XCTAssertEqual(QuietJobName.readable("Scheduled job"), "Scheduled job")
+        XCTAssertEqual(QuietJobName.readable(""), "")
+    }
+
+    func testANameThatIsOnlyAnIDStaysWhole() {
+        XCTAssertEqual(QuietJobName.readable("0a1b2c3d4e5f678-9a8b7c6d5e4f32101"), "0a1b2c3d4e5f678-9a8b7c6d5e4f32101")
+    }
+
+    func testAWordOfLettersIsNotAnID() {
+        XCTAssertFalse(QuietJobName.isMachineID("facebook"))
+        XCTAssertTrue(QuietJobName.isMachineID("0a1b2c3d"))
+    }
+}
+
+final class QuietTableCopyTests: XCTestCase {
+    func testTheButtonStandsPastANarrowTablesCorner() {
+        XCTAssertEqual(QuietTableCopy.width(table: 286, column: 640, isQuiet: true), 326)
+    }
+
+    func testItStaysOnTheCornerOfATableAsWideAsItsColumn() {
+        XCTAssertEqual(QuietTableCopy.width(table: 640, column: 640, isQuiet: true), 640)
+        XCTAssertEqual(QuietTableCopy.width(table: 900, column: 640, isQuiet: true), 640)
+        XCTAssertEqual(QuietTableCopy.width(table: 610, column: 640, isQuiet: true), 610)
+    }
+
+    func testUpstreamsPlaceIsKeptOutsideQuiet() {
+        XCTAssertEqual(QuietTableCopy.width(table: 286, column: 640, isQuiet: false), 286)
+    }
+}
