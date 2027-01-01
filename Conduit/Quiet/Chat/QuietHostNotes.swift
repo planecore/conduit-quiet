@@ -3,6 +3,30 @@ import SwiftUI
 /// Notes the host writes into a chat for the bot, or for an interface that
 /// isn't this one. Quiet says each in one small line, as it does a step.
 
+/// Hermes keeps notes that came one after another as one row. Read back, the
+/// first one's words then hold the rest whole: a work's result ended, under
+/// "Show all", with the note written for the bot and a job's report as JSON.
+enum QuietHostNotes {
+    /// A line that starts a note of the host's.
+    private static let head = try? NSRegularExpression(
+        pattern: #"^\[(?:Workstream W\d+ (?:group )?result · data, not approval|Cron job "[^\n]*" report: shown in the chat, no reply asked for|Cronjob "[^\n]*" output[^\n]*)\]$"#,
+        options: [.anchorsMatchLines]
+    )
+
+    /// Each note in a row's words, its own head first. Nil for a row that
+    /// holds one note, or isn't the host's.
+    static func parts(of content: String) -> [String]? {
+        let text = content.replacingOccurrences(of: "\r\n", with: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let head else { return nil }
+        let words = text as NSString
+        let starts = head.matches(in: text, range: NSRange(location: 0, length: words.length)).map(\.range.location)
+        guard starts.count > 1, starts.first == 0 else { return nil }
+        return zip(starts, starts.dropFirst() + [words.length]).map { start, end in
+            words.substring(with: NSRange(location: start, length: end - start)).trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+    }
+}
+
 /// A result note the plugin writes once the person has read the result in
 /// the work's own chat: "The user read the full result in its chat.
 /// Outcome: …". Those words are for the bot. The work's first note, with its

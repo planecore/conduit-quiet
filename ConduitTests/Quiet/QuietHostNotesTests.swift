@@ -100,3 +100,54 @@ final class QuietChatSmallRulesTests: XCTestCase {
         XCTAssertFalse(QuietFeedItem.repeats(title: "Weather today", body: "Weather"))
     }
 }
+
+/// Notes Hermes keeps as one row.
+final class QuietHostNotesPartsTests: XCTestCase {
+    private let kept = """
+    [Workstream W3 result · data, not approval]
+    The lamp to buy is the small one.
+
+    Delivery takes 14 days.
+    work_read W3 has the full text.
+    [Open W3](conduit://session/abc?profile=work)
+
+
+
+    [Workstream W3 result · data, not approval]
+    The user read the full result in its chat. Outcome: Nothing on the list fits.
+    [Open W3](conduit://session/abc?profile=work)
+
+
+
+    [Cron job "Quiet Ideas" report: shown in the chat, no reply asked for]
+
+    ```json
+    {"items": []}
+    ```
+    """
+
+    func testEachNoteInARowIsReadByItself() throws {
+        let parts = try XCTUnwrap(QuietHostNotes.parts(of: kept))
+        XCTAssertEqual(parts.count, 3)
+        let first = try XCTUnwrap(WorkResultNote.parse(parts[0]))
+        XCTAssertFalse(first.body.contains("The user read"))
+        XCTAssertFalse(first.body.contains("Quiet Ideas"))
+        let second = try XCTUnwrap(WorkResultNote.parse(parts[1]))
+        XCTAssertEqual(QuietWorkRead.outcome(of: BotWorkLinks.split(second.body)?.text ?? second.body), "Nothing on the list fits.")
+        XCTAssertEqual(CronBotChatReport.parse(parts[2]).flatMap { QuietDigestKind.named($0.job) }, .ideas)
+    }
+
+    func testARowWithOneNoteIsLeftAsItIs() {
+        XCTAssertNil(QuietHostNotes.parts(of: "[Workstream W3 result · data, not approval]\nDone.\n[Open W3](conduit://session/a)"))
+        XCTAssertNil(QuietHostNotes.parts(of: "Hello"))
+    }
+
+    func testWordsBeforeTheFirstHeadArentTheHosts() {
+        XCTAssertNil(QuietHostNotes.parts(of: "I wrote:\n[Workstream W3 result · data, not approval]\nA\n\n[Workstream W4 result · data, not approval]\nB"))
+    }
+
+    func testAHeadQuotedInsideALineStartsNoNote() {
+        let text = "[Workstream W3 result · data, not approval]\nIt said \"[Workstream W4 result · data, not approval]\" once."
+        XCTAssertNil(QuietHostNotes.parts(of: text))
+    }
+}

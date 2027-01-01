@@ -973,7 +973,10 @@ final class QuietPagesTests: XCTestCase {
         ])
         XCTAssertEqual(shown.map(\.id), ["1", "3", "4", "5"])
         XCTAssertEqual(shown[1].text, "Booked for Friday")
-        XCTAssertEqual(shown[3].text.count, QuietWatchWire.longestMessage + 1)
+        // Cut, with where the rest is: three dots alone read as the reply's end.
+        XCTAssertTrue(shown[3].text.hasPrefix(String(repeating: "a", count: QuietWatchWire.longestMessage) + "…"))
+        XCTAssertTrue(shown[3].text.hasSuffix("The rest is in Conduit on your iPhone."))
+        XCTAssertLessThan(shown[3].text.count, QuietWatchWire.longestMessage + 80)
     }
 
     /// The iPhone is in a pocket when the Watch asks: with Conduit off

@@ -532,4 +532,7 @@ Six testers used the iPhone, the Duo, the Mac and the Watch against the real Her
   bot: the open chat and the bot chosen are kept outside the view, the bot for the next launch too. Errors, "Working on
   it…" and a reply's end scroll clear of the buttons, which have a ground behind them and look off while they are. A
   message that didn't go stays, marked not sent. A reply cut at 1,600 characters says the rest is on the iPhone.
+- **Notes Hermes keeps as one row are read one by one.** Notes that came one after another are stored as a single row,
+  so after a reload a work's result ended, under "Show all", with the note written for the bot and the job's report as
+  JSON. Each note in such a row is drawn as it is alone (`QuietHostNotes`).
 

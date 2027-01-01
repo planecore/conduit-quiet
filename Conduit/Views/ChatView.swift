@@ -1743,6 +1743,21 @@ struct MessageBubble: View, Equatable {
         }
     }
 
+    /// QUIET: one of several notes Hermes kept as one row, drawn as it is alone.
+    @ViewBuilder
+    private func quietHostNote(_ text: String, at index: Int) -> some View {
+        if let report = CronBotChatReport.parse(text) {
+            if let digest = QuietDigestKind.named(report.job) {
+                QuietDigestReportRow(kind: digest)
+            } else {
+                CronReportCard(report: report, timestamp: message.timestamp, gatewayResolver: gatewayResolver,
+                               disclosureID: "\(message.id)#\(index)")
+            }
+        } else if let result = WorkResultNote.parse(text) {
+            workResult(result)
+        }
+    }
+
     /// A finished workstream's result: the card, and its chat a tap away.
     private func workResult(_ note: WorkResultNote) -> some View {
         let split = BotWorkLinks.split(note.body, kept: keptWorkLinkURL)
@@ -1957,6 +1972,10 @@ struct MessageBubble: View, Equatable {
                 // (issue 1553).
                 if QuietPreference.isOn { QuietDelegationRow(message: message, report: report) } // QUIET
                 else { DelegationReportCard(message: message, report: report) }
+            } else if QuietPreference.isOn, let notes = QuietHostNotes.parts(of: message.content) { // QUIET: notes kept as one row
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(Array(notes.enumerated()), id: \.offset) { index, note in quietHostNote(note, at: index) }
+                }
             } else if let report = CronBotChatReport.parse(message.content) {
                 // A cron job's report the bot wasn't asked to act on: the
                 // report itself, not a system line (cron_bot_chat).
