@@ -61,7 +61,8 @@ A build signed that way can't use the Keychain, so it can't keep a sign-in. For 
   field. Shift-Return is a new line; Esc, a click elsewhere or the keys again close it and keep the words. The bot's
   picture changes the bot (⌘1 to ⌘9), and so does its name by the camera; the choice after it is the main chat or a new
   one (⌘N). Files come by the clip, by paste or by drop; the camera takes a window or a display. ⌘O opens the chat in
-  Conduit, ⌘. stops the reply.
+  Conduit, ⌘. stops the reply. Commands work too. When the connection goes as a message does, it says "It may have gone" and
+  looks for it in the chat once it is back, rather than offer the words again.
 - **The menu bar**: a click on the icon opens the bot's main chat under it, and a click on the bot's picture there changes the
   bot. Drag an edge to resize it. A right click has the rest. The bubble is full for news, has dots while the bot works,
   and a mark when it waits for you. macOS folds icons it has no room for behind a « of its own.

@@ -754,9 +754,8 @@ menu bar.
 - **Each panel has its own bot**, Hermes' main one until another is picked from the bot's picture. It is kept per panel and per
   Hermes, and never changes the main window's bot. Only "Open in Conduit" goes there. A bot that is gone gives way to the
   main one and says so; one out of reach does for that opening alone.
-- **A message goes to the bot that was on the panel as Return was pressed, or nowhere.** The bundle sends the bot's name
-  with the words, and the app refuses a pair that no longer fits. In the menu bar's window the name, the rows and the field
-  come from one value: while a switch is under way there is no field. Unsent words stay with their bot.
+- **A message goes to the bot that was on the panel as Return was pressed, or nowhere.** In the menu bar's window the name,
+  the rows and the field come from one value: while a switch is under way there is no field. Section 25 has the rule.
 - **Quick Chat is AppKit's alone, the menu bar's window is the app's own.** A panel that doesn't activate its app takes the
   keys and leaves the app in front there, over a full screen too. SwiftUI can't be loaded in the bundle, and a scene's
   window gets no keys without its app in front, so Quick Chat draws its answer with the system's text. The
@@ -782,3 +781,37 @@ menu bar.
   none. The bundle hears that click itself. The window has no default size either: SwiftUI set it again over the kit's.
 - **A file goes to the chat of the window it is dropped on.** There was one drop target for the app, and the window drawn last
   would have had it.
+
+## 25. After the review of the Mac's panels (2027-01-02)
+
+- **All a panel holds has one owner: a bot, on one Hermes, for one sign-in there** (`QuietKitOwner`). The words in the field, the
+  files, a question and its answer, a message that didn't go and a side chat each carry it, and it crosses to the bundle
+  and back with everything that is done there. A name alone wasn't enough: two Hermes can each have a bot called the same,
+  a bot can go while someone types for it, and the list can come late. What no longer fits the panel's owner sends
+  nothing. Its words stay with the one they were for, the field turns to the new owner's, and a line says where they
+  wait. A sign-out takes them all.
+- **Unsent words are kept with the app's other drafts** (`ComposerDraftStore`), under a name of the panel's own. So they go at a
+  sign-out as those do, and neither the main window's field nor another device has them. Words typed in a panel for a bot
+  aren't put in the main window for the same reason: two fields for one chat would take turns overwriting one draft.
+- **A lost confirmation isn't a failure.** When the connection goes as a message is sent, Hermes may have it. The panel says
+  "It may have gone. Check the chat." and doesn't offer the words. Once it is connected again it reads the chat: the
+  message is there, and its answer shows, or it isn't, with nothing running or waiting, and the words come back with a
+  line that says so. A side chat made for it is kept either way, so a second try never makes a second chat.
+- **The answer is the one to this message.** It was the answer under the last message with the same words, which for "ok" is
+  often an old one. The panel notes what the chat held as the message went, and reads only what came after. A message
+  that waits behind a running reply shows nothing of that reply, and one that steers it shows what is said from there on.
+- **A bot with no chat yet gets one from its first message**, made as the main window makes it, without opening it there.
+  Opening the menu bar's window on such a bot makes it too. Opening Quick Chat doesn't.
+- **Commands run as in the chat.** What one prints is the answer, one that says nothing is "Done.", and one the main window
+  alone can do comes back with the reason.
+- **"Needs your OK" is believed only while its turn runs** and the connection that said so lasts. After a reconnect the chat itself
+  says what it waits on.
+- **A letter typed with the cursor nowhere is the system's to write.** The field took the cursor and the letter was put in 25 ms
+  later as text, so the second of two came first and an input method never saw it. Now the field has the cursor at once
+  and the same key event goes round again, to it (`QuietKitOrder.keyAgain`). Handing the press on inside UIKit wasn't
+  enough: letters arrived, a dead key and a space didn't.
+- **The menus never use a closed window's actions.** Each item brings the window first. What a window that has just come back
+  doesn't know yet (whether Hermes takes a new bot) dims an item and never drops what was chosen.
+- **The real panel has tests of its own** (`QuietMacKitTests`, a macOS target). It is built clear, off the keys, on displays the test
+  makes up. Above it a stand-in host with two Hermes drops connections, loses confirmations and renames chats' ids
+  (`QuietPanelHost`): the sample chats couldn't, and hid most of what the review found.

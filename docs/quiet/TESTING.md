@@ -80,8 +80,8 @@ Regressions are in *italics*.
 | `Conduit/Quiet/Library/`, `Servers/` | PG6, PG7, *P16 P28 R9 R17a* |
 | `Conduit/Quiet/Browser/` | PG9, *R16 R17b R17c* |
 | `Conduit/Quiet/Settings/`, `Agent/` | PG10, ST1–ST6, *P17 P20 P27 R10a Y10* |
-| `AppState+StreamEvents.swift`, `BackgroundChat*.swift`, `KeptComposerChat.swift` | SM16, SM17, MA19, MA20 |
-| `Conduit/Quiet/Mac/`, `QuietMacKit/`, `Config/Mac/` | SM12–SM14, SM16, SM17, all MA, *M1 M2 M3 M4 M5 M6 M7 M8 M9 M10 M11 M13 M14 M15 M20 M21 M22 P27 V1 V3 V5 V11 Y4 Y14* |
+| `AppState+StreamEvents.swift`, `BackgroundChat*.swift`, `KeptComposerChat.swift`, `AppState+KeptChatSend.swift`, `ComposerDraftStore.swift` | SM16, SM17, MA19, MA20, MP1–MP5, *Q1 Q4 Q8 Q9* |
+| `Conduit/Quiet/Mac/`, `QuietMacKit/`, `Config/Mac/` | SM12–SM14, SM16, SM17, all MA, *M1 M2 M3 M4 M5 M6 M7 M8 M9 M10 M11 M13 M14 M15 M20 M21 M22 P27 V1 V3 V5 V11 Y4 Y14 Q1 Q2 Q3 Q4 Q5 Q6 Q7 Q8 Q9 Q10 Q11*; for the panels MP1–MP9 |
 | `Conduit/Quiet/Voice/` | VO1–VO6 |
 | `Conduit/Quiet/Watch/`, `ConduitWatch/Quiet/` | SM15, WA1–WA12, *W2 W3 W4 W5 W6 W7 W8 W9 W12 W13 W14 W15 W16 W17 W18 W19 Y15 Z1 Z2 Z3 Z4* |
 | `Conduit/Quiet/Widgets/` | LI1–LI5, *C1 R10d* |
@@ -276,11 +276,11 @@ own for the rest.
 | Id | Do | Expect |
 | --- | --- | --- |
 | MA1 | Resize from the smallest to the screen's size, and with the sidebar closed | 880×520 and up; one width of text |
-| MA2 | ⌘W, then each item of the Go menu, and a click on the Dock | The window comes back, where the item says |
+| MA2 | ⌘W, then each item of the Go, File > New Chat With and Bot menus, and a click on the Dock | The window comes back, where the item says; New Bot's sheet and the bot's panel are up in it. Go > Back brings the window alone |
 | MA3 | Every menu, item by item | No tabs, no AutoFill, no dead Help; the app is called Conduit Quiet; Quit ends the process |
 | MA4 | Open it six times | The last message, no jump button. A strip with the title in the middle shows for 0.2 to 0.5 s: known, not fixed |
 | MA5 | Full screen and back, ⌘M, ⌘H, ⌃⌘S, ⌥⌘I | As on any Mac |
-| MA6 | Click in the chat at six places and type | Each letter is in the field |
+| MA6 | Click in the chat at six places and type: a word as fast as you can, one in Hebrew, ⌥E and then E, a space and a letter; one with a Japanese or Chinese input method | All of it is in the field, in order; "é"; the input method's list comes up at the first key |
 | MA7 | With New Bot up, or the cursor in Search, type | Nothing goes into the field |
 | MA8 | Select over several blocks, ⌘C | The clipboard holds all of them |
 | MA9 | Drop a picture, a PDF and a text file on the words, the empty room, a table, the field, the header, the sidebar | Attached each time, by name. Not on the title bar |
@@ -288,7 +288,7 @@ own for the rest.
 | MA11 | Open a picture; Library > an app > Go > Back | The picture under the bar; the Library |
 | MA12 | Click two chats and then ⌘3, 50 ms apart | The page stays |
 | MA13 | Right-click a message; a second time after Esc | The menu. A Siri chip beside it is the system's |
-| MA14 | ⌘, and All settings | Its title is its own, its rows fade under the bar |
+| MA14 | ⌘, and All settings; scroll it a little at a time | Its title is its own, and the rows fade under it, never through it |
 | MA15 | Drag a pinned app to another place in the sidebar; drag something inside a Library app; drop a file on an app's own place for files | The pinned app stays where it was put; the page gets its own drag and its own file, and the chat attaches neither |
 | MA16 | Send a file that takes some seconds to go up, and ⌘Q at once | The window goes at once, the process once the file is up, and after half a minute at most |
 | MA17 | Quick Chat over a full-screen app, on a second display and on another Space | On the display with the pointer, at its bottom center; the Space doesn't change |
@@ -302,6 +302,21 @@ own for the rest.
 | MA25 | Drop a picture on the words of the menu bar's window while the main window is open | Attached there, not in the main window |
 | MA26 | Remove the bot picked in a panel, or make its chat fail | The main bot, and a line that says why |
 | MA27 | Move `QuietMacKit.bundle` out of the app's `PlugIns` and open it | The app as it was before the panels, and Settings leaves both out |
+
+**The Mac's panels on a real host.** The sample chats can't show these, and the tests stand on a made-up Hermes. Do them on
+bots and chats made for it.
+
+| Id | Do | Expect |
+| --- | --- | --- |
+| MP1 | Type in Quick Chat, don't press Return. Switch to another Hermes in the main window, then delete the bot on the first | The field is the other bot's at once, and a line says where the words wait. They are there when you go back |
+| MP2 | Ask for a long reply, and send "ok" in the middle of it, with Queue and then with Steer as the busy choice | Queued: nothing of the running reply under "ok", then its own answer. Steered: what is said from there on |
+| MP3 | Press Return and turn Wi-Fi off at once; look at the chat on the phone; turn it on. Again in New chat | "It may have gone. Check the chat.", then the answer, or the words back with a line that says so. One message and one side chat on the phone |
+| MP4 | A turn that asks for an approval; put the Mac to sleep; approve on the phone; wake it | "Needs your OK" goes by itself, in the panel and on the icon |
+| MP5 | The same chat in the main window and under the icon: let it stream, stop it, type in both, change the bot in the main window | The same rows in both; each field keeps its own words, and the icon's stay with its bot |
+| MP6 | `/new` in Quick Chat, and then a question | The question goes to the new chat, and its answer shows |
+| MP7 | The installed app's own ⌥⇧Space over a full-screen app and on a second display, Esc, and with Hebrew and an input method on | The panel is there ready to type, and the app before has the keys after |
+| MP8 | Drop a large file, and a picture from Photos, and press Return at once | "Still reading the file", and then it goes with the file |
+| MP9 | A signed Release opened at login, no window open, left for an hour, then sleep and wake; ⌘Q | The icon tells news all along; the process is gone after Quit |
 
 ### Apple Watch
 
@@ -461,8 +476,8 @@ test alone, *read* only read and built. Where a test is named, it guards the rul
 | Id | To bring it back | Expect | Code | Test | Seen |
 | --- | --- | --- | --- | --- | --- |
 | M1 | Drag the window's corner | 880×520 and up | `QuietMacScenes` | by hand | app |
-| M2 | ⌘W, Go > Feed | The window, on Feed | `QuietMacCommands` | by hand | app |
-| M3, V1 | MA6 and MA7. It was called fixed twice before it was: check six places | MA6 and MA7 | `QuietMacKeys`, `TranscriptView` | by hand | app |
+| M2 | MA2. Back, New Chat With and the Bot menu were missed the first time | MA2 | `QuietMacCommands` | `test_quiet_mac_menus.py`: no item uses a window's actions itself | app |
+| M3, V1 | MA6 and MA7. It was called fixed three times before it was: check six places, and two letters 3 ms apart | MA6 and MA7 | `QuietMacKeys`, `TranscriptView`, `QuietMacKitMain` | `QuietMacPanelsTests` for which keys write | app |
 | M4 | MA8 | MA8 | `MarkdownSelectionCoordinator` | by hand | app |
 | M6, M7, M8, M9 | Read the menus. The tab and AutoFill items are AppKit's, added after the app's | MA3 | `QuietMacMenus`, `Config/Mac/Info.plist` | by hand | app |
 | M10 | Settings in German: Voice | "Dieser Mac" | `Config/Mac/QuietMac.xcstrings`, `scripts/quiet-mac-wording.py` | `test_quiet_mac_wording.py` | app |
@@ -520,6 +535,24 @@ test alone, *read* only read and built. Where a test is named, it guards the rul
 | Z4 | WA15 | WA15. The iPhone keeps the dashboard's id through a sign-out, and it was all the Watch heard | `QuietWatchSignOuts`, `QuietWatchKeep` | `QuietWatchMainBotTests` | app for the Watch, as Z1; test for the iPhone |
 | Z5 | SM1 on a slow connection | SM1. The side chat's id arriving ended the launch's cover | `QuietComingChat` | `QuietLaunchCoverTests` | app P, with the sample chats held back |
 | Z6 | VoiceOver, or a tap on the chat, in the moment a chat picked in the sidebar slides in | Neither reaches the chat that isn't drawn | `ChatView`, `quietHidesChat` | `QuietHiddenChatTests` | test. No touch got through before it either |
+### Found by the review of the Mac's panels
+
+`host` is the made-up Hermes of the tests (`QuietPanelHost`), not a real one. The test names are in `QuietMacPanelChatsTests` unless
+another class is named.
+
+| Id | To bring it back | Expect | Code | Test | Seen |
+| --- | --- | --- | --- | --- | --- |
+| Q1 | MP1; a bot removed, another Hermes, a sign-out, a list that comes late, each with words in the field | Another's words are never in the field nor sent, and wait with their own | `QuietKitOwner`, `QuietQuickChat`, `QuickPanel` | testTheWordsOfABotThatGoesAreNotTheNextOnes, testWordsTypedOnOneHermesDontGoToTheOthersBotOfTheSameName, testASignOutTakesTheWordsAndTheAnswerAlong, testAListThatComesLateDoesntGiveTheWordsToAnotherBot, `QuickPanelTests` | host |
+| Q2 | The same with an answer on its way, a file, a side chat, or a send that fails after the switch | Each stays with its own | the same | testAnAnswerFromOneHermesIsNotShownOnTheOther, testAMessageThatFailsAfterTheHermesChangedWaitsOnItsOwn, testASideChatIsNotCarriedToTheOtherHermes, testFilesStayWithTheBotTheyWereDroppedFor | host |
+| Q3 | `/help`, `/new` and a skill in Quick Chat | What it prints, or "Done.", or the answer of the turn it began | `QuietQuickChat.deliver` | testWhatACommandPrintsIsTheAnswer and the four after it | host |
+| Q4 | MP2; "ok" in a chat with an older "ok" | The answer to this one | `QuietQuickAsk`, `QuietQuickAnswer` | testTheAnswerToTheSameWordsAsBeforeIsTheNewOne, testAMessageBehindARunningReplyShowsItsOwnAnswerAlone, `QuietMacPanelsTests` | host |
+| Q5 | ⌘N in Quick Chat, in a side chat too | A new chat, never the main one | `QuickPanel` | `QuickPanelTests.testCommandNIsAlwaysANewChat`, testNewChatAskedForInASideChatIsAnotherOne | test |
+| Q6 | MP4 | MP4 | `QuietChatWaits`, `QuietMenuChat.look` | testAnApprovalAnsweredWhileTheLineWasDownIsNotAskedAgain, testTheIconDoesntWaitForWhatWasAnswered, testAnApprovalOutlivesAToolThatEndsBesideIt | host |
+| Q7 | The camera in Quick Chat while an answer streams | The whole answer once the panel is back | `QuickPanel.comeBack` | `QuickPanelTests.testTheWholeAnswerIsThereWhenThePanelComesBack` | test |
+| Q8 | Words in the menu bar's window, then another bot in the main window | They stay, and go to their bot | `QuietPanelComposer` | testTheMenuWindowsWordsDontFollowTheMainWindowsBot | host |
+| Q9 | MP3 | MP3 | `QuietLostSends`, `QuietPanelChats.verdict` | testALostConfirmationIsNotOfferedAsUnsent, testAMessageThatTrulyNeverCameIsGivenBackOnceThatIsKnown, testALostFirstMessageNeverMakesASecondSideChat, testAMenuMessageThatMayHaveGoneIsSaidAndNotOfferedAgain | host |
+| Q10 | A bot made a moment ago, never opened, in both panels | It answers; the main window stays where it was | `QuietPanelChats.firstChat` | testABotsFirstMessageMakesItsMainChatAndLeavesTheOpenOne, testABotWithNoChatYetGetsOneInTheMenuWindow | host |
+| Q11 | MP8; ⌘C as a hot key; an answer read in the panel; a `/new` on the phone just before Return; a display unplugged with the panel open; three chat windows | Return waits for the file; refused; no dot for it; the new chat; the panel whole on the display left; the panels take no window's place | `PastedFiles.Arrivals`, `QuietHotKey`, `noteSeen`, `QuietPanelChats.open`, `displaysChanged`, `quietChatWindowCount` | testReturnWaitsForAFileOnItsWay, `QuietMacPanelsTests`, testAnAnswerReadHereIsNoNews, testAMessageGoesToTheMainChatThereIsAsItIsSent, `QuickPanelTests`, testThePanelsAreNoChatWindows | host |
 
 ## How to run it
 
@@ -556,6 +589,7 @@ at for the cover's turning (L5).
     xcodebuild test -project Conduit.xcodeproj -scheme Conduit \
       -destination 'platform=iOS Simulator,id=<a simulator made for it>' -only-testing:ConduitTests
     xcodebuild test … -only-testing:ConduitUITests
+    xcodebuild test -project Conduit.xcodeproj -scheme QuietMacKitTests -destination 'platform=macOS,arch=arm64'
     python3 scripts/check-feature-map.py --repo-root .
     python3 scripts/check-guides.py --repo-root .
     python3 scripts/check-l10n-coverage.py --repo-root .
@@ -578,8 +612,8 @@ as of 1 January 2027. None was looked into here. A name that isn't below is new.
 and 2 of 3 before these rounds. It takes the first request sent for the one it waits for, and another can come before it.
 `testANotificationOpenTheUserNavigatedAwayFromStandsDown` and `testAPopOrARoomChatTheUserOpenedStandsARouteRetryDown`
 passed in the last whole run.
-`AppStateVoiceCapabilityTests.testASecondTapLeavesTheFirstCallsScreenInQuiet` isn't in the list either: with the Mac busy it
-failed in one whole run and 1 of 5 times alone, and then passed 20 of 20. It counts on 40 ms being short.
+`AppStateVoiceCapabilityTests.testASecondTapLeavesTheFirstCallsScreenInQuiet` failed now and then on a busy Mac: it counted on
+40 ms being short. Since 2 January it waits for the first call to ask, as the test after it does.
 
 After cards and email the whole suite ran twice, about 13,860 tests each. Every name that failed in both is below. In the
 second, on a busy Mac, `AppStateVoiceCapabilityTests` failed `testASecondTapLeavesTheFirstCallsScreenInQuiet` and
@@ -683,7 +717,10 @@ A new one is fine when it is Quiet's; an upstream one isn't. The other three che
 - A Mac with Retina off, a second display, an external one unplugged, and sleep.
 - Quick Chat and the menu bar's window with a real host, with ⌥⇧Space itself (a test build takes another key), opened at
   login, heard with VoiceOver, after sleep or a change of user, and with a picture pasted. They were run on sample chats
-  in a debug build, which the timings are from: Quick Chat was on the screen 95 to 200 ms after its key.
+  in a debug build, which the timings are from: Quick Chat was on the screen 95 to 200 ms after its key. A lost
+  confirmation, a message queued or steered, a second Hermes, a bot removed or without a chat, a reconnect in the middle of a
+  turn and commands were run on a made-up Hermes in the tests alone. MP1 to MP9 are what to try first.
+- Typing with the cursor nowhere, with an input method that has a list of its own (Japanese, Chinese). Dead keys and Hebrew were.
 - Long use: a day in the background, a chat left open for hours, a full disk.
 - VoiceOver by ear. Names were read from the accessibility tree.
 - A light-appearance pass over every page on the Duo and the Mac.
