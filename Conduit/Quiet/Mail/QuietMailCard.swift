@@ -125,6 +125,7 @@ struct QuietMailCard: View {
                 Button("It did arrive") { arrived(draft) }
                     .buttonStyle(QuietAnswerButtonStyle())
             }
+            .disabled(outbox.busy.contains(draft.id) || keptChat != nil)
         }
     }
 
@@ -179,7 +180,7 @@ struct QuietMailCard: View {
     @ViewBuilder
     private func answers(_ draft: QuietMailDraft, isSending: Bool) -> some View {
         if model.newer == nil {
-            let isLong = QuietMailPaper.isLong(draft.content.body) && !model.showsAll
+            let isLong = QuietMailPaper.isLong(draft.content) && !model.showsAll
             QuietAnswerButtons {
                 if standing != .declined {
                     Button("Don't send") {
@@ -321,8 +322,15 @@ struct QuietMailPaper: View {
     @State private var previewed: URL?
 
     private static let foldedLines = 12
+    private static let foldedPeople = 4
 
-    /// More than a card shows at once.
+    /// More than a card shows at once, of the text or of who it goes to.
+    static func isLong(_ content: QuietMailContent) -> Bool {
+        isLong(content.body) || [content.to, content.cc, content.bcc].contains { folds($0) }
+    }
+
+    private static func folds(_ people: [QuietMailAddress]) -> Bool { people.count > foldedPeople + 2 }
+
     static func isLong(_ body: String) -> Bool {
         body.count > 900 || body.reduce(0, { $0 + ($1.isNewline ? 1 : 0) }) > 16
     }
@@ -366,13 +374,13 @@ struct QuietMailPaper: View {
                 .frame(maxHeight: 260, alignment: .top)
                 .clipped()
                 .mask { LinearGradient(stops: [.init(color: .black, location: 0.7), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom) }
-            if offersAll {
-                Button("Show all") { showAll() }
-                    .font(.subheadline.weight(.medium))
-                    .frame(minHeight: 32)
-            }
         } else {
             paragraphs(text)
+        }
+        if offersAll, !showsAll, Self.isLong(draft.content) {
+            Button("Show all") { showAll() }
+                .font(.subheadline.weight(.medium))
+                .frame(minHeight: 32)
         }
     }
 
@@ -407,10 +415,14 @@ struct QuietMailPaper: View {
     @ViewBuilder
     private func people(_ title: LocalizedStringKey, _ list: [QuietMailAddress]) -> some View {
         if !list.isEmpty {
+            let isFolded = Self.folds(list) && !showsAll
             line(title) {
                 VStack(alignment: .leading, spacing: 8) {
-                    ForEach(list, id: \.self) { person in
+                    ForEach(isFolded ? Array(list.prefix(Self.foldedPeople)) : list, id: \.self) { person in
                         address(person, warnings: known.map { QuietMailWarning.of(person, known: $0, answering: draft.answered) } ?? [])
+                    }
+                    if isFolded {
+                        Text("and \(list.count - Self.foldedPeople) more").foregroundStyle(QuietTheme.textSecondary)
                     }
                 }
             }

@@ -143,6 +143,15 @@ final class QuietMailDraftTests: XCTestCase {
         XCTAssertFalse(file("kiln.txt").isOtherThanNamed(words))
     }
 
+    /// Show all stands in Send's place for a long list of people too.
+    func testManyPeopleAreReadLikeALongText() {
+        func people(_ count: Int) -> [QuietMailAddress] { (0..<count).map { QuietMailAddress("p\($0)@example.com")! } }
+        XCTAssertFalse(QuietMailPaper.isLong(QuietMailContent(to: people(6), cc: people(6), body: "x")))
+        XCTAssertTrue(QuietMailPaper.isLong(QuietMailContent(to: people(7), body: "x")))
+        XCTAssertTrue(QuietMailPaper.isLong(QuietMailContent(to: people(1), bcc: people(7), body: "x")))
+        XCTAssertTrue(QuietMailPaper.isLong(QuietMailContent(to: people(1), body: String(repeating: "x", count: 901))))
+    }
+
     func testAnAnswerToSomeoneWhoWasntAskedStandsOut() throws {
         func draft(to: String) throws -> QuietMailDraft {
             try XCTUnwrap(QuietMailDraft([
