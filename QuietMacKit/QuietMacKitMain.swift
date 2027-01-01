@@ -31,6 +31,16 @@ final class QuietMacKitMain: NSObject, QuietMacKitPlugin {
 
     private func tell(_ event: QuietKitEvent) { host?.hear(QuietKitWire.encode(event)) }
 
+    private var sentAgain: TimeInterval = 0
+
+    private func sendKeyAgain() -> Bool {
+        // Once each: one that finds nobody again must not go round for ever.
+        guard let key = NSApp.currentEvent, key.type == .keyDown, key.timestamp != sentAgain else { return false }
+        sentAgain = key.timestamp
+        NSApp.postEvent(key, atStart: true)
+        return true
+    }
+
     func take(_ order: Data) -> Data? {
         guard let order = QuietKitWire.decode(QuietKitOrder.self, from: order) else { return nil }
         switch order {
@@ -59,6 +69,7 @@ final class QuietMacKitMain: NSObject, QuietMacKitPlugin {
                 case .canceled: break
                 }
             }
+        case .keyAgain: return sendKeyAgain() ? Data() : nil
         case .activate: front.take(while: { true })
         case .quit: NSApp.terminate(nil)
         }

@@ -13,35 +13,45 @@ enum QuietMacKeys {
             && MarkdownSelectionCoordinator.quietHasVisibleSelection
     }
 
+    /// Whether a key with these characters writes something. A dead key, which
+    /// waits for the next, has none yet, and neither has Shift alone: `usage`,
+    /// the key's own number, tells them apart.
+    nonisolated static func writes(_ characters: String, usage: Int) -> Bool {
+        guard !characters.isEmpty else { return (0x04...0x27).contains(usage) || (0x2D...0x38).contains(usage) || usage == 0x64 }
+        return characters.unicodeScalars.allSatisfy { scalar in
+            // Arrows and function keys come as private-use characters.
+            !CharacterSet.controlCharacters.contains(scalar) && !(0xF700...0xF8FF).contains(scalar.value)
+        }
+    }
+
     #if targetEnvironment(macCatalyst)
     /// A letter typed with the cursor nowhere, after a click in the chat or
     /// Esc in the search field, goes to the message field, as it does in
     /// any Mac app with one place to type. True when the key was taken.
-    static func typeIntoTheChat(_ presses: Set<UIPress>) -> Bool {
+    ///
+    /// The field has the cursor before this returns, and the key goes on to it
+    /// as it came. Put in later as text, a second letter typed fast came
+    /// before it, and an input method never saw it.
+    static func typeIntoTheChat(_ presses: Set<UIPress>, with event: UIPressesEvent?) -> Bool {
         guard QuietPreference.isOn, presses.count == 1, let key = presses.first?.key,
-              key.modifierFlags.intersection([.command, .control]).isEmpty,
-              let words = words(of: key.characters) else { return false }
+              key.modifierFlags.intersection([.command, .control]).isEmpty, writes(key.characters, usage: key.keyCode.rawValue) else { return false }
         let appState = AppState.quiet
         guard QuietPlaceGuard.shared.chatShows, !appState.isModalSheetPresented, appState.composerIsEnabled,
-              let chat = appState.activeSessionId,
               let window = QuietMacMain.shared.scene?.windows.first(where: \.isKeyWindow),
               // A sheet, an alert or a cover is up over the chat: its own
               // fields take no cursor until one is clicked, and the letters
               // went into the message field under it, where Return sent them.
               !isCovered(window.rootViewController),
-              !takesText(UIResponder.quietFirst) else { return false }
-        appState.requestComposerFocus(on: chat)
-        // The key that asked goes in once the field has the cursor.
-        Task {
-            for _ in 0..<12 {
-                try? await Task.sleep(for: .milliseconds(25))
-                if let field = UIResponder.quietFirst as? UITextView, field.isEditable {
-                    field.insertText(words)
-                    return
-                }
-            }
-        }
+              !takesText(UIResponder.quietFirst),
+              let field = messageField(in: window), field.becomeFirstResponder() else { return false }
+        if !QuietMacPanels.shared.sendKeyAgain() { field.pressesBegan(presses, with: event) }
         return true
+    }
+
+    /// The chat's field, where it is there to type in.
+    private static func messageField(in view: UIView) -> ReturnKeyTextView? {
+        if let field = view as? ReturnKeyTextView { return field.isEditable && !field.isHidden ? field : nil }
+        return view.subviews.lazy.compactMap(messageField).first
     }
 
     /// Whoever has the keys writes with them. Not a reply's text, which
@@ -58,15 +68,6 @@ enum QuietMacKeys {
     static func isCovered(_ controller: UIViewController?) -> Bool {
         guard let controller else { return false }
         return controller.presentedViewController != nil || controller.children.contains(where: isCovered)
-    }
-
-    /// The key's own words, for one that writes something.
-    nonisolated static func words(of characters: String) -> String? {
-        guard !characters.isEmpty, characters.unicodeScalars.allSatisfy({ scalar in
-            // Arrows and function keys come as private-use characters.
-            !CharacterSet.controlCharacters.contains(scalar) && !(0xF700...0xF8FF).contains(scalar.value)
-        }) else { return nil }
-        return characters
     }
     #endif
 }
@@ -120,7 +121,7 @@ struct QuietMacKeyCatcher: UIViewRepresentable {
         }
 
         override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
-            if QuietMacKeys.typeIntoTheChat(presses) { return }
+            if QuietMacKeys.typeIntoTheChat(presses, with: event) { return }
             super.pressesBegan(presses, with: event)
         }
     }

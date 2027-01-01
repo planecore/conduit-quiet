@@ -218,6 +218,24 @@ final class QuietMacPanelsTests: XCTestCase {
         XCTAssertEqual(QuietMenuRows.items(rows, hidden: ["6"]).map(\.id), ["1", "work-2", "5"])
     }
 
+    // MARK: A key typed with the cursor nowhere
+
+    func testALetterADeadKeyAndASpaceWriteAndTheRestDont() {
+        // The key's own number, and what it gives: "a", "ש" on the same key as
+        // another letter, a space, a digit with Shift.
+        for (usage, characters) in [(0x04, "a"), (0x04, "ש"), (0x2C, " "), (0x1E, "!")] {
+            XCTAssertTrue(QuietMacKeys.writes(characters, usage: usage), characters)
+        }
+        // ⌥E and ⌥U wait for the next letter; the key beside Shift may too.
+        for usage in [0x08, 0x18, 0x64] { XCTAssertTrue(QuietMacKeys.writes("", usage: usage)) }
+        // Shift, Option, Caps Lock, F5.
+        for usage in [0xE1, 0xE2, 0x39, 0x3E] { XCTAssertFalse(QuietMacKeys.writes("", usage: usage)) }
+        // Return, Esc, Tab, an arrow.
+        for (usage, characters) in [(0x28, "\r"), (0x29, "\u{1B}"), (0x2B, "\t"), (0x50, "\u{F702}")] {
+            XCTAssertFalse(QuietMacKeys.writes(characters, usage: usage))
+        }
+    }
+
     // MARK: What a chat waits for
 
     @MainActor

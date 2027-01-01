@@ -55,6 +55,9 @@ enum QuietKitOrder: Codable {
     /// A picture of a window or a display the person points out. Comes back
     /// as `.screenshot`.
     case takeScreenshot
+    /// The key being handled comes once more, before any other, to whoever
+    /// has the cursor by then. Answers if it does.
+    case keyAgain
     /// Brings the app's own windows forward.
     case activate
     case quit

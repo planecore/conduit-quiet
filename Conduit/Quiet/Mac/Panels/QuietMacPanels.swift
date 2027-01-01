@@ -137,6 +137,9 @@ final class QuietMacPanels: NSObject, ObservableObject, QuietMacKitHost {
     @discardableResult
     private func ask(_ order: QuietKitOrder) -> Data? { kit?.take(QuietKitWire.encode(order)) }
 
+    /// The key being handled goes to whoever has the cursor now.
+    func sendKeyAgain() -> Bool { ask(.keyAgain) != nil }
+
     // MARK: The hot key
 
     func set(_ key: QuietHotKey?, saves: Bool = true) {

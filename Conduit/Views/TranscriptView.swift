@@ -907,7 +907,7 @@ final class TranscriptViewController: UIViewController, UICollectionViewDelegate
     #if targetEnvironment(macCatalyst)
     // QUIET: with the keys after a click, it hands a typed letter to the field
     override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
-        if QuietMacKeys.typeIntoTheChat(presses) { return }
+        if QuietMacKeys.typeIntoTheChat(presses, with: event) { return }
         super.pressesBegan(presses, with: event)
     }
     #endif
