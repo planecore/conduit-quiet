@@ -44,8 +44,9 @@ struct QuietMacRootView: View {
     @State private var chatPendingDeletion: SessionSummary?
     /// The launch has settled on a chat, or the person picked something.
     @State private var hasLanded = false
-    /// The app on screen was opened by a link in the chat.
-    @State private var returnsToChat = false
+    /// Where Back goes from the app on screen: the chat whose link opened
+    /// it, or the Library it was picked in. Nil for one opened at the side.
+    @State private var backTo: QuietDestination?
     @State private var query = ""
     @State private var isSearching = false
     /// Held, not observed: only the pages redraw when these change.
@@ -174,7 +175,7 @@ struct QuietMacRootView: View {
             sheet = nil
             let wasInChat = destination == .chat
             open(.space(space))
-            returnsToChat = wasInChat
+            backTo = wasInChat ? .chat : nil
         }
         .onReceive(main.$pending) { act in
             guard let act else { return }
@@ -281,7 +282,7 @@ struct QuietMacRootView: View {
         case .goals:
             QuietGoalsPage(showsAll: $showsAllGoals, start: { begin($0.starter) }, showChat: { open(.chat) })
         case .library:
-            QuietLibraryPage(apps: apps, spaces: spaces, open: { open(.space($0)) }, showChat: { open(.chat) },
+            QuietLibraryPage(apps: apps, spaces: spaces, open: { open(.space($0)); backTo = .library }, showChat: { open(.chat) },
                              addSite: { open(.connectors) })
         case .connectors: QuietConnectorsPage()
         case .space(let space): QuietSpacePage(space: space, spaces: spaces, apps: apps)
@@ -401,16 +402,16 @@ struct QuietMacRootView: View {
     private func open(_ next: QuietDestination) {
         hasLanded = true
         QuietComingChat.shared.landed()
-        returnsToChat = false
+        backTo = nil
         QuietPlaceGuard.shared.went(to: next, in: appState, shell: shell)
         destination = next
     }
 
     private var isInWork: Bool { destination == .chat && !trail.stops.isEmpty }
-    private var canGoBack: Bool { isInWork || (destination != .chat && returnsToChat) }
+    private var canGoBack: Bool { isInWork || (destination != .chat && backTo != nil) }
 
     private func goBack() {
-        if destination == .chat { trail.goBack(to: trail.stops.count - 1, in: appState) } else { open(.chat) }
+        if destination == .chat { trail.goBack(to: trail.stops.count - 1, in: appState) } else { open(backTo ?? .chat) }
     }
 
     private func compose(_ agent: String?) {
