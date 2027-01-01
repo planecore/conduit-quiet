@@ -200,7 +200,10 @@ extension View {
     }
 }
 
-/// The window's smallest size, which SwiftUI has no words for here.
+/// The window's smallest size, which SwiftUI has no words for here, with no
+/// largest one. The main window came up with both set to the size it was
+/// last left at, by the system's own restoring of it: it could be moved and
+/// made full screen, and not made wider, narrower, taller or shorter.
 struct QuietMacWindowSize: UIViewRepresentable {
     let minimum: CGSize
     var isMain = false
@@ -208,14 +211,36 @@ struct QuietMacWindowSize: UIViewRepresentable {
     final class Reader: UIView {
         var minimum = CGSize.zero
         var isMain = false
+        private var rechecks: Task<Void, Never>?
 
         override func didMoveToWindow() {
             super.didMoveToWindow()
             guard let scene = window?.windowScene else { return }
-            scene.sizeRestrictions?.minimumSize = minimum
             if isMain { QuietMacMain.shared.scene = scene }
+            apply()
+            // Whatever pins the size does so after the window is up.
+            rechecks?.cancel()
+            rechecks = Task { [weak self] in
+                for pause in [0.3, 1, 3] {
+                    guard (try? await Task.sleep(for: .seconds(pause))) != nil else { return }
+                    self?.apply()
+                }
+            }
+        }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            apply()
+        }
+
+        private func apply() {
+            guard let limits = window?.windowScene?.sizeRestrictions else { return }
+            if limits.minimumSize != minimum { limits.minimumSize = minimum }
+            if limits.maximumSize != QuietMacWindowSize.unlimited { limits.maximumSize = QuietMacWindowSize.unlimited }
         }
     }
+
+    static let unlimited = CGSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
 
     func makeUIView(context: Context) -> Reader {
         let view = Reader()
