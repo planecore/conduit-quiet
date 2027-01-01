@@ -37,6 +37,10 @@ struct RichCardView: View {
     var onFloatLiveCard: ((RichCard) -> Void)? = nil
 
     var body: some View {
+        QuietAnsweredCard(card: card) { whole } // QUIET: an answered one folds
+    }
+
+    private var whole: some View {
         // A composed card draws its own buttons; any other card's sit under it.
         Group {
             if card.kind != .composed, !card.actions.isEmpty {
@@ -111,10 +115,18 @@ struct RichCardView: View {
 
 /// The card surface every rich card sits on.
 private struct RichCardSurface: ViewModifier {
+    @Environment(\.quietInBubble) private var quietInBubble // QUIET
+
     func body(content: Content) -> some View {
-        content
-            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-            .settingsCard(cornerRadius: 22)
+        if QuietPreference.isOn, !quietInBubble { // QUIET: one of the bot's own bubbles
+            content
+                .background(QuietTheme.agentBubble)
+                .clipShape(RoundedRectangle(cornerRadius: QuietTheme.bubbleRadius, style: .continuous))
+        } else {
+            content
+                .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                .settingsCard(cornerRadius: 22)
+        }
     }
 }
 

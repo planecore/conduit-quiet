@@ -660,7 +660,7 @@ struct RichCalloutCard: View {
             }
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Self.tint(callout.tone).opacity(0.1))
+            .background(Self.tint(callout.tone).opacity(QuietPreference.isOn ? 0 : 0.1)) // QUIET: no tinted fill
             .richCardSurface()
             .accessibilityElement(children: .combine)
         }

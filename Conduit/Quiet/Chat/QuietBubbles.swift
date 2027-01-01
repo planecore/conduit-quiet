@@ -47,6 +47,7 @@ struct QuietAgentMessage: View {
                         chatTextSize: chatTextSize
                     )
                     .equatable()
+                    .environment(\.quietInBubble, true)
                     QuietLinkCards(source: message.content).padding(.top, 12)
                     // Only the newest reply watches for suggestions: the
                     // store publishes on every keystroke.
@@ -583,7 +584,7 @@ struct QuietApprovalMessage: View {
         if let approval = QuietActivity.approval(message) {
             QuietAgentRow { QuietApprovalRow(approval: approval) }
         } else if let answered = message.approval {
-            QuietSystemLine(text: Self.outcome(answered))
+            QuietApprovalReceipt(message: message, approval: answered)
         }
     }
 

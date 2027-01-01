@@ -110,6 +110,8 @@ struct ChatRowState: Equatable {
     var placedBoardIDs: [String: [String]] = [:]
     var shownBoards: [String: RichBoard] = [:]
     var shownBoardRows: [String: String] = [:]
+    /// QUIET: what was answered on each row's cards (QuietCardAnswers).
+    var quietCardAnswers: [String: QuietCardAnswers.Answers] = [:]
 
     init() {}
 
@@ -190,6 +192,7 @@ struct ChatRowState: Equatable {
         placedBoardIDs = facts.boards.placed
         shownBoards = facts.boards.shown
         shownBoardRows = facts.boards.rows
+        quietCardAnswers = facts.quietCardAnswers // QUIET
         lineBoards = lineBoardIDs.isEmpty ? [:] : appState.lineBoards
         lineBoardsGone = lineBoardIDs.isEmpty ? [] : appState.lineBoardsGone
         if !lineBoards.isEmpty {
@@ -255,6 +258,8 @@ struct ChatRowFacts: Equatable {
     /// Where those replies and each live card's last row are in the chat,
     /// to tell which of them brought a live card up to date last.
     var rowOrder: [String: Int] = [:]
+    /// QUIET: see ChatRowState.
+    var quietCardAnswers: [String: QuietCardAnswers.Answers] = [:]
 
     init() {}
 
@@ -271,6 +276,7 @@ struct ChatRowFacts: Equatable {
             streamingMessageID: isBusy ? BotTeammateMessages.runningReplyID(in: rows) : nil
         )
         boards = LineBoards.placement(in: rows)
+        quietCardAnswers = QuietCardAnswers.of(rows) // QUIET
         lineBoardIDs = boards.waiting
         if !lineBoardIDs.isEmpty {
             let placed = Set(lineBoardIDs.keys).union(latestLiveRows.values)

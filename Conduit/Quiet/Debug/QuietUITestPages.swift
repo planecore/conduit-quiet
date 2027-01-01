@@ -145,7 +145,7 @@ extension QuietUITestFixture {
     }
 
     static func addPages(to appState: AppState) {
-        UserDefaults.standard.register(defaults: [Predictive.repliesKey: !QuietSampleMail.isOn])
+        UserDefaults.standard.register(defaults: [Predictive.repliesKey: !QuietSampleMail.isOn && !QuietSampleBoards.isOn])
         appState.predictiveSender = { _ in
             ["replies": [
                 ["text": "Lovely, send it to Theo", "p": 0.6],

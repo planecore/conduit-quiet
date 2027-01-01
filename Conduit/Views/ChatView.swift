@@ -3647,6 +3647,7 @@ struct ChatBoardView: View {
         // A far chat's diffs and review rounds are its own dashboard's, a
         // kept chat's its own.
         .environment(\.richCardHostDashboard, keptChat?.dashboardID ?? appState.richCardHostDashboard)
+        .modifier(QuietBoardRow(row: rowID, answers: rowState.quietCardAnswers)) // QUIET
         .frame(maxWidth: 560, alignment: .leading)
         .frame(maxWidth: .infinity, alignment: .leading)
     }

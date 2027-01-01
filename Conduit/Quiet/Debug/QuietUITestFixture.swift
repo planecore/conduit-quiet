@@ -69,7 +69,7 @@ enum QuietUITestFixture {
         // `-QUIET_UI_TEST_LONG`: the main chat has a long history over it,
         // with tables, code and tool rows, to scroll through.
         let history = ProcessInfo.processInfo.arguments.contains("-QUIET_UI_TEST_LONG") ? longMessages : []
-        let transcripts = [mainChat: history + mainMessages + (QuietSampleMail.isOn ? mail : showsSteps ? steps : showsCards ? cards : browses ? browsing : isWorking ? [approval] : asks ? [question] : drawsPages ? pages : drawsLists ? lists : []),
+        let transcripts = [mainChat: history + mainMessages + (QuietSampleMail.isOn ? mail : QuietSampleBoards.isOn ? QuietSampleBoards.rows : showsSteps ? steps : showsCards ? cards : browses ? browsing : isWorking ? [approval] : asks ? [question] : drawsPages ? pages : drawsLists ? lists : []),
                            longChat: longMessages]
         var operations = ChatResumeLifecycleOperations(
             loadCatalog: { _, _ in sessions },
@@ -133,10 +133,10 @@ enum QuietUITestFixture {
         appState.isConnected = true
         owner.appState = appState
         addPages(to: appState)
-        if ProcessInfo.processInfo.arguments.contains(bridgesArgument) {
+        if ProcessInfo.processInfo.arguments.contains(bridgesArgument) || QuietSampleBoards.isOn {
             var plugin = NotifierPluginStatus(state: .reported(
                 version: nil,
-                capabilities: Set(NotifierPluginStatus.usedCapabilities + QuietPhoneShare.allCases.map(\.capability)
+                capabilities: Set(NotifierPluginStatus.usedCapabilities + [RichCardActionContext.capability] + QuietPhoneShare.allCases.map(\.capability)
                     + [AppState.healthSyncCapability, LocationSharingController.capability])
             ))
             plugin.asksToUpdate = false
@@ -453,10 +453,10 @@ enum QuietUITestFixture {
     }
 
     private static var question: ChatMessage {
-        var row = message("m9", .clarify, "", rowId: 9)
+        var row = message("ask-question", .clarify, "", rowId: 10)
         row.clarify = ClarifyActivity(requestId: "quiet-question", questions: [ClarifyQuestion(
             id: "q0", question: "Which glaze for Nora's wedding bowls?",
-            choices: ["The celadon", "The iron red", "Whichever Theo hasn't run out of"]
+            choices: ["The celadon (Recommended)", "The iron red", "Whichever Theo hasn't run out of"]
                 .map { ClarifyChoice(label: $0, value: $0) }
         )])
         return row

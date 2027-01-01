@@ -27,9 +27,9 @@ struct RichInfoCardFrame<Content: View>: View {
                     .accessibilityAddTraits(.isHeader)
             }
             content
-            RichInfoSourceLine(source: source)
+            if source != nil || !QuietPreference.isOn { RichInfoSourceLine(source: source) } // QUIET: the bubble says it's the bot's
         }
-        .padding(14)
+        .padding(QuietPreference.isOn ? QuietBubbleMetrics.horizontalPadding : 14) // QUIET
         .frame(maxWidth: .infinity, alignment: .leading)
         .richCardSurface()
     }
@@ -437,6 +437,10 @@ struct RichComparisonCard: View {
     @ScaledMetric(relativeTo: .subheadline) private var columnWidth: CGFloat = 200
 
     var body: some View {
+        if QuietPreference.isOn { QuietComparison(card: card) } else { columns } // QUIET: a list, each option's details a tap away
+    }
+
+    private var columns: some View {
         RichInfoCardFrame(title: card.title, source: card.source) {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(alignment: .top, spacing: 10) {

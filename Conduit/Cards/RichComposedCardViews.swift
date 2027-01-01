@@ -605,6 +605,7 @@ private struct RichFieldView: View {
                 Text(verbatim: field.label ?? field.id)
             }
             .pickerStyle(.menu)
+            .padding(.leading, QuietPreference.isOn ? -12 : 0) // QUIET: its words line up with the label over them
         case .toggle:
             Toggle(isOn: Binding(get: { value == "on" }, set: { value = $0 ? "on" : "off" })) {
                 Text(verbatim: field.label ?? field.id).scaledFont(.subheadline)
@@ -791,13 +792,41 @@ struct RichCardButtonRow: View {
         }
     }
 
+    @ViewBuilder
     private func rows(_ shown: [Int], draftEmpty: Bool) -> some View {
-        ViewThatFits(in: .horizontal) {
-            // Ideal widths, so long labels stack rather than truncate side by side.
-            HStack(spacing: 8) { row(shown, draftEmpty: draftEmpty, lines: 1) }
-                .fixedSize(horizontal: true, vertical: false)
-            // Stacked, a long label wraps instead of being cut.
-            VStack(alignment: .leading, spacing: 8) { row(shown, draftEmpty: draftEmpty, lines: nil) }
+        if QuietPreference.isOn { // QUIET: its own buttons
+            QuietCardButtons(card: card, items: shown.map { index in
+                let state = tapState(buttons[index])
+                return .init(id: index, button: buttons[index], key: context.map { QuietCardTaps.key(buttons[index], on: card, chat: $0.chat) },
+                             state: state, isOff: isDisabled(buttons[index], state: state, draftEmpty: draftEmpty))
+            }, tap: tapped)
+        } else {
+            ViewThatFits(in: .horizontal) {
+                // Ideal widths, so long labels stack rather than truncate side by side.
+                HStack(spacing: 8) { row(shown, draftEmpty: draftEmpty, lines: 1) }
+                    .fixedSize(horizontal: true, vertical: false)
+                // Stacked, a long label wraps instead of being cut.
+                VStack(alignment: .leading, spacing: 8) { row(shown, draftEmpty: draftEmpty, lines: nil) }
+            }
+        }
+    }
+
+    private func tapState(_ button: RichButton) -> RichCardTapMemory.State? {
+        button.id.flatMap { id in
+            context.flatMap { taps.state(card: card, button: id, chat: $0.chat, sameChat: $0.sameChat) }
+        }
+    }
+
+    private func tapped(_ index: Int) {
+        let button = buttons[index]
+        Haptics.light()
+        if button.confirm != nil || button.style == .destructive && button.action == .tap {
+            askedChat = context?.chat
+            asking = button
+        } else if button.action == .run {
+            run?(index)
+        } else {
+            perform(button)
         }
     }
 
@@ -805,19 +834,9 @@ struct RichCardButtonRow: View {
     private func row(_ shown: [Int], draftEmpty: Bool, lines: Int?) -> some View {
         ForEach(shown, id: \.self) { index in
             let button = buttons[index]
-            let state = button.id.flatMap { id in
-                context.flatMap { taps.state(card: card, button: id, chat: $0.chat, sameChat: $0.sameChat) }
-            }
+            let state = tapState(button)
             Button {
-                Haptics.light()
-                if button.confirm != nil || button.style == .destructive && button.action == .tap {
-                    askedChat = context?.chat
-                    asking = button
-                } else if button.action == .run {
-                    run?(index)
-                } else {
-                    perform(button)
-                }
+                tapped(index)
             } label: {
                 HStack(spacing: 6) {
                     if state == .sending {
@@ -906,6 +925,7 @@ struct RichCardButtonRow: View {
         case .send:
             guard let context, context.canSend, let target = button.target else { return }
             context.send(target)
+            QuietCardTaps.shared.sent(QuietCardTaps.key(button, on: card, chat: context.chat)) // QUIET
         case .run:
             // Its place is known only to the row (a confirmed run button goes through this).
             if let index = buttons.firstIndex(of: button) { run?(index) }
@@ -916,12 +936,14 @@ struct RichCardButtonRow: View {
                                        "values": fieldValues]
             let message = RichCardActionContext.message(label: button.label, title: card.title)
             taps.set(key, .sending)
+            QuietCardTaps.shared.began(key) // QUIET
             Task { @MainActor in
                 do {
                     try await tap(body, message)
                     RichCardTapMemory.shared.set(key, .sent)
                 } catch {
                     RichCardTapMemory.shared.set(key, nil)
+                    QuietCardTaps.shared.failed(key) // QUIET: says so, until the next try
                     Haptics.error()
                     UIAccessibility.post(notification: .announcement,
                                          argument: AppLocalization.string("Failed to send: \(error.localizedDescription)"))
