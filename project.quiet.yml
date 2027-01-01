@@ -136,6 +136,34 @@ targets:
         weak: true
       - target: ConduitMacNotifications
       - target: ConduitMacWidgets
+      # Loaded as the app runs, never linked: the app works without it.
+      - target: QuietMacKit
+        link: false
+        embed: true
+        codeSign: true
+        copy:
+          destination: plugins
+  # What needs AppKit, which a Catalyst app can't name: the menu bar's icon,
+  # Quick Chat's panel and its hot key (Conduit/Quiet/Mac/Kit is the link).
+  QuietMacKit:
+    type: bundle
+    platform: macOS
+    deploymentTarget: "15.0"
+    sources:
+      - path: QuietMacKit
+      - path: Conduit/Quiet/Mac/Kit
+    settings:
+      base:
+        PRODUCT_NAME: QuietMacKit
+        PRODUCT_BUNDLE_IDENTIFIER: $(QUIET_BUNDLE_ID).MacKit
+        INFOPLIST_FILE: Config/Mac/QuietMacKit-Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        WRAPPER_EXTENSION: bundle
+        ARCHS: arm64
+        SKIP_INSTALL: YES
+        ENABLE_HARDENED_RUNTIME: YES
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
+        PROVISIONING_PROFILE_SPECIFIER: ""
   # The phone's own extensions, from the same files.
   ConduitMacNotifications:
     type: app-extension
