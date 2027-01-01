@@ -67,7 +67,7 @@ that prints one, then anything with a shell as that user can send with it, or
 take it elsewhere, however read-only Himalaya is set up to be. It can also
 change and delete mail.
 
-Ways to close that, best first:
+Ways to close that, best first. None of them was tried with this plugin:
 
 1. **A mirror of the mailbox, made by another user.** A service under its own
    user holds the password and copies mail down every few minutes, one way

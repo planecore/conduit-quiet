@@ -82,7 +82,7 @@ final class QuietMailDraftTests: XCTestCase {
     func testADraftIsReadWithoutTrustingIt() throws {
         let draft = try XCTUnwrap(QuietMailDraft([
             "id": id, "revision": 3, "state": "draft", "to": ["Mei <mei@example.com>", "nobody", "x@example.com\r\nBcc: y@example.com"],
-            "subject": "Hi\r\nBcc: z@example.com", "body": "<b>a</b>\u{200B}\r\nb", "in_reply_to": "<a@b>\r\nX: y", "references": ["<1@b>", "<2 @b>"],
+            "subject": "Hi\r\nBcc: z@example.com", "body": "<b>a</b>\u{200B}\r\nb", "reply": ["message_id": "<a@b>\r\nX: y", "references": ["<1@b>", "<2 @b>"]] as [String: Any],
             "attachments": [["name": "../../etc/r\u{202E}fdp.exe", "size": 3, "sha256": "x"]],
         ]))
         XCTAssertEqual(draft.content.to.map(\.address), ["mei@example.com"])
@@ -93,6 +93,29 @@ final class QuietMailDraftTests: XCTestCase {
         XCTAssertNil(draft.content.inReplyTo)
         XCTAssertEqual(draft.content.references, ["<1@b>"])
         XCTAssertEqual(draft.content.attachments.first?.name, "rfdp.exe")
+    }
+
+    func testAnAnswerToSomeoneWhoWasntAskedStandsOut() throws {
+        func draft(to: String) throws -> QuietMailDraft {
+            try XCTUnwrap(QuietMailDraft([
+                "id": id, "revision": 1, "state": "draft", "to": [to], "body": "x",
+                "reply": ["message_id": "<9@example.com>", "references": ["<1@example.com>"], "all": false, "from": "Mei <mei@example.com>\nBcc: x",
+                          "to": ["dana@example.com"], "cc": ["Sam <sam@example.com>"], "reply_to": "mei@other.example", "subject": "Kiln"] as [String: Any],
+            ]))
+        }
+        func warnings(_ address: String) throws -> [QuietMailWarning] {
+            let draft = try draft(to: address)
+            return QuietMailWarning.of(draft.content.to[0], known: [draft.content.to[0].key], answering: draft.answered)
+        }
+        XCTAssertEqual(try warnings("sam@example.com"), [])
+        XCTAssertEqual(try warnings("stranger@example.com"), [.notOnIt])
+        XCTAssertEqual(try warnings("mei@other.example"), [.answersElsewhere])
+        let read = try draft(to: "mei@example.com")
+        XCTAssertEqual(read.content.inReplyTo, "<9@example.com>")
+        XCTAssertEqual(read.content.references, ["<1@example.com>"])
+        XCTAssertFalse(read.answered?.from.contains("\n") ?? true)
+        XCTAssertNil(read.answered?.sender, "a sender that can't be read is nobody")
+        XCTAssertEqual(read.content.to.first.flatMap { read.answered?.warning(for: $0) }, .notOnIt)
     }
 
     func testWhatIsNoDraft() {

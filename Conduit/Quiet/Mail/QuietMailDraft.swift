@@ -62,6 +62,44 @@ struct QuietMailContent: Codable, Equatable {
     }
 }
 
+/// The email a draft answers, as the agent says it read it. Shown beside the
+/// draft and never sent: only its id and the chain of ids before it go along,
+/// and those are in the draft's content.
+struct QuietMailAnswered: Equatable {
+    /// To everyone on it, rather than only to who wrote it.
+    var toAll = false
+    var from = ""
+    var subject = ""
+    var date = ""
+    var quote = ""
+    var sender: QuietMailAddress?
+    /// Where its writer asks for answers.
+    var replyTo: QuietMailAddress?
+    /// Everyone else who was on it.
+    var others: [QuietMailAddress] = []
+
+    init?(_ json: [String: Any]?) {
+        guard let json else { return nil }
+        func line(_ key: String) -> String {
+            QuietMailText.visible(json[key] as? String ?? "").text.components(separatedBy: .newlines).joined(separator: " ")
+        }
+        toAll = json["all"] as? Bool ?? false
+        from = line("from")
+        subject = line("subject")
+        date = line("date")
+        quote = QuietMailText.visible(json["quote"] as? String ?? "").text.trimmingCharacters(in: .whitespacesAndNewlines)
+        sender = QuietMailAddress(from)
+        replyTo = QuietMailAddress(line("reply_to"))
+        others = ["to", "cc"].flatMap { json[$0] as? [String] ?? [] }.compactMap(QuietMailAddress.init)
+    }
+
+    /// What is odd about answering it to `person`.
+    func warning(for person: QuietMailAddress) -> QuietMailWarning? {
+        if sender?.isSame(person) == true || others.contains(where: { $0.isSame(person) }) { return nil }
+        return replyTo?.isSame(person) == true ? .answersElsewhere : .notOnIt
+    }
+}
+
 /// A draft as the host keeps it (host/hermes-plugin-conduit-quiet-mail), read
 /// without trusting it: what can't be shown is taken out and counted, and a
 /// recipient that can't be read stops Send until the person has put it right.
@@ -78,6 +116,7 @@ struct QuietMailDraft: Equatable, Identifiable {
     /// Who wrote this revision: the person, in Edit, or the agent.
     var isEdited = false
     var content = QuietMailContent()
+    var answered: QuietMailAnswered?
     /// Recipients as written, that aren't addresses.
     var unreadable: [String] = []
     /// Characters that don't show, taken out of what the agent wrote.
@@ -127,8 +166,10 @@ struct QuietMailDraft: Equatable, Identifiable {
         content.subject = clean(json["subject"] as? String ?? "")
             .components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.joined(separator: " ")
         content.body = clean(json["body"] as? String ?? "")
-        content.inReplyTo = (json["in_reply_to"] as? String).flatMap(QuietMailMIME.reference)
-        content.references = (json["references"] as? [String] ?? []).compactMap(QuietMailMIME.reference).suffix(20)
+        let reply = json["reply"] as? [String: Any]
+        answered = QuietMailAnswered(reply)
+        content.inReplyTo = (reply?["message_id"] as? String).flatMap(QuietMailMIME.reference)
+        content.references = (reply?["references"] as? [String] ?? []).compactMap(QuietMailMIME.reference).suffix(20)
         content.attachments = (json["attachments"] as? [[String: Any]] ?? []).enumerated().map { index, file in
             QuietMailAttachment(
                 index: index, name: QuietMailAttachment.safeName(file["name"] as? String ?? ""),

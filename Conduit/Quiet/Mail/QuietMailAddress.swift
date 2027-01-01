@@ -114,11 +114,15 @@ enum QuietMailWarning: Hashable {
     case foreignDomain(String)
     /// So is the part before the @.
     case foreignMailbox
+    /// The draft answers an email this person wasn't on.
+    case notOnIt
+    /// The email's writer asks for answers at an address that isn't the one they wrote from.
+    case answersElsewhere
     /// Nothing was sent there from this app before.
     case firstTime
 
-    static func of(_ person: QuietMailAddress, known: Set<String>) -> [QuietMailWarning] {
-        var found: [QuietMailWarning] = []
+    static func of(_ person: QuietMailAddress, known: Set<String>, answering answered: QuietMailAnswered? = nil) -> [QuietMailWarning] {
+        var found = [answered?.warning(for: person)].compactMap { $0 }
         if namesAnother(person) { found.append(.nameIsAnother) }
         if person.domain.split(separator: ".").contains(where: { $0.hasPrefix("xn--") }) {
             found.append(.foreignDomain(QuietPunycode.readable(String(person.domain))))
