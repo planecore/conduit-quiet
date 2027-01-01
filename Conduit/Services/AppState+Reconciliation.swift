@@ -1816,7 +1816,7 @@ extension AppState {
             chatResumeCoordinator.abandonPendingAutomaticSyncIfPending()
             return
         }
-        chatResumeRestorationRequest = request
+        chatResumeRestorationRequest = QuietReadingPlaces.atLaunch(request) // QUIET: a launch opens at the latest message
     }
 
     @discardableResult

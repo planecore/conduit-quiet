@@ -253,6 +253,24 @@ final class TranscriptScroller: ObservableObject {
     /// QUIET: the latest user message before that send.
     private var quietRowBeforeSend: String?
     private var quietWaitScheduled = false
+    /// QUIET: a chat just opened is still being laid out: its rows come at
+    /// guessed heights and take their own over the next passes, and the end
+    /// moved under the reader's eyes each time. Told as it begins and ends
+    /// (`QuietChatSettle`), so the chat shows once it stands still.
+    var quietSettling: @MainActor (Bool) -> Void = { _ in }
+    private(set) var quietIsSettling = false
+    /// QUIET: the chat opened at a place the reader left (`QuietReadingPlaces`).
+    private var quietReturns = false
+    private var quietSettleBegan: TimeInterval = 0
+    private var quietSettleGeneration: UInt64 = 0
+    private var quietSettleContent: CGFloat = 0
+    /// Still for this long, it has settled; and never longer than the limit.
+    static let quietSettleCalm: TimeInterval = 0.09
+    static let quietSettleLimit: TimeInterval = 0.7
+    /// QUIET: what the last pin saw, to tell rows that came from a bar or a screen that changed.
+    private var quietPinned: (content: CGFloat, viewport: CGFloat, inset: CGFloat)?
+    /// Rows that add more than this to a chat in sight are gone to in a move.
+    static let quietNewsWay: CGFloat = 160
     /// How long after the reader opens or closes a row the scroller checks
     /// whether they are still at the end: the row animates open with
     /// ConduitMotion.response (a 0.34 s spring).
@@ -511,6 +529,10 @@ final class TranscriptScroller: ObservableObject {
         }
         if surface.insetBottom < Self.quietRestingInset { quietRestingSeen = surface.insetBottom }
         let barChanged = lastInsetBottom.map { abs($0 - surface.insetBottom) > 0.5 } ?? false
+        if abs(surface.contentHeight - quietSettleContent) > 0.5 { // QUIET
+            quietSettleContent = surface.contentHeight
+            quietSettleMoved()
+        }
         let quietKept = quietKeepEndOverBar(on: surface, was: lastInsetBottom) // QUIET
         lastInsetBottom = surface.insetBottom
         // A bar that changed under a finger or a fling: the end it leaves
@@ -787,6 +809,11 @@ final class TranscriptScroller: ObservableObject {
             return
         }
         ChatViewportTrace.shared.log("switch")
+        quietBeginSettle() // QUIET
+        quietPinned = nil
+        // QUIET: the place in the chat left is kept for coming back to it
+        QuietReadingPlaces.shared.leave(previous, at: mode == .browsing ? anchor : nil)
+        let quietReturn = viaNotification || isDragging ? nil : QuietReadingPlaces.shared.place(for: key, identity: identity)
         cancelLatestAnimation()
         cancelDisclosureSettle()
         anchor = nil
@@ -808,6 +835,15 @@ final class TranscriptScroller: ObservableObject {
         refreshTrackedMessageVisibility()
         guard !isDragging else {
             setMode(.browsing)
+            return
+        }
+        if let quietReturn {
+            // QUIET: browsing, on the row the reader was on: each pass keeps
+            // them there while the rows take their heights (`keepAnchor`).
+            setMode(.browsing, anchoringOn: nil)
+            anchor = quietReturn
+            quietReturns = true
+            ChatViewportTrace.shared.log("return to \(quietReturn.places.first?.id ?? "")")
             return
         }
         setMode(.following)
@@ -865,7 +901,11 @@ final class TranscriptScroller: ObservableObject {
         if let activeSessionKey {
             self.activeSessionKey = activeSessionKey
         }
+        let quietBefore = targetCache.targets // QUIET
+        let quietWasEmpty = quietBefore.isEmpty
         let update = targetCache.update(for: messages, foldsNotes: foldsNotes)
+        // QUIET: the first rows of a chat that opened with none settle too
+        if quietWasEmpty, !targetCache.targets.isEmpty { quietBeginSettle() }
         renderedTranscriptRevision = transcriptRevision
         mirroredViewportTransitionGeneration = viewportTransitionGeneration
         let followsProvisionalRows = transcriptIsProvisional
@@ -877,6 +917,16 @@ final class TranscriptScroller: ObservableObject {
                 quietWords = Dictionary(targetCache.targets.map { ($0.id, $0.semanticID) }, uniquingKeysWith: { first, _ in first })
             }
             noteLatestUserRow(arming: !isInitialSync && !followsProvisionalRows)
+            // QUIET: Hermes' rows after a saved copy that was behind: the
+            // message they bring goes to the top as one sent here does, its
+            // reply under it, where the chat cut to the reply's end.
+            if !replyHoldArmed, mode == .following, holdsRepliesAtStart(),
+               QuietFreshRows.bringAMessage(to: quietBefore, now: targetCache.targets, settled: QuietPreference.isOn && !quietIsSettling) {
+                replyHoldArmed = true
+                // The reply is already there: no room under it.
+                replyRoomArmed = false
+                ChatViewportTrace.shared.log("hold armed for news")
+            }
             if replyStartLandingPending {
                 schedule(0) { [weak self] in
                     self?.landAtReplyStartIfPending()
@@ -1261,6 +1311,8 @@ final class TranscriptScroller: ObservableObject {
     /// under it stays put too; past an end is theirs, to bounce back from.
     private func keepAnchor(on surface: TranscriptScrollSurface, barChanged: Bool) {
         guard let anchor, let target = offset(of: anchor, on: surface) else {
+            // QUIET: the place to come back to waits for its rows
+            if quietReturns, anchor != nil { return }
             captureAnchor(on: surface)
             return
         }
@@ -1396,6 +1448,41 @@ final class TranscriptScroller: ObservableObject {
         refreshJumpButton()
     }
 
+    /// QUIET: the chat on screen changed, or its first rows came.
+    private func quietBeginSettle() {
+        guard QuietPreference.isOn else { return }
+        if !quietIsSettling {
+            quietIsSettling = true
+            quietSettleBegan = now()
+            ChatViewportTrace.shared.log("settling")
+            quietSettling(true)
+        }
+        quietSettleMoved()
+    }
+
+    /// QUIET: something moved while settling: a little longer, up to the limit.
+    private func quietSettleMoved() {
+        guard quietIsSettling else { return }
+        quietSettleGeneration &+= 1
+        let generation = quietSettleGeneration
+        let left = max(0, Self.quietSettleLimit - (now() - quietSettleBegan))
+        schedule(min(Self.quietSettleCalm, left)) { [weak self] in
+            guard let self, generation == self.quietSettleGeneration, self.quietIsSettling else { return }
+            self.quietIsSettling = false
+            ChatViewportTrace.shared.log("settled")
+            // A place whose rows are gone: the chat's end, as any other open.
+            if self.quietReturns {
+                self.quietReturns = false
+                if self.mode == .browsing, let surface = self.surface, let anchor = self.anchor,
+                   self.offset(of: anchor, on: surface) == nil {
+                    self.setMode(.following)
+                    self.pinIfShown()
+                }
+            }
+            self.quietSettling(false)
+        }
+    }
+
     /// QUIET: between a send's tap and its message's move to the top the
     /// chat keeps still. Following its end, it stepped up for "typing", again
     /// for the message, and only then moved; this way the message comes up
@@ -1482,7 +1569,19 @@ final class TranscriptScroller: ObservableObject {
         // QUIET: a short way is a move too, with the keyboard going beside it.
         // And so is a move back down (a new chat's first message).
         let way = QuietGlide.isUsed ? abs(target - surface.contentOffsetY) : target - surface.contentOffsetY
-        let animates = lands && !prefersReducedMotion() && way > (QuietGlide.isUsed ? 2 : Self.nearBottomTolerance)
+        // QUIET: rows that came to a chat standing in sight (its saved copy
+        // was behind, a reply arrived whole) are gone to in a move: the end
+        // cut to them in one frame. Only rows: a keyboard, a bar or another
+        // screen size moves the end too, in their own time.
+        let quietSeen = (content: surface.contentHeight, viewport: surface.viewportHeight, inset: surface.insetBottom)
+        let quietNews = QuietPreference.isOn && !quietIsSettling && !ignoringHold && !surface.isTracking
+            && (quietPinned.map { before in
+                quietSeen.content - before.content > Self.quietNewsWay && abs(quietSeen.viewport - before.viewport) < 0.5
+                    && abs(quietSeen.inset - before.inset) < 0.5
+            } ?? false)
+            && target - surface.contentOffsetY > Self.quietNewsWay
+        quietPinned = quietSeen
+        let animates = (lands || quietNews) && !prefersReducedMotion() && way > (QuietGlide.isUsed ? 2 : Self.nearBottomTolerance)
         if landsAtHold { replyRoomLanding = false }
         guard abs(surface.contentOffsetY - target) > 0.5 else { return }
         if animates {

@@ -1,0 +1,284 @@
+import XCTest
+@testable import Conduit
+
+/// A table's first line while a reply is still being written (`QuietStreamedTable`).
+final class QuietStreamedTableTests: XCTestCase {
+    private func shown(_ source: String) -> String { QuietStreamedTable.withoutUnfinishedHead(source) }
+
+    func testATablesFirstLineWaitsOutOfSight() {
+        XCTAssertEqual(shown("| Route | Distance"), "")
+        XCTAssertEqual(shown("| Route | Distance |"), "")
+        XCTAssertEqual(shown("| Route | Distance |\n"), "")
+        XCTAssertEqual(shown("Here it is:\n\n| Route | Distance |"), "Here it is:\n")
+    }
+
+    func testSoDoesTheRuleUnderItWhileItIsWritten() {
+        XCTAssertEqual(shown("| Route | Distance |\n|"), "")
+        XCTAssertEqual(shown("| Route | Distance |\n|--"), "")
+        XCTAssertEqual(shown("| Route | Distance |\n|---|"), "")
+        XCTAssertEqual(shown("Intro\n| Route | Distance |\n| :-"), "Intro")
+    }
+
+    func testOnceItIsATableItShows() {
+        let table = "| Route | Distance |\n|---|---|"
+        XCTAssertEqual(shown(table), table)
+        XCTAssertEqual(shown(table + "\n| Paris | 430 |"), table + "\n| Paris | 430 |")
+        XCTAssertEqual(shown(table + "\n| Paris | 430 |\n| Ro"), table + "\n| Paris | 430 |\n| Ro")
+    }
+
+    func testLinesThatAreNoTablesStartAreLeft() {
+        // Two lines of pipes with no rule between them.
+        XCTAssertEqual(shown("| a |\n| b |"), "| a |\n| b |")
+        // A pipe inside a sentence.
+        XCTAssertEqual(shown("a | b"), "a | b")
+        // The paragraph went on after it.
+        XCTAssertEqual(shown("| a | b |\n\nNext"), "| a | b |\n\nNext")
+        XCTAssertEqual(shown("| a | b |\n\n"), "| a | b |\n\n")
+        // A fence's own lines.
+        XCTAssertEqual(shown("```\n| a | b |"), "```\n| a | b |")
+        XCTAssertEqual(shown("no pipes at all"), "no pipes at all")
+    }
+}
+
+/// What Hermes' rows add to a chat whose saved copy was behind (`QuietFreshRows`).
+final class QuietFreshRowsTests: XCTestCase {
+    private func targets(_ rows: [(String, MessageRole, String)]) -> [ChatMessageScrollTarget] {
+        var cache = ChatMessageScrollTargetCache()
+        cache.update(for: rows.map { ChatMessage(id: $0.0, role: $0.1, content: $0.2, timestamp: "") })
+        return cache.targets
+    }
+
+    func testAMessageTheCopyDidntHaveIsNews() {
+        let before = targets([("1", .user, "Hello"), ("2", .assistant, "Hi")])
+        let now = targets([("1", .user, "Hello"), ("2", .assistant, "Hi"), ("3", .user, "Book it"), ("4", .assistant, "Booked")])
+        XCTAssertTrue(QuietFreshRows.bringAMessage(to: before, now: now, settled: true))
+        // While the chat is still being laid out it is part of the open.
+        XCTAssertFalse(QuietFreshRows.bringAMessage(to: before, now: now, settled: false))
+    }
+
+    func testTheFirstRowsOfAChatArentNews() {
+        let now = targets([("3", .user, "Book it"), ("4", .assistant, "Booked")])
+        XCTAssertFalse(QuietFreshRows.bringAMessage(to: [], now: now, settled: true))
+        // Another chat's rows were on screen.
+        XCTAssertFalse(QuietFreshRows.bringAMessage(to: targets([("9", .user, "Other")]), now: now, settled: true))
+    }
+
+    func testASentMessageTakingItsStoredIdIsntNews() {
+        let before = targets([("1", .user, "Hello"), ("2", .assistant, "Hi"), ("local-5", .user, "Book it")])
+        let now = targets([("1", .user, "Hello"), ("2", .assistant, "Hi"), ("3", .user, "Book it"), ("4", .assistant, "Booked")])
+        XCTAssertFalse(QuietFreshRows.bringAMessage(to: before, now: now, settled: true))
+    }
+
+    func testAReplyAloneIsntAMessageToStopAt() {
+        let before = targets([("1", .user, "Hello")])
+        let now = targets([("1", .user, "Hello"), ("2", .assistant, "Hi")])
+        XCTAssertFalse(QuietFreshRows.bringAMessage(to: before, now: now, settled: true))
+    }
+}
+
+/// The scroller's rules for a chat that has just been opened, with Quiet on.
+@MainActor
+final class QuietChatOpenTests: XCTestCase {
+    private final class Surface: TranscriptScrollSurface {
+        weak var scroller: TranscriptScroller?
+        var contentOffsetY: CGFloat = 0
+        var contentHeight: CGFloat { rowsHeight }
+        var viewportHeight: CGFloat = 800
+        var insetTop: CGFloat = 0
+        var insetBottom: CGFloat = 0
+        var isTracking = false
+        var isDecelerating = false
+        var reservedContentHeight: CGFloat = 0
+        var rowsHeight: CGFloat { rows.reduce(0) { $0 + $1.height } }
+        var sets: [(y: CGFloat, animated: Bool)] = []
+        var rows: [(id: String, height: CGFloat)] = []
+
+        private var frames: [TranscriptRowFrame] {
+            var y: CGFloat = 0
+            return rows.map { row in
+                defer { y += row.height }
+                return TranscriptRowFrame(id: row.id, minY: y, maxY: y + row.height)
+            }
+        }
+
+        func setContentOffsetY(_ y: CGFloat, animated: Bool) {
+            sets.append((y, animated))
+            contentOffsetY = y
+            scroller?.surfaceScrolled()
+        }
+        func frame(ofRow id: String) -> TranscriptRowFrame? { frames.first { $0.id == id } }
+        func rows(crossing band: ClosedRange<CGFloat>) -> [TranscriptRowFrame] {
+            frames.filter { $0.maxY > band.lowerBound && $0.minY < band.upperBound }
+        }
+        func reserveContentHeight(_ height: CGFloat) {}
+        func layOut() { scroller?.layoutChanged() }
+        func userScroll(to y: CGFloat) {
+            isTracking = true
+            scroller?.userDragBegan()
+            contentOffsetY = y
+            scroller?.surfaceScrolled()
+            isTracking = false
+            scroller?.userDragEnded()
+        }
+    }
+
+    private var before: Any?
+    private var clock: TimeInterval = 100
+    private var scheduled: [(delay: TimeInterval, body: @MainActor () -> Void)] = []
+    private var settling: [Bool] = []
+    private let keyA = ChatScrollSessionKey(profile: "p", sessionID: "a")
+    private let keyB = ChatScrollSessionKey(profile: "p", sessionID: "b")
+
+    override func setUp() async throws {
+        before = UserDefaults.standard.object(forKey: QuietPreference.key)
+        UserDefaults.standard.set(true, forKey: QuietPreference.key)
+        clock = 100
+        scheduled = []
+        settling = []
+    }
+
+    override func tearDown() async throws {
+        UserDefaults.standard.set(before, forKey: QuietPreference.key)
+    }
+
+    private func identity(_ id: String) -> ChatScrollSessionIdentity {
+        ChatScrollSessionIdentity(profile: "p", canonicalSessionID: id, equivalentSessionIDs: [id], isReconciling: false, settledRevision: 0)
+    }
+
+    private func messages(_ prefix: String, _ count: Int) -> [ChatMessage] {
+        (0..<count).map { ChatMessage(id: "\(prefix)\($0)", role: $0 % 2 == 0 ? .user : .assistant, content: "\(prefix) \($0)", timestamp: "") }
+    }
+
+    private func runTimers() {
+        while !scheduled.isEmpty {
+            let next = scheduled.removeFirst()
+            clock += next.delay
+            next.body()
+        }
+    }
+
+    private var revision: UInt64 = 0
+
+    /// A scroller on chat "a": ten rows of 400 pt on a screen 800 pt tall, at its end and settled.
+    private func make() -> (TranscriptScroller, Surface) {
+        let surface = Surface()
+        let scroller = TranscriptScroller(
+            now: { [unowned self] in self.clock },
+            prefersReducedMotion: { false },
+            schedule: { [unowned self] delay, body in self.scheduled.append((delay, body)) }
+        )
+        surface.scroller = scroller
+        scroller.quietSettling = { [unowned self] in self.settling.append($0) }
+        scroller.holdsRepliesAtStart = { true }
+        open("a", 10, on: scroller, surface)
+        scroller.attach(surface)
+        surface.layOut()
+        runTimers()
+        return (scroller, surface)
+    }
+
+    private func open(_ chat: String, _ count: Int, on scroller: TranscriptScroller, _ surface: Surface) {
+        revision += 1
+        surface.rows = (0..<count).map { ("\(chat)\($0)", 400) }
+        scroller.transcriptChanged(messages: messages(chat, count), transcriptRevision: revision, viewportTransitionGeneration: 1)
+        scroller.renderedSessionChanged(
+            to: chat == "a" ? keyA : keyB, identity: identity(chat), viaNotification: false, viewportTransitionGeneration: 1
+        )
+    }
+
+    func testAChatThatOpensSettlesBeforeItIsShown() {
+        let (scroller, surface) = make()
+        XCTAssertEqual(surface.contentOffsetY, 3200)
+        settling = []
+        open("b", 4, on: scroller, surface)
+        XCTAssertEqual(settling, [true], "hidden from the switch")
+        // Its rows take their own heights over the next passes.
+        surface.rows[1].height = 480
+        surface.layOut()
+        XCTAssertEqual(settling, [true])
+        XCTAssertFalse(surface.sets.last?.animated ?? true, "no move to watch while it settles")
+        runTimers()
+        XCTAssertEqual(settling, [true, false], "shown once it stands still")
+        XCTAssertEqual(surface.contentOffsetY, 1680 - 800)
+    }
+
+    func testItNeverStaysHiddenPastTheLimit() {
+        let (scroller, surface) = make()
+        settling = []
+        open("b", 4, on: scroller, surface)
+        // Something moves on every pass, for longer than the limit.
+        for step in 0..<20 {
+            clock += 0.05
+            surface.rows[0].height = 400 + CGFloat(step)
+            surface.layOut()
+        }
+        XCTAssertGreaterThan(clock - 100, TranscriptScroller.quietSettleLimit)
+        while let next = scheduled.first, settling != [true, false] {
+            scheduled.removeFirst()
+            next.body()
+        }
+        XCTAssertEqual(settling, [true, false])
+    }
+
+    func testRowsThatComeToAChatInSightAreGoneToInAMove() {
+        let (scroller, surface) = make()
+        surface.sets = []
+        // Hermes' rows after a saved copy that was behind: a message and its reply.
+        surface.rows += [("a10", 300), ("a11", 2_000)]
+        revision += 1
+        scroller.transcriptChanged(messages: messages("a", 12), transcriptRevision: revision, viewportTransitionGeneration: 1,
+                                   isInitialSync: true)
+        surface.layOut()
+        XCTAssertEqual(surface.sets.last?.animated, true, "a move, not a cut")
+        // The message goes to the top with its reply under it, not the reply's end.
+        let top = surface.frame(ofRow: "a10")!.minY - surface.contentOffsetY
+        XCTAssertEqual(top, TranscriptScroller.replyStartTopGap, accuracy: 1)
+    }
+
+    func testALineAddedToAStreamedReplyIsFollowedAtOnce() {
+        let (scroller, surface) = make()
+        _ = scroller
+        surface.sets = []
+        surface.rows[9].height = 426
+        surface.layOut()
+        XCTAssertEqual(surface.contentOffsetY, 3226)
+        XCTAssertEqual(surface.sets.last?.animated, false)
+    }
+
+    func testComingBackToAChatFindsTheLineItWasLeftAt() {
+        let (scroller, surface) = make()
+        surface.userScroll(to: 1_130)
+        open("b", 4, on: scroller, surface)
+        surface.layOut()
+        runTimers()
+        XCTAssertEqual(surface.contentOffsetY, 800, "the other chat opens at its end")
+        open("a", 10, on: scroller, surface)
+        surface.layOut()
+        runTimers()
+        XCTAssertEqual(surface.contentOffsetY, 1_130, accuracy: 0.5)
+        XCTAssertEqual(scroller.mode, .browsing)
+    }
+
+    func testAChatLeftAtItsEndOpensAtItsEnd() {
+        let (scroller, surface) = make()
+        open("b", 4, on: scroller, surface)
+        surface.layOut()
+        runTimers()
+        open("a", 10, on: scroller, surface)
+        surface.layOut()
+        runTimers()
+        XCTAssertEqual(surface.contentOffsetY, 3200)
+        XCTAssertEqual(scroller.mode, .following)
+    }
+
+    func testALaunchOpensAtTheLatestMessage() {
+        let snapshot = ChatScrollSnapshot(anchorMessageID: "a3", followsLatest: false)
+        let request = ChatResumeRestorationRequest(generation: 7, sessionKey: keyA, destination: .snapshot(snapshot))
+        let atLaunch = QuietReadingPlaces.atLaunch(request)
+        XCTAssertEqual(atLaunch.destination, .latest)
+        XCTAssertEqual(atLaunch.generation, 7)
+        // A question that waits is still gone to.
+        let question = ChatResumeRestorationRequest(generation: 8, sessionKey: keyA, destination: .pendingClarify(messageID: "q", fallbackSnapshot: nil))
+        XCTAssertEqual(QuietReadingPlaces.atLaunch(question), question)
+    }
+}

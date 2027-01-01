@@ -639,8 +639,10 @@ struct ChatView: View {
             // land (#1533).
             // QUIET: the chat left stays in sight for a moment first
             .opacity(appState.showsPendingNewChat || (awaitsAnotherChat && !QuietPreference.isOn)
-                     || QuietComingChat.shared.isComing
+                     || QuietComingChat.shared.isComing || QuietChatSettle.shared.isSettling
                      || (QuietComingChat.shared.isLanding && !appState.quietMainChatIsOpen) ? 0 : 1)
+            // QUIET: gone at once, and back in a short fade once it stands still
+            .animation(QuietChatSettle.shared.isSettling ? nil : .easeOut(duration: 0.12), value: QuietChatSettle.shared.isSettling)
             .modifier(QuietLeftChatHold(
                 awaits: QuietPreference.isOn && awaitsAnotherChat && !appState.showsPendingNewChat,
                 skipsGrace: appState.isOpeningNotificationSession
@@ -1415,6 +1417,7 @@ struct ChatView: View {
         scroller.holdsRepliesAtStart = { ChatReplyStartPreference.isOn }
         scroller.quietSentMessageLands = { QuietSendLanding.shared.landed() } // QUIET
         scroller.quietSendIsComing = { QuietSendLanding.shared.isComing } // QUIET
+        scroller.quietSettling = { QuietChatSettle.shared.set($0) } // QUIET
         QuietSendLanding.shared.began = { [weak scroller = scroller] in scroller?.quietSendBegan() } // QUIET
         scroller.onEvent = { [weak scroller = scroller, weak router] event in
             // Requests made while handling a UIKit callback can land in the
