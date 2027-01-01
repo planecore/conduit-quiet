@@ -171,3 +171,9 @@ struct QuietTableEdge: ViewModifier {
         }
     }
 }
+
+extension EnvironmentValues {
+    /// Inside a message the person sent: on its blue, code is drawn in the
+    /// text's own color (a string's light blue could hardly be read there).
+    @Entry var quietOwnMessage = false
+}

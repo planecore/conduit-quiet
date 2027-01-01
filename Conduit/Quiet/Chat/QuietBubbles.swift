@@ -371,6 +371,7 @@ struct QuietUserMessage: View {
                     chatTextSize: chatTextSize
                 )
                 .equatable()
+                .environment(\.quietOwnMessage, true)
                 .modifier(QuietMessageMenu(message: message))
                 .modifier(QuietReactionChip(message: message))
             }

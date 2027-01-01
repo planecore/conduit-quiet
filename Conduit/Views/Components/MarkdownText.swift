@@ -3765,6 +3765,7 @@ struct ChatCodeBlock: View {
     @State private var copied = false
     @Environment(\.chatTextSize) private var chatTextSize
     @Environment(\.markdownTapsCardsOnly) private var tapsCardsOnly
+    @Environment(\.quietOwnMessage) private var quietOwnMessage // QUIET
 
     /// Code content scales with the chat text size (issue #85); the
     /// language label and Copy button above stay interface chrome.
@@ -3813,7 +3814,8 @@ struct ChatCodeBlock: View {
             ScrollView(.horizontal, showsIndicators: QuietPreference.isOn) {
                 Group {
                     // QUIET: a fence with no language named is colored as nothing
-                    if usesAccentSurface || (QuietPreference.isOn && QuietCodeLook.isUnnamed(normalizedLanguage)) {
+                    // QUIET: nor is code in the person's own message: the colors were chosen for the page, not for its blue
+                    if usesAccentSurface || (QuietPreference.isOn && (quietOwnMessage || QuietCodeLook.isUnnamed(normalizedLanguage))) {
                         SelectableTextView(
                             text: source,
                             font: codeFont,
