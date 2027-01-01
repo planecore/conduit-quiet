@@ -19,15 +19,18 @@ struct QuietVeil: View {
         VStack(spacing: 0) {
             if side == .bottom {
                 LinearGradient(colors: [clear, solid], startPoint: .top, endPoint: .bottom).frame(height: fade)
+                    .allowsHitTesting(false)
             }
-            solid
+            // What it hides can't be touched through it: a tap beside the
+            // bot's name answered an approval that had scrolled under it.
+            solid.contentShape(Rectangle()).onTapGesture {}
             if side == .top {
                 LinearGradient(colors: [solid, clear], startPoint: .top, endPoint: .bottom).frame(height: fade)
+                    .allowsHitTesting(false)
             }
         }
         .padding(side == .top ? .bottom : .top, -(reach + fade))
         .ignoresSafeArea(edges: side == .top ? [.top, .horizontal] : [.bottom, .horizontal])
-        .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
 }
