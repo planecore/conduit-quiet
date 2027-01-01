@@ -26,6 +26,80 @@ enum QuietHostNotes {
         }
     }
 
+    /// What a row kept as one holds: the host's notes, and the person's own
+    /// words where Hermes joined their message to the note before it. A
+    /// voice message sent after a job's report was kept inside the report,
+    /// so it showed in its card, and nowhere once the report was one line.
+    enum Piece: Equatable { case note(String), said(String) }
+
+    /// Nil for a row that holds one note, or isn't the host's.
+    static func pieces(of content: String) -> [Piece]? {
+        guard content.hasPrefix("[") else { return nil }
+        let notes = parts(of: content) ?? [content]
+        let pieces = notes.flatMap { note -> [Piece] in
+            guard CronBotChatReport.parse(note) != nil, let split = ownWords(in: note) else { return [.note(note)] }
+            return [.note(split.note), .said(split.words)]
+        }
+        return pieces.count > 1 ? pieces : nil
+    }
+
+    /// A message with a file or a recording opens with a line of its own.
+    private static let fileOrVoice = try? NSRegularExpression(
+        pattern: #"^(?:@file:[^\n]+\n\s*)*(?:\[Voice message, \d+:\d{2}|@file:)"#, options: [.anchorsMatchLines]
+    )
+
+    /// Where the person's words begin in a job's report, when that can be
+    /// told: after the list a digest writes as JSON, or at a file's or a
+    /// recording's own line. Words typed after a report in prose can't be.
+    private static func ownWords(in note: String) -> (note: String, words: String)? {
+        let text = note.replacingOccurrences(of: "\r\n", with: "\n")
+        var start = endOfList(in: text)
+        if start == nil, let found = fileOrVoice?.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) {
+            start = Range(found.range, in: text)?.lowerBound
+        }
+        guard let start else { return nil }
+        let words = text[start...].trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !words.isEmpty else { return nil }
+        return (text[..<start].trimmingCharacters(in: .whitespacesAndNewlines), words)
+    }
+
+    /// The end of a report that is one JSON value, its fence included.
+    private static func endOfList(in text: String) -> String.Index? {
+        guard let line = text.firstIndex(of: "\n") else { return nil }
+        let body = text[line...]
+        guard let open = body.firstIndex(of: "{"),
+              ["", "json", "```json", "```"].contains(body[..<open].trimmingCharacters(in: .whitespacesAndNewlines)) else { return nil }
+        var depth = 0, isInString = false, isEscaped = false
+        var index = open
+        while index < body.endIndex {
+            let character = body[index]
+            index = body.index(after: index)
+            if isEscaped { isEscaped = false; continue }
+            switch character {
+            case "\\" where isInString: isEscaped = true
+            case "\"": isInString.toggle()
+            case "{" where !isInString: depth += 1
+            case "}" where !isInString:
+                depth -= 1
+                guard depth == 0 else { continue }
+                let rest = body[index...]
+                let fence = rest.drop(while: \.isWhitespace)
+                return fence.hasPrefix("```") ? fence.index(fence.startIndex, offsetBy: 3) : index
+            default: break
+            }
+        }
+        return nil
+    }
+
+    /// The person's own words as the message they sent, its files with it.
+    static func message(_ row: ChatMessage, saying words: String) -> ChatMessage {
+        var own = MessageNormalizer.normalizeMessages([
+            .object(["id": .string(row.id + "#said"), "role": .string("user"), "content": .string(words)]),
+        ]).first ?? row
+        own.timestamp = row.timestamp
+        return own
+    }
+
     /// The row as it would be with one of its notes alone.
     static func row(_ row: ChatMessage, holding note: String) -> ChatMessage {
         var part = row

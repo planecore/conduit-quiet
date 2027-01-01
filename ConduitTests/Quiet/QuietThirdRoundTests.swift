@@ -662,3 +662,46 @@ final class QuietSidebarIconTests: XCTestCase {
         XCTAssertEqual(QuietAppCovers.order(apps, pinned: []).map(\.name), ["a", "b", "c", "d"])
     }
 }
+
+/// The person's message, where Hermes kept it inside a job's report (`QuietHostNotes.pieces`).
+final class QuietWordsInAReportTests: XCTestCase {
+    private let head = "[Cron job \"Quiet Ideas\" report: shown in the chat, no reply asked for]"
+    private let list = "```json\n{\"items\": [{\"title\": \"A {brace} and a \\\"quote\\\"\"}]}\n```"
+    private let voice = """
+    @file:.hermes/attachments/voice-message-20270101-090000.m4a
+
+    [Voice message, 0:12. Transcript:]
+    Call the hotel
+
+    --- Attached Context ---
+
+    📎 @file:.hermes/attachments/voice-message-20270101-090000.m4a (audio/mpeg, 96.0 KB) — binary file, not inlined as text. Use your tools to work with it.
+    """
+
+    func testAVoiceMessageAfterAListIsThePersons() throws {
+        let pieces = try XCTUnwrap(QuietHostNotes.pieces(of: "\(head)\n\n\(list)\n\n\(voice)"))
+        XCTAssertEqual(pieces.count, 2)
+        XCTAssertEqual(pieces[0], .note("\(head)\n\n\(list)"))
+        guard case .said(let words) = pieces[1] else { return XCTFail("not the person's") }
+        let own = QuietHostNotes.message(ChatMessage(id: "9", role: .system, content: "", timestamp: "t"), saying: words)
+        XCTAssertEqual(own.role, .user)
+        XCTAssertFalse(own.content.contains("Use your tools"), own.content)
+        XCTAssertEqual(VoiceMessage.parse(own.content)?.transcript, "Call the hotel")
+        XCTAssertEqual(own.attachments?.count, 1)
+    }
+
+    func testAVoiceMessageAfterAReportInProse() throws {
+        let pieces = try XCTUnwrap(QuietHostNotes.pieces(of: "\(head)\nAll quiet today.\n\n\(voice)"))
+        XCTAssertEqual(pieces[0], .note("\(head)\nAll quiet today."))
+    }
+
+    func testTypedWordsAfterAList() {
+        XCTAssertEqual(QuietHostNotes.pieces(of: "\(head)\n\(list)\n\nWhat about Friday?")?.last, .said("What about Friday?"))
+    }
+
+    func testAReportAloneIsOneNote() {
+        XCTAssertNil(QuietHostNotes.pieces(of: "\(head)\n\(list)"))
+        XCTAssertNil(QuietHostNotes.pieces(of: "\(head)\nSee @file:notes.txt for the rest."))
+        XCTAssertNil(QuietHostNotes.pieces(of: "Hello {not a list}"))
+    }
+}

@@ -1980,9 +1980,15 @@ struct MessageBubble: View, Equatable {
                 // (issue 1553).
                 if QuietPreference.isOn { QuietDelegationRow(message: message, report: report) } // QUIET
                 else { DelegationReportCard(message: message, report: report) }
-            } else if QuietPreference.isOn, let notes = QuietHostNotes.parts(of: message.content) { // QUIET: notes kept as one row
+            } else if QuietPreference.isOn, let pieces = QuietHostNotes.pieces(of: message.content) { // QUIET: notes, and the person's own words, kept as one row
                 VStack(alignment: .leading, spacing: 8) {
-                    ForEach(Array(notes.enumerated()), id: \.offset) { index, note in quietHostNote(note, at: index) }
+                    ForEach(Array(pieces.enumerated()), id: \.offset) { index, piece in
+                        switch piece {
+                        case .note(let note): quietHostNote(note, at: index)
+                        case .said(let words):
+                            UserBubble(message: QuietHostNotes.message(message, saying: words), gatewayResolver: gatewayResolver)
+                        }
+                    }
                 }
             } else if let report = CronBotChatReport.parse(message.content) {
                 // A cron job's report the bot wasn't asked to act on: the
