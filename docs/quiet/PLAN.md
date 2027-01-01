@@ -536,3 +536,39 @@ Six testers used the iPhone, the Duo, the Mac and the Watch against the real Her
   so after a reload a work's result ended, under "Show all", with the note written for the bot and the job's report as
   JSON. Each note in such a row is drawn as it is alone (`QuietHostNotes`).
 
+
+## 21. After the review of the QA fixes
+
+A read of §20's commits found what six of them had broken or left open, and the checks that followed found two more. What
+changed.
+
+- **A New Chat that doesn't start shows the chat again at once.** With Hermes out of reach, a bot switch under way or a
+  call in the way, upstream starts nothing and says so nowhere: the open chat stayed hidden and the field held for the 20 s
+  of §20's backstop. The shell asks at the tap whether anything is making a chat, and every quarter second after, since
+  not all of upstream's marks announce their changes (`QuietComingChat.askKeyboard`, `quietNewChatIsUnderWay`). A New Chat
+  that came keeps its field for its first half second, as meant.
+- **A launch's cover ends with the main chat, not a clock.** This replaces §20's three seconds. The cover over the side
+  chat ended when the main chat's own open began, which counted as a route elsewhere, or when the clock ran out: on a
+  connection that took as long, the side chat showed for half a second first. It ends when the main chat is open or
+  nothing opens it any more. A launch that can't reach Hermes and has no main chat on its way shows its saved copy at
+  once; one that has a main chat's copy coming waits for that, so offline too a launch is one chat.
+- **Asking after Hermes slows down.** The wait before the next look is kept for as long as Hermes stays out of reach:
+  five seconds growing to thirty between looks at the address, and doubling from a minute to five after each try that
+  something answered and Hermes wasn't behind (`QuietReconnectPace`). A gateway's 5xx is no answer. Quiet's own tries
+  change nothing on screen until one connects. The banner leaves Sign In out only when the way to Hermes is all that is
+  wrong (no route, refused, timed out, no network); refused by what stands in front of it, it offers Sign In again.
+- **Only `bot-chat` is taken out of a list job's delivery.** This narrows §20's "put back to `local`". Hermes reads
+  `deliver` as a list (cron/scheduler_delivery.py): `bot-chat` writes the run into the chat beside `local` too, and
+  a platform such as Telegram doesn't. The target that writes into the chat is removed and the rest is left as the person set it.
+- **The page the person chose is each shell's own.** One page was kept for the whole app: a Mac's window closed on the
+  Feed and opened again, or the shell after a sign-out, starts on the chat while the guard went on saying Feed
+  (`QuietPlaces`).
+- **A Mac's letters really reach the message field.** §20 says they do. They didn't: the stop for a key no view took was
+  on Conduit's app delegate, and SwiftUI's own delegate ends the chain before it. A view in the main window holds the keys
+  while no field does (`QuietMacKeyCatcher`), and gives them to the chat only with nothing presented over the window.
+- **Nothing is touched through the veil**, whose solid part takes the touch, and a sent message's stop under the header
+  grows with the text as the veil does.
+- **The Watch taps once for a reply.** The iPhone marks what the bot says on its way to more work (`isAside`), and only a
+  reply taps the wrist. A chat opened before the iPhone's bots arrive stays open.
+- **New Bot opens on a Mac.** A sheet over the Mac's main window has no AppState in its environment, and the sheet that
+  reads it there closed the app. The window's sheets are handed it. Why the environment stops at the sheet wasn't found.
