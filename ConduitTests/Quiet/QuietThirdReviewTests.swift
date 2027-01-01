@@ -39,3 +39,69 @@ final class QuietLaunchCoverTests: XCTestCase {
         XCTAssertFalse(coming.isComing)
     }
 }
+
+/// A chat kept out of sight can't be touched (`quietHidesChat`).
+@MainActor
+final class QuietHiddenChatTests: XCTestCase {
+    private var window: UIWindow?
+
+    override func tearDown() {
+        window?.isHidden = true
+        window?.rootViewController = nil
+        window = nil
+    }
+
+    func testAChatOutOfSightTakesNoTouches() throws {
+        let defaults = makeScratchDefaults("quiet-hidden-chat")
+        let appState = AppState(defaults: defaults, loadSavedConnection: false)
+        appState.messages = (0..<12).map {
+            ChatMessage(id: "row-\($0)", role: $0 % 2 == 0 ? .user : .assistant, content: "Words of row \($0).", timestamp: "2026-01-01T00:00:00Z")
+        }
+        let host = UIHostingController(rootView: DormancyHarnessEnvironment.applying(
+            ChatView(chatTextSizeOverride: DormancyHarnessEnvironment.pinnedChatTextSize).environmentObject(appState)
+        ))
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        window.rootViewController = host
+        window.makeKeyAndVisible()
+        self.window = window
+        QuietComingChat.shared.landed()
+        QuietComingChat.shared.arrived()
+
+        XCTAssertTrue(PerformanceFixtureWait.eventually(pumpingLayoutOf: host.view) { self.transcript(in: host.view)?.visibleCells.isEmpty == false })
+        XCTAssertTrue(PerformanceFixtureWait.eventually(pumpingLayoutOf: host.view) { !appState.quietHidesChat })
+        XCTAssertTrue(PerformanceFixtureWait.eventually(pumpingLayoutOf: host.view) { self.takesTouches(in: host.view) })
+        XCTAssertFalse(refusesTouches(in: host.view))
+
+        // A chat picked in the menu is on its way.
+        QuietComingChat.shared.begin()
+        addTeardownBlock { @MainActor in QuietComingChat.shared.arrived() }
+        XCTAssertTrue(appState.quietHidesChat)
+        XCTAssertTrue(PerformanceFixtureWait.eventually(pumpingLayoutOf: host.view) { !self.takesTouches(in: host.view) }, "a touch reaches it")
+        XCTAssertTrue(PerformanceFixtureWait.eventually(pumpingLayoutOf: host.view) { self.refusesTouches(in: host.view) }, "not refused")
+
+        QuietComingChat.shared.arrived()
+        XCTAssertTrue(PerformanceFixtureWait.eventually(pumpingLayoutOf: host.view) { self.takesTouches(in: host.view) })
+    }
+
+    private func transcript(in view: UIView) -> TranscriptCollectionView? {
+        if let match = view as? TranscriptCollectionView { return match }
+        return view.subviews.lazy.compactMap { self.transcript(in: $0) }.first
+    }
+
+    private func takesTouches(in view: UIView) -> Bool {
+        guard let list = transcript(in: view), let cell = list.visibleCells.first else { return false }
+        let point = cell.convert(CGPoint(x: cell.bounds.midX, y: cell.bounds.midY), to: view)
+        return view.hitTest(point, with: nil)?.isDescendant(of: list) == true
+    }
+
+    /// Whether the page itself turns touches away, and not only for being
+    /// drawn with no color at all.
+    private func refusesTouches(in view: UIView) -> Bool {
+        var next: UIView? = transcript(in: view)
+        while let view = next {
+            if !view.isUserInteractionEnabled { return true }
+            next = view.superview
+        }
+        return false
+    }
+}

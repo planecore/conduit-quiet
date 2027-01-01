@@ -139,7 +139,7 @@ final class QuietComingChat {
     }
 
     /// The launch has its chat, or the person chose something. The main chat
-    /// shows as it opens, without waiting for this (ChatView).
+    /// shows as it opens, without waiting for this (`quietHidesChat`).
     func landed() {
         landing?.cancel()
         if isLanding { isLanding = false }

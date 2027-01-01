@@ -19,6 +19,14 @@ extension AppState {
         activeBotChatProfile.map { Self.profilesMatch($0, activeProfile) } ?? false
     }
 
+    /// The open chat isn't to be seen: the menu slides off the one picked, its
+    /// rows don't stand still yet, or the launch has yet to come to the main
+    /// chat. One answer for drawing, touches and VoiceOver (ChatView).
+    var quietHidesChat: Bool {
+        QuietComingChat.shared.isComing || QuietChatSettle.shared.isSettling
+            || (QuietComingChat.shared.isLanding && !quietMainChatIsOpen)
+    }
+
     /// Opens the main chat. A Hermes without Bot Mode has none: the chat
     /// that is open, or a new one, stands in for it there.
     func openQuietMainChat() {

@@ -616,6 +616,7 @@ struct ChatView: View {
         // the coming chat's copy is what's drawn (a tapped notification's,
         // put up as the tap came in): the chat left isn't on screen then.
         let awaitsAnotherChat = appState.chatScreenAwaitsAnotherChat && !appState.chatOnItsWayShowsItsCopy
+        let quietHidesChat = appState.quietHidesChat // QUIET
         VStack(spacing: 0) {
             // Message list
             sessionObservers(
@@ -626,7 +627,7 @@ struct ChatView: View {
                 )
             )
             // VoiceOver reads only a New Chat on its way while it is up.
-            .accessibilityHidden(appState.showsPendingNewChat || awaitsAnotherChat)
+            .accessibilityHidden(appState.showsPendingNewChat || awaitsAnotherChat || quietHidesChat)
             // A New Chat on its way covers the transcript, as the empty chat
             // it will be, and so does another chat's open, until it replaces
             // the chat it leaves: never that chat's rows under the coming
@@ -636,9 +637,7 @@ struct ChatView: View {
             // the same update, so the chat isn't laid out again when they
             // land (#1533).
             // QUIET: the chat left stays in sight for a moment first
-            .opacity(appState.showsPendingNewChat || (awaitsAnotherChat && !QuietPreference.isOn)
-                     || QuietComingChat.shared.isComing || QuietChatSettle.shared.isSettling
-                     || (QuietComingChat.shared.isLanding && !appState.quietMainChatIsOpen) ? 0 : 1)
+            .opacity(appState.showsPendingNewChat || (awaitsAnotherChat && !QuietPreference.isOn) || quietHidesChat ? 0 : 1)
             // QUIET: gone at once, and back in a short fade once it stands still
             .animation(QuietChatSettle.shared.isSettling ? nil : .easeOut(duration: 0.12), value: QuietChatSettle.shared.isSettling)
             .modifier(QuietLeftChatHold(
@@ -647,7 +646,7 @@ struct ChatView: View {
             ))
             // Hidden, the chat left takes no touches either: a blind tap
             // where its approval card sat would answer it (issue 4354).
-            .allowsHitTesting(!awaitsAnotherChat)
+            .allowsHitTesting(!awaitsAnotherChat && !quietHidesChat) // QUIET: nor does one not shown yet
             .overlay {
                 if appState.showsPendingNewChat || QuietComingChat.shared.isNew { // QUIET: at the tap
                     PendingNewChatView()

@@ -51,7 +51,7 @@ Regressions are in *italics*.
 | Changed | Run |
 | --- | --- |
 | `Views/RootView.swift`, `ConduitApp.swift`, `Services/InterfaceOrientationGate.swift`, `Info.plist` | SM1, LA1–LA6, DU1–DU9, MA1–MA5, *L4 L5 M1 M2 M5 M6 M7 M8 M9 M15 P16 V3* |
-| `Views/ChatView.swift` | SM2–SM7, CO1–CO6, SE1–SE8, RE1–RE15, *all of "Sending and reading" and "Opening chats"*: *J6 F6 V10 L2 X5 Y1 Y5* are the ones another file's row doesn't name |
+| `Views/ChatView.swift` | SM2–SM7, CO1–CO6, SE1–SE8, RE1–RE15, *all of "Sending and reading" and "Opening chats"*: *J6 F6 V10 L2 X5 Y1 Y5 Z6* are the ones another file's row doesn't name |
 | `Services/TranscriptScroller.swift`, `Views/TranscriptView.swift`, `TranscriptModel.swift`, `TranscriptLayout.swift` | SM2, SM3, SM6, SM7, CO1–CO6, SE1–SE8, KB1–KB5, *F5 F6 T1 J1 J2 J4 J7 S3 S5 P11 P24 X4 R5 R6 R7 V1 V10 V12 M3 M14 Y2 Y5 Y6 Y8* |
 | `Views/Components/MarkdownText.swift`, `SelectableText*.swift`, `MarkdownSelectionCoordinator.swift`, `MarkdownProseRun.swift` | SM4, RE1–RE8, MA8, *F9 J5 P19 P27 T2 M4* |
 | `Views/ChatActivityRows.swift`, `ChatRowState.swift`, `CronReportCard.swift` | RE9–RE13, CA3, CA4, EM1, *F2 F3 F4 P10 P22 P23 O3 Y1 Y11* |
@@ -68,7 +68,7 @@ Regressions are in *italics*.
 | `AuxiliaryViews.swift`, `WatchSettingsSection.swift`, `HandsFree…`, `Strings/*.xcstrings` | ST1–ST6, *M10 M22 P17 W14* |
 | `Views/Login/`, `ConnectionSetupView.swift` | ST7, NE7 |
 | `CarPlay/`, `Intents/`, `Phone/`, `HealthSettingsViews.swift` | Unit tests only: nothing here was tried by hand |
-| `Conduit/Quiet/Shell/` | SM1, SM5, SM8, SM11, LA, CO, DU, PG8, *C2 C5 F1 F6 F7 F8 L4 M23 N1 V2 V7 V10 V12 S4 V11 P1 P3 P4 P5 P8 P15 R10f R11 R12 Y3 Y7 Z5* |
+| `Conduit/Quiet/Shell/` | SM1, SM5, SM8, SM11, LA, CO, DU, PG8, *C2 C5 F1 F6 F7 F8 L4 M23 N1 V2 V7 V10 V12 S4 V11 P1 P3 P4 P5 P8 P15 R10f R11 R12 Y3 Y7 Z5 Z6* |
 | `Conduit/Quiet/Chat/` | SM2–SM7, CO, SE, RE, *"Sending and reading" and "Opening chats"; J6 M11 P26 Y1 Y2 Y5 Y6 Y8 Y11 Y13* |
 | `Conduit/Cards/`, `Conduit/Quiet/Cards/` | SM16, CA1–CA10 |
 | `Conduit/Quiet/Mail/`, `host/hermes-plugin-conduit-quiet-mail/` | SM17, EM1–EM19, `QuietMailUITests`, the plugin's own tests |
@@ -490,6 +490,7 @@ test alone, *read* only read and built. Where a test is named, it guards the rul
 | Id | To bring it back | Expect | Code | Test | Seen |
 | --- | --- | --- | --- | --- | --- |
 | Z5 | SM1 on a slow connection | SM1. The side chat's id arriving ended the launch's cover | `QuietComingChat` | `QuietLaunchCoverTests` | app P, with the sample chats held back |
+| Z6 | VoiceOver, or a tap on the chat, in the moment a chat picked in the sidebar slides in | Neither reaches the chat that isn't drawn | `ChatView`, `quietHidesChat` | `QuietHiddenChatTests` | test. No touch got through before it either |
 
 ## How to run it
 
