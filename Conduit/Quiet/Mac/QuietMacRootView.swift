@@ -38,6 +38,8 @@ struct QuietMacRootView: View {
     @ObservedObject private var requests = QuietPlaceRequests.shared
 
     @State private var destination = QuietDestination.chat
+    /// This shell, to the guard that keeps each one's page (`QuietPlaces`).
+    @State private var shell = UUID()
     @State private var sheet: Sheet?
     @State private var chatPendingDeletion: SessionSummary?
     /// The launch has settled on a chat, or the person picked something.
@@ -101,6 +103,7 @@ struct QuietMacRootView: View {
         ))
         .focusedSceneValue(\.quietMac, menuActions)
         .modifier(QuietShellDuties(
+            shell: shell,
             chatIsVisible: destination == .chat,
             botsHaveNews: model.sidebar.agents.contains { $0.isUnread && !$0.isCurrent },
             showChat: { open(.chat) },
@@ -143,6 +146,8 @@ struct QuietMacRootView: View {
             await QuietReadAhead.shared.read(model.sidebar.sideChats, in: appState)
         }
         .onAppear {
+            // A new shell is on its own page, whatever the last one was on.
+            QuietPlaceGuard.shared.appeared(shell, at: destination)
             QuietComingChat.shared.launched()
             model.follow(appState)
             widgets.follow(appState, feed: feed, spaces: spaces)
@@ -389,7 +394,7 @@ struct QuietMacRootView: View {
         hasLanded = true
         QuietComingChat.shared.landed()
         returnsToChat = false
-        QuietPlaceGuard.shared.went(to: next, in: appState)
+        QuietPlaceGuard.shared.went(to: next, in: appState, shell: shell)
         destination = next
     }
 
@@ -480,7 +485,7 @@ struct QuietMacRootView: View {
         appState.openQuietMainChat()
         #if DEBUG
         if let place = QuietUITestFixture.place {
-            QuietPlaceGuard.shared.went(to: place, in: appState)
+            QuietPlaceGuard.shared.went(to: place, in: appState, shell: shell)
             destination = place
         }
         if QuietUITestFixture.walksAgentPages { showsAgent = true }

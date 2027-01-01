@@ -9,6 +9,9 @@ import Foundation
 /// page. Only something asked for after they went there brings the chat back.
 struct QuietUncoverRule: Equatable {
     private(set) var chatShows = true
+
+    init(chatShows: Bool = true) { self.chatShows = chatShows }
+
     /// The person left the chat while an open was on its way.
     private(set) var heldSince: Date?
 
@@ -39,6 +42,56 @@ struct QuietUncoverRule: Equatable {
     }
 }
 
+/// Which page the person chose last, for each shell on screen. A window's
+/// page is its own: a Mac's main window closed on the Feed and opened again
+/// starts on the chat, and so does the shell that comes up after a sign-out.
+/// Kept as one page for the whole app, the guard went on saying Feed: keys
+/// typed with the cursor nowhere were dropped, and a failed open's cover
+/// stayed on.
+struct QuietPlaces: Equatable {
+    private var rules: [UUID: QuietUncoverRule] = [:]
+    /// The shells by when the person was last in them, the latest last.
+    private var recent: [UUID] = []
+
+    /// The shell the person was in last. What belongs to no window goes by
+    /// it: a key with the cursor nowhere, an open that stays under a page.
+    var front: UUID? { recent.last }
+
+    var chatShows: Bool { front.map(chatShows) ?? true }
+
+    func chatShows(in shell: UUID) -> Bool { rules[shell]?.chatShows ?? true }
+
+    /// A shell came up, on the chat or another page.
+    mutating func appeared(_ shell: UUID, onChat: Bool) {
+        rules[shell] = QuietUncoverRule(chatShows: onChat)
+        use(shell)
+    }
+
+    mutating func left(_ shell: UUID) {
+        rules[shell] = nil
+        recent.removeAll { $0 == shell }
+    }
+
+    mutating func went(toChat: Bool, openIsUnderWay: Bool, in shell: UUID, now: Date = .now) {
+        use(shell)
+        rules[shell, default: QuietUncoverRule()].went(toChat: toChat, openIsUnderWay: openIsUnderWay, now: now)
+    }
+
+    mutating func uncovered(openIsUnderWay: Bool, in shell: UUID, now: Date = .now) -> Bool {
+        rules[shell, default: QuietUncoverRule()].uncovered(openIsUnderWay: openIsUnderWay, now: now)
+    }
+
+    mutating func settle(openIsUnderWay: Bool, in shell: UUID, now: Date = .now) {
+        rules[shell]?.settle(openIsUnderWay: openIsUnderWay, now: now)
+    }
+
+    private mutating func use(_ shell: UUID) {
+        guard recent.last != shell else { return }
+        recent.removeAll { $0 == shell }
+        recent.append(shell)
+    }
+}
+
 /// The one place that knows which page the person chose last. The shells
 /// tell it of every move; `QuietShellDuties` asks it before following
 /// upstream to the chat.
@@ -46,25 +99,32 @@ struct QuietUncoverRule: Equatable {
 final class QuietPlaceGuard {
     static let shared = QuietPlaceGuard()
 
-    private(set) var rule = QuietUncoverRule()
+    private(set) var places = QuietPlaces()
     /// Counts the moves, for what waits and acts only if none came since.
     private(set) var moves: UInt64 = 0
     /// Quiet's own opens that end by showing a chat (`quietOpening`).
     fileprivate(set) var ownOpens = 0
 
-    var chatShows: Bool { rule.chatShows }
+    /// In the shell the person used last.
+    var chatShows: Bool { places.chatShows }
 
-    func went(to place: QuietDestination, in appState: AppState) {
+    func chatShows(in shell: UUID) -> Bool { places.chatShows(in: shell) }
+
+    func appeared(_ shell: UUID, at place: QuietDestination) { places.appeared(shell, onChat: place == .chat) }
+
+    func left(_ shell: UUID) { places.left(shell) }
+
+    func went(to place: QuietDestination, in appState: AppState, shell: UUID) {
         moves &+= 1
-        rule.went(toChat: place == .chat, openIsUnderWay: appState.quietOpenIsUnderWay)
+        places.went(toChat: place == .chat, openIsUnderWay: appState.quietOpenIsUnderWay, in: shell)
     }
 
-    func uncovered(in appState: AppState) -> Bool {
-        rule.uncovered(openIsUnderWay: appState.quietOpenIsUnderWay)
+    func uncovered(in appState: AppState, shell: UUID) -> Bool {
+        places.uncovered(openIsUnderWay: appState.quietOpenIsUnderWay, in: shell)
     }
 
-    func settle(in appState: AppState) {
-        rule.settle(openIsUnderWay: appState.quietOpenIsUnderWay)
+    func settle(in appState: AppState, shell: UUID) {
+        places.settle(openIsUnderWay: appState.quietOpenIsUnderWay, in: shell)
     }
 }
 

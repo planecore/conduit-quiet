@@ -33,6 +33,8 @@ struct QuietRootView: View {
     @ObservedObject private var requests = QuietPlaceRequests.shared
 
     @State private var destination = QuietDestination.chat
+    /// This shell, to the guard that keeps each one's page (`QuietPlaces`).
+    @State private var shell = UUID()
     /// The tab a page without one of its own opens over (regular iPhone).
     @State private var lastTab = QuietTab.chat
     /// Held, not read here: this view would draw everything again for it.
@@ -157,6 +159,7 @@ struct QuietRootView: View {
         .background(QuietTheme.background.ignoresSafeArea())
         .tint(QuietTheme.accent)
         .modifier(QuietShellDuties(
+            shell: shell,
             chatIsVisible: chatIsVisible,
             botsHaveNews: model.sidebar.agents.contains { $0.isUnread && !$0.isCurrent },
             showChat: showChat,
@@ -183,6 +186,8 @@ struct QuietRootView: View {
         }
         .onAppear {
             QuietKeyboard.shared.listen()
+            // A new shell is on its own page, whatever the last one was on.
+            QuietPlaceGuard.shared.appeared(shell, at: destination)
             QuietComingChat.shared.launched()
             model.follow(appState)
             widgets.follow(appState, feed: feed, spaces: spaces)
@@ -583,7 +588,7 @@ struct QuietRootView: View {
             get: { destination.tab == nil && lastTab == tab ? destination : nil },
             set: {
                 guard $0 == nil, destination.tab == nil else { return }
-                QuietPlaceGuard.shared.went(to: QuietDestination(tab), in: appState)
+                QuietPlaceGuard.shared.went(to: QuietDestination(tab), in: appState, shell: shell)
                 destination = QuietDestination(tab)
             }
         )
@@ -805,7 +810,7 @@ struct QuietRootView: View {
         returnsToChat = false
         // A chat picked in the menu a moment ago isn't opened over this.
         comingChat?.cancel()
-        QuietPlaceGuard.shared.went(to: next, in: appState)
+        QuietPlaceGuard.shared.went(to: next, in: appState, shell: shell)
         withAnimation(motion) { destination = next }
         if drawer.isOut { setDrawer(open: false) }
     }
@@ -921,7 +926,7 @@ struct QuietRootView: View {
         appState.openQuietMainChat()
         #if DEBUG
         if let place = QuietUITestFixture.place {
-            QuietPlaceGuard.shared.went(to: place, in: appState)
+            QuietPlaceGuard.shared.went(to: place, in: appState, shell: shell)
             destination = place
         }
         #endif

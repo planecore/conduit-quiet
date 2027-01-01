@@ -54,6 +54,64 @@ final class QuietReconnectPaceTests: XCTestCase {
     }
 }
 
+/// Each window's page is its own (`QuietPlaces`).
+final class QuietPlacesTests: XCTestCase {
+    private let first = UUID(), second = UUID()
+
+    func testANewShellStartsOnItsOwnPage() {
+        var places = QuietPlaces()
+        places.appeared(first, onChat: true)
+        places.went(toChat: false, openIsUnderWay: false, in: first)
+        XCTAssertFalse(places.chatShows)
+        // The window is closed on the Feed and opened again, on the chat.
+        places.left(first)
+        places.appeared(second, onChat: true)
+        XCTAssertTrue(places.chatShows)
+        XCTAssertTrue(places.chatShows(in: second))
+        // Upstream covering the chat there isn't taken for the Feed's doing.
+        XCTAssertFalse(places.uncovered(openIsUnderWay: false, in: second))
+    }
+
+    func testAShellThatWasNeverToldItLeftDoesntSpeakForTheNewOne() {
+        var places = QuietPlaces()
+        places.appeared(first, onChat: true)
+        places.went(toChat: false, openIsUnderWay: false, in: first)
+        places.appeared(second, onChat: true)
+        XCTAssertEqual(places.front, second)
+        XCTAssertTrue(places.chatShows)
+        XCTAssertFalse(places.chatShows(in: first))
+    }
+
+    func testOneWindowsPageHoldsNothingInAnother() {
+        var places = QuietPlaces()
+        places.appeared(first, onChat: true)
+        places.appeared(second, onChat: true)
+        let start = Date(timeIntervalSince1970: 1_000)
+        // A bot switch is out; the person goes to the Feed in the first.
+        places.went(toChat: false, openIsUnderWay: true, in: first, now: start)
+        XCTAssertFalse(places.uncovered(openIsUnderWay: false, in: first, now: start.addingTimeInterval(1)))
+        XCTAssertTrue(places.chatShows(in: second))
+        XCTAssertFalse(places.chatShows(in: first))
+    }
+
+    func testTheShellUsedLastSpeaksForWhatIsNoWindows() {
+        var places = QuietPlaces()
+        places.appeared(first, onChat: true)
+        places.appeared(second, onChat: true)
+        places.went(toChat: false, openIsUnderWay: false, in: first)
+        XCTAssertEqual(places.front, first)
+        XCTAssertFalse(places.chatShows)
+        places.left(first)
+        XCTAssertEqual(places.front, second)
+        XCTAssertTrue(places.chatShows)
+    }
+
+    func testWithNoShellTheChatCountsAsShown() {
+        XCTAssertTrue(QuietPlaces().chatShows)
+        XCTAssertNil(QuietPlaces().front)
+    }
+}
+
 /// A New Chat that never starts, and one that arrives (`QuietComingChat`).
 @MainActor
 final class QuietComingChatTests: XCTestCase {

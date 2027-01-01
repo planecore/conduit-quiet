@@ -4,6 +4,8 @@ import SwiftUI
 /// chat is covered, showing the chat when something opens one, and taking
 /// the requests its services send to the interface.
 struct QuietShellDuties: ViewModifier {
+    /// Which shell this is, for the page that is its own (`QuietPlaces`).
+    let shell: UUID
     let chatIsVisible: Bool
     /// Another bot has a dot (`QuietPreferenceSync`).
     var botsHaveNews = false
@@ -89,16 +91,16 @@ struct QuietShellDuties: ViewModifier {
                 if appState.showSidebar == visible { appState.showSidebar = !visible }
             }
             .onChange(of: facts.cover) { old, new in
-                defer { QuietPlaceGuard.shared.settle(in: appState) }
+                defer { QuietPlaceGuard.shared.settle(in: appState, shell: shell) }
                 guard old.isOn != new.isOn else { return }
                 // Where the person is now, not where they were when this
                 // was drawn: two moves can come in one turn.
-                let chatIsVisible = QuietPlaceGuard.shared.chatShows
+                let chatIsVisible = QuietPlaceGuard.shared.chatShows(in: shell)
                 if !new.isOn, !chatIsVisible {
                     // A call's own screen covers the chat already. And what
                     // was on its way when the person chose this page opens
                     // under it (`QuietUncoverRule`).
-                    if appState.isVoiceCallScreenPresented || !QuietPlaceGuard.shared.uncovered(in: appState) {
+                    if appState.isVoiceCallScreenPresented || !QuietPlaceGuard.shared.uncovered(in: appState, shell: shell) {
                         appState.showSidebar = true
                     } else {
                         showChat()
@@ -146,6 +148,7 @@ struct QuietShellDuties: ViewModifier {
                 }
             }
             .onDisappear {
+                QuietPlaceGuard.shared.left(shell)
                 appState.showSidebar = false
                 appState.chatShownBesideList = false
             }
