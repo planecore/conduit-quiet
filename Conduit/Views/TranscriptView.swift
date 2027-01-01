@@ -196,6 +196,9 @@ final class TranscriptViewController: UIViewController, UICollectionViewDelegate
         collectionView.allowsSelection = false
         collectionView.delegate = self
         collectionView.register(TranscriptCell.self, forCellWithReuseIdentifier: TranscriptCell.reuseIdentifier)
+        #if targetEnvironment(macCatalyst)
+        if QuietPreference.isOn { QuietMacDrops.shared.watch(collectionView) } // QUIET: a file dropped on a Mac's transcript is attached
+        #endif
         collectionView.didLayout = { [weak self] in self?.collectionViewDidLayout() }
         dataSource = UICollectionViewDiffableDataSource<Int, String>(collectionView: collectionView) { [weak self] collectionView, indexPath, id in
             let cell = collectionView.dequeueReusableCell(withReuseIdentifier: TranscriptCell.reuseIdentifier, for: indexPath)

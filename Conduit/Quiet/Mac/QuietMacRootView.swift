@@ -196,10 +196,10 @@ struct QuietMacRootView: View {
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
             Task { await appState.quietRefreshEveryone() }
         }
-        .attachmentDropTarget(isEnabled: facts.takesDrops) { files in
+        .modifier(QuietMacDropTarget(isEnabled: facts.takesDrops) { files in
             open(.chat)
             appState.dropIntoComposer(files)
-        }
+        })
         .sheet(item: $sheet) { sheet in
             Group {
                 switch sheet {
