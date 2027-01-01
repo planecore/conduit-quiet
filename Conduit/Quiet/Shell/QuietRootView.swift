@@ -494,11 +494,30 @@ struct QuietRootView: View {
     @ToolbarContentBuilder
     private func tabButtons(_ tab: QuietTab, layout: QuietLayout) -> some ToolbarContent {
         sidebarItem(layout, placement: .topBarLeading)
+        faceTarget
         if tab == .chat {
             ToolbarItem(placement: .topBarTrailing) { V2VoiceButton(context: .conversation, style: .toolbar) }
             ToolbarItem(placement: .topBarTrailing) { newChatButton }
         } else if tab == .feed || tab == .goals {
             ToolbarItem(placement: .topBarTrailing) { contextButton(QuietDestination(tab)) }
+        }
+    }
+
+    /// The bot's face stands in the navigation bar's row, and the bar takes
+    /// the touches there: a tap on the face went to the bar, which scrolled
+    /// the chat to its top. This is the face's button for the part of it
+    /// inside the bar, with nothing of its own to see.
+    @ToolbarContentBuilder
+    private var faceTarget: some ToolbarContent {
+        let target = QuietBotButton(action: { sheet = .agent }) {
+            Color.clear.frame(width: 72, height: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHidden(true)
+        if #available(iOS 26, *) {
+            ToolbarItem(placement: .principal) { target }.sharedBackgroundVisibility(.hidden)
+        } else {
+            ToolbarItem(placement: .principal) { target }
         }
     }
 
