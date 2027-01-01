@@ -16,7 +16,6 @@ struct QuietMacRootView: View {
         let isConnected: Bool
         let session: String?
         let isRouted: Bool
-        let isStartingChat: Bool
         let agent: ConversationAgentIdentity
 
         @MainActor init(_ appState: AppState) {
@@ -28,7 +27,6 @@ struct QuietMacRootView: View {
             isConnected = appState.isConnected
             session = appState.activeSessionId
             isRouted = appState.quietRouteIsUnderWay
-            isStartingChat = appState.isStartingNewChat
             agent = appState.quietAgentIdentity
         }
     }
@@ -123,10 +121,6 @@ struct QuietMacRootView: View {
             guard isRouted else { return }
             hasLanded = true
             QuietComingChat.shared.landed()
-        }
-        // Hermes made no chat for a New Chat: the one left shows again.
-        .onChange(of: facts.isStartingChat) { _, isStarting in
-            if !isStarting { QuietComingChat.shared.gaveUp() }
         }
         #if DEBUG
         .task {

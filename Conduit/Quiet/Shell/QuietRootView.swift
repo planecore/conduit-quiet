@@ -15,7 +15,6 @@ struct QuietRootView: View {
         let isConnected: Bool
         let session: String?
         let isRouted: Bool
-        let isStartingChat: Bool
 
         @MainActor init(_ appState: AppState) {
             takesDrops = ComposerBar.takesAttachments(composerIsEnabled: appState.composerIsEnabled,
@@ -26,7 +25,6 @@ struct QuietRootView: View {
             isConnected = appState.isConnected
             session = appState.activeSessionId
             isRouted = appState.quietRouteIsUnderWay
-            isStartingChat = appState.isStartingNewChat
         }
     }
     @Environment(\.scenePhase) private var scenePhase
@@ -179,10 +177,6 @@ struct QuietRootView: View {
             guard isRouted else { return }
             hasLanded = true
             QuietComingChat.shared.landed()
-        }
-        // Hermes made no chat for a New Chat: the one left shows again.
-        .onChange(of: facts.isStartingChat) { _, isStarting in
-            if !isStarting { QuietComingChat.shared.gaveUp() }
         }
         .task(id: QuietReadAhead.Key(model.sidebar, isReady: facts.isConnected && scenePhase == .active)) {
             await QuietReadAhead.shared.read(model.sidebar.sideChats, in: appState)
@@ -888,7 +882,9 @@ struct QuietRootView: View {
     private func compose(_ agent: String?) {
         comingChat?.cancel()
         // The chat left goes at the tap, not when Hermes has the new one.
-        QuietComingChat.shared.askKeyboard()
+        QuietComingChat.shared.askKeyboard(over: appState.activeSessionId) { [appState] in
+            (appState.quietNewChatIsUnderWay, appState.activeSessionId)
+        }
         // A new chat already has nothing to take away, and stays in sight.
         if appState.activeSessionId != nil, !appState.messages.isEmpty {
             QuietComingChat.shared.begin(new: true)
@@ -898,6 +894,8 @@ struct QuietRootView: View {
         trail.clear()
         open(.chat)
         if let agent { appState.startNewChat(inProfile: agent) } else { appState.startNewChat() }
+        // Upstream started nothing, and says so nowhere.
+        if !appState.quietNewChatIsUnderWay { QuietComingChat.shared.startEnded(chat: appState.activeSessionId) }
     }
 
     private struct LaunchKey: Equatable {

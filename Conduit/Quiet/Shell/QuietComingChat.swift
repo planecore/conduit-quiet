@@ -26,16 +26,49 @@ final class QuietComingChat {
     private var landing: Task<Void, Never>?
 
     /// As long as a chat may take to come when nothing says it won't.
-    private static let longestWait: Duration = .seconds(20)
+    private static var longestWait: Duration { look * looks }
 
-    func askKeyboard() {
-        holdsField = true
-        releaseField(after: Self.longestWait)
+    /// What New Chat was asked over, and how to tell what became of it.
+    private var asked: Ask?
+
+    private struct Ask {
+        /// The chat that was open at the tap: still the open one when
+        /// nothing makes a chat any more, Hermes made none.
+        let over: String?
     }
+
+    /// Whether a chat is still being made, and which one is open.
+    typealias Making = @MainActor () -> (isUnderWay: Bool, chat: String?)
+
+    /// `making` is asked now and then until the chat is there: upstream's
+    /// marks for a New Chat don't all announce their changes, and one that
+    /// fails says so nowhere.
+    func askKeyboard(over chat: String?, making: Making? = nil) {
+        holdsField = true
+        asked = Ask(over: chat)
+        fieldWait?.cancel()
+        fieldWait = Task { [weak self] in
+            var idle = 0
+            for _ in 0..<Self.looks {
+                guard (try? await Task.sleep(for: Self.look)) != nil else { return }
+                guard let making, let self else { continue }
+                let now = making()
+                // Twice in a row: a New Chat that waited for a connection
+                // is handed on to the one that makes it.
+                idle = now.isUnderWay ? 0 : idle + 1
+                if idle == 2 { return self.startEnded(chat: now.chat) }
+            }
+            self?.holdsField = false
+        }
+    }
+
+    private static let look: Duration = .milliseconds(250)
+    private static let looks = 80
 
     /// Another chat was picked instead.
     func dropKeyboardAsk() {
         fieldWait?.cancel()
+        asked = nil
         if holdsField { holdsField = false }
     }
 
@@ -77,6 +110,18 @@ final class QuietComingChat {
         guard isNew || holdsField else { return }
         arrived()
         dropKeyboardAsk()
+    }
+
+    /// Nothing is making a chat any more, with `chat` the open one. Either
+    /// the new chat came, and is read for a moment yet with the field held,
+    /// or none did. A New Chat that never started (Hermes out of reach, a
+    /// bot switch or a call in the way) is told here at the tap: waited
+    /// for, it hid the open chat and held a field that sent nowhere for as
+    /// long as the clock ran. And one that came was told "gave up" as it
+    /// arrived, which let go of the field while it was typed in.
+    func startEnded(chat: String?) {
+        guard isNew || holdsField, let asked else { return }
+        if asked.over != chat { arrived() } else { gaveUp() }
     }
 
     // MARK: Launch

@@ -78,6 +78,12 @@ extension AppState {
             || isOpeningNotificationSession || hasPendingExplicitNavigation || QuietPlaceGuard.shared.ownOpens > 0
     }
 
+    /// A New Chat is being made, or waits for a connection or a bot to make it.
+    var quietNewChatIsUnderWay: Bool {
+        isStartingNewChat || showsPendingNewChat || newSessionCreationsInFlight > 0 || chatListSwitchingOpens > 0
+            || widgetLaunchCoordinator.hasPendingRequest
+    }
+
     /// The chat on screen may have no rows only because they aren't here
     /// yet: the app connects, changes bots or reads the chat again. Saying
     /// "What's on your mind?" or "No saved copy" then is saying it of a chat
