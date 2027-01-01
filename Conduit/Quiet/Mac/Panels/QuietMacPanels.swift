@@ -80,6 +80,7 @@ final class QuietMacPanels: NSObject, ObservableObject, QuietMacKitHost {
         self.kit = kit
         isRunning = true
         kit.start(self)
+        QuietPanelChats.shared.watch()
         quick.show = { [weak self] in _ = self?.ask(.quick($0)) }
         quick.openInApp = { [weak self] in self?.open($0) }
         // The roster draws the faces, and everything the icon says is in

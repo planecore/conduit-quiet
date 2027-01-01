@@ -796,7 +796,9 @@ menu bar.
 - **A lost confirmation isn't a failure.** When the connection goes as a message is sent, Hermes may have it. The panel says
   "It may have gone. Check the chat." and doesn't offer the words. Once it is connected again it reads the chat: the
   message is there, and its answer shows, or it isn't, with nothing running or waiting, and the words come back with a
-  line that says so. A side chat made for it is kept either way, so a second try never makes a second chat.
+  line that says so. A side chat made for it is kept either way, so a second try never makes a second chat. It reads from
+  Hermes, always: the main window can stand on the same chat with rows from before the line went, and by those a message
+  that had arrived looked lost. So a panel takes its rows from the main window only until the first drop.
 - **The answer is the one to this message.** It was the answer under the last message with the same words, which for "ok" is
   often an old one. The panel notes what the chat held as the message went, and reads only what came after. A message
   that waits behind a running reply shows nothing of that reply, and one that steers it shows what is said from there on.

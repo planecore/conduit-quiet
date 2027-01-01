@@ -59,6 +59,8 @@ final class QuietPanelChats: ObservableObject {
     private var opening: [Place: Task<BackgroundChat, any Error>] = [:]
     /// Connections so far: a copy's events stop with the one it was made on.
     private(set) var epoch = 0
+    /// The line went since the app opened.
+    private var hasDropped = false
     private var connection: AnyCancellable?
     /// A chat is let go this long after its panel closed, so opening it
     /// again shows it at once.
@@ -66,12 +68,15 @@ final class QuietPanelChats: ObservableObject {
 
     init(appState: @escaping @MainActor () -> AppState = { AppStateRuntimeRegistry.shared.appState }) { appStateNow = appState }
 
-    private func watch() {
+    func watch() {
         guard connection == nil else { return }
+        var wasConnected = appState.isConnected
         connection = appState.isConnectedValues.removeDuplicates().dropFirst().sink { [weak self] isConnected in
             guard let self else { return }
             self.epoch += 1
             if !isConnected { QuietChatWaits.shared.forgetAll() }
+            if wasConnected, !isConnected { self.hasDropped = true }
+            wasConnected = isConnected
             self.objectWillChange.send()
         }
     }
@@ -286,6 +291,11 @@ final class QuietPanelChats: ObservableObject {
             }
             return ids.contains(target) ? ids : nil
         }
+        // After a drop the rows there are from before it, and nothing says
+        // when they no longer are: an answer that came meanwhile, or a
+        // message that had arrived after all, was missing here. Hermes gives
+        // the same chat under the same id, so the window loses nothing.
+        guard !hasDropped else { return nil }
         // It may be opening still. An empty chat stays empty: no long wait.
         for _ in 0..<20 {
             guard ids() != nil else { return nil }
@@ -366,7 +376,8 @@ final class QuietPanelChats: ObservableObject {
     /// Whether a message whose answer never came is in the chat after all.
     /// Hermes stores a message before it starts on it, so a chat read again
     /// over a new connection, with nothing running or waiting there, has it
-    /// or never got it.
+    /// or never got it. A line that went is always read again over
+    /// (`followOnScreen`), never taken from the main window's rows.
     func verdict(on lost: QuietLostSend, at place: Place) -> QuietLostSend.Verdict {
         guard let chat = chat(place) else { return .unknown }
         if lost.ask.row(in: chat.state.messages) != nil { return .there }

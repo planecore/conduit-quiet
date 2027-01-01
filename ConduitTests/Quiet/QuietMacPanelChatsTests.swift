@@ -58,6 +58,14 @@ final class QuietMacPanelChatsTests: XCTestCase {
         XCTAssertFalse(app.turnState.isRunning, file: file, line: line)
     }
 
+    private func openMainChatInTheMainWindow() {
+        app.activeSessionId = host.live("main-chat")
+        app.messages = host.stored["main-chat"]!
+        app.runtimeOnScreen.conversationIdentityIndex.recordAuthoritative(
+            runtimeID: host.live("main-chat"), durableID: "main-chat", profile: "default", source: .resume
+        )
+    }
+
     // MARK: Quick Chat: where it goes
 
     func testAMessageGoesToTheMainChatOfTheMainBot() async {
@@ -557,6 +565,44 @@ final class QuietMacPanelChatsTests: XCTestCase {
         XCTAssertEqual(panel.field, "")
         XCTAssertNil(panel.shown.note)
         XCTAssertEqual(host.sent.count, 1)
+    }
+
+    /// The main window stands on the same chat, and its rows are from before
+    /// the line went: they don't say that the message never came.
+    func testALostConfirmationIsNotJudgedByTheMainWindowsOldRows() async {
+        openMainChatInTheMainWindow()
+        for arrives in [true, false] {
+            let panel = openQuick()
+            await eventually("the chat never opened") { self.chats.isLive(QuietPanelChats.Place(panel.owner)!) }
+            host.fate = .lost(arrives: arrives)
+            await panel.send("Pay the \(arrives ? "rent" : "invoice")")
+            host.drop()
+            if arrives { host.store("main-chat", .assistant, "Paid") }
+            host.reconnect()
+            if arrives {
+                await eventually("its answer never showed: \(panel.shown)") { panel.shown.answer == "Paid" }
+                XCTAssertEqual(panel.field, "")
+            } else {
+                await eventually("the words never came back: \(panel.shown)") { panel.field == "Pay the invoice" }
+            }
+            XCTAssertEqual(app.activeSessionId, "run-main-chat")
+            XCTAssertEqual(app.messages.count, 1, "the main window reads for itself")
+            panel.quick.closed()
+        }
+    }
+
+    func testAnAnswerThatCameWhileTheLineWasDownShowsOverTheSameChat() async {
+        openMainChatInTheMainWindow()
+        let panel = openQuick()
+        await panel.send("How long?")
+        host.begin("main-chat")
+        host.stream("main-chat", "Eleven")
+        host.drop()
+        host.running = []
+        host.store("main-chat", .assistant, "Eleven hours")
+        host.reconnect()
+        await eventually("the answer stayed cut: \(panel.shown)") { panel.shown.answer == "Eleven hours" }
+        XCTAssertFalse(panel.shown.isWorking)
     }
 
     func testAMessageThatTrulyNeverCameIsGivenBackOnceThatIsKnown() async {
