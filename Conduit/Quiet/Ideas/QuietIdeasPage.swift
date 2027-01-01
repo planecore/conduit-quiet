@@ -182,6 +182,9 @@ struct QuietIdeasPage: View {
             } actions: {
                 Button("Try again") { Task { await model.load(appState) } }
             }
+        } else if !model.hasLoaded, !digest.isWriting {
+            // Being read: the page was its heading alone until the list came.
+            ProgressView().frame(maxWidth: .infinity).padding(.top, 24)
         } else if model.hasLoaded, !digest.isWriting {
             ContentUnavailableView {
                 Label("No ideas yet", systemImage: "lightbulb")

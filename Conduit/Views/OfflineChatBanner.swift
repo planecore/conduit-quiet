@@ -18,7 +18,8 @@ struct OfflineChatBanner: View {
     @EnvironmentObject var appState: AppState
 
     private var title: String {
-        showsCopy
+        // QUIET: says what is wrong first; the line under it says it is a saved copy
+        showsCopy && !QuietPreference.isOn
             ? AppLocalization.string("Showing a saved copy", table: .chat)
             : AppLocalization.string("Can't reach Hermes")
     }
@@ -79,7 +80,8 @@ struct OfflineChatBanner: View {
             }
             .buttonStyle(.plain)
             .foregroundStyle(Color.conduitAccent)
-            if appState.connection == nil {
+            // QUIET: a Hermes with a sign-in kept here needs reaching, not signing in to again
+            if appState.connection == nil, !(QuietPreference.isOn && appState.quietHasSavedSignIn) {
                 Button {
                     appState.signInFromOfflineChat()
                 } label: {

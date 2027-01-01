@@ -23,11 +23,13 @@ struct QuietGoalsPage: View {
         let goals: [QuietGoal]
         let failed: Bool
         let page: String
+        let isConnected: Bool
 
         @MainActor init(_ appState: AppState) {
             goals = appState.quietGoals
             failed = appState.quietJobsFailed
             page = appState.quietPageKey
+            isConnected = appState.isConnected
         }
     }
     @Environment(\.colorSchemeContrast) private var contrast
@@ -86,6 +88,16 @@ struct QuietGoalsPage: View {
                     Text("Pick something below, and I'll keep at it with you.")
                 }
                 .quietRow(top: 8)
+            } else if facts.isConnected {
+                // Being read: the page was its heading alone until then.
+                ProgressView().frame(maxWidth: .infinity).quietRow(top: 32)
+            } else {
+                ContentUnavailableView {
+                    Label("Couldn't get your goals", systemImage: "wifi.exclamationmark")
+                } description: {
+                    Text("Can't reach Hermes")
+                }
+                .quietRow(top: 24)
             }
             if hasLoaded || !goals.isEmpty { newGoal }
         }

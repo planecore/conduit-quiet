@@ -1702,8 +1702,11 @@ struct ComposerBar: View {
                 // With no network nothing is synchronizing: it says so,
                 // with no spinner.
                 let offline = !appState.networkPathUsable && chat.turnState != .unsupportedGateway
+                // QUIET: with Hermes out of reach nothing is synchronizing either
+                let unreachable = QuietPreference.isOn && !offline && chat.turnState != .unsupportedGateway
+                    && appState.quietCantReachHermes
                 HStack(spacing: 8) {
-                if offline {
+                if offline || unreachable {
                     Image(systemName: "wifi.slash")
                         .foregroundStyle(.secondary)
                         .accessibilityHidden(true)
@@ -1718,6 +1721,7 @@ struct ComposerBar: View {
                      ? AppLocalization.string("Update this Hermes gateway to recover active turns safely.", table: .chat)
                      : offline
                         ? AppLocalization.string("No network connection")
+                        : unreachable ? AppLocalization.string("Can't reach Hermes")
                         : AppLocalization.string("Synchronizing with Hermes before enabling chat controls", table: .chat))
                     .scaledFont(.footnote)
                     .foregroundStyle(.secondary)

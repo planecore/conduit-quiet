@@ -78,6 +78,16 @@ extension AppState {
             || isOpeningNotificationSession || hasPendingExplicitNavigation || QuietPlaceGuard.shared.ownOpens > 0
     }
 
+    /// The chat on screen may have no rows only because they aren't here
+    /// yet: the app connects, changes bots or reads the chat again. Saying
+    /// "What's on your mind?" or "No saved copy" then is saying it of a chat
+    /// that shows a second later.
+    var quietChatIsStillComing: Bool {
+        isConnecting || isProfileSwitching || turnState == .synchronizing || botChatOpening != nil
+            || botChatOnItsWay != nil || chatScreenOpening != nil || explicitSessionOpenRequestID != nil
+            || isOpeningNotificationSession || QuietComingChat.shared.isLanding
+    }
+
     /// A link, a notification, a widget or a call is taking the app to a
     /// chat of its own choosing.
     var quietRouteIsUnderWay: Bool {

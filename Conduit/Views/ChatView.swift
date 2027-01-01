@@ -1238,7 +1238,8 @@ struct ChatView: View {
     /// (TranscriptModel.rows).
     @ViewBuilder
     private func savedCopyStatus(isOpening: Bool) -> some View {
-        if isOpening {
+        // QUIET: while the app still connects, the chat is on its way, whatever was saved of it
+        if isOpening || (QuietPreference.isOn && appState.quietChatIsStillComing) {
             ChatOpeningStatus(skipsGrace: appState.isOpeningNotificationSession)
                 .id(drawnConversation)
                 .padding(.top, 60)
@@ -6735,7 +6736,8 @@ struct EmptyChatState: View {
     // QUIET: its own look
     @ViewBuilder var body: some View {
         if QuietPreference.isOn {
-            QuietEmptyChat()
+            // Only a chat that is empty: one still on its way has no rows yet either.
+            if !appState.quietChatIsStillComing { QuietEmptyChat() }
         } else {
             upstreamBody
         }
