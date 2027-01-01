@@ -214,10 +214,13 @@ final class QuietPagesTests: XCTestCase {
     private final class Hermes {
         var jobs: [String: [[String: Any]]] = [:]
         var changes: [String] = []
+        /// Called as each request arrives.
+        var onRequest: (String, String) -> Void = { _, _ in }
 
         func answer(_ path: String, _ method: String, _ body: [String: Any]?) async throws -> [String: Any] {
             // Others get their turn, as they would over a network.
             await Task.yield()
+            onRequest(method, path)
             let url = try XCTUnwrap(URLComponents(string: path))
             let agent = try XCTUnwrap(url.queryItems?.first { $0.name == "profile" }?.value)
             let steps = url.path.split(separator: "/").dropFirst(3).map(String.init)
@@ -286,6 +289,25 @@ final class QuietPagesTests: XCTestCase {
         XCTAssertEqual(runs.flatMap(\.items).map(\.title), ["run-made-home", "run-old"], "what was written before stays")
         XCTAssertEqual(source.keptRuns(.feed), runs)
         QuietRunStore(scope: appState.quietTeamScope).keep([], .feed)
+    }
+
+    @MainActor
+    func testADashboardSwitchInBetweenSendsNothingToTheOtherOne() async throws {
+        let hermes = Hermes(), appState = host(["work", "home"])
+        let (one, other) = (UUID(), UUID())
+        appState.savedDashboardRegistry.activeDashboardID = one
+        hermes.jobs["work"] = [["id": "old", "name": "Quiet Feed", "enabled": true, "prompt": ""]]
+        // The switch ends while the old list's runs are read.
+        hermes.onRequest = { [weak appState] _, path in
+            if path.contains("/runs") { appState?.savedDashboardRegistry.activeDashboardID = other }
+        }
+        let source = QuietJobDigestSource(appState: appState, defaults: makeScratchDefaults("QuietDigestHome"), hermes: hermes.answer)
+        do {
+            _ = try await source.brief(.feed)
+            XCTFail("the work was for the other dashboard")
+        } catch {}
+        XCTAssertEqual(hermes.changes, [], "nothing is made or paused there")
+        withExtendedLifetime(appState) {}
     }
 
     @MainActor

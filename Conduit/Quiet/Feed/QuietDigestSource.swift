@@ -43,6 +43,18 @@ final class QuietJobDigestSource: QuietDigestSource {
         let job: CronJob?
     }
 
+    /// The dashboard one piece of work is for. It asks Hermes several things
+    /// in turn, and each took whatever dashboard was open by then: after a
+    /// switch in between, the rest went to the other one, which could be
+    /// given this one's list.
+    @TaskLocal private static var work: Work?
+
+    private struct Work: Sendable { let dashboard: UUID? }
+
+    private func onThisDashboard<Result: Sendable>(_ work: @MainActor () async throws -> Result) async throws -> Result {
+        try await Self.$work.withValue(Self.work ?? Work(dashboard: appState.activeDashboardID)) { try await work() }
+    }
+
     private func bridge() throws -> DashboardTicketBridge {
         guard appState.isConnected, let bridge = appState.dashboardTicketBridge else {
             throw DashboardTicketBridgeError.notReady
@@ -52,6 +64,7 @@ final class QuietJobDigestSource: QuietDigestSource {
 
     private func send(_ path: String, _ profile: String, method: String = "GET", body: [String: Any]? = nil,
                       timeout: Int = 20_000) async throws -> [String: Any] {
+        if let work = Self.work, work.dashboard != appState.activeDashboardID { throw DashboardTicketBridgeError.notReady }
         let path = DashboardPath.withExplicitProfile("/api/cron/jobs" + path, profile: profile)
         if let hermes { return try await hermes(path, method, body) }
         return try await bridge().requestJSON(path: path, method: method, body: body, timeoutMilliseconds: timeout)
@@ -81,7 +94,7 @@ final class QuietJobDigestSource: QuietDigestSource {
     private func place(_ kind: QuietDigestKind) async throws -> Place {
         let key = homeKey(kind)
         if let running = Self.searches[key] { return try await running.value }
-        let search = Task { try await find(kind) }
+        let search = Task { try await onThisDashboard { try await find(kind) } }
         Self.searches[key] = search
         defer { Self.searches[key] = nil }
         return try await search.value
@@ -196,7 +209,7 @@ final class QuietJobDigestSource: QuietDigestSource {
         // (a double tap on the first request) each made one.
         let key = homeKey(kind)
         while let running = Self.saves[key] { _ = await running.result }
-        let save = Task { try await saveNow(brief, kind) }
+        let save = Task { try await onThisDashboard { try await saveNow(brief, kind) } }
         Self.saves[key] = save
         defer { Self.saves[key] = nil }
         try await save.value
