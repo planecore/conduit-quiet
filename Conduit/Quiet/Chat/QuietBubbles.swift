@@ -438,7 +438,7 @@ struct QuietMessageMenu: ViewModifier {
         content
             .contentShape(
                 .contextMenuPreview,
-                RoundedRectangle(cornerRadius: QuietTheme.bubbleRadius, style: .continuous)
+                QuietPreviewShape()
             )
             .contextMenu {
                 QuietMenuItems {
@@ -586,5 +586,17 @@ struct QuietApprovalMessage: View {
         case .rejected: String(localized: "You didn't allow this")
         default: String(localized: "This wasn't answered in time")
         }
+    }
+}
+
+/// What a message shows over its menu. The system shrinks the whole message
+/// to fit: one of a hundred lines became a sliver nobody could read. A tall
+/// one shows its first lines, at their size.
+struct QuietPreviewShape: Shape {
+    static let tallest: CGFloat = 360
+
+    func path(in rect: CGRect) -> Path {
+        let shown = CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: min(rect.height, Self.tallest))
+        return RoundedRectangle(cornerRadius: QuietTheme.bubbleRadius, style: .continuous).path(in: shown)
     }
 }
