@@ -67,3 +67,24 @@ extension Color {
     /// On a filled accent: upstream's near black, white on Quiet's blue.
     static var quietOnAccent: Color { QuietPreference.isOn ? .white : .black.opacity(0.82) }
 }
+
+/// A field full of lines scrolls them inside itself: the one leaving at the
+/// top touched the field's edge. They fade over its last few points instead.
+/// A line at rest starts further in than that, so nothing still is dimmed.
+struct QuietFieldFade: ViewModifier {
+    static let length: CGFloat = 7
+
+    func body(content: Content) -> some View {
+        if QuietPreference.isOn {
+            content.mask {
+                VStack(spacing: 0) {
+                    LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: Self.length)
+                    Color.black
+                    LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: Self.length)
+                }
+            }
+        } else {
+            content
+        }
+    }
+}

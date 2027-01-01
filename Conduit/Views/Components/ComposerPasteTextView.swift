@@ -146,7 +146,8 @@ struct ComposerPasteTextView: UIViewRepresentable {
         // own action controls. Short messages retain the same compact height.
         view.isScrollEnabled = true
         view.alwaysBounceVertical = false
-        view.showsVerticalScrollIndicator = true
+        // QUIET: a Mac drew it at the text's edge, well inside the field.
+        view.showsVerticalScrollIndicator = !(QuietPreference.isOn && QuietMac.isMac)
         view.keyboardDismissMode = .interactive
         view.minimumReportedHeight = Self.minimumHeight
         view.maximumReportedHeight = Self.maximumHeight
