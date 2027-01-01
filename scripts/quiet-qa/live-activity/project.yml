@@ -1,0 +1,39 @@
+# A helper app that only shows a Live Activity: a timer, for three hours.
+# iOS keeps one place for each app, so two of them are two apps (QA_SUFFIX).
+name: QuietLive
+targets:
+  QuietLive:
+    type: application
+    platform: iOS
+    deploymentTarget: "18.0"
+    sources: [App.swift, Shared.swift]
+    dependencies:
+      - target: QuietLiveExtension
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: local.quietqa.live$(QA_SUFFIX)
+      GENERATE_INFOPLIST_FILE: YES
+      INFOPLIST_KEY_NSSupportsLiveActivities: YES
+      INFOPLIST_KEY_UILaunchScreen_Generation: YES
+      SWIFT_VERSION: "5.0"
+      MARKETING_VERSION: "1.0"
+      CURRENT_PROJECT_VERSION: "1"
+      CODE_SIGNING_ALLOWED: NO
+  QuietLiveExtension:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "18.0"
+    sources: [Extension.swift, Shared.swift]
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: local.quietqa.live$(QA_SUFFIX).extension
+      SWIFT_VERSION: "5.0"
+      MARKETING_VERSION: "1.0"
+      CURRENT_PROJECT_VERSION: "1"
+      CODE_SIGNING_ALLOWED: NO
+    info:
+      path: Generated-Info.plist
+      properties:
+        CFBundleDisplayName: QuietLiveExtension
+        CFBundleShortVersionString: "1.0"
+        CFBundleVersion: "1"
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
