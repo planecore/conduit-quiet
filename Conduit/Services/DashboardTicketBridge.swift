@@ -955,6 +955,13 @@ final class DashboardTicketBridge: NSObject {
             cloudflareAccess: cloudflareAccess,
             normalizedBaseURL: normalizedBaseURL
         )
+        // QUIET: the page is the host's status, as JSON, and nobody reads it:
+        // hidden from assistive technology in the page itself, since hiding
+        // the web view does not reach what its page holds.
+        configuration.userContentController.addUserScript(WKUserScript(
+            source: "for (const part of document.body ? document.body.children : []) { part.setAttribute('aria-hidden', 'true'); }",
+            injectionTime: .atDocumentEnd, forMainFrameOnly: false
+        ))
         self.webView = WKWebView(frame: .zero, configuration: configuration)
         super.init()
         configuration.userContentController.add(
