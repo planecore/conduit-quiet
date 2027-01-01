@@ -85,15 +85,18 @@ struct QuietMacDropCatcher: UIViewRepresentable {
     }
 
     func updateUIView(_ mark: Mark, context: Context) {
-        QuietMacDrops.shared.isEnabled = isEnabled
-        QuietMacDrops.shared.onDrop = onDrop
-        QuietMacDrops.shared.onTarget = onTarget
+        mark.drops.isEnabled = isEnabled
+        mark.drops.onDrop = onDrop
+        mark.drops.onTarget = onTarget
     }
 
     static func dismantleUIView(_ mark: Mark, coordinator: ()) { mark.shield.removeFromSuperview() }
 
     final class Mark: UIView {
-        let shield = QuietMacDropShield()
+        /// The window's own: a file goes to the chat of the window it is
+        /// dropped on, not to the one drawn last.
+        let drops = QuietMacDrops()
+        private(set) lazy var shield = QuietMacDropShield(drops: drops)
 
         override func didMoveToWindow() {
             super.didMoveToWindow()
@@ -110,11 +113,14 @@ struct QuietMacDropCatcher: UIViewRepresentable {
 /// Over everything on the page, and there for a drag alone: a click, a
 /// scroll or a key never meets it. A sheet stands above it.
 final class QuietMacDropShield: UIView {
-    override init(frame: CGRect) {
-        super.init(frame: frame)
+    private let drops: QuietMacDrops
+
+    init(drops: QuietMacDrops) {
+        self.drops = drops
+        super.init(frame: .zero)
         backgroundColor = .clear
         accessibilityElementsHidden = true
-        addInteraction(UIDropInteraction(delegate: QuietMacDrops.shared))
+        addInteraction(UIDropInteraction(delegate: drops))
     }
 
     required init?(coder: NSCoder) { nil }
@@ -125,15 +131,13 @@ final class QuietMacDropShield: UIView {
     override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
         guard let event, Self.isDrag(event), let page = superview else { return false }
         return QuietMacDropRule.chatTakes(over: page.hitTest(convert(point, to: page), with: nil),
-                                          isOwnDrag: QuietMacDrops.shared.ownDrag != nil)
+                                          isOwnDrag: drops.ownDrag != nil)
     }
 }
 
 /// What a drop on one of Quiet's targets does, whichever took it.
 @MainActor
 final class QuietMacDrops: NSObject, UIDropInteractionDelegate {
-    static let shared = QuietMacDrops()
-
     var isEnabled = false
     var onDrop: ([NSItemProvider]) -> Void = { _ in }
     var onTarget: (Bool) -> Void = { _ in }
