@@ -387,6 +387,7 @@ struct QuietFeedPromptEditor: View {
     @State private var words = ""
     @State private var isSending = false
     @State private var failed = false
+    @State private var asksToReplace = false
     @FocusState private var isFocused: Bool
 
     private var trimmed: String { words.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -406,6 +407,7 @@ struct QuietFeedPromptEditor: View {
                 } footer: {
                     Text("I write new items every morning. This runs as a daily scheduled job on your Hermes, called \(QuietDigestKind.feed.jobName), and uses your model.")
                 }
+                if model.brief?.isOwn == true { ownPrompt }
             }
             .navigationTitle("Your feed")
             .navigationBarTitleDisplayMode(.inline)
@@ -428,6 +430,21 @@ struct QuietFeedPromptEditor: View {
         }
         .alert("Couldn't ask for a new feed", isPresented: $failed) {} message: {
             Text("Check your connection and try again.")
+        }
+    }
+
+    /// The job has other words than the app's: the person's own, which
+    /// nothing replaces but this.
+    private var ownPrompt: some View {
+        Section {
+            Button("Use the app's prompt…") { asksToReplace = true }
+                .confirmationDialog("Replace the job's prompt?", isPresented: $asksToReplace, titleVisibility: .visible) {
+                    Button("Replace", role: .destructive) { model.change { ($0.isOwn, $0.takesOurs) = (false, true) } }
+                } message: {
+                    Text("What was written into it by hand goes. Your words above stay, and so does what you liked and turned down.")
+                }
+        } footer: {
+            Text("This job's prompt was changed on your Hermes, so I left it as it is. The app's own can show more, such as cards with dates, numbers and places. To keep yours, copy it from the job first.")
         }
     }
 

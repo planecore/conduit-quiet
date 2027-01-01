@@ -163,13 +163,15 @@ final class QuietJobDigestSource: QuietDigestSource {
     /// held, and what they wrote. The others are paused, so nothing is lost.
     private func gather(_ kind: QuietDigestKind, _ running: [Place], in first: String, over job: CronJob?) async throws -> Place {
         let brief = QuietDigestBrief.merged(running.map { QuietDigestBrief(prompt: $0.job?.prompt ?? "") })
+        // What its person wrote into the first one's job goes along.
+        let base = running[0].job?.prompt ?? ""
         var written: [QuietDigestRun] = []
         for place in running { written += (try? await read(kind, place, kept: [])) ?? [] }
         if let job {
-            try await write(brief, kind, over: job, in: first)
+            try await write(brief, kind, over: job, in: first, from: base)
             if !job.enabled { try await act("resume", on: job, in: first) }
         } else {
-            try await make(brief, kind, in: first)
+            try await make(brief, kind, in: first, from: base)
         }
         guard let made = try await jobs(kind, in: first) else { throw DashboardTicketBridgeError.notReady }
         for extra in running where extra.profile != first {
@@ -197,8 +199,8 @@ final class QuietJobDigestSource: QuietDigestSource {
         await silence(job, in: place.profile)
         await keepLocal(job, in: place.profile)
         // Written by an older version, or for other agents. Not before Hermes
-        // has said who they are.
-        if !appState.quietTeam.isEmpty, Self.refreshed.insert(job.id).inserted {
+        // has said who they are, and never over words that are the person's.
+        if !brief.isOwn, !appState.quietTeam.isEmpty, Self.refreshed.insert(job.id).inserted {
             try? await write(brief, kind, over: job, in: place.profile)
         }
         return brief
@@ -224,10 +226,10 @@ final class QuietJobDigestSource: QuietDigestSource {
         defaults.set(place.profile, forKey: homeKey(kind))
     }
 
-    private func make(_ brief: QuietDigestBrief, _ kind: QuietDigestKind, in profile: String) async throws {
+    private func make(_ brief: QuietDigestBrief, _ kind: QuietDigestKind, in profile: String, from base: String = "") async throws {
         do {
             _ = try await send("", profile, method: "POST", body: [
-                "name": kind.jobName, "prompt": brief.prompt(for: kind, team: appState.quietTeam),
+                "name": kind.jobName, "prompt": QuietDigestPrompt.updated(base, with: brief, for: kind, team: appState.quietTeam),
                 "schedule": kind.schedule, "deliver": "local",
             ])
         } catch {
@@ -241,8 +243,8 @@ final class QuietJobDigestSource: QuietDigestSource {
     }
 
     private func write(_ brief: QuietDigestBrief, _ kind: QuietDigestKind, over job: CronJob,
-                       in profile: String) async throws {
-        let prompt = brief.prompt(for: kind, team: appState.quietTeam)
+                       in profile: String, from base: String? = nil) async throws {
+        let prompt = QuietDigestPrompt.updated(base ?? job.prompt ?? "", with: brief, for: kind, team: appState.quietTeam)
         guard job.prompt != prompt else { return }
         _ = try await send(Self.path(job), profile, method: "PUT", body: ["updates": ["prompt": prompt]])
     }

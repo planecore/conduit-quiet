@@ -322,6 +322,147 @@ final class QuietPagesTests: XCTestCase {
         withExtendedLifetime(appState) {}
     }
 
+    // MARK: A prompt somebody wrote in
+
+    private let pair = [QuietTeammate(id: "home", name: "Ada", role: ""), QuietTeammate(id: "work", name: "Bo", role: "Work")]
+
+    /// The Feed's prompt as the version before the cards had it.
+    private func olderPrompt(_ brief: QuietDigestBrief) -> String {
+        let older = """
+        Write the next items of the person's personal feed. Use what you know about them and look things up; \
+        only include what is true, new since your last run and useful to them. Two to five items, best first; \
+        none is fine when nothing is worth their time. Write in the language they write to you in.
+
+        Answer with one fenced json block and nothing else:
+        ```json
+        {"items": [{"emoji": "🎾", "title": "One short sentence", "body": "One or two short sentences, 200 characters at most. Markdown links are fine.", \
+        "why": "One sentence on why they are seeing this", \
+        "image": "https://… the address of a picture", \
+        "card": {"title": "Optional: a short timeline or list", "rows": [{"label": "Jan 13", "text": "What happens"}]}}]}
+        ```
+        Leave "card" out unless a few dates or facts read better as a list.
+        Give "image" whenever you can: the picture the page you read shows for itself (its og:image), or a photo on it, \
+        as a full https address you saw there. Never guess an address, and never use a logo or an icon. \
+        When there is none, leave it out and link the page in "body".
+        """
+        return brief.prompt(for: .feed, team: pair).replacingOccurrences(of: QuietDigestBrief().prompt(for: .feed), with: older)
+    }
+
+    private func updated(_ old: String, _ change: (inout QuietDigestBrief) -> Void = { _ in }) -> String {
+        var brief = QuietDigestBrief(prompt: old)
+        change(&brief)
+        return QuietDigestPrompt.updated(old, with: brief, for: .feed, team: pair)
+    }
+
+    private var tended: QuietDigestBrief {
+        var brief = QuietDigestBrief(request: "Pottery, and ferries")
+        brief.like("Kilns")
+        brief.decline("Stocks")
+        return brief
+    }
+
+    /// Changing what the job is asked for? Add the old words' size and hash
+    /// to `QuietDigestPrompt.former`, or every Feed that has them is taken
+    /// for one the person wrote, and then the new ones here.
+    func testEarlierInstructionsAreKnown() {
+        let now = Dictionary(uniqueKeysWithValues: QuietDigestKind.allCases.map { kind in
+            let words = Data(QuietDigestBrief().prompt(for: kind).utf8)
+            return (kind, "\(words.count) \(QuietMailAttachment.hash(words))")
+        })
+        XCTAssertEqual(now, [
+            .feed: "3081 2fe19184b99b035ca731e17c8afe7c626a5e0f76ca4b00aebe8e9233fa37069a",
+            .ideas: "623 cc1e3c4af882f407cdbdb76f27317881cf666fd9de13ad41064624c60f7467bc",
+        ])
+    }
+
+    func testAnOlderPromptIsBroughtUpToDate() {
+        let old = olderPrompt(tended)
+        XCTAssertFalse(QuietDigestBrief(prompt: old).isOwn)
+        XCTAssertEqual(updated(old), tended.prompt(for: .feed, team: pair))
+    }
+
+    func testWhatIsUpToDateStaysAsItIsAndListsGrowInPlace() {
+        for brief in [QuietDigestBrief(), QuietDigestBrief(request: "Pottery"), tended] {
+            let prompt = brief.prompt(for: .feed, team: pair)
+            XCTAssertEqual(updated(prompt), prompt)
+            var more = brief
+            let change: (inout QuietDigestBrief) -> Void = { brief in
+                brief.like("Glazes")
+                brief.accept("A visit")
+                brief.request = "Ferries"
+            }
+            change(&more)
+            XCTAssertEqual(updated(prompt, change), more.prompt(for: .feed, team: pair))
+            var none = brief
+            (none.liked, none.declined, none.accepted, none.request) = ([], [], [], "")
+            XCTAssertEqual(updated(prompt) { ($0.liked, $0.declined, $0.accepted, $0.request) = ([], [], [], "") }, none.prompt(for: .feed, team: pair))
+            XCTAssertEqual(QuietDigestPrompt.updated(prompt, with: brief, for: .feed, team: [pair[0]]), brief.prompt(for: .feed))
+        }
+    }
+
+    /// Anything beside the app's own words stays where it was put, whatever
+    /// else changes.
+    func testWordsWrittenIntoThePromptByHandStay() {
+        let old = olderPrompt(tended)
+        let edited = ("Write in Hebrew.\n\n" + old + "\n\nNever more than three items.")
+            .replacingOccurrences(of: "REQUEST>>>", with: "REQUEST>>>\nNothing about my work.")
+            .replacingOccurrences(of: "- Kilns", with: "- Kilns\nMore of those on Fridays.")
+        XCTAssertFalse(QuietDigestBrief(prompt: edited).isOwn, "the app's words are all still there")
+        let now = updated(edited) { $0.like("Glazes") }
+        for words in ["Write in Hebrew.\n\nWrite the next", "REQUEST>>>\nNothing about my work.", "- Glazes\n- Kilns\nMore of those on Fridays.", "- Stocks\n\nNever more than three items."] {
+            XCTAssertTrue(now.contains(words), words)
+        }
+        XCTAssertTrue(now.contains(#"{"type": "timeline""#), "and the new words are in")
+        XCTAssertEqual(updated(now), now)
+    }
+
+    func testInstructionsChangedByHandAreLeftAlone() {
+        let old = olderPrompt(tended).replacingOccurrences(of: "Two to five items", with: "One item")
+        XCTAssertTrue(QuietDigestBrief(prompt: old).isOwn)
+        // A like still goes in, and nothing else changes.
+        XCTAssertEqual(updated(old) { $0.like("Glazes") }, old.replacingOccurrences(of: "- Kilns", with: "- Glazes\n- Kilns"))
+        XCTAssertEqual(updated(old) { $0.request = "Ferries" }, old.replacingOccurrences(of: "Pottery, and ferries", with: "Ferries"))
+        XCTAssertEqual(updated(old) { $0.takesOurs = true }, tended.prompt(for: .feed, team: pair), "until the person takes the app's")
+    }
+
+    func testARequestWithoutItsMarksIsStillTheRequest() {
+        let bare = olderPrompt(tended).replacingOccurrences(of: "<<<REQUEST\n", with: "").replacingOccurrences(of: "\nREQUEST>>>", with: "")
+        XCTAssertEqual(QuietDigestBrief(prompt: bare).request, "Pottery, and ferries")
+        XCTAssertEqual(updated(bare), tended.prompt(for: .feed, team: pair))
+        let half = olderPrompt(tended).replacingOccurrences(of: "\nREQUEST>>>", with: "")
+        XCTAssertEqual(updated(half), tended.prompt(for: .feed, team: pair))
+        // Words alone, with nothing of the app's.
+        XCTAssertEqual(updated("Tell me about pottery."), "Tell me about pottery.\n\n" + QuietDigestBrief().prompt(for: .feed, team: pair).components(separatedBy: "\n\n").last!)
+    }
+
+    @MainActor
+    func testOpeningTheFeedLeavesThePersonsPromptAlone() async throws {
+        let hermes = Hermes(), appState = host(["home"])
+        let own = olderPrompt(tended).replacingOccurrences(of: "Two to five items", with: "One item")
+        hermes.jobs["home"] = [["id": "own-prompt", "name": "Quiet Feed", "enabled": true, "prompt": own]]
+        let source = QuietJobDigestSource(appState: appState, defaults: makeScratchDefaults("QuietDigestHome"), hermes: hermes.answer)
+        func prompt() -> String? { hermes.jobs["home"]?.first?["prompt"] as? String }
+        let opened = try await source.brief(.feed)
+        var brief = try XCTUnwrap(opened)
+        XCTAssertTrue(brief.isOwn)
+        XCTAssertEqual(prompt(), own)
+        brief.like("Glazes")
+        try await source.save(brief, .feed)
+        XCTAssertEqual(prompt()?.contains("One item"), true)
+        XCTAssertEqual(prompt()?.contains("- Glazes"), true)
+        (brief.isOwn, brief.takesOurs) = (false, true)
+        try await source.save(brief, .feed)
+        XCTAssertEqual(prompt()?.contains("One item"), false)
+        XCTAssertEqual(QuietDigestBrief(prompt: prompt() ?? "").liked, ["Glazes", "Kilns"])
+
+        hermes.jobs["home"] = [["id": "older-prompt", "name": "Quiet Feed", "enabled": true, "prompt": olderPrompt(tended) + "\n\nNever sport."]]
+        let other = QuietJobDigestSource(appState: appState, defaults: makeScratchDefaults("QuietDigestHome"), hermes: hermes.answer)
+        _ = try await other.brief(.feed)
+        XCTAssertEqual(prompt()?.contains(#"{"type": "timeline""#), true, "an older one is brought up to date")
+        XCTAssertEqual(prompt()?.hasSuffix("Never sport."), true)
+        withExtendedLifetime(appState) {}
+    }
+
     // MARK: Pictures
 
     /// A card's pictures in the Feed, both kinds: from the web, and never from

@@ -42,7 +42,13 @@ The prompt asks for one fenced JSON block as the whole answer:
 weather, comparison, places, table, progress or callout. The prompt shows the agent the shapes, so this needs no plugin
 and no tool. The Feed's are to look at: their buttons and `live` name are dropped, other kinds aren't shown, and neither is
 a photo that isn't on the open web. A card that can't be read is left out and its item stays. The older
-`{"title", "rows"}` is still read. A job from before gets the new prompt by itself, the next time Quiet opens the Feed.
+`{"title", "rows"}` is still read.
+
+**A prompt from before** is brought up to date the next time Quiet opens the page, in its place: only the app's own words,
+the request and the lists are written anew. What somebody added around them, before, after or between, stays where it is,
+and a request whose marks were taken off is still found. Quiet knows its own earlier words by their hash (`former` in
+`QuietDigestPrompt`). Where they were changed, it can't tell whose words are whose. Then it leaves them, and writes only the request,
+the lists and the agents. The page's prompt sheet says so and offers the app's own; taking that replaces the rest.
 
 **Pictures.** `link` is the page an item is from. The iPhone reads that page's head, or the first page's the item's words
 link, and takes the picture it names for links to it (`og:image`). An agent reads a page as text and rarely sees such an

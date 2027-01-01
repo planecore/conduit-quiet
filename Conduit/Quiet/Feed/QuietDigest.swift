@@ -46,7 +46,13 @@ struct QuietDigestBrief: Equatable {
     var accepted: [String] = []
     /// The agents as the prompt last listed them, kept for when Hermes' own
     /// list isn't there to write a new one from.
-    private var team: [String] = []
+    private(set) var team: [String] = []
+    /// The job asks for its list in words this version didn't write: the
+    /// person changed them by hand, or a newer version did. They stay until
+    /// the person takes the app's (`QuietDigestPrompt`).
+    var isOwn = false
+    /// The person has taken the app's. Nothing else replaces theirs.
+    var takesOurs = false
 
     static let requestLimit = 1_500
     static let remembered = 30
@@ -82,8 +88,8 @@ struct QuietDigestBrief: Equatable {
 
     // MARK: In the prompt
 
-    private static let teamHeader = "## The agents"
-    private static func teamWords(for kind: QuietDigestKind) -> String {
+    fileprivate static let teamHeader = "## The agents"
+    fileprivate static func teamWords(for kind: QuietDigestKind) -> String {
         let all = """
         The person has several agents, listed below by id. This is for all of them together, not only for you. \
         Before you write, look at what the person did lately with each of the others: where you have session_search, \
@@ -98,24 +104,31 @@ struct QuietDigestBrief: Equatable {
             """
         }
     }
-    private static let requestOpen = "<<<REQUEST"
-    private static let requestClose = "REQUEST>>>"
-    private static let likedHeader = "## They liked"
-    private static let declinedHeader = "## They were not interested in"
-    private static let acceptedHeader = "## They already took up"
+    fileprivate static let requestOpen = "<<<REQUEST"
+    fileprivate static let requestClose = "REQUEST>>>"
+    fileprivate static let likedHeader = "## They liked"
+    fileprivate static let declinedHeader = "## They were not interested in"
+    fileprivate static let acceptedHeader = "## They already took up"
 
-    func prompt(for kind: QuietDigestKind, team: [QuietTeammate] = []) -> String {
-        var parts = [kind.instructions]
-        let listed = team.isEmpty ? self.team : team.map { mate in
+    fileprivate static let requestWords = "What they asked for, in their words:"
+
+    fileprivate func listed(_ team: [QuietTeammate]) -> [String] {
+        team.isEmpty ? self.team : team.map { mate in
             let role = Self.line(mate.role)
             return "\(mate.id): \(Self.line(mate.name))" + (role.isEmpty ? "" : ", \(role)")
         }
+    }
+
+    /// A new job's. One that is there is changed with `QuietDigestPrompt`.
+    func prompt(for kind: QuietDigestKind, team: [QuietTeammate] = []) -> String {
+        var parts = [kind.instructions]
+        let listed = listed(team)
         if listed.count > 1 {
             parts.append(([Self.teamWords(for: kind), Self.teamHeader] + listed.map { "- \($0)" }).joined(separator: "\n"))
         }
         let asked = request.trimmingCharacters(in: .whitespacesAndNewlines)
         if !asked.isEmpty {
-            parts.append("What they asked for, in their words:\n\(Self.requestOpen)\n\(asked)\n\(Self.requestClose)")
+            parts.append("\(Self.requestWords)\n\(Self.requestOpen)\n\(asked)\n\(Self.requestClose)")
         }
         for (header, titles) in [(Self.likedHeader, liked), (Self.declinedHeader, declined), (Self.acceptedHeader, accepted)]
         where !titles.isEmpty {
@@ -130,6 +143,9 @@ struct QuietDigestBrief: Equatable {
         if let open = prompt.range(of: Self.requestOpen + "\n"),
            let close = prompt.range(of: "\n" + Self.requestClose, range: open.upperBound..<prompt.endIndex) {
             request = String(prompt[open.upperBound..<close.lowerBound])
+        } else if let found = QuietDigestPrompt.unmarkedRequest(in: prompt) {
+            request = prompt[found].replacingOccurrences(of: Self.requestOpen, with: "")
+                .replacingOccurrences(of: Self.requestClose, with: "").trimmingCharacters(in: .whitespacesAndNewlines)
         }
         func titles(_ header: String) -> [String] {
             guard let start = prompt.range(of: "\n" + header + "\n") else { return [] }
@@ -142,6 +158,7 @@ struct QuietDigestBrief: Equatable {
         declined = titles(Self.declinedHeader)
         accepted = titles(Self.acceptedHeader)
         team = titles(Self.teamHeader)
+        isOwn = !prompt.allSatisfy(\.isWhitespace) && !QuietDigestKind.allCases.contains { QuietDigestPrompt.instructions(of: $0, in: prompt) != nil }
     }
 
     /// One brief of several agents' own, the first one's words first. A
@@ -163,6 +180,123 @@ struct QuietDigestBrief: Equatable {
         all.accepted = titles(\.accepted)
         all.liked = titles(\.liked).filter { !all.declined.contains($0) }
         return all
+    }
+}
+
+/// A job's prompt brought up to date in place: the app's own words and lists
+/// in it are changed, and whatever else the person wrote into the job stays
+/// where they put it.
+enum QuietDigestPrompt {
+    /// The instructions of earlier versions, known by how many bytes they had
+    /// and their SHA-256. Changing `QuietDigestKind.instructions` adds the
+    /// old ones here (a test holds the current ones to what it knows).
+    private static let former: [QuietDigestKind: [(bytes: Int, hash: String)]] = [
+        .feed: [
+            (711, "1517b5a08709d52d709002c7f13a5a2d3524ef29a6ac3a444a05fdc2158ff899"),
+            (1030, "90609df279d5846d5a3d211d58d0e898a4d7e741e21ba0eaab95c059db28f8d9"),
+            (1058, "34f2d516b5a3fee0ec213457b9c7066da27a274ebae21bbba793ea8681851373"),
+        ],
+    ]
+    private static let formerTeamWords = """
+    The person has several agents, listed below by id. These ideas are for all of them together, not only for you: \
+    where your tools let you read the others' memories and recent chats, do. Give each idea an "agent", the id of the \
+    one that should do it, and write it as that agent would.
+    """
+
+    /// Where `kind`'s instructions stand in `prompt`, if they are the app's,
+    /// of this version or an earlier one, to the letter.
+    static func instructions(of kind: QuietDigestKind, in prompt: String) -> Range<String.Index>? {
+        if let found = prompt.range(of: kind.instructions) { return found }
+        guard let start = prompt.range(of: kind.instructions.prefix(40))?.lowerBound else { return nil }
+        let rest = prompt.utf8[start...]
+        for (bytes, hash) in former[kind] ?? [] {
+            guard let end = rest.index(start, offsetBy: bytes, limitedBy: rest.endIndex),
+                  QuietMailAttachment.hash(Data(rest[start..<end])) == hash else { continue }
+            return start..<end
+        }
+        return nil
+    }
+
+    /// The request's words where the marks around them are gone: from its
+    /// line to the app's next list.
+    static func unmarkedRequest(in prompt: String) -> Range<String.Index>? {
+        guard let words = prompt.range(of: QuietDigestBrief.requestWords + "\n") else { return nil }
+        let end = lists.compactMap { prompt.range(of: "\n" + $0 + "\n", range: words.upperBound..<prompt.endIndex)?.lowerBound }.min()
+        var last = end ?? prompt.endIndex
+        while last > words.upperBound, prompt[prompt.index(before: last)] == "\n" { last = prompt.index(before: last) }
+        return words.upperBound..<last
+    }
+
+    private static let lists = [QuietDigestBrief.likedHeader, QuietDigestBrief.declinedHeader, QuietDigestBrief.acceptedHeader]
+
+    static func updated(_ old: String, with brief: QuietDigestBrief, for kind: QuietDigestKind, team: [QuietTeammate]) -> String {
+        let fresh = brief.prompt(for: kind, team: team)
+        if old.allSatisfy(\.isWhitespace) || brief.takesOurs { return fresh }
+        var text = old
+        if let found = instructions(of: kind, in: text) { text.replaceSubrange(found, with: kind.instructions) }
+        setTeam(brief.listed(team), for: kind, in: &text)
+        setRequest(brief.request.trimmingCharacters(in: .whitespacesAndNewlines), in: &text)
+        for (header, titles) in zip(lists, [brief.liked, brief.declined, brief.accepted]) { setList(header, titles, in: &text) }
+        return text
+    }
+
+    private static func setTeam(_ listed: [String], for kind: QuietDigestKind, in text: inout String) {
+        let header = QuietDigestBrief.teamHeader, words = QuietDigestBrief.teamWords(for: kind)
+        if let old = text.range(of: formerTeamWords) { text.replaceSubrange(old, with: words) }
+        guard listed.count > 1 else {
+            // Alone again. The words about the others go with their list.
+            guard let found = list(header, in: text) else { return }
+            text.removeSubrange(found)
+            if let words = text.range(of: "\n\n" + words) { text.removeSubrange(words) }
+            return
+        }
+        if let found = list(header, in: text) { return text.replaceSubrange(found, with: block(header, listed)) }
+        let all = "\n\n" + words + block(header, listed)
+        text.insert(contentsOf: all, at: instructions(of: kind, in: text)?.upperBound ?? text.endIndex)
+    }
+
+    private static func setRequest(_ request: String, in text: inout String) {
+        let open = QuietDigestBrief.requestOpen, close = QuietDigestBrief.requestClose
+        let marked = "\(open)\n\(request)\n\(close)"
+        if let start = text.range(of: open + "\n"), let end = text.range(of: "\n" + close, range: start.upperBound..<text.endIndex) {
+            guard request.isEmpty else { return text.replaceSubrange(start.lowerBound..<end.upperBound, with: marked) }
+            let words = text.range(of: "\n\n\(QuietDigestBrief.requestWords)\n" + text[start.lowerBound..<end.upperBound])
+            return text.removeSubrange(words ?? start.lowerBound..<end.upperBound)
+        }
+        guard !request.isEmpty else { return }
+        if let found = unmarkedRequest(in: text) { return text.replaceSubrange(found, with: marked) }
+        let place = lists.compactMap { list($0, in: text)?.lowerBound }.min() ?? text.endIndex
+        text.insert(contentsOf: "\n\n\(QuietDigestBrief.requestWords)\n\(marked)", at: place)
+    }
+
+    private static func setList(_ header: String, _ titles: [String], in text: inout String) {
+        if let found = list(header, in: text) {
+            return text.replaceSubrange(found, with: titles.isEmpty ? "" : "\n" + block(header, titles))
+        }
+        guard !titles.isEmpty else { return }
+        let later = lists.drop { $0 != header }.dropFirst().compactMap { list($0, in: text)?.lowerBound }.min()
+        text.insert(contentsOf: "\n" + block(header, titles), at: later ?? text.endIndex)
+    }
+
+    private static func block(_ header: String, _ titles: [String]) -> String {
+        "\n" + ([header] + titles.map { "- \($0)" }).joined(separator: "\n")
+    }
+
+    /// A list with its header, the line's end before it, and for one that
+    /// stands apart the empty line too. The first line that isn't one of its
+    /// own ends it.
+    private static func list(_ header: String, in text: String) -> Range<String.Index>? {
+        guard let found = text.range(of: "\n" + header + "\n") else { return nil }
+        var end = found.upperBound
+        while text[end...].hasPrefix("- ") {
+            let line = text[end...].firstIndex(of: "\n")
+            end = line.map(text.index(after:)) ?? text.endIndex
+            if line == nil { break }
+        }
+        // Its last line's own end belongs to what follows.
+        if end > found.upperBound, text[text.index(before: end)] == "\n" || end == found.upperBound { end = text.index(before: end) }
+        let isApart = header != QuietDigestBrief.teamHeader && text[..<found.lowerBound].hasSuffix("\n")
+        return (isApart ? text.index(before: found.lowerBound) : found.lowerBound)..<end
     }
 }
 
