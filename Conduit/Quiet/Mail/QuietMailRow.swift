@@ -70,10 +70,11 @@ final class QuietMailCardModel: ObservableObject {
     @Published private(set) var files: [Int: Data] = [:]
     @Published private(set) var filesFailed = false
     @Published private(set) var failure: QuietMailHostFailure?
-    /// A long email, opened whole.
-    @Published var showsAll = false
+    /// A long email, opened whole. Send then stands where Show all did, for
+    /// a second tap to land on.
+    @Published var showsAll = false { didSet { if showsAll { changed = Date() } } }
     /// A settled card, opened again.
-    @Published var isOpen = false
+    @Published var isOpen = false { didSet { if isOpen { changed = Date() } } }
     /// When the words on the screen last became others.
     private var changed = Date.distantPast
     /// A tap this soon after was meant for what stood there before.

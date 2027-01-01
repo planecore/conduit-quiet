@@ -485,6 +485,21 @@ final class QuietMailOutboxTests: XCTestCase {
         XCTAssertEqual(model.letter(from: from)?.isWhole, true)
     }
 
+    /// Send comes to stand where Show all was, and a second tap on that isn't
+    /// one on this.
+    func testAfterShowAllSendWaitsAMoment() {
+        let model = model
+        model.take(draft(body: String(repeating: "x ", count: 800)))
+        XCTAssertTrue(model.canBeSeen())
+        model.showsAll = true
+        XCTAssertFalse(model.canBeSeen())
+        XCTAssertTrue(model.canBeSeen(at: Date() + 1))
+        let other = self.model
+        other.take(draft())
+        other.isOpen = true
+        XCTAssertFalse(other.canBeSeen(), "nor is one that opened a settled card")
+    }
+
     func testNoLetterWhileSomethingIsMissing() async throws {
         let model = model
         model.take(draft())
