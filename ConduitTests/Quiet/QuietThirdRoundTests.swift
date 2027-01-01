@@ -465,6 +465,7 @@ final class QuietJobNameTests: XCTestCase {
     func testAWordOfLettersIsNotAnID() {
         XCTAssertFalse(QuietJobName.isMachineID("facebook"))
         XCTAssertTrue(QuietJobName.isMachineID("0a1b2c3d"))
+        XCTAssertFalse(QuietJobName.isMachineID("20310704"), "a date: two days' reports are two")
     }
 }
 

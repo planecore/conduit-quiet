@@ -21,8 +21,10 @@ enum QuietJobName {
         return text.allSatisfy { $0.isLetter || $0.isNumber || $0 == "-" || $0 == "_" }
     }
 
-    /// A device's or a run's id: eight or more hex digits with a digit among them.
+    /// A device's or a run's id: eight or more hex digits, letters and
+    /// numbers among them. Numbers alone are a date: without it the reports
+    /// of two days had one name.
     static func isMachineID(_ word: String) -> Bool {
-        word.count >= 8 && word.allSatisfy(\.isHexDigit) && word.contains(where: \.isNumber)
+        word.count >= 8 && word.allSatisfy(\.isHexDigit) && word.contains(where: \.isNumber) && word.contains(where: \.isLetter)
     }
 }
