@@ -97,6 +97,16 @@ final class QuietCardTests: XCTestCase {
         XCTAssertEqual(taps.held, ["a"], "a second tap has nothing to press")
     }
 
+    func testASecondTapOnChooseSendsNothing() {
+        let taps = QuietCardTaps()
+        var sent: [String] = []
+        taps.once("ferries") { sent.append("Morning") }
+        taps.once("ferries") { sent.append("Morning") }
+        taps.once("ferries") { sent.append("Evening") }
+        taps.once("kilns") { sent.append("Gas") }
+        XCTAssertEqual(sent, ["Morning", "Gas"])
+    }
+
     func testTheRecommendedChoiceIsNamedWithoutItsMark() {
         XCTAssertTrue(HermesCallWaiting.isRecommended("The celadon (Recommended)"))
         XCTAssertEqual(HermesCallWaiting.strippingRecommended("The celadon (Recommended)"), "The celadon")

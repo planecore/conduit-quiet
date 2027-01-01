@@ -133,6 +133,14 @@ final class QuietCardTaps: ObservableObject {
         RichCardTapMemory.key(card: card, button: button.id ?? button.label, chat: chat)
     }
 
+    /// Does `work` unless the same was done a moment ago: a second tap can
+    /// come while what was tapped is on its way out.
+    func once(_ key: String, _ work: () -> Void) {
+        guard !held.contains(key) else { return }
+        sent(key)
+        work()
+    }
+
     func began(_ key: String) { failed.remove(key) }
     func failed(_ key: String) { failed.insert(key) }
 
