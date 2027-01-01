@@ -282,3 +282,45 @@ final class QuietChatOpenTests: XCTestCase {
         XCTAssertEqual(QuietReadingPlaces.atLaunch(question), question)
     }
 }
+
+/// The chat a launch comes back to (`QuietReadingPlaces.keepsMainChat`).
+final class QuietLaunchChatTests: XCTestCase {
+    private var before: Any?
+
+    override func setUp() {
+        before = UserDefaults.standard.object(forKey: QuietPreference.key)
+        UserDefaults.standard.set(true, forKey: QuietPreference.key)
+    }
+
+    override func tearDown() {
+        UserDefaults.standard.set(before, forKey: QuietPreference.key)
+    }
+
+    private let main = SessionReference.bot(botName: "work", label: "Work", sessionID: "main")
+    private let side = SessionReference.dashboard(profile: "work", sessionID: "side")
+
+    func testASideChatOpenedAfterTheMainChatIsntWhatALaunchComesBackTo() {
+        XCTAssertTrue(QuietReadingPlaces.keepsMainChat(over: side, kept: main, profile: "work"))
+        XCTAssertTrue(QuietReadingPlaces.keepsMainChat(over: side, kept: main, profile: " Work "))
+        // Nor a new chat that has no row yet.
+        XCTAssertTrue(QuietReadingPlaces.keepsMainChat(over: nil, kept: main, profile: "work"))
+    }
+
+    func testTheMainChatItselfIsRemembered() {
+        XCTAssertFalse(QuietReadingPlaces.keepsMainChat(over: main, kept: main, profile: "work"))
+        XCTAssertFalse(QuietReadingPlaces.keepsMainChat(over: main, kept: side, profile: "work"))
+    }
+
+    func testWithNoMainChatKeptTheChatOpenedIsRemembered() {
+        XCTAssertFalse(QuietReadingPlaces.keepsMainChat(over: side, kept: nil, profile: "work"))
+        XCTAssertFalse(QuietReadingPlaces.keepsMainChat(over: side, kept: side, profile: "work"))
+        // Another bot's chat kept under this one's name is no main chat of its own.
+        let other = SessionReference.bot(botName: "other", label: nil, sessionID: "m")
+        XCTAssertFalse(QuietReadingPlaces.keepsMainChat(over: side, kept: other, profile: "work"))
+    }
+
+    func testUpstreamsShellRemembersTheChatThatWasOpen() {
+        UserDefaults.standard.set(false, forKey: QuietPreference.key)
+        XCTAssertFalse(QuietReadingPlaces.keepsMainChat(over: side, kept: main, profile: "work"))
+    }
+}

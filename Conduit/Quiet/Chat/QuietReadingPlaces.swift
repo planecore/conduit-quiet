@@ -28,6 +28,17 @@ final class QuietReadingPlaces {
         return places.last { $0.key == key || identity.areEquivalent($0.key, key) }?.place
     }
 
+    /// The chat a launch comes back to stays the bot's main chat. Upstream
+    /// remembers the chat that was open last and brings its saved copy back
+    /// first: after a side chat, a launch showed nothing until Hermes had
+    /// answered and the main chat could take the side chat's place. Kept as
+    /// the main chat, its saved copy is there as soon as it is read.
+    nonisolated static func keepsMainChat(over reference: SessionReference?, kept: SessionReference?, profile: String) -> Bool {
+        guard QuietPreference.isOn, reference?.kind != .bot, let kept, kept.kind == .bot else { return false }
+        let bot = kept.scopeProfile.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return bot == profile.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    }
+
     /// A launch's own restoration, at the chat's end unless it goes to a
     /// question that waits.
     static func atLaunch(_ request: ChatResumeRestorationRequest) -> ChatResumeRestorationRequest {

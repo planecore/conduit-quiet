@@ -128,6 +128,11 @@ final class ChatResumeCoordinator {
     }
 
     func rememberSession(_ reference: SessionReference?, for profile: String) {
+        // QUIET: the next launch opens on the bot's main chat, whatever was opened after it
+        if QuietReadingPlaces.keepsMainChat(over: reference, kept: store.lastSession(for: profile), profile: profile) {
+            if reference != nil { noteChatOpen() }
+            return
+        }
         store.setLastSession(reference, for: profile)
         if reference != nil { noteChatOpen() }
     }
