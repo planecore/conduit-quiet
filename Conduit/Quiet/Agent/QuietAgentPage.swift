@@ -28,7 +28,7 @@ struct QuietAgentPage: View {
         .foregroundStyle(QuietTheme.textPrimary)
         .tint(QuietTheme.accent)
         .presentationDetents([.large])
-        .presentationDragIndicator(.visible)
+        .quietGrabber(.visible)
         .sheet(item: $opened) { goal in
             QuietGoalDetail(appState: appState, kept: goal) { chat in
                 opened = nil

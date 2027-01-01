@@ -87,7 +87,7 @@ struct QuietAgentSettingPage: View {
             SettingsDetailContainer { ProfilePersonalitySection(profile: appState.activeProfile) }
                 .navigationTitle("Personality")
         case .usage: UsageSettingsDetail()
-        case .context: ContextSheet().presentationDetents([.medium, .large])
+        case .context: ContextSheet().presentationDetents([.medium, .large]).quietGrabber()
         case .memory: QuietUpstreamSettings(page: .memory)
         case .approvals: QuietUpstreamSettings(page: .workspace)
         case .advanced: QuietUpstreamSettings(page: .advanced)

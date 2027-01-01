@@ -253,7 +253,7 @@ struct QuietStepSheet<Content: View>: View {
         }
         .tint(QuietTheme.accent)
         .presentationDetents([.medium, .large])
-        .presentationDragIndicator(.visible)
+        .quietGrabber(.visible)
     }
 }
 

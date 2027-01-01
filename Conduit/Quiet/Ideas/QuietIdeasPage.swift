@@ -289,7 +289,7 @@ private struct QuietIdeaDetail: View {
         // As tall as the idea, so its choices are never below the fold.
         .presentationBackground(QuietTheme.background)
         .presentationDetents(height.map { [.height($0)] } ?? [.medium])
-        .presentationDragIndicator(.visible)
+        .quietGrabber(.visible)
     }
 
     @ViewBuilder

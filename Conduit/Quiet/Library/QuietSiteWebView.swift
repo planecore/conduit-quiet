@@ -164,6 +164,6 @@ struct QuietSiteSignIn: View {
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
         }
-        .presentationDetents([.large])
+        .presentationDetents([.large]).quietGrabber()
     }
 }

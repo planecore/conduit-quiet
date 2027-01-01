@@ -88,6 +88,13 @@ extension View {
         #endif
     }
 
+    /// A sheet's grabber, where a finger can drag it. A Mac's sheet closes
+    /// with its button or Esc, and its grabber did nothing but say
+    /// "Double tap to dismiss sheet."
+    func quietGrabber(_ visibility: Visibility = .automatic) -> some View {
+        presentationDragIndicator(QuietMac.isMac ? .hidden : visibility)
+    }
+
     /// A Mac's segmented control is as wide as its words.
     @ViewBuilder
     func quietSegments() -> some View {

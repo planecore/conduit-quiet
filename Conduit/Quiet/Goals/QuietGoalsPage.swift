@@ -441,7 +441,7 @@ struct QuietGoalDetail: View {
         }
         .foregroundStyle(QuietTheme.textPrimary)
         .presentationDetents([.medium, .large])
-        .presentationDragIndicator(.visible)
+        .quietGrabber(.visible)
         .task { if case .job(let job) = goal.origin { await appState.loadCronRuns(for: job) } }
         .confirmationDialog(isBackground ? "Delete this job?" : "Delete this goal?",
                             isPresented: $asksDelete, titleVisibility: .visible) {

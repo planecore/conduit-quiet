@@ -308,7 +308,7 @@ private struct QuietServerKeysSheet: View {
                 }
             }
         }
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.medium, .large]).quietGrabber()
     }
 }
 
