@@ -1,0 +1,98 @@
+"""The app's side of the drafts: read one, save the person's own version, take
+the turn to send it, and say how that ended. There is no route that sends, and
+none that takes a password.
+"""
+
+from __future__ import annotations
+
+import base64
+import importlib.util
+import sys
+from pathlib import Path
+from typing import Annotated, Any, Callable, Literal
+
+from fastapi import APIRouter, HTTPException, Query
+from pydantic import BaseModel, Field, StringConstraints
+
+
+def _load_drafts():
+    """Hermes loads this file by itself, so its neighbour goes by its path."""
+    name = "hermes_plugin_conduit_quiet_mail_drafts"
+    spec = importlib.util.spec_from_file_location(name, Path(__file__).resolve().parents[1] / "drafts.py")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+drafts = _load_drafts()
+router = APIRouter()
+
+Device = Annotated[str, StringConstraints(pattern=r"^[0-9A-Za-z-]{8,64}$")]
+Person = Annotated[str, StringConstraints(max_length=400)]
+
+
+class Version(BaseModel):
+    revision: int = Field(ge=1)
+
+
+class Edit(Version):
+    to: list[Person] = Field(max_length=drafts.MOST_PEOPLE)
+    cc: list[Person] = Field(max_length=drafts.MOST_PEOPLE)
+    bcc: list[Person] = Field(max_length=drafts.MOST_PEOPLE)
+    subject: str = Field(max_length=drafts.MOST_SUBJECT)
+    body: str = Field(max_length=drafts.MOST_BODY)
+    attachments: list[int] = Field(max_length=drafts.MOST_FILES)
+
+
+class Claim(Version):
+    device: Device
+    again: bool = False
+
+
+class Outcome(BaseModel):
+    device: Device
+    state: Literal["draft", "declined", "sent", "uncertain"]
+
+
+def _answer(work: Callable[[], Any]) -> Any:
+    try:
+        return work()
+    except drafts.Conflict as error:
+        raise HTTPException(409, str(error)) from error
+    except drafts.Refused as error:
+        # 410, as 404 is what Hermes says when the plugin isn't there.
+        raise HTTPException(410 if "no draft" in str(error) else 422, str(error)) from error
+
+
+@router.get("/drafts")
+def list_drafts(session: Annotated[list[str], Query(min_length=1, max_length=8)]) -> dict[str, Any]:
+    return _answer(lambda: {"drafts": [drafts.shown(one) for one in drafts.of_sessions(session)]})
+
+
+@router.get("/drafts/{draft_id}")
+def read_draft(draft_id: str) -> dict[str, Any]:
+    return _answer(lambda: {"draft": drafts.shown(drafts.get(draft_id))})
+
+
+@router.get("/drafts/{draft_id}/attachments/{index}")
+def read_attachment(
+    draft_id: str, index: int, revision: int, offset: Annotated[int, Query(ge=0)] = 0, length: Annotated[int, Query(ge=1, le=1 << 20)] = 1 << 20,
+) -> dict[str, Any]:
+    return _answer(lambda: {"data": base64.b64encode(drafts.read_file(draft_id, index, revision, offset, length)).decode()})
+
+
+@router.post("/drafts/{draft_id}/edit")
+def edit_draft(draft_id: str, edit: Edit) -> dict[str, Any]:
+    given = edit.model_dump(include={"to", "cc", "bcc", "subject", "body"})
+    return _answer(lambda: {"draft": drafts.shown(drafts.edit(draft_id, edit.revision, given, edit.attachments))})
+
+
+@router.post("/drafts/{draft_id}/claim")
+def claim_draft(draft_id: str, claim: Claim) -> dict[str, Any]:
+    return _answer(lambda: {"draft": drafts.shown(drafts.claim(draft_id, claim.revision, claim.device, claim.again))})
+
+
+@router.post("/drafts/{draft_id}/outcome")
+def settle_draft(draft_id: str, outcome: Outcome) -> dict[str, Any]:
+    return _answer(lambda: {"draft": drafts.shown(drafts.settle(draft_id, outcome.state, outcome.device))})

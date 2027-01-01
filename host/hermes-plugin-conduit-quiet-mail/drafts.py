@@ -1,0 +1,298 @@
+"""Email drafts, kept until the person decides.
+
+There is no way to send from here: no password, no mail server, no route for
+it. The Conduit Quiet app reads a draft, shows all of it, and sends what it
+showed itself. What this keeps straight is which version is the latest, and
+that one device at a time sends it.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+import secrets
+import shutil
+import sqlite3
+import time
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Any, Iterator
+
+from hermes_constants import get_hermes_home
+
+TEXTS = ("subject", "body")
+PEOPLE = ("to", "cc", "bcc")
+DRAFT_ID = re.compile(r"draft-[0-9a-f]{20}")
+_PLAIN = r"[^\s@<>,;\"]+@[^\s@<>,;\"]+\.[^\s@<>,;\"]+"
+ADDRESS = re.compile(rf'(?:"[^"]*"|[^<>,;"]*)\s*<{_PLAIN}>|{_PLAIN}')
+MESSAGE_ID = re.compile(r"<[!-;=?-~]+@[!-;=?-~]+>")
+MOST_PEOPLE = 100
+MOST_BODY = 200_000
+MOST_SUBJECT = 500
+MOST_FILES = 10
+# iCloud takes 20 MB a message, and files grow by a third on the way.
+MOST_BYTES = 14_000_000
+# A send that said nothing for this long may or may not have happened.
+STALE = 10 * 60
+KEPT = 90 * 24 * 3600
+
+
+class Refused(ValueError):
+    """What is wrong, in words for whoever asked."""
+
+
+class Conflict(Refused):
+    """The draft isn't what the app thought it was."""
+
+
+def _folder() -> Path:
+    folder = Path(get_hermes_home()) / "quiet-mail"
+    folder.mkdir(parents=True, exist_ok=True, mode=0o700)
+    return folder
+
+
+@contextmanager
+def _store() -> Iterator[sqlite3.Connection]:
+    """One change at a time, whichever process makes it."""
+    path = _folder() / "drafts.db"
+    db = sqlite3.connect(path, timeout=10, isolation_level=None)
+    try:
+        db.execute("CREATE TABLE IF NOT EXISTS drafts (id TEXT PRIMARY KEY, session TEXT, updated REAL, draft TEXT)")
+        os.chmod(path, 0o600)
+        db.execute("BEGIN IMMEDIATE")
+        try:
+            yield db
+            db.execute("COMMIT")
+        except BaseException:
+            db.execute("ROLLBACK")
+            raise
+    finally:
+        db.close()
+
+
+def _read(db: sqlite3.Connection, draft_id: str) -> dict[str, Any]:
+    row = None
+    if isinstance(draft_id, str) and DRAFT_ID.fullmatch(draft_id):
+        row = db.execute("SELECT draft FROM drafts WHERE id = ?", (draft_id,)).fetchone()
+    if row is None:
+        raise Refused("There is no draft with that id.")
+    draft = json.loads(row[0])
+    if draft["state"] == "sending" and time.time() - draft["since"] > STALE:
+        draft["state"] = "uncertain"
+    return draft
+
+
+def _write(db: sqlite3.Connection, draft: dict[str, Any], session: str | None = None) -> None:
+    now = time.time()
+    db.execute(
+        "INSERT INTO drafts VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET updated = excluded.updated, draft = excluded.draft",
+        (draft["id"], session or "", now, json.dumps(draft, ensure_ascii=False)),
+    )
+    for (old,) in db.execute("SELECT id FROM drafts WHERE updated < ?", (now - KEPT,)).fetchall():
+        db.execute("DELETE FROM drafts WHERE id = ?", (old,))
+        shutil.rmtree(_folder() / "files" / old, ignore_errors=True)
+
+
+def _clean(given: dict[str, Any]) -> dict[str, Any]:
+    """The fields that were given, checked. The app checks again, harder."""
+    found: dict[str, Any] = {}
+    for key in PEOPLE:
+        if given.get(key) is None:
+            continue
+        people = [given[key]] if isinstance(given[key], str) else given[key]
+        if not isinstance(people, list) or not all(isinstance(one, str) for one in people):
+            raise Refused(f"{key} is a list of addresses.")
+        people = [one.strip() for one in people if one.strip()]
+        for one in people:
+            if re.search(r"[\x00-\x1f\x7f]", one) or len(one) > 400 or not ADDRESS.fullmatch(one):
+                raise Refused(f"{key}: {one!r} isn't one email address. Write each as name@example.com or Name <name@example.com>.")
+        if len(people) > MOST_PEOPLE:
+            raise Refused(f"{key} takes {MOST_PEOPLE} addresses at most.")
+        found[key] = people
+    for key, most in zip(TEXTS, (MOST_SUBJECT, MOST_BODY)):
+        if given.get(key) is None:
+            continue
+        text = given[key]
+        if not isinstance(text, str) or len(text) > most:
+            raise Refused(f"{key} is text of {most} characters at most.")
+        if key == "subject" and re.search(r"[\r\n]", text):
+            raise Refused("The subject is one line.")
+        found[key] = text
+    if given.get("in_reply_to") is not None:
+        reply = str(given["in_reply_to"]).strip()
+        if reply and not MESSAGE_ID.fullmatch(reply):
+            raise Refused("in_reply_to is the other email's Message-ID header, with its < and >.")
+        found["in_reply_to"] = reply or None
+    if given.get("references") is not None:
+        chain = given["references"]
+        chain = chain.split() if isinstance(chain, str) else chain
+        if not isinstance(chain, list) or not all(isinstance(one, str) and MESSAGE_ID.fullmatch(one.strip()) for one in chain):
+            raise Refused("references is a list of Message-ID headers, each with its < and >.")
+        found["references"] = [one.strip() for one in chain][-20:]
+    return found
+
+
+def _take_files(draft_id: str, paths: Any) -> list[dict[str, Any]]:
+    """Copies, so what the person looked at is what goes, whatever happens to
+    the original."""
+    paths = [paths] if isinstance(paths, str) else paths
+    if not isinstance(paths, list) or not all(isinstance(one, str) for one in paths):
+        raise Refused("attachments is a list of paths to files on this computer.")
+    if len(paths) > MOST_FILES:
+        raise Refused(f"{MOST_FILES} files at most.")
+    folder = _folder() / "files" / draft_id
+    files: list[dict[str, Any]] = []
+    total = 0
+    try:
+        for one in paths:
+            path = Path(one).expanduser()
+            if not path.is_absolute() or not path.is_file():
+                raise Refused(f"{one!r} isn't a file. Give its whole path.")
+            total += path.stat().st_size
+            if total > MOST_BYTES:
+                raise Refused(f"The files are over {MOST_BYTES // 1_000_000} MB together, more than an email takes.")
+            folder.mkdir(parents=True, exist_ok=True, mode=0o700)
+            data = path.read_bytes()
+            key = secrets.token_hex(8)
+            (folder / key).write_bytes(data)
+            os.chmod(folder / key, 0o600)
+            files.append({"key": key, "name": path.name, "size": len(data), "sha256": hashlib.sha256(data).hexdigest()})
+    except OSError as error:
+        _drop_files(draft_id, files)
+        raise Refused(f"A file couldn't be read: {error.strerror}.") from error
+    except Refused:
+        _drop_files(draft_id, files)
+        raise
+    return files
+
+
+def _drop_files(draft_id: str, files: list[dict[str, Any]]) -> None:
+    for file in files:
+        (_folder() / "files" / draft_id / file["key"]).unlink(missing_ok=True)
+
+
+def _set_state(draft: dict[str, Any], state: str, device: str | None = None) -> None:
+    draft.update(state=state, since=time.time(), claimed_by=device)
+
+
+def save(given: dict[str, Any], session: str | None) -> dict[str, Any]:
+    """The agent's: a new draft, or changes to one nobody sent."""
+    fields = _clean(given)
+    draft_id = given.get("draft_id") or None
+    with _store() as db:
+        if draft_id:
+            draft = _read(db, draft_id)
+            if draft["state"] in ("sending", "sent", "uncertain"):
+                raise Refused({
+                    "sending": "The person is sending this draft right now, so it can't be changed.",
+                    "sent": "This draft was sent, so it can't be changed. Make a new one for another email.",
+                    "uncertain": "This draft may have been sent, so it can't be changed. Ask the person before you draft it again.",
+                }[draft["state"]])
+        else:
+            draft = {"id": "draft-" + secrets.token_hex(10), "revision": 0, "to": [], "cc": [], "bcc": [], "subject": "", "body": "",
+                     "in_reply_to": None, "references": [], "attachments": []}
+        before = draft["attachments"]
+        if given.get("attachments") is not None:
+            draft["attachments"] = _take_files(draft["id"], given["attachments"])
+        draft.update(fields)
+        draft["revision"] += 1
+        draft["edited_by_person"] = False
+        _set_state(draft, "draft")
+        _write(db, draft, session)
+        if draft["attachments"] is not before:
+            _drop_files(draft["id"], before)
+    return draft
+
+
+def get(draft_id: str) -> dict[str, Any]:
+    with _store() as db:
+        return _read(db, draft_id)
+
+
+def of_sessions(sessions: list[str]) -> list[dict[str, Any]]:
+    """A chat's drafts, the newest first."""
+    with _store() as db:
+        marks = ",".join("?" * len(sessions))
+        ids = db.execute(f"SELECT id FROM drafts WHERE session IN ({marks}) ORDER BY rowid DESC LIMIT 50", sessions).fetchall()
+        return [_read(db, row[0]) for row in ids]
+
+
+def _expect(draft: dict[str, Any], revision: int) -> None:
+    if draft["revision"] != revision:
+        raise Conflict("The draft was changed.")
+
+
+def edit(draft_id: str, revision: int, given: dict[str, Any], keeps: list[int]) -> dict[str, Any]:
+    """The person's own version, from the app. Files can only be taken off."""
+    fields = _clean(given)
+    with _store() as db:
+        draft = _read(db, draft_id)
+        _expect(draft, revision)
+        if draft["state"] not in ("draft", "declined"):
+            raise Conflict("The draft can't be changed now.")
+        files = draft["attachments"]
+        draft["attachments"] = [file for index, file in enumerate(files) if index in keeps]
+        draft.update(fields)
+        draft["revision"] += 1
+        draft["edited_by_person"] = True
+        _set_state(draft, "draft")
+        _write(db, draft)
+        _drop_files(draft_id, [file for index, file in enumerate(files) if index not in keeps])
+    return draft
+
+
+def claim(draft_id: str, revision: int, device: str, again: bool) -> dict[str, Any]:
+    """One device's turn to send this very version."""
+    with _store() as db:
+        draft = _read(db, draft_id)
+        _expect(draft, revision)
+        state = draft["state"]
+        mine = state == "sending" and draft["claimed_by"] == device
+        if not (state in ("draft", "declined") or mine or (again and state == "uncertain")):
+            raise Conflict("The draft was sent, or is being sent from another device.")
+        _set_state(draft, "sending", device)
+        _write(db, draft)
+    return draft
+
+
+def settle(draft_id: str, state: str, device: str) -> dict[str, Any]:
+    """How it ended, from the device that had its turn. ``draft`` gives the
+    turn back: nothing was sent."""
+    with _store() as db:
+        draft = _read(db, draft_id)
+        now = draft["state"]
+        if state == "declined":
+            if now not in ("draft", "declined"):
+                raise Conflict("The draft isn't waiting any more.")
+        elif now == "sent" and state != "sent":
+            raise Conflict("The draft was sent.")
+        elif now in ("sending", "uncertain") and draft["claimed_by"] != device:
+            raise Conflict("The draft is another device's.")
+        elif now in ("draft", "declined") and state != "sent":
+            return draft
+        if now != state:
+            _set_state(draft, state, None if state in ("draft", "declined") else device)
+            _write(db, draft)
+    return draft
+
+
+def read_file(draft_id: str, index: int, revision: int, offset: int, length: int) -> bytes:
+    with _store() as db:
+        draft = _read(db, draft_id)
+        _expect(draft, revision)
+        if not 0 <= index < len(draft["attachments"]):
+            raise Refused("There is no such file.")
+        path = _folder() / "files" / draft_id / draft["attachments"][index]["key"]
+        try:
+            with path.open("rb") as file:
+                file.seek(offset)
+                return file.read(length)
+        except OSError as error:
+            raise Refused("The file is gone.") from error
+
+
+def shown(draft: dict[str, Any]) -> dict[str, Any]:
+    """For the app and the agent: without where the copies are."""
+    return {**draft, "attachments": [{key: file[key] for key in ("name", "size", "sha256")} for file in draft["attachments"]]}

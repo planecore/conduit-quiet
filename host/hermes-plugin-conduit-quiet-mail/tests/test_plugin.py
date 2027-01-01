@@ -1,0 +1,233 @@
+"""The tool and the routes together, with a stand-in for Hermes' home."""
+
+import base64
+import importlib.util
+import json
+import sys
+import tempfile
+import types
+import unittest
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from unittest import mock
+
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+ROOT = Path(__file__).resolve().parents[1]
+HOME = [None]
+
+_constants = types.ModuleType("hermes_constants")
+_constants.get_hermes_home = lambda: Path(HOME[0])
+sys.modules["hermes_constants"] = _constants
+
+
+def _load(name, path, **more):
+    spec = importlib.util.spec_from_file_location(name, path, **more)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+plugin = _load("quiet_mail", ROOT / "__init__.py", submodule_search_locations=[str(ROOT)])
+api = _load("quiet_mail_api", ROOT / "dashboard" / "plugin_api.py")
+
+app = FastAPI()
+app.include_router(api.router)
+
+PHONE, MAC = "phone-0001", "mac-000001"
+
+
+class Mail(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        HOME[0] = folder.name
+        self.client = TestClient(app)
+
+    def tool(self, session="chat-1", **args):
+        return json.loads(plugin.handle(args, session_id=session, task_id="t"))
+
+    def draft(self, **args):
+        answer = self.tool(**{"to": ["Mei Lin <mei@example.com>"], "subject": "Friday", "body": "See you at two.", **args})
+        self.assertTrue(answer["ok"], answer)
+        return answer["draft_id"]
+
+    def post(self, draft, what, status=200, **body):
+        answer = self.client.post(f"/drafts/{draft}/{what}", json=body)
+        self.assertEqual(answer.status_code, status, answer.text)
+        return answer.json().get("draft")
+
+    def read(self, draft):
+        return self.client.get(f"/drafts/{draft}").json()["draft"]
+
+    # The agent
+
+    def test_it_registers_one_tool_that_says_it_never_sends(self):
+        tools = []
+        plugin.register(types.SimpleNamespace(register_tool=lambda **tool: tools.append(tool)))
+        self.assertEqual([tool["name"] for tool in tools], ["quiet_mail_draft"])
+        self.assertIn("NEVER sends", tools[0]["schema"]["description"])
+        manifest = (ROOT / "plugin.yaml").read_text()
+        self.assertIn("quiet_mail_draft", manifest)
+
+    def test_a_draft_is_kept_and_says_it_was_not_sent(self):
+        answer = self.tool(to=["mei@example.com"], subject="Friday", body="שלום")
+        self.assertIn("NOT sent", answer["note"])
+        kept = self.read(answer["draft_id"])
+        self.assertEqual((kept["state"], kept["revision"], kept["body"]), ("draft", 1, "שלום"))
+
+    def test_changing_one_field_keeps_the_others(self):
+        draft = self.draft(cc=["sam@example.com"])
+        self.assertEqual(self.tool(draft_id=draft, subject="Saturday")["revision"], 2)
+        kept = self.read(draft)
+        self.assertEqual((kept["subject"], kept["cc"], kept["body"]), ("Saturday", ["sam@example.com"], "See you at two."))
+
+    def test_what_it_refuses(self):
+        for args, word in [
+            ({"to": ["mei"]}, "address"), ({"to": ["a@example.com\r\nBcc: b@example.com"]}, "address"), ({"to": ["a@example.com, b@example.com"]}, "address"),
+            ({"subject": "a\nBcc: b@example.com"}, "one line"), ({"in_reply_to": "<a@b>\nX: y", "body": "x"}, "Message-ID"), ({}, "Give the email"),
+            ({"draft_id": "draft-../../x"}, "no draft"), ({"draft_id": "draft-00000000000000000000", "body": "x"}, "no draft"),
+            ({"attachments": ["/nowhere/at/all"]}, "isn't a file"), ({"attachments": ["relative.txt"]}, "isn't a file"), ({"body": "x" * 200_001}, "characters"),
+        ]:
+            answer = self.tool(**args)
+            self.assertFalse(answer["ok"], args)
+            self.assertIn(word, answer["error"])
+
+    def test_the_agent_cannot_say_it_was_sent(self):
+        draft = self.draft()
+        self.tool(draft_id=draft, state="sent", revision=9, claimed_by=PHONE, body="x")
+        self.assertEqual(self.read(draft)["state"], "draft")
+        self.assertEqual(self.read(draft)["revision"], 2)
+
+    def test_it_learns_what_the_person_changed_and_decided(self):
+        draft = self.draft()
+        self.post(draft, "edit", revision=1, to=["mei@example.com"], cc=[], bcc=[], subject="Friday", body="See you at three.", attachments=[])
+        answer = self.tool(draft_id=draft)
+        self.assertEqual((answer["draft"]["body"], answer["draft"]["edited_by_person"]), ("See you at three.", True))
+        self.post(draft, "outcome", device=PHONE, state="declined")
+        self.assertEqual(self.tool(draft_id=draft)["state"], "declined")
+        self.tool(draft_id=draft, body="Shorter.")
+        self.assertEqual(self.read(draft)["state"], "draft")
+
+    # Files
+
+    def test_a_file_is_a_copy_from_then_on(self):
+        path = Path(HOME[0]) / "plan.txt"
+        path.write_bytes(b"one")
+        draft = self.draft(attachments=[str(path)])
+        path.write_bytes(b"two")
+        file = self.read(draft)["attachments"][0]
+        self.assertEqual((file["name"], file["size"]), ("plan.txt", 3))
+        self.assertNotIn("key", file)
+        part = lambda **query: self.client.get(f"/drafts/{draft}/attachments/0", params=query)
+        self.assertEqual(base64.b64decode(part(revision=1).json()["data"]), b"one")
+        self.assertEqual(base64.b64decode(part(revision=1, offset=1, length=1).json()["data"]), b"n")
+        self.assertEqual(part(revision=2).status_code, 409)
+        self.assertEqual(self.client.get(f"/drafts/{draft}/attachments/1", params={"revision": 1}).status_code, 422)
+
+    def test_files_over_the_limit_leave_nothing(self):
+        path = Path(HOME[0]) / "large"
+        path.write_bytes(b"123456")
+        with mock.patch.object(plugin.drafts, "MOST_BYTES", 10):
+            self.assertIn("MB", self.tool(body="x", attachments=[str(path), str(path)])["error"])
+        self.assertEqual([one for one in (Path(HOME[0]) / "quiet-mail" / "files").rglob("*") if one.is_file()], [])
+
+    def test_the_person_can_take_a_file_off(self):
+        paths = []
+        for name in ("a.txt", "b.txt"):
+            paths.append(str(Path(HOME[0]) / name))
+            Path(paths[-1]).write_text(name)
+        draft = self.draft(attachments=paths)
+        self.post(draft, "edit", revision=1, to=[], cc=[], bcc=[], subject="", body="", attachments=[1])
+        self.assertEqual([one["name"] for one in self.read(draft)["attachments"]], ["b.txt"])
+        self.assertEqual(len(list((Path(HOME[0]) / "quiet-mail" / "files" / draft).iterdir())), 1)
+
+    # The turn to send
+
+    def test_only_the_version_that_was_shown_can_be_sent(self):
+        draft = self.draft()
+        self.tool(draft_id=draft, to=["someone.else@example.com"])
+        self.post(draft, "claim", 409, revision=1, device=PHONE)
+        self.assertEqual(self.post(draft, "claim", revision=2, device=PHONE)["state"], "sending")
+
+    def test_one_device_at_a_time_however_close(self):
+        draft = self.draft()
+        devices = [f"device-{number:04}" for number in range(12)]
+        with ThreadPoolExecutor(12) as pool:
+            codes = list(pool.map(lambda one: self.client.post(f"/drafts/{draft}/claim", json={"revision": 1, "device": one}).status_code, devices))
+        self.assertEqual(sorted(codes), [200] + [409] * 11)
+
+    def test_a_draft_on_its_way_or_sent_stays_as_it_is(self):
+        draft = self.draft()
+        self.post(draft, "claim", revision=1, device=PHONE)
+        self.assertIn("right now", self.tool(draft_id=draft, body="x")["error"])
+        self.post(draft, "edit", 409, revision=1, to=[], cc=[], bcc=[], subject="", body="", attachments=[])
+        self.post(draft, "outcome", 409, device=MAC, state="sent")
+        self.post(draft, "outcome", device=PHONE, state="sent")
+        self.assertIn("was sent", self.tool(draft_id=draft, body="x")["error"])
+        self.post(draft, "claim", 409, revision=1, device=PHONE)
+        self.post(draft, "claim", 409, revision=1, device=MAC, again=True)
+        self.post(draft, "outcome", 409, device=PHONE, state="declined")
+        self.post(draft, "outcome", 409, device=PHONE, state="draft")
+        self.assertEqual(self.read(draft)["state"], "sent")
+
+    def test_a_failed_send_gives_the_turn_back(self):
+        draft = self.draft()
+        self.post(draft, "claim", revision=1, device=PHONE)
+        self.assertEqual(self.post(draft, "outcome", device=PHONE, state="draft")["state"], "draft")
+        self.post(draft, "claim", revision=1, device=MAC)
+
+    def test_a_send_that_went_silent_may_have_happened(self):
+        draft = self.draft()
+        self.post(draft, "claim", revision=1, device=PHONE)
+        with mock.patch.object(api.drafts, "STALE", -1):
+            self.assertEqual(self.read(draft)["state"], "uncertain")
+            self.post(draft, "claim", 409, revision=1, device=MAC)
+            self.assertEqual(self.post(draft, "claim", revision=1, device=MAC, again=True)["claimed_by"], MAC)
+        self.post(draft, "outcome", device=MAC, state="sent")
+
+    def test_an_uncertain_one_is_settled_by_its_device(self):
+        draft = self.draft()
+        self.post(draft, "claim", revision=1, device=PHONE)
+        self.post(draft, "outcome", device=PHONE, state="uncertain")
+        self.assertIn("may have been sent", self.tool(draft_id=draft, body="x")["error"])
+        self.post(draft, "outcome", device=PHONE, state="sent")
+        self.assertEqual(self.read(draft)["state"], "sent")
+
+    # The rest
+
+    def test_a_chats_drafts_newest_first(self):
+        first, second = self.draft(), self.draft()
+        self.draft(session="chat-2")
+        found = self.client.get("/drafts", params={"session": ["chat-1", "other"]}).json()["drafts"]
+        self.assertEqual([one["id"] for one in found], [second, first])
+
+    def test_a_draft_that_is_gone_is_not_a_plugin_that_is_gone(self):
+        self.assertEqual(self.client.get("/drafts/draft-00000000000000000000").status_code, 410)
+
+    def test_old_drafts_go(self):
+        draft = self.draft()
+        with mock.patch.object(plugin.drafts, "KEPT", -1):
+            self.draft()
+        self.assertEqual(self.client.get(f"/drafts/{draft}").status_code, 410)
+
+    def test_nobody_else_on_the_computer_can_read_them(self):
+        self.draft()
+        folder = Path(HOME[0]) / "quiet-mail"
+        self.assertEqual(folder.stat().st_mode & 0o077, 0)
+        self.assertEqual((folder / "drafts.db").stat().st_mode & 0o077, 0)
+
+    def test_nothing_here_can_send(self):
+        routes = {(method, route.path) for route in api.router.routes for method in route.methods}
+        self.assertEqual({path for method, path in routes if method == "POST"},
+                         {"/drafts/{draft_id}/edit", "/drafts/{draft_id}/claim", "/drafts/{draft_id}/outcome"})
+        for file in ("__init__.py", "drafts.py", "dashboard/plugin_api.py"):
+            text = (ROOT / file).read_text()
+            for word in ("smtplib", "imaplib", "urllib", "socket", "subprocess", "requests"):
+                self.assertNotIn(word, text)
+
+
+if __name__ == "__main__":
+    unittest.main()
