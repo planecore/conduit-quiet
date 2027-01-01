@@ -105,18 +105,22 @@ struct QuietWatchChat: View {
                         ProgressView().padding(.top, 30)
                         // The iPhone may have to open Conduit and connect.
                         if model.isSlow { Text("Waiting for your iPhone…").quietWatchNote() }
-                    } else if model.messages.isEmpty, model.pending == nil, model.problem == nil, !recorder.isRecording {
+                    } else if model.messages.isEmpty, model.outbox.message == nil, model.problem == nil, !recorder.isRecording {
                         Text("Say something to \(agent.name).")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                             .padding(.top, 30)
                     }
                     ForEach(model.messages) { bubble($0) }
-                    if let pending = model.pending { bubble(pending).opacity(0.75) }
+                    if let pending = model.outbox.pending { bubble(pending).opacity(0.75) }
                     // What didn't go stays, so it isn't taken for sent.
-                    if let unsent = model.unsent {
+                    if let unsent = model.outbox.unsent {
                         bubble(unsent).opacity(0.45)
-                        Label("Not sent", systemImage: "exclamationmark.circle").quietWatchNote()
+                        if model.outbox.mayHaveGone {
+                            Label("It may have gone", systemImage: "questionmark.circle").quietWatchNote()
+                        } else {
+                            Label("Not sent", systemImage: "exclamationmark.circle").quietWatchNote()
+                        }
                     }
                     // The chat as last seen here, with the iPhone still to answer.
                     if !model.hasLoaded, !model.messages.isEmpty, model.problem == nil, !model.isSending, !recorder.isRecording {
@@ -156,15 +160,14 @@ struct QuietWatchChat: View {
     /// on your iPhone" and a reply that grew weren't in it, so they came up
     /// behind the buttons and stayed there.
     private var endKey: EndKey {
-        EndKey(last: model.messages.last, pending: model.pending, unsent: model.unsent, isRecording: recorder.isRecording,
+        EndKey(last: model.messages.last, outbox: model.outbox, isRecording: recorder.isRecording,
                isWorking: model.isWorking, needsPhone: model.needsPhone, problem: recordingProblem ?? model.problem,
                isSlow: model.isSlow)
     }
 
     private struct EndKey: Equatable {
         let last: QuietWatchWire.Message?
-        let pending: QuietWatchWire.Message?
-        let unsent: QuietWatchWire.Message?
+        let outbox: QuietWatchOutbox
         let isRecording: Bool
         let isWorking: Bool
         let needsPhone: Bool

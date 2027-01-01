@@ -226,8 +226,8 @@ final class QuietWatchRulesTests: XCTestCase {
         XCTAssertFalse(QuietWatchRules.went(unsent, since: "1", in: [mine("1"), mine("3", "Never mind")]))
     }
 
-    func testARecordingWhoseWordsArentKnownGoesByTheNewMessageAlone() {
-        XCTAssertTrue(QuietWatchRules.went(mine("local", ""), since: "1", in: [mine("1"), mine("3", "Whatever was heard")]))
+    func testARecordingWhoseWordsArentKnownIsNotTakenForAnyOtherMessage() {
+        XCTAssertFalse(QuietWatchRules.went(mine("local", ""), since: "1", in: [mine("1"), mine("3", "Sent from the iPhone")]))
     }
 
     func testItsWordsAreComparedAsTheChatShowsThem() {

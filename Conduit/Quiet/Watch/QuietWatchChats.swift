@@ -12,7 +12,7 @@ final class QuietWatchChats {
     }
 
     private var recordings: [String: Recording] = [:]
-    private var sendings: [(id: String, state: QuietWatchWire.Sending)] = []
+    private var sendings: [(id: String, state: QuietWatchWire.Sending, heard: String?)] = []
     /// Asking Hermes for it takes a round trip, and the Watch asks often.
     private var targets: [String: (chat: VoiceThreadTarget, at: Date)] = [:]
 
@@ -37,6 +37,7 @@ final class QuietWatchChats {
             let bot = profile(agent)
             var answer = await chat(with: bot)
             answer.agent = bot
+            answer.heard = sendings.first { $0.id == sending }?.heard
             answer.sending = sending.map { state(of: $0) ?? .failed(Self.wasTaken($0) ? Self.cutShort : Self.lost) }
             return answer
         case .say(let agent, let id, let text):
@@ -51,7 +52,7 @@ final class QuietWatchChats {
             recordings = [:]
             let sound = (0..<count).reduce(into: Data()) { $0.append(recording.parts[$1] ?? Data()) }
             let bot = profile(agent)
-            begin(id) { try await self.send(sound: sound, to: bot) }
+            begin(id) { try await self.send(sound: sound, to: bot, id: id) }
         }
         return .init()
     }
@@ -96,7 +97,7 @@ final class QuietWatchChats {
         // One the app took in an earlier life isn't sent a second time.
         guard !Self.wasTaken(id) else { return }
         Self.noteTaken(id)
-        sendings = [(id, .working)] + sendings.prefix(9)
+        sendings = [(id, .working, nil)] + sendings.prefix(9)
         let endBackground = BackgroundTaskHold.begin("conduit.quiet.watchSend")
         Task {
             defer { endBackground() }
@@ -104,7 +105,7 @@ final class QuietWatchChats {
             do { result = .sent(heard: try await self.whileConnecting(work)) } catch {
                 result = .failed((error as? LocalizedError)?.errorDescription ?? ShortcutSendError.notConnected.message)
             }
-            if let index = sendings.firstIndex(where: { $0.id == id }) { sendings[index] = (id, result) }
+            if let index = sendings.firstIndex(where: { $0.id == id }) { sendings[index].state = result }
             // The bot may be in a new chat by now: a message goes to the one
             // it is in, and the Watch read the one before for up to a minute.
             targets = [:]
@@ -123,7 +124,7 @@ final class QuietWatchChats {
         return nil
     }
 
-    private func send(sound: Data, to profile: String) async throws -> String? {
+    private func send(sound: Data, to profile: String, id: String) async throws -> String? {
         guard await appState.connectForBackgroundRun(deadline: Date().addingTimeInterval(20)) else {
             throw ShortcutSendError.notConnected
         }
@@ -134,6 +135,7 @@ final class QuietWatchChats {
         guard !heard.isEmpty else {
             throw ShortcutSendError(message: String(localized: "Couldn't make out the words. Try again."))
         }
+        if let index = sendings.firstIndex(where: { $0.id == id }) { sendings[index].heard = heard }
         _ = try await send(heard, to: profile, spoken: true)
         return heard
     }

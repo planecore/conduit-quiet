@@ -63,7 +63,7 @@ Regressions are in *italics*.
 | `SessionContentSearch.swift` | PG8, *P3 P8 Y3* |
 | `AppState+ScheduledJobs.swift`, `PushNotificationService.swift`, `AppState+AppIconBadge.swift`, `AppState+OneChatTwoDevices.swift` | PG1–PG5, LI4, *F2 F3 R10b R10c R17e R17f V9* |
 | `LiveTurnActivities.swift`, `ConduitWidgets/`, `AppState+Widgets.swift`, `Shared/Widgets/` | SM10, LI1–LI5, *R10d R10e C1 Y13* |
-| `Conduit/Watch/`, `ConduitWatch/`, `AppState+WatchCalls.swift`, `Shared/WatchVoice/` | SM15, WA1–WA12, *W2 W3 W4 W5 W6 W7 W8 W9 W12 W13 W14 W15 W16 W17 W18 W19 Y15 Z1 Z4* |
+| `Conduit/Watch/`, `ConduitWatch/`, `AppState+WatchCalls.swift`, `Shared/WatchVoice/` | SM15, WA1–WA12, *W2 W3 W4 W5 W6 W7 W8 W9 W12 W13 W14 W15 W16 W17 W18 W19 Y15 Z1 Z2 Z3 Z4* |
 | `ImageGalleryViewer.swift`, `HTMLPreviewBlock.swift` | RE6, RE7, MA11, DU3, *M20 M21 P14* |
 | `AuxiliaryViews.swift`, `WatchSettingsSection.swift`, `HandsFree…`, `Strings/*.xcstrings` | ST1–ST6, *M10 M22 P17 W14* |
 | `Views/Login/`, `ConnectionSetupView.swift` | ST7, NE7 |
@@ -78,7 +78,7 @@ Regressions are in *italics*.
 | `Conduit/Quiet/Settings/`, `Agent/` | PG10, ST1–ST6, *P17 P20 P27 R10a Y10* |
 | `Conduit/Quiet/Mac/`, `Config/Mac/` | SM12–SM14, all MA, *M1 M2 M3 M4 M5 M6 M7 M8 M9 M10 M11 M13 M14 M15 M20 M21 M22 P27 V1 V3 V5 V11 Y4 Y14* |
 | `Conduit/Quiet/Voice/` | VO1–VO6 |
-| `Conduit/Quiet/Watch/`, `ConduitWatch/Quiet/` | SM15, WA1–WA12, *W2 W3 W4 W5 W6 W7 W8 W9 W12 W13 W14 W15 W16 W17 W18 W19 Y15 Z1 Z4* |
+| `Conduit/Quiet/Watch/`, `ConduitWatch/Quiet/` | SM15, WA1–WA12, *W2 W3 W4 W5 W6 W7 W8 W9 W12 W13 W14 W15 W16 W17 W18 W19 Y15 Z1 Z2 Z3 Z4* |
 | `Conduit/Quiet/Widgets/` | LI1–LI5, *C1 R10d* |
 | A new iOS, macOS or Xcode | Everything. First DU1–DU9, MA4, MA9, MA15 and LA5: they lean on how the system behaves |
 
@@ -298,6 +298,7 @@ own for the rest.
 | WA11 | Each complication, each shape | It opens what it names |
 | WA12 | Leave the chat open for 30 min | It goes on following; nothing flickers |
 | WA13 | With a bot open on the iPhone that isn't the main one, restart the Watch and tap the voice message complication at once | It records from the first moment; the main bot's name comes over it; the message is in that bot's chat |
+| WA14 | Send a message on the Watch and take the iPhone out of reach as it goes | "It may have gone", or "Not sent" where the iPhone can't have it. Once it is back, the chat says which; the same words said again are there once |
 | WA15 | Sign out on the iPhone with the Watch's app shut, then open the chat on the Watch | No words of the account that left, and no faces |
 
 ### Live Activities, notifications and widgets
@@ -492,7 +493,9 @@ test alone, *read* only read and built. Where a test is named, it guards the rul
 | Id | To bring it back | Expect | Code | Test | Seen |
 | --- | --- | --- | --- | --- | --- |
 | Z1 | WA13 | WA13. The chat stayed on "whichever bot is open on the iPhone", and the message went there | `QuietWatchPlace`, `QuietWatchModel`, `QuietWatchChats.bot` | `QuietWatchRulesTests`, `QuietWatchMainBotTests` | app, with a made-up iPhone and no sound |
-| Z4 | WA15 | WA15. The iPhone keeps the dashboard's id through a sign-out, and it was all the Watch heard | `QuietWatchSignOuts`, `QuietWatchKeep` | `QuietWatchMainBotTests` | test |
+| Z2 | A recording that fails on the Watch, then a message from the iPhone | "Not sent" stays. It went with any message of the person's | `QuietWatchRules.went`, `QuietWatchOutbox` | `QuietWatchOutboxTests`, `QuietWatchRulesTests` | app, as Z1 |
+| Z3 | WA14 | WA14. It said "Nothing was sent", and a second try was a second message | `QuietWatchOutbox`, `QuietWatchModel` | `QuietWatchOutboxTests` | app, as Z1 |
+| Z4 | WA15 | WA15. The iPhone keeps the dashboard's id through a sign-out, and it was all the Watch heard | `QuietWatchSignOuts`, `QuietWatchKeep` | `QuietWatchMainBotTests` | app for the Watch, as Z1; test for the iPhone |
 | Z5 | SM1 on a slow connection | SM1. The side chat's id arriving ended the launch's cover | `QuietComingChat` | `QuietLaunchCoverTests` | app P, with the sample chats held back |
 | Z6 | VoiceOver, or a tap on the chat, in the moment a chat picked in the sidebar slides in | Neither reaches the chat that isn't drawn | `ChatView`, `quietHidesChat` | `QuietHiddenChatTests` | test. No touch got through before it either |
 

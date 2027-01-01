@@ -21,13 +21,13 @@ struct QuietWatchRules: Equatable {
 
     /// A message the Watch gave up on is in the chat: the iPhone closed
     /// Conduit as it went out, and Hermes had it. `lastMine` is the person's
-    /// newest message from before it was sent. Its words are compared where
-    /// the Watch knows them, so one sent from the iPhone meanwhile isn't
-    /// taken for it.
+    /// newest message from before it was sent. Its words are compared, so
+    /// one sent from the iPhone meanwhile isn't taken for it. A recording
+    /// nobody has made words of can't be told from that one, and stays.
     static func went(_ unsent: QuietWatchWire.Message, since lastMine: String?, in messages: [QuietWatchWire.Message]) -> Bool {
         guard let mine = messages.last(where: \.isMine), mine.id != lastMine else { return false }
         let said = letters(unsent.text)
-        return said.isEmpty || letters(mine.text).hasPrefix(said)
+        return !said.isEmpty && letters(mine.text).hasPrefix(said)
     }
 
     private static func letters(_ text: String) -> String {

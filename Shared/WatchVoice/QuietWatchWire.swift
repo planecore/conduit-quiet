@@ -41,6 +41,8 @@ enum QuietWatchWire {
         /// Waits for an approval or an answer the Watch can't give.
         var needsPhone = false
         var sending: Sending?
+        /// A recording's words, once it has them, also where it didn't go.
+        var heard: String? = nil
         /// Whose chat it is, where the Watch asked for the main bot's.
         var agent: String? = nil
         var face: Data?

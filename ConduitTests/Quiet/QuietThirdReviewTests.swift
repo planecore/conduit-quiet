@@ -2,7 +2,140 @@ import SwiftUI
 import XCTest
 @testable import Conduit
 
-/// Whose chat a message from the Watch goes to, and a sign-out on the iPhone.
+/// What the third review found: a message from the Watch and what became of
+/// it, whose chat it goes to, and a sign-out on the iPhone.
+final class QuietWatchOutboxTests: XCTestCase {
+    private func mine(_ id: String, _ text: String) -> QuietWatchWire.Message { .init(id: id, isMine: true, text: text) }
+
+    /// A message the iPhone took and then said this about.
+    private func outbox(_ text: String, lastMine: String? = "1", then sending: QuietWatchWire.Sending, heard: String? = nil) -> QuietWatchOutbox {
+        var outbox = QuietWatchOutbox()
+        _ = outbox.begin(text, lastMine: lastMine, earlier: nil)
+        outbox.ended(.taken)
+        outbox.settle(sending, heard: heard)
+        return outbox
+    }
+
+    // MARK: A recording that didn't go
+
+    func testARecordingThatDidntGoStaysWhenAnotherMessageComes() {
+        var outbox = outbox("", then: .failed("No words"))
+        XCTAssertFalse(outbox.read([mine("1", "Book it"), mine("2", "Never mind")]), "said on the iPhone meanwhile")
+        XCTAssertNotNil(outbox.unsent)
+        XCTAssertFalse(outbox.mayHaveGone)
+    }
+
+    func testARecordingThatWentAfterAllIsKnownByWhatWasHeard() {
+        var outbox = outbox("", then: .failed("No answer"), heard: "Book the 9:40 train")
+        XCTAssertEqual(outbox.unsent?.text, "Book the 9:40 train", "its words show in place of its sound")
+        XCTAssertFalse(outbox.read([mine("1", "Hello"), mine("2", "Never mind")]))
+        XCTAssertNotNil(outbox.unsent)
+        XCTAssertTrue(outbox.read([mine("1", "Hello"), mine("2", "Never mind"), mine("3", "Book the 9:40 train")]))
+        XCTAssertNil(outbox.message)
+    }
+
+    func testAMessageThatWentIsShownUntilTheChatHasIt() {
+        var outbox = outbox("", then: .sent(heard: "Book it"))
+        XCTAssertEqual(outbox.pending?.text, "Book it")
+        XCTAssertNil(outbox.asked)
+        XCTAssertFalse(outbox.read([mine("1", "Hello")]))
+        XCTAssertNotNil(outbox.pending)
+        XCTAssertFalse(outbox.read([mine("1", "Hello"), mine("2", "Book it")]))
+        XCTAssertNil(outbox.message)
+    }
+
+    // MARK: A message whose answer was lost
+
+    private func part(_ index: Int = 0, of count: Int = 1) -> QuietWatchWire.Request {
+        .voice(agent: "work", id: "a", part: index, of: count, data: Data())
+    }
+
+    /// Gives the iPhone `parts`, which replies as told, and says what it was asked.
+    private func deliver(_ parts: Int, _ replies: [QuietWatchReply]) async -> (QuietWatchDelivery, [QuietWatchWire.Request]) {
+        var left = replies
+        var asked: [QuietWatchWire.Request] = []
+        let question = QuietWatchWire.Request.chat(agent: "work", sending: "a")
+        let delivery = await QuietWatchDelivery.deliver((0..<parts).map { part($0, of: parts) }, question: question) { request in
+            asked.append(request)
+            return left.isEmpty ? .outOfReach : left.removeFirst()
+        }
+        return (delivery, asked)
+    }
+
+    func testAMessageWhoseAnswersWereLostIsAskedAfterBeforeItIsGivenUp() async {
+        let (sent, asked) = await deliver(1, [.lost, .lost, .answer(.init(sending: .sent(heard: "Book it")))])
+        XCTAssertEqual(sent, .answered(.sent(heard: "Book it"), heard: nil))
+        XCTAssertEqual(asked.last, .chat(agent: "work", sending: "a"), "the same message's id")
+        let (unknown, _) = await deliver(1, [.lost, .outOfReach, .lost])
+        XCTAssertEqual(unknown, .unknown)
+        // An iPhone whose Conduit says nothing of a message.
+        let (older, _) = await deliver(1, [.lost, .lost, .answer(.init())])
+        XCTAssertEqual(older, .unknown)
+    }
+
+    func testNothingWasSentIsSaidOnlyWhereThatIsSo() async {
+        let (away, asked) = await deliver(1, [.outOfReach, .outOfReach])
+        XCTAssertEqual(away, .nothing)
+        XCTAssertEqual(asked.count, 2)
+        // Only the last part makes the iPhone send it.
+        let (half, _) = await deliver(3, [.answer(.init()), .lost, .lost])
+        XCTAssertEqual(half, .nothing)
+        let (whole, _) = await deliver(2, [.answer(.init()), .lost, .answer(.init())])
+        XCTAssertEqual(whole, .taken)
+    }
+
+    func testAMessageThatMayHaveGoneSaysSoAndIsAskedAboutAgain() {
+        var outbox = QuietWatchOutbox()
+        let id = outbox.begin("Book it", lastMine: "1", earlier: nil)
+        outbox.ended(.unknown)
+        XCTAssertTrue(outbox.mayHaveGone)
+        XCTAssertNotNil(outbox.unsent)
+        XCTAssertEqual(outbox.asked, id, "the chat's next reading asks how it went")
+        outbox.settle(.sent(heard: nil), heard: nil)
+        XCTAssertFalse(outbox.mayHaveGone)
+        XCTAssertNil(outbox.unsent)
+    }
+
+    func testTheSameWordsSaidAgainAreTheSameMessage() {
+        var first = QuietWatchOutbox()
+        let id = first.begin("Book it", lastMine: "1", earlier: nil)
+        first.ended(.unknown)
+        // By hand, perhaps in the chat opened anew.
+        var again = QuietWatchOutbox()
+        XCTAssertEqual(again.begin("Book it", lastMine: "1", earlier: first), id, "the iPhone sends one id once")
+        again.ended(.nothing)
+        XCTAssertTrue(again.mayHaveGone, "this try never left, and the first may have")
+        var other = QuietWatchOutbox()
+        XCTAssertNotEqual(other.begin("Never mind", lastMine: "1", earlier: first), id)
+        // Hermes never had it, and said so: a new one, or the iPhone would say the same again.
+        first.settle(.failed("No"), heard: nil)
+        XCTAssertNotEqual(other.begin("Book it", lastMine: "1", earlier: first), id)
+        // And one that went is over: said again, it is meant twice.
+        var gone = QuietWatchOutbox()
+        let goneID = gone.begin("Yes", lastMine: "1", earlier: nil)
+        gone.ended(.answered(.sent(heard: nil), heard: nil))
+        XCTAssertNotEqual(other.begin("Yes", lastMine: "1", earlier: gone), goneID)
+    }
+
+    // MARK: The other end is older
+
+    func testAnOlderAppOnTheOtherEndIsUnderstood() throws {
+        let answer = try JSONDecoder().decode(QuietWatchWire.Answer.self, from: JSONEncoder().encode(QuietWatchWire.Answer()))
+        XCTAssertNil(answer.agent)
+        XCTAssertNil(answer.heard)
+        let plain = String(decoding: try JSONEncoder().encode(QuietWatchWire.Answer(isWorking: true)), as: UTF8.self)
+        XCTAssertFalse(plain.contains("heard"))
+        XCTAssertFalse(plain.contains("agent"))
+        // An iPhone that doesn't tell of sign-outs: the dashboard alone, as the chats are kept today.
+        var context = WatchPhoneContext(activeDashboardID: "a")
+        XCTAssertEqual(context.quietAccount, "a")
+        XCTAssertFalse(context.quietNeedsPhone)
+        context.activeDashboardID = nil
+        XCTAssertTrue(context.quietNeedsPhone)
+        XCTAssertNil(context.quietAccount)
+    }
+}
+
 @MainActor
 final class QuietWatchMainBotTests: XCTestCase {
     private var dashboard: SavedDashboard!
@@ -76,16 +209,6 @@ final class QuietWatchMainBotTests: XCTestCase {
         XCTAssertEqual(WatchVoiceLink.shared.context?.quietNeedsPhone, false)
         XCTAssertEqual(WatchVoiceLink.shared.context?.quietAccount, before)
         XCTAssertEqual(QuietWatchSignOuts.count(of: other.id, in: appState.defaults), 1, "told once it is the one in use")
-    }
-
-    func testAnIPhoneThatDoesntTellOfSignOutsIsUnderstood() {
-        // An iPhone that doesn't tell of sign-outs: the dashboard alone, as the chats are kept today.
-        var context = WatchPhoneContext(activeDashboardID: "a")
-        XCTAssertEqual(context.quietAccount, "a")
-        XCTAssertFalse(context.quietNeedsPhone)
-        context.activeDashboardID = nil
-        XCTAssertTrue(context.quietNeedsPhone)
-        XCTAssertNil(context.quietAccount)
     }
 
     func testWhatWasAskedBeforeASignOutIsNotKeptAfterIt() {
