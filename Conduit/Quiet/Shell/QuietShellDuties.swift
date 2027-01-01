@@ -15,10 +15,17 @@ struct QuietShellDuties: ViewModifier {
     private var appState: AppState { .quiet }
     @State private var seen: Facts?
 
+    /// Upstream's "the chat is covered", with whether an open is on its
+    /// way: read together, since an open ends in the turn that uncovers.
+    private struct Cover: Equatable {
+        let isOn: Bool
+        let openIsUnderWay: Bool
+    }
+
     /// What the duties wait on in AppState (`quietReads`).
     private struct Facts: Equatable {
         let pulse: String
-        let chatIsCovered: Bool
+        let cover: Cover
         let botsListNotice: String?
         let sheetIsUp: Bool
         let room: String?
@@ -29,7 +36,7 @@ struct QuietShellDuties: ViewModifier {
 
         @MainActor init(_ appState: AppState) {
             pulse = "\(appState.quietPageKey)|\(appState.showsPulseScreen)"
-            chatIsCovered = appState.showSidebar
+            cover = Cover(isOn: appState.showSidebar, openIsUnderWay: appState.quietOpenIsUnderWay)
             botsListNotice = appState.botsListNotice
             sheetIsUp = appState.isModalSheetPresented
             room = appState.activeRoomSurface?.room.roomID
@@ -66,15 +73,22 @@ struct QuietShellDuties: ViewModifier {
                 }
                 if appState.showSidebar == visible { appState.showSidebar = !visible }
             }
-            .onChange(of: facts.chatIsCovered) { _, covered in
-                if !covered, !chatIsVisible {
-                    // A call's own screen covers the chat already.
-                    if appState.isVoiceCallScreenPresented {
+            .onChange(of: facts.cover) { old, new in
+                defer { QuietPlaceGuard.shared.settle(in: appState) }
+                guard old.isOn != new.isOn else { return }
+                // Where the person is now, not where they were when this
+                // was drawn: two moves can come in one turn.
+                let chatIsVisible = QuietPlaceGuard.shared.chatShows
+                if !new.isOn, !chatIsVisible {
+                    // A call's own screen covers the chat already. And what
+                    // was on its way when the person chose this page opens
+                    // under it (`QuietUncoverRule`).
+                    if appState.isVoiceCallScreenPresented || !QuietPlaceGuard.shared.uncovered(in: appState) {
                         appState.showSidebar = true
                     } else {
                         showChat()
                     }
-                } else if covered, chatIsVisible {
+                } else if new.isOn, chatIsVisible {
                     // An open that failed asks for the list. The chat that
                     // was open is still the one to show.
                     appState.showSidebar = false

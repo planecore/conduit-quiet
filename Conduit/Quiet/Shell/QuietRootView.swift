@@ -14,6 +14,7 @@ struct QuietRootView: View {
         let gatewayIsUnsupported: Bool
         let isConnected: Bool
         let session: String?
+        let isRouted: Bool
 
         @MainActor init(_ appState: AppState) {
             takesDrops = ComposerBar.takesAttachments(composerIsEnabled: appState.composerIsEnabled,
@@ -23,6 +24,7 @@ struct QuietRootView: View {
             gatewayIsUnsupported = appState.botModePhase == .gatewayUnsupported
             isConnected = appState.isConnected
             session = appState.activeSessionId
+            isRouted = appState.quietRouteIsUnderWay
         }
     }
     @Environment(\.scenePhase) private var scenePhase
@@ -162,6 +164,11 @@ struct QuietRootView: View {
         .quietReads($seen, Facts.init)
         .task(id: LaunchKey(bot: facts.mainBot, phase: facts.gatewayIsUnsupported)) {
             landOnMainChat()
+        }
+        // A link's or a notification's chat is where this launch goes: the
+        // bots can come after it, and the main chat would take its place.
+        .onChange(of: facts.isRouted, initial: true) { _, isRouted in
+            if isRouted { hasLanded = true }
         }
         .task(id: QuietReadAhead.Key(model.sidebar, isReady: facts.isConnected && scenePhase == .active)) {
             await QuietReadAhead.shared.read(model.sidebar.sideChats, in: appState)
@@ -546,7 +553,11 @@ struct QuietRootView: View {
     private func pushed(on tab: QuietTab) -> Binding<QuietDestination?> {
         Binding(
             get: { destination.tab == nil && lastTab == tab ? destination : nil },
-            set: { if $0 == nil, destination.tab == nil { destination = QuietDestination(tab) } }
+            set: {
+                guard $0 == nil, destination.tab == nil else { return }
+                QuietPlaceGuard.shared.went(to: QuietDestination(tab), in: appState)
+                destination = QuietDestination(tab)
+            }
         )
     }
 
@@ -758,6 +769,9 @@ struct QuietRootView: View {
     private func open(_ next: QuietDestination) {
         hasLanded = true
         returnsToChat = false
+        // A chat picked in the menu a moment ago isn't opened over this.
+        comingChat?.cancel()
+        QuietPlaceGuard.shared.went(to: next, in: appState)
         withAnimation(motion) { destination = next }
         if drawer.isOut { setDrawer(open: false) }
     }
@@ -861,7 +875,10 @@ struct QuietRootView: View {
               !appState.isVoiceCallScreenPresented else { return }
         appState.openQuietMainChat()
         #if DEBUG
-        if let place = QuietUITestFixture.place { destination = place }
+        if let place = QuietUITestFixture.place {
+            QuietPlaceGuard.shared.went(to: place, in: appState)
+            destination = place
+        }
         #endif
     }
 

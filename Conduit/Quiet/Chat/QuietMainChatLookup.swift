@@ -75,7 +75,8 @@ extension AppState {
             guard let now = QuietMainChatLookup.chat(in: fresh, for: bot), now != QuietMainChatLookup.chat(in: kept, for: bot),
                   self.activeBotChatProfile == bot.name, !self.isVoiceInUse,
                   self.turnState == .idle else { return }
-            self.openBotChatFromHome(bot, zooms: false)
+            // Behind whatever page the person is on by now.
+            self.quietOpenUnderPage { self.openBotChatFromHome(bot, zooms: false) }
         }
         return kept
     }

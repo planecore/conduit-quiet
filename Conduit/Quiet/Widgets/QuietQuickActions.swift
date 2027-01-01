@@ -20,15 +20,19 @@ extension AppState {
     /// a call keeps Quiet where it is.
     @discardableResult
     func quietReach(_ bot: String?) async -> Bool {
-        let patience = ContinuousClock.now + Self.quietLaunchPatience
-        while quietMainBot == nil, botModePhase != .gatewayUnsupported {
-            guard ContinuousClock.now < patience, (try? await Task.sleep(for: .milliseconds(150))) != nil else { return false }
+        // One open on its way from the link on: a page the person chooses
+        // while it waits for Hermes keeps the screen (`QuietUncoverRule`).
+        await quietOpening {
+            let patience = ContinuousClock.now + Self.quietLaunchPatience
+            while quietMainBot == nil, botModePhase != .gatewayUnsupported {
+                guard ContinuousClock.now < patience, (try? await Task.sleep(for: .milliseconds(150))) != nil else { return false }
+            }
+            if let refusal = await quietMove(to: quietBot(bot)) {
+                if isCallEndingProfileSwitch { showSessionMutationNotice(refusal) }
+                return false
+            }
+            return true
         }
-        if let refusal = await quietMove(to: quietBot(bot)) {
-            if isCallEndingProfileSwitch { showSessionMutationNotice(refusal) }
-            return false
-        }
-        return true
     }
 
     func quietOpenChat(with bot: String?) {
@@ -44,12 +48,18 @@ extension AppState {
     /// The bot's chat, recording a voice message as a tap on the composer's
     /// mic does: nothing goes until the person sends it.
     func quietRecord(for bot: String?) {
+        // The shell showed the chat for this link just now.
+        let moves = QuietPlaceGuard.shared.moves
         Task {
             guard await quietReach(bot) else { return }
+            let reached = activeProfile
             let patience = ContinuousClock.now + Self.quietChatPatience
             while !quietChatTakesARecording {
                 guard ContinuousClock.now < patience, (try? await Task.sleep(for: .milliseconds(100))) != nil else { return }
             }
+            // Another bot picked, or another page gone to, while it waited:
+            // the microphone doesn't open where nobody asked for it.
+            guard Self.profilesMatch(activeProfile, reached), QuietPlaceGuard.shared.moves == moves else { return }
             await startVoiceMessage()
         }
     }

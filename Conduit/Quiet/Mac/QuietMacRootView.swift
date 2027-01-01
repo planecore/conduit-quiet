@@ -15,6 +15,7 @@ struct QuietMacRootView: View {
         let gatewayIsUnsupported: Bool
         let isConnected: Bool
         let session: String?
+        let isRouted: Bool
         let agent: ConversationAgentIdentity
 
         @MainActor init(_ appState: AppState) {
@@ -25,6 +26,7 @@ struct QuietMacRootView: View {
             gatewayIsUnsupported = appState.botModePhase == .gatewayUnsupported
             isConnected = appState.isConnected
             session = appState.activeSessionId
+            isRouted = appState.quietRouteIsUnderWay
             agent = appState.quietAgentIdentity
         }
     }
@@ -112,6 +114,11 @@ struct QuietMacRootView: View {
         .quietReads($seen, Facts.init)
         .task(id: LaunchKey(bot: facts.mainBot, phase: facts.gatewayIsUnsupported)) {
             landOnMainChat()
+        }
+        // A link's or a notification's chat is where this launch goes: the
+        // bots can come after it, and the main chat would take its place.
+        .onChange(of: facts.isRouted, initial: true) { _, isRouted in
+            if isRouted { hasLanded = true }
         }
         #if DEBUG
         .task {
@@ -373,6 +380,7 @@ struct QuietMacRootView: View {
     private func open(_ next: QuietDestination) {
         hasLanded = true
         returnsToChat = false
+        QuietPlaceGuard.shared.went(to: next, in: appState)
         destination = next
     }
 
@@ -455,7 +463,10 @@ struct QuietMacRootView: View {
               !appState.isVoiceCallScreenPresented else { return }
         appState.openQuietMainChat()
         #if DEBUG
-        if let place = QuietUITestFixture.place { destination = place }
+        if let place = QuietUITestFixture.place {
+            QuietPlaceGuard.shared.went(to: place, in: appState)
+            destination = place
+        }
         if QuietUITestFixture.walksAgentPages { showsAgent = true }
         if QuietUITestFixture.picksSideChat {
             DispatchQueue.main.asyncAfter(deadline: .now() + 3) {

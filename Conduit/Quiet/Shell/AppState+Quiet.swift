@@ -54,8 +54,13 @@ extension AppState {
         }
     }
 
-    /// Why it couldn't, or nil once the agent is in use.
+    /// Why it couldn't, or nil once the agent is in use. The bot's main chat
+    /// opens under the page the person went to meanwhile (`QuietUncoverRule`).
     func quietMove(to name: String, greets: Bool = false) async -> String? {
+        await quietOpening { await quietMoveNow(to: name, greets: greets) }
+    }
+
+    private func quietMoveNow(to name: String, greets: Bool) async -> String? {
         guard !Self.profilesMatch(name, activeProfile) else {
             openQuietMainChat()
             return nil

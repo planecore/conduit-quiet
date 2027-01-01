@@ -49,10 +49,13 @@ final class QuietChatTrail: ObservableObject {
         hasLanded = false
         stops.removeSubrange(depth...)
         landing = Task { [weak self] in
-            // The page's way out ends this wait sooner.
-            try? await Task.sleep(for: .milliseconds(700))
-            guard !Task.isCancelled else { return }
-            self?.land(in: appState)
+            // An open on its way: a page chosen meanwhile keeps the screen.
+            await appState.quietOpening {
+                // The page's way out ends this wait sooner.
+                try? await Task.sleep(for: .milliseconds(700))
+                guard !Task.isCancelled else { return }
+                self?.land(in: appState)
+            }
         }
     }
 

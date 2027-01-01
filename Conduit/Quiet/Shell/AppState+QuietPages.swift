@@ -40,6 +40,18 @@ extension AppState {
     /// chat is that one's, and all of Quiet moves to it.
     @discardableResult
     func quietStartChat(_ text: String, sends: Bool = false, with agent: String? = nil, showChat: () -> Void) async -> Bool {
+        await quietOpening { await quietStartChatNow(text, sends: sends, with: agent, showChat: showChat) }
+    }
+
+    private func quietStartChatNow(_ text: String, sends: Bool, with agent: String?, showChat: () -> Void) async -> Bool {
+        // Shown once. The person who went elsewhere while the bots changed
+        // over stays there, and the chat starts under that page.
+        var moves: UInt64?
+        func show() {
+            guard moves == nil || moves == QuietPlaceGuard.shared.moves else { return }
+            showChat()
+            moves = QuietPlaceGuard.shared.moves
+        }
         if let agent, !Self.profilesMatch(agent, activeProfile),
            let bot = shownBotRoster.first(where: { Self.profilesMatch($0.name, agent) }) {
             let refusal = String(localized: "End the call to switch bots.")
@@ -47,12 +59,12 @@ extension AppState {
                 showSessionMutationNotice(refusal)
                 return false
             }
-            showChat()
+            show()
             guard await switchProfile(to: bot.name, reusing: nil, refusingCallsWith: refusal,
                                       navigationSeenAt: chatViewportTransitionGeneration) else { return false }
             for _ in 0..<40 where !canStartNewChatNow { try? await Task.sleep(for: .milliseconds(250)) }
         }
-        if canStartNewChatNow, !isStartingNewChat { showChat() }
+        if canStartNewChatNow, !isStartingNewChat { show() }
         guard await startPulseNewChat() != nil else {
             showSessionMutationNotice(AppLocalization.string("Couldn't start a new chat. Check your connection and try again."))
             return false
