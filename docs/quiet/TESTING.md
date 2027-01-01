@@ -1,6 +1,6 @@
 # What to test, and how
 
-For after a merge of upstream, and for a change of Quiet's own. It holds what three rounds of testing and fixing
+For after a merge of upstream, and for a change of Quiet's own. It holds what four rounds of testing and fixing
 (to 1 January 2027) went through on an iPhone, an iPhone Duo, a Mac and a Watch, and every bug they found.
 
 1. [Smoke list](#smoke-list): about 15 minutes, after any merge or change.
@@ -11,7 +11,7 @@ For after a merge of upstream, and for a change of Quiet's own. It holds what th
 6. [What was never tested](#what-was-never-tested)
 
 Ids are for good: a new check takes the next number, and a check that goes keeps its number unused. The ids of the
-regressions are the ones the commits and `PLAN.md` §20 to §22 speak of.
+regressions are the ones the commits and `PLAN.md` §20 to §23 speak of.
 
 **Before you start:** test in a bot and a chat made for it. A message costs money and a bot can act, so ask for harmless
 things: "reply with only the word ok", a table of fruit, twenty lines of numbers, ten lines of Hebrew. Mute the Mac: a
@@ -30,11 +30,11 @@ On an iPhone simulator signed in to a Hermes, then the Mac. Run the unit tests f
 | SM4 | Ask for a table of four columns and a Hebrew code block | No `\| a \| b \|` while it is written; words whole; the table fades at the edge it runs past; the Hebrew wraps, from the right, in one color |
 | SM5 | Open the sidebar, open another bot, and tap Feed at once | Feed stays |
 | SM6 | Scroll up in a long chat, open another chat, come back | The same line as when you left |
-| SM7 | Open and close the keyboard at the end of a chat | The last message rides up and down with it; nothing behind the field |
+| SM7 | Open and close the keyboard at the end of a chat | The last message rides up and down with it. Behind the field the chat shows through, blurred and dimmed, with no solid band |
 | SM8 | Open Ideas, Goals, the Library, a bot's page and every page of Settings | Each opens, and Back goes where it came from |
 | SM9 | Cut the network, wait 10 s, bring it back | "Can't reach Hermes" and "Trying again every few seconds", the chat still readable; it reconnects by itself |
 | SM10 | Ask for a turn of 30 s, go Home after 20 s | A Live Activity; it goes by itself once the turn is over and the app was opened |
-| SM11 | Duo: cover, open upright, open sideways, with a chat and the keyboard | The bot's face is whole, and the sidebar, New chat and call buttons can be reached |
+| SM11 | Duo: cover, open upright, open sideways, with a chat and the keyboard | The bot's face is whole. On the cover the sidebar, New chat and call buttons are three round buttons apart, keyboard or not |
 | SM12 | Mac: resize the window, ⌘1 to ⌘6, ⌘N, ⌘F, ⌘W and then Go > Feed | The page follows; after ⌘W the window comes back on Feed |
 | SM13 | Mac: click a message and type; drop a picture on the chat | The letters are in the field; the picture is attached |
 | SM14 | Mac: Bot > New Bot…, Esc, then ⌘Q | The sheet opens, and the app's process is gone in 2 s |
@@ -47,35 +47,35 @@ Regressions are in *italics*.
 
 | Changed | Run |
 | --- | --- |
-| `Views/RootView.swift`, `ConduitApp.swift`, `Services/InterfaceOrientationGate.swift`, `Info.plist` | SM1, LA1–LA6, DU1–DU8, MA1–MA5, *L4 L5 M2 P16* |
-| `Views/ChatView.swift` | SM2–SM7, CO1–CO6, SE1–SE8, RE1–RE12, *all of "Sending and reading" and "Opening chats"* |
-| `Services/TranscriptScroller.swift`, `Views/TranscriptView.swift`, `TranscriptModel.swift`, `TranscriptLayout.swift` | SM2, SM3, SM6, SM7, CO1–CO6, SE1–SE8, KB1–KB5, *F5 J1 J2 J4 J7 S3 S5 P11 P24 X4 R5 R6 R7 M3 M14* |
+| `Views/RootView.swift`, `ConduitApp.swift`, `Services/InterfaceOrientationGate.swift`, `Info.plist` | SM1, LA1–LA6, DU1–DU9, MA1–MA5, *L4 L5 M1 M2 M5 M6 M7 M8 M9 M15 P16 V3* |
+| `Views/ChatView.swift` | SM2–SM7, CO1–CO6, SE1–SE8, RE1–RE15, *all of "Sending and reading" and "Opening chats"*: *J6 F6 V10 L2 X5 Y1 Y5* are the ones another file's row doesn't name |
+| `Services/TranscriptScroller.swift`, `Views/TranscriptView.swift`, `TranscriptModel.swift`, `TranscriptLayout.swift` | SM2, SM3, SM6, SM7, CO1–CO6, SE1–SE8, KB1–KB5, *F5 F6 T1 J1 J2 J4 J7 S3 S5 P11 P24 X4 R5 R6 R7 V1 V10 V12 M3 M14 Y2 Y5 Y6 Y8* |
 | `Views/Components/MarkdownText.swift`, `SelectableText*.swift`, `MarkdownSelectionCoordinator.swift`, `MarkdownProseRun.swift` | SM4, RE1–RE8, MA8, *F9 J5 P19 P27 T2 M4* |
-| `Views/ChatActivityRows.swift`, `ChatRowState.swift`, `CronReportCard.swift` | RE9–RE12, *F2 F3 F4 P10 P22 P23 O3* |
-| `Views/Components/ComposerBar.swift`, `ComposerPasteTextView.swift`, `ReturnKeyTextView.swift`, `ComposerLayout.swift` | SM2, SM7, KB1–KB8, MA6–MA10, *P18 P27 M1 M3 M13 O1* |
-| `Views/Components/ComposerVoiceMessageButton.swift`, `VoiceMessageBar.swift`, `Voice/*`, `V2VoiceButton.swift`, `LiveVoice*.swift`, `VoiceConversationSheet.swift`, `AppState+Voice*.swift` | VO1–VO5, *V5 R10g R17d* |
-| `Views/OfflineChatBanner.swift`, `AppState+Connection.swift`, `AppState+BotMode.swift`, `DashboardTicketBridge.swift` | SM9, NE1–NE8, *O1–O8 L3 N2 V4 V6 X5 P9* |
-| `AppState+Reconciliation.swift`, `ChatResumeCoordinator.swift`, `AppState+OpenChat.swift`, `AppState+Session*.swift`, `AppState.swift` | SM1, SM5, SM6, LA1–LA6, CO1–CO8, *F1 L1–L4 S2–S5 N1 X4* |
-| `AppState+SendMessage.swift`, `AppState+SlashCommands.swift`, `AppState+ResponseHaptics.swift`, `SentBubbleDrip.swift` | SM2, SM3, SE1–SE8, *F5 J1 R5 R6* |
-| `SessionContentSearch.swift` | PG8, *P3 P8* |
-| `AppState+ScheduledJobs.swift`, `PushNotificationService.swift`, `AppState+AppIconBadge.swift`, `AppState+OneChatTwoDevices.swift` | PG1–PG5, LI4, *F2 F3 R10b R10c R17e R17f* |
-| `LiveTurnActivities.swift`, `ConduitWidgets/`, `AppState+Widgets.swift`, `Shared/Widgets/` | SM10, LI1–LI5, *R10d R10e C1* |
-| `Conduit/Watch/`, `ConduitWatch/`, `AppState+WatchCalls.swift`, `Shared/WatchVoice/` | SM15, WA1–WA12, *all W* |
-| `ImageGalleryViewer.swift`, `HTMLPreviewBlock.swift` | RE6, RE7, MA11, DU3, *M21 P14* |
+| `Views/ChatActivityRows.swift`, `ChatRowState.swift`, `CronReportCard.swift` | RE9–RE13, *F2 F3 F4 P10 P22 P23 O3 Y1 Y11* |
+| `Views/Components/ComposerBar.swift`, `ComposerPasteTextView.swift`, `ReturnKeyTextView.swift`, `ComposerLayout.swift` | SM2, SM7, RE1, KB1–KB9, MA6–MA10, *F6 P18 P27 M1 M3 M13 O1 V1 Y2* |
+| `Views/Components/ComposerVoiceMessageButton.swift`, `VoiceMessageBar.swift`, `Voice/*`, `V2VoiceButton.swift`, `LiveVoice*.swift`, `VoiceConversationSheet.swift`, `AppState+Voice*.swift` | VO1–VO6, DU1, DU2, *F7 V5 R10g R17d Y12* |
+| `Views/OfflineChatBanner.swift`, `AppState+Connection.swift`, `AppState+BotMode.swift`, `DashboardTicketBridge.swift` | SM9, NE1–NE8, *O1 O2 O3 O4 O5 O6 O7 O8 L3 N2 V4 V6 X5 P9* |
+| `AppState+Reconciliation.swift`, `ChatResumeCoordinator.swift`, `AppState+OpenChat.swift`, `AppState+Session*.swift`, `AppState.swift` | SM1, SM5, SM6, LA1–LA6, CO1–CO8, *C2 F1 L1 L2 L3 L4 S2 S3 S4 S5 N1 V2 V7 X4 Y9* |
+| `AppState+SendMessage.swift`, `AppState+SlashCommands.swift`, `AppState+ResponseHaptics.swift`, `SentBubbleDrip.swift` | SM2, SM3, SE1–SE8, *F5 T1 J1 R5 R6 Y5 Y14* |
+| `SessionContentSearch.swift` | PG8, *P3 P8 Y3* |
+| `AppState+ScheduledJobs.swift`, `PushNotificationService.swift`, `AppState+AppIconBadge.swift`, `AppState+OneChatTwoDevices.swift` | PG1–PG5, LI4, *F2 F3 R10b R10c R17e R17f V9* |
+| `LiveTurnActivities.swift`, `ConduitWidgets/`, `AppState+Widgets.swift`, `Shared/Widgets/` | SM10, LI1–LI5, *R10d R10e C1 Y13* |
+| `Conduit/Watch/`, `ConduitWatch/`, `AppState+WatchCalls.swift`, `Shared/WatchVoice/` | SM15, WA1–WA12, *W2 W3 W4 W5 W6 W7 W8 W9 W12 W13 W14 W15 W16 W17 W18 W19 Y15* |
+| `ImageGalleryViewer.swift`, `HTMLPreviewBlock.swift` | RE6, RE7, MA11, DU3, *M20 M21 P14* |
 | `AuxiliaryViews.swift`, `WatchSettingsSection.swift`, `HandsFree…`, `Strings/*.xcstrings` | ST1–ST6, *M10 M22 P17 W14* |
 | `Views/Login/`, `ConnectionSetupView.swift` | ST7, NE7 |
 | `CarPlay/`, `Intents/`, `Phone/`, `HealthSettingsViews.swift` | Unit tests only: nothing here was tried by hand |
-| `Conduit/Quiet/Shell/` | SM1, SM5, SM8, SM11, LA, CO, DU, *F1 F7 F8 L4 N1 S4 V11 P1 P15 R11 R12* |
-| `Conduit/Quiet/Chat/` | SM2–SM7, CO, SE, RE, *"Sending and reading" and "Opening chats"* |
-| `Conduit/Quiet/Feed/`, `Ideas/`, `Goals/` | PG1–PG5, *F2 F3 O5 P2 P20 R8 R10c R17e R17f* |
-| `Conduit/Quiet/Library/`, `Servers/` | PG6, PG7, *P16 P26 R9 R17a* |
+| `Conduit/Quiet/Shell/` | SM1, SM5, SM8, SM11, LA, CO, DU, PG8, *C2 C5 F1 F6 F7 F8 L4 M23 N1 V2 V7 V10 V12 S4 V11 P1 P3 P4 P5 P8 P15 R10f R11 R12 Y3 Y7* |
+| `Conduit/Quiet/Chat/` | SM2–SM7, CO, SE, RE, *"Sending and reading" and "Opening chats"; J6 M11 P26 Y1 Y2 Y5 Y6 Y8 Y11 Y13* |
+| `Conduit/Quiet/Feed/`, `Ideas/`, `Goals/` | PG1–PG5, *F2 F3 O5 P2 P20 R8 R10b R10c R10f R17e R17f V9 Y10* |
+| `Conduit/Quiet/Library/`, `Servers/` | PG6, PG7, *P16 P28 R9 R17a* |
 | `Conduit/Quiet/Browser/` | PG9, *R16 R17b R17c* |
-| `Conduit/Quiet/Settings/`, `Agent/` | PG10, ST1–ST6, *P17 P20 P27 R10a* |
-| `Conduit/Quiet/Mac/`, `Config/Mac/` | SM12–SM14, all MA, *all M* |
-| `Conduit/Quiet/Voice/` | VO1–VO5 |
-| `Conduit/Quiet/Watch/`, `ConduitWatch/Quiet/` | SM15, WA1–WA12, *all W* |
+| `Conduit/Quiet/Settings/`, `Agent/` | PG10, ST1–ST6, *P17 P20 P27 R10a Y10* |
+| `Conduit/Quiet/Mac/`, `Config/Mac/` | SM12–SM14, all MA, *M1 M2 M3 M4 M5 M6 M7 M8 M9 M10 M11 M13 M14 M15 M20 M21 M22 P27 V1 V3 V5 V11 Y4 Y14* |
+| `Conduit/Quiet/Voice/` | VO1–VO6 |
+| `Conduit/Quiet/Watch/`, `ConduitWatch/Quiet/` | SM15, WA1–WA12, *W2 W3 W4 W5 W6 W7 W8 W9 W12 W13 W14 W15 W16 W17 W18 W19 Y15* |
 | `Conduit/Quiet/Widgets/` | LI1–LI5, *C1 R10d* |
-| A new iOS, macOS or Xcode | Everything. First DU1–DU8, MA4 and LA5: they lean on how the system behaves |
+| A new iOS, macOS or Xcode | Everything. First DU1–DU9, MA4, MA9, MA15 and LA5: they lean on how the system behaves |
 
 ## The full checklist
 
@@ -122,7 +122,7 @@ P is an iPhone, C a Duo's cover, D a Duo open, M a Mac, W a Watch.
 
 | Id | On | Do | Expect |
 | --- | --- | --- | --- |
-| RE1 | P C D M | Scroll text, pictures and code under the header and the field | They fade out; nothing shows through the face, the name, the jump button or the field |
+| RE1 | P C D M | Scroll text, pictures and code under the header and the field, light and dark | The chat goes on behind both, blurred and dimmed by the system's soft edge. The name, the field's words and the buttons stay readable over it, and there is no solid band |
 | RE2 | P D M | A reply in Hebrew, one in both, a list in Hebrew | Each line from its own side; nothing cut at the edge |
 | RE3 | P D M | Code: Swift, Hebrew without a language, one line of 200 characters | Colors for Swift alone; the Hebrew wraps; the long line scrolls and shows that it does |
 | RE4 | P D M | Tables: two columns, five, long words | Words whole, a fade where it runs on, Copy past the corner on a Mac |
@@ -134,6 +134,9 @@ P is an iPhone, C a Duo's cover, D a Duo open, M a Mac, W a Watch.
 | RE10 | P M | A chat a scheduled job reports into | One line that names the job and opens the run. Never `{"items":` |
 | RE11 | P M | A chat where a handed-out task came back | One card. Nothing that is written for the bot |
 | RE12 | P M | Scroll up a little, with the last reply in sight, then further | The jump button only once something is out of sight |
+| RE13 | P M | A job whose report delivers a file and goes on after it | One report card with the file and the last words in it. No bubble of the person's |
+| RE14 | P D | An approval: scroll Allow under the tabs, between them and the field, and under the bot's name, and press there | Nothing is allowed. Where Allow is clear of the bars it works |
+| RE15 | P D M | The first message of a new chat, recorded | It fades in at once. No blank page first |
 
 ### Keyboard and field
 
@@ -147,6 +150,7 @@ P is an iPhone, C a Duo's cover, D a Duo open, M a Mac, W a Watch.
 | KB6 | P M | Hebrew, both directions, emoji | The cursor and the line's side follow |
 | KB7 | P | Discuss on a Feed card | The words are in the field with the cursor after them. Clear them: nothing is sent |
 | KB8 | M | Paste text of 5 KB, and a picture | The text as an attachment, the picture with its name |
+| KB9 | P D | In a question's field, and a login's, in the chat: tap, type, tap again in the middle of the words, hold | The keyboard stays and the cursor moves. A tap on the card's words closes it |
 
 ### Without a network
 
@@ -154,7 +158,7 @@ P is an iPhone, C a Duo's cover, D a Duo open, M a Mac, W a Watch.
 
 | Id | On | Do | Expect |
 | --- | --- | --- | --- |
-| NE1 | P C D | Cut it with a chat open | The banner within 8 s, over the page's color; the chat can be read |
+| NE1 | P C D | Cut it with a chat open | The banner within 8 s, on a ground of its own; the chat can be read |
 | NE2 | P | Retry while it is cut | Nothing changes: not the banner, not the field |
 | NE3 | P | Open another chat while it is cut | Its saved copy under its own name, within a second |
 | NE4 | P | Open Feed, Ideas and Goals while it is cut | What was kept, or a line that says why it is empty |
@@ -174,7 +178,7 @@ P is an iPhone, C a Duo's cover, D a Duo open, M a Mac, W a Watch.
 | PG5 | P M | Open what a job or Pulse said, from the page and from a notification | The same page, and its dot goes |
 | PG6 | P C D M | Library: open an app, go back; pin it and open it from the sidebar | No tab bar under it on P and C; its own icon once opened |
 | PG7 | P M | Connectors | The servers of the bot chosen |
-| PG8 | P C M | Search a word you said and one only a tool returned | The first is found as plain words, the second isn't; one tap closes it |
+| PG8 | P C M | Search a word you said, one only a tool returned, and one that was both said and returned | The first and the last show the words around them. A chat where only a tool had it is there by its title alone. One tap closes the page |
 | PG9 | P M | A bot with a browser at work: watch, touch, type, fold | The page follows; the keyboard comes only when asked for |
 | PG10 | P C D M | The bot's page from its face: model, effort, answers, memory | The whole face is the button; jobs by name, in words |
 
@@ -194,14 +198,15 @@ P is an iPhone, C a Duo's cover, D a Duo open, M a Mac, W a Watch.
 
 | Id | Do | Expect |
 | --- | --- | --- |
-| DU1 | Cover, keyboard up, no Live Activity | Sidebar, New chat and call buttons all in sight |
-| DU2 | Cover, keyboard up, one and two Live Activities | The sidebar button and a menu holding Call and New chat. Three don't fit: iOS leaves 115 pt, they need 152 |
+| DU1 | Cover, keyboard down and up, no Live Activity; then a Live Activity with the keyboard down; light and dark | Sidebar, call and New chat as three round buttons, each in its own glass |
+| DU2 | Cover, keyboard up, one and two Live Activities | They don't fit, so iOS folds them into its "…" menu. It lists all three by name, the sidebar too, and each works. Close the keyboard: three buttons again |
 | DU3 | Cover: hold it sideways and back, six times | It turns each time. It stopped once, see *L5* |
 | DU4 | Open upright, one and two Live Activities, in a main and a side chat | The face moves aside, whole; the buttons are whole |
 | DU5 | Open sideways: three columns | Sidebar, chat and the bot's page; its rows clear of Settings and Search |
 | DU6 | Fold and open in a chat, mid-scroll, with the sidebar open, during a turn | The same chat at the same place; the turn goes on |
 | DU7 | Fold and open with a sheet up | The sheet is there |
 | DU8 | Open a video, a picture and a Library page, and hold it sideways | They turn; the chat comes back as it was |
+| DU9 | Cover: DU2 with something unread in another bot, and after it | The sidebar button's dot, also once the button is back out of the menu, and no dot where the button isn't |
 
 ### Mac
 
@@ -221,6 +226,8 @@ P is an iPhone, C a Duo's cover, D a Duo open, M a Mac, W a Watch.
 | MA12 | Click two chats and then ⌘3, 50 ms apart | The page stays |
 | MA13 | Right-click a message; a second time after Esc | The menu. A Siri chip beside it is the system's |
 | MA14 | ⌘, and All settings | Its title is its own, its rows fade under the bar |
+| MA15 | Drag a pinned app to another place in the sidebar; drag something inside a Library app; drop a file on an app's own place for files | The pinned app stays where it was put; the page gets its own drag and its own file, and the chat attaches neither |
+| MA16 | Send a file that takes some seconds to go up, and ⌘Q at once | The window goes at once, the process once the file is up, and after half a minute at most |
 
 ### Apple Watch
 
@@ -251,7 +258,8 @@ P is an iPhone, C a Duo's cover, D a Duo open, M a Mac, W a Watch.
 
 ### Voice
 
-Needs a microphone, so a device.
+Needs a microphone, so a device. VO5 and VO6 can be looked at on a simulator with `-QUIET_UI_TEST_SHORTCUT voice`, which
+records silence.
 
 | Id | Do | Expect |
 | --- | --- | --- |
@@ -260,6 +268,7 @@ Needs a microphone, so a device.
 | VO3 | Tap the call button, and twice quickly | One call, its screen up at once |
 | VO4 | Hang up before it connects, and during it | The chat, and what was said in it |
 | VO5 | The voice widget's link while another chat is opening | It records in the chat it shows, or not at all |
+| VO6 | Begin a voice message from the Lock Screen, Control Center, the Action button or a complication. Tap Send; do it again with Stop, then Send. On P, C and D, at the usual and the largest text size | Send beside Stop: one tap ends the recording and sends it, once. Stop keeps it to hear first. Out of reach, it stays with its Send and says why |
 
 ## Regressions
 
@@ -296,8 +305,8 @@ test alone, *read* only read and built. Where a test is named, it guards the rul
 | J5 | Ask for a table and watch it being written | No bars and dashes before it is a table | `QuietStreamedTable` in `QuietCodeLook` | `QuietStreamedTableTests` | app before, test after |
 | J6 | Let a long reply end; stop another | Its bubble keeps its width | `QuietBubbles` | by hand | read |
 | J7 | Duo open sideways, keyboard up, turn it upright | The last reply stands over the field | `TranscriptScroller` | by hand | app D |
-| F6, V10 | Scroll text under the face and the field; long-press beside the name where a bubble is hidden | It fades; the press does nothing | `QuietVeil` | by hand | app P D M |
-| V12 | The largest text size, send 14 lines | Clear of the veil | `QuietVeil` (`clearance`) | `QuietAfterReviewSmallRulesTests` | test |
+| F6, V10 | RE1 and RE14. A solid band that hid the chat was the first answer to text under the face and the field, and the owner took it back: don't bring it again | RE1 and RE14 | `ChatView` (the system's soft edge), `QuietRowTap`, `TranscriptView` (`hitTest`) | `QuietRowTapTests` for the press | app P C D M |
+| V12 | The largest text size, send 14 lines | Clear of the name's second line | `QuietHeaderRoom` (`clearance`) | `QuietAfterReviewSmallRulesTests` | test |
 | F9 | A fence without a language, in Hebrew, with digits | It wraps, from the right, one color | `QuietCodeLook`, `MarkdownText` | `QuietChatSmallRulesTests` | app P |
 | T2 | Send a Swift fence | In the message's own color | `QuietCodeLook` | by hand | app P |
 | P19 | A table with Neuschwanstein in a narrow column | The word whole, the table fading at the edge | `QuietCodeLook`, `MarkdownText` | `QuietTableWordsTests` | app P |
@@ -308,7 +317,7 @@ test alone, *read* only read and built. Where a test is named, it guards the rul
 | P23 | A task handed to another bot; a message with a bot's mention | No rule for the bot under it, in the bubble or the card | `QuietBotNotes`, `CronReportCard` | `QuietBotNotesTests` | app P |
 | P10 | Two turns hours apart folded in one | The time of the work, not "9h 5m" | `QuietWorkedTime` | `QuietWorkedTimeTests` | app P |
 | P11 | A short reply under a sent message, scroll back a little | No jump button | `TranscriptScroller` | `QuietJumpButtonTests` | app P |
-| P24 | Duo open, keyboard up, tap a reply's words | It closes, nothing is selected | `TranscriptView` | by hand | app D |
+| P24 | Duo open, keyboard up, tap a reply's words | It closes, nothing is selected | `QuietRowTap`, `TranscriptView` | `QuietRowTapTests` | app D |
 | P26 | Long-press 60 lines; push the greeting's picture up | The first 360 pt at full size; the picture goes before the name | `QuietBubbles` | by hand | app P |
 | P14 | A picture deleted on the host | "Image unavailable", and a tap asks again | `QuietPictureRetry` | by hand | app P |
 | R5, R6, R7 | Send from 800 pt up; send while another waits; send as a reply ends | As J1. They were races nobody could stage | `QuietSendLanding`, `TranscriptScroller`, `TranscriptView` | `TranscriptScrollerTests` in part | read |
@@ -326,14 +335,14 @@ test alone, *read* only read and built. Where a test is named, it guards the rul
 | O6 | Retry while cut | Nothing changes | `QuietReconnect`, `AppState+BotMode` | by hand | app P |
 | O7 | Cut and bring back | One step of 32 pt is left, no back and forth | the same | by hand | app P |
 | O8 | Cut it and wait | "Can't reach Hermes" by 8 s, not "Synchronizing" for 40 s | `QuietReconnect` | by hand | app P |
-| X5 | Cut it with text at the top | The banner stands on the page's color | `ChatView` | by hand | app P |
+| X5 | Cut it with text at the top | The banner stands on a ground of its own, with no text through it | `ChatView` | by hand | app P |
 | N2 | New chat as the connection drops | No "failed to load" for what lasts under 3 s | `QuietLateError` in `QuietReconnect` | by hand | read |
 
 ### iPhone Duo
 
 | Id | To bring it back | Expect | Code | Test | Seen |
 | --- | --- | --- | --- | --- | --- |
-| F7 | DU2 | DU2 | `QuietBarItems`, `QuietLayout`, `V2VoiceButton` | by hand | app C |
+| F7 | DU1 and DU2. Every button needs a name for the menu: a button that is drawn by the page and not a `Label` is left out of it without a word. One glass for all three was tried and taken back | DU1 and DU2 | `QuietBarMenuEntry` in `QuietBarItems`, `QuietRootView`, `V2VoiceButton` | by hand | app C |
 | F8 | DU4, with a long name | The face moves aside | `QuietAvatarHeader` | `QuietFaceBesideBarButtonsTests` | app D |
 | R11, R12 | Turn and fold with something unread | The dot is in place; the keyboard's top follows | `QuietBarItems`, `TranscriptScroller` | by hand | app D for the keyboard |
 
@@ -345,14 +354,14 @@ test alone, *read* only read and built. Where a test is named, it guards the rul
 | P2 | A Feed item whose text starts with its heading | The heading once | `QuietFeedModel` | `QuietChatSmallRulesTests` | test |
 | P3 | Cover: open Search, close it | One X, one tap | `QuietSearchSheet` | by hand | app P |
 | P4, P5 | A bot with something unread in the bots' menu; the sidebar with the keyboard up | A small dot; the bar stays under its rows | `QuietBotMenu`, `QuietSidebar` | by hand | read |
-| P8 | Search a word that only a tool returned | Nothing; and no `**` or `\n` in what is found | `QuietSearchTidy`, `SessionContentSearch` | `QuietSearchTidyTests` | app P M |
+| P8 | Search a word that only a tool returned | The chat's title, without the tool's words; no `**` or `\n` in what is shown | `QuietSearchTidy`, `SessionContentSearch` | `QuietSearchTidyTests` | app P M |
 | P9 | Read the chat with VoiceOver, or `qa.sh do … tree` | No `release_date` | `DashboardTicketBridge` | by hand | app P |
 | P15 | The largest text size, the sidebar | Names on one line, icons as large as the words | `QuietSidebarIcon` in `QuietSidebar` | `QuietSidebarIconTests` | app P |
 | P16 | iPhone: the sidebar > Library | Back, and no tab bar | `QuietRootView` | by hand | app P |
 | P17 | Settings > Voice > a page > Back, Back | Quiet's Settings | `QuietSettingsSheet` | by hand | app P |
 | P18 | Feed > Discuss, type | After the seeded words | `ComposerBar` | by hand | app P |
 | P20 | A job named `evening-news-digest` | "Evening news digest" | `QuietJobName` | `QuietJobNameTests` | app M |
-| P26 | Pin an app that was never opened, open it | Its own icon from then on | `QuietAppCovers` | `QuietSidebarIconTests` | app P |
+| P28 | Pin an app that was never opened, open it | Its own icon from then on | `QuietAppCovers` | `QuietSidebarIconTests` | app P |
 | R8, R9, R17a | Like a card, or open the Library or Connectors, and switch server at once | Each on its own server | `QuietDigestModel`, `QuietAppCovers`, `QuietServersModel` | by hand | read |
 | R10a | Change a setting with the network cut, and bring it back | It reaches the other device | `QuietSettingsSync` | `QuietSettingsSyncTests` in part | read |
 | R10b, R10c, V9 | Two devices setting up Feed at once; a job's delivery changed by hand | One job; only the bot's chat is taken out of `deliver` | `QuietDigestSource` | `QuietAfterReviewSmallRulesTests` | test in part |
@@ -404,6 +413,26 @@ test alone, *read* only read and built. Where a test is named, it guards the rul
 | W16, W17, W18 | WA4 and WA9 | WA4 and WA9 | `QuietWatchModel`, `QuietWatchChats` | `QuietWatchRulesTests` in part | test in part |
 | W19 | Close the chat and watch the log | No look 30 s later; faces asked for every 6 h | `QuietWatchModel` | by hand | read |
 
+### Found by the second review
+
+| Id | To bring it back | Expect | Code | Test | Seen |
+| --- | --- | --- | --- | --- | --- |
+| Y1 | RE13, or the sample chat of `-QUIET_UI_TEST_CARDS` | The file and the words after it stay in the report. Only what Hermes read for the person's own message (a file's size, a recording's words) starts their bubble | `QuietHostNotes.pieces` | `QuietWordsInAReportTests` | app P |
+| Y2 | KB9 | KB9. The second tap in a field closed the keyboard | `QuietRowTap`, `TranscriptView` | `QuietRowTapTests` | app P D |
+| Y3 | PG8 with a word both said and returned | The chat is found. Hermes answers with one message a chat, and the chat was dropped when that one was a tool's | `QuietSearchTidy` | `QuietSearchTidyTests` | test |
+| Y4 | MA15 | MA15. The drop took the app's own drags | `QuietMacDropRule` in `QuietMacDrop` | `QuietMacDropRuleTests` | app for the sidebar, test for a page |
+| Y5 | RE15 | RE15. The page went blank for a quarter of a second | `TranscriptScroller` | `QuietChatOpenTests` | app P |
+| Y6 | Leave a chat within half a second of opening it, for an empty one | The empty one shows at once | `QuietChatSettle` | `QuietChatSettleTests` | test |
+| Y7 | DU9 | DU9 | `QuietBarItems`, `QuietRootView` | by hand | app C |
+| Y8 | RE14 | RE14. Allow could be pressed under the tabs | `QuietRowTap`, `TranscriptView` | `QuietRowTapTests` | app P |
+| Y9 | Delete a bot's main chat on the host, then launch | The bot's next main chat; it isn't asked for at each launch | `ChatResumeCoordinator`, `AppState+Reconciliation` | `QuietForgottenChatTests` | test |
+| Y10 | In a bot's activity, two files of one job with the date in digits in their names | Each name keeps its date | `QuietJobName` | `QuietJobNameTests` | test |
+| Y11 | A turn with a tool Hermes gives no duration for, some minutes long | "Worked for" counts it | `QuietWorkedTime` | `QuietWorkedTimeTests` | test |
+| Y12 | Tap a bot's call button, and another bot's before the first is up | The second bot's call | `AppState+VoiceConversation` | `GPTLiveVoiceTests` | test |
+| Y13 | LI2, with the connection gone as the app is left, and back a minute later | Hermes is asked then, and the card goes | `QuietLongTurns` | `QuietWaitsTests` for the waiting | test; needs a device |
+| Y14 | MA16 | MA16. The upload was cut off after a second and a half | `QuietSendsUnderWay`, `QuietMacMenus` | `QuietWaitsTests` | test; that Quit still ends the app, app |
+| Y15 | Sign out on the iPhone while the Watch waits for a chat's answer | Nothing of that account is kept | `QuietWatchModel`, `QuietWatchKeep` | `QuietWatchKeepTests` | test |
+
 ## How to run it
 
 The tools are in `scripts/quiet-qa`, and its README has each command.
@@ -418,7 +447,9 @@ The tools are in `scripts/quiet-qa`, and its README has each command.
 merge. A Mac build with your team signed in shares its bundle id, its sign-in and its window with the installed app.
 
 - **With a host:** sign in by hand once. Most of the checklist needs a real Hermes.
-- **Without one:** the sample chats in `README.md` are enough for the layout of SM3, SM8, SM11, SM12, RE1 to RE5 and ST3.
+- **Without one:** the sample chats in `README.md` are enough for the layout of SM3, SM8, SM11, SM12, RE1 to RE5, RE13, RE14, KB9,
+  DU1, DU2, VO6 and ST3.
+- **A signed-in app is real:** `tapel Delete` or `tapel Allow` presses the first thing of that name, on the host too.
 - **Duo:** `hinge 0` folds, `hinge 3.14159` opens, `sideways` and `upright` turn. Give the display to `shot` and
   `record`: 1 is the cover, 3 the inside. A picture of the whole device hides which of them turned.
 - **Live Activities:** `qa.sh live` shows one or two beside the clock. A turn's own card was never seen on a simulator.
@@ -451,7 +482,7 @@ at for the cover's turning (L5).
 
 ### Failures that are known
 
-They fail on Quiet before the three rounds too (`quiet/main` of 29 December 2026), with Xcode 27.3 on an iOS 27.3 simulator,
+They fail on Quiet before these rounds too (`quiet/main` of 29 December 2026), with Xcode 27.3 on an iOS 27.3 simulator,
 as of 1 January 2027. None was looked into here. A name that isn't below is new.
 
 **Unit tests**, 46 of about 13,800. `SessionPresentationCacheTests` fails now and then; so does
@@ -532,7 +563,7 @@ run tests before had 14 more, and every one of them passed on the new one or is 
     test_check_l10n_coverage: test_repo_catalog_covers_every_call_site
     test_check_hand_written_equality: test_the_repository_passes
 
-**`check-l10n-coverage.py`** fails on 310 keys: Quiet's own words are in English alone. It was 301 before the three rounds.
+**`check-l10n-coverage.py`** fails on 310 keys: Quiet's own words are in English alone. It was 301 before these rounds.
 A new one is fine when it is Quiet's; an upstream one isn't. The other three checks pass.
 
 ## What was never tested
@@ -542,10 +573,15 @@ A new one is fine when it is Quiet's; an upstream one isn't. The other three che
 - A call, a voice message, dictation and read-aloud with sound, on any device. The tests check the rules around them.
 - CarPlay, the alarms, Apple Health, Focus, motion and location.
 - A tapped notification (LI4), and a push that arrives while the app is open. Rules by test.
-- Approving or refusing a tool, Edit and send, the question and plan cards: the host ran everything without asking.
+- Approving or refusing a tool, Edit and send, the question, login and plan cards on a real host: it ran everything without
+  asking. Their buttons and fields were pressed in the sample chat.
 - Making a goal or a feed, liking and declining, Run now: they change the host.
 - The bot's browser at work (PG9): none was running.
-- Widgets on a Home Screen (LI5), and the controls in Control Center.
+- Dragging inside a Library app or a web page on a Mac, and a file dropped on a page's own place for files (MA15). The
+  rule has a test. Reordering pinned apps was tried.
+- ⌘Q during a slow upload (MA16). The waiting has a test.
+- Widgets on a Home Screen (LI5), and the controls on the Lock Screen and in Control Center. What they open was run by
+  a launch argument (VO6).
 - A Mac with Retina off, a second display, an external one unplugged, and sleep.
 - Long use: a day in the background, a chat left open for hours, a full disk.
 - VoiceOver by ear. Names were read from the accessibility tree.
@@ -568,7 +604,7 @@ A new one is fine when it is Quiet's; an upstream one isn't. The other three che
 - M16: for 0.2 to 0.5 s a Mac's window opens with the title in the middle. Three ways to hide it were tried; the first
   frame is drawn before UIKit moves the bar into the window.
 - M23: one stall of about 0.4 s when a long chat of another bot is laid out for the first time.
-- DU2: three buttons don't fit beside a Live Activity on the cover with the keyboard up.
+- DU2: three buttons don't fit beside a Live Activity on the cover with the keyboard up, so they are in a menu there.
 - W10: the system's own code ends the Watch's widget extension when a control's intent can't be found, on a simulator.
 - M10: about 100 of upstream's sentences about things a Mac doesn't have still say iPhone.
 - Not seen again, and not explained: a right-to-left reply cut at the edge (F10), the chat bouncing as the keyboard
