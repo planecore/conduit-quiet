@@ -184,6 +184,19 @@ final class QuietJobDigestSource: QuietDigestSource {
     }
 
     func save(_ brief: QuietDigestBrief, _ kind: QuietDigestKind) async throws {
+        // One at a time for each list: two saves that both found no job
+        // (a double tap on the first request) each made one.
+        let key = homeKey(kind)
+        while let running = Self.saves[key] { _ = await running.result }
+        let save = Task { try await saveNow(brief, kind) }
+        Self.saves[key] = save
+        defer { Self.saves[key] = nil }
+        try await save.value
+    }
+
+    private static var saves: [String: Task<Void, Error>] = [:]
+
+    private func saveNow(_ brief: QuietDigestBrief, _ kind: QuietDigestKind) async throws {
         let place = try await place(kind)
         if let job = place.job { return try await write(brief, kind, over: job, in: place.profile) }
         try await make(brief, kind, in: place.profile)

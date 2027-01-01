@@ -50,10 +50,12 @@ List them again after a merge:
 | `Conduit/Voice/VoiceMessageRecorder.swift` | Recording starts before the words' recognizer is ready, which then hears it all |
 | `Conduit/Views/Components/ComposerPasteTextView.swift`, `ReturnKeyTextView.swift` | The caret's color, and its place in a Mac's empty field; one line of text sits in the middle of the field, whatever its size; no typing while a recording runs or goes out, with the keyboard kept |
 | `Conduit/Views/SentBubbleDrip.swift` | A sent message fades in and rises a little (`QuietSentMessage`) |
+| `Conduit/Views/OfflineChatBanner.swift` | Says Hermes can't be reached, and offers Sign In only to a Hermes with no sign-in kept |
+| `Conduit/Views/Components/MarkdownText.swift` | Words in an unnamed fence wrap, each line on its own side, and an unnamed fence is colored as nothing (`QuietCodeLook`) |
 | `Conduit/Views/Components/ReadableContentWidth.swift` | On a Mac the chat keeps one width and one text size, beside a sidebar or not |
 | `Conduit/Views/Components/MarkdownText.swift`, `MarkdownProseRun.swift` | List markers in the text's color; bullets written flush under a numbered item stand inside it (`QuietFlushSubList`); a table's links as the rest; each marker carries its depth; four parser helpers lose `private` |
 | `Conduit/Views/Components/SelectableTextView.swift`, `SelectableTextCanvas.swift` | Links in the words' color over a dotted line (`QuietLinkStyle`); a nested marker under its parent's first letter (`QuietListIndent`); each paragraph on the side it reads from (`QuietTextSide`) |
-| `Conduit/Views/Components/MarkdownSelectionCoordinator.swift` | A selection's place is asked of the text view, which keeps its layout (`QuietSelectionGeometry`) |
+| `Conduit/Views/Components/MarkdownSelectionCoordinator.swift` | A selection's place is asked of the text view, which keeps its layout (`QuietSelectionGeometry`); a Mac's ⌘C copies a selection that spans blocks (`QuietMacKeys`), from the field too when nothing is selected there (`ReturnKeyTextView.swift`) |
 | `Conduit/Views/LiveVoiceCallJobs.swift`, `LiveVoiceStyleViews.swift`, `ChatSupportSheets.swift`, `VoiceChatCallTranscriptSheet.swift`, `ConnectionSetupView.swift`, `V2/V2ArtifactsViews.swift`, `V2/V2PagesViews.swift`, `Components/MarkupBlock.swift`, `HTMLPreviewBlock.swift`, `DesktopCardBlock.swift`, `ChatCards.swift`, `ChatBackgroundWorkDock.swift`, `AuthorityQueueRows.swift` | A sheet's Done is a plain X (`QuietDoneButton`); its buttons come once it is on screen (`QuietSheetToolbar`) |
 
 ## State
@@ -122,6 +124,7 @@ it answers yes, so upstream's own rules for a Mac hold.
 | `Conduit/Services/AppState+Widgets.swift`, `ProfileAppearanceStore.swift` | Quiet's widgets reload with upstream's |
 | `Shared/WatchVoice/WatchCallVoices.swift`, `Conduit/Services/AppState+HermesCalls.swift` | The phone tells the Watch whether Quiet is on |
 | `Conduit/Watch/WatchVoiceLink.swift`, `ConduitWatch/WatchLink.swift` | Carry Quiet's own messages: chats, faces, words and recordings |
+| `Conduit/Watch/WatchSettingsSection.swift`, `Conduit/Views/HandsFreeProfileSettingsSection.swift` | The iPhone's Apple Watch settings describe Quiet's Watch app, its faces and chats, while Quiet is on (`QuietWatchWords`) |
 | `ConduitWatch/ConduitWatchApp.swift`, `WatchCallView.swift`, `WatchTheme.swift` | `QuietWatchHome` and `QuietWatchCall`; blue on plain black; no mode's name as a title |
 | `ConduitWatch/ConduitWatchApp.swift`, `ConduitWatch/Widgets/ConduitWatchWidgets.swift` | Quiet's complications (`ConduitWatch/Widgets/Quiet/`): a voice message to the main bot, its chat and the app itself, each a link the app opens (`QuietWatchRoute`, `QuietWatchRouter`) |
 | `Conduit/Services/AppState+WatchCalls.swift`, `Conduit/Watch/WatchDirectBroker.swift`, `ConduitWatch/WatchBridgeCallModel.swift`, `ConduitWatch/WatchDirectCallModel.swift` | While a Watch call runs, its chats are held as on screen at Hermes, so their replies aren't sent to the wrist as notifications too (`QuietWatchCallHold`): the bot's own chat, and the chat of each job the call starts, which the Watch names to the iPhone as the job starts (`QuietWatchCallChats`) |

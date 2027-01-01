@@ -294,8 +294,14 @@ struct QuietGoalsPage: View {
     }
 
     private func run(_ goal: QuietGoal) {
-        guard case .job(let job) = goal.origin else { return }
-        Task { failed = await !appState.performCronAction(.trigger, for: job) }
+        // One run for one tap: each is a turn of the bot's, and a second
+        // tap while the first was on its way started a second.
+        guard case .job(let job) = goal.origin, busy.isEmpty else { return }
+        busy.insert(goal.id)
+        Task {
+            failed = await !appState.performCronAction(.trigger, for: job)
+            busy.remove(goal.id)
+        }
     }
 
     private func open(_ chat: String) {
@@ -379,6 +385,7 @@ struct QuietGoalDetail: View {
     @State private var asksDelete = false
     @State private var hasBar = false
     @State private var failed = false
+    @State private var isRunning = false
 
     private var goal: QuietGoal {
         (appState.quietGoals + appState.quietBackgroundJobs).first { $0.id == kept.id } ?? kept
@@ -451,8 +458,12 @@ struct QuietGoalDetail: View {
     private func toggle() { Task { failed = await !appState.quietToggle(goal) } }
 
     private func run() {
-        guard case .job(let job) = goal.origin else { return }
-        Task { failed = await !appState.performCronAction(.trigger, for: job) }
+        guard case .job(let job) = goal.origin, !isRunning else { return }
+        isRunning = true
+        Task {
+            failed = await !appState.performCronAction(.trigger, for: job)
+            isRunning = false
+        }
     }
 
     @ViewBuilder

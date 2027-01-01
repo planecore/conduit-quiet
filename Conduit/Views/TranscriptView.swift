@@ -501,7 +501,9 @@ final class TranscriptViewController: UIViewController, UICollectionViewDelegate
         if replyLeft, !redrawingAll, !replyWaitIsOver, appState.chatTranscriptRevision != scroller.renderedTranscriptRevision {
             // No pass may follow when the message drew nothing new.
             replyWait = Task { [weak self] in
-                guard (try? await Task.sleep(for: .milliseconds(250))) != nil, let self else { return }
+                // Cancelled as it woke (another chat's rows came in meanwhile):
+                // these rows are no longer the chat's.
+                guard (try? await Task.sleep(for: .milliseconds(250))) != nil, !Task.isCancelled, let self else { return }
                 self.replyWaitIsOver = true
                 self.applyRows(rows, redrawingAll: false)
                 self.replyWaitIsOver = false

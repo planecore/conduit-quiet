@@ -137,8 +137,11 @@ final class QuietCoverPainter: NSObject, WKNavigationDelegate {
         defer { limit.cancel() }
         return await withTaskCancellationHandler {
             await withCheckedContinuation { continuation in
+                // One a cancelled load left waiting ends here, failed: its
+                // own task is gone, and nothing else would ever answer it.
+                finish(.failed)
                 waiting = continuation
-                view.load(URLRequest(url: url))
+                loading = view.load(URLRequest(url: url))
             }
         } onCancel: {
             Task { @MainActor in
@@ -148,6 +151,9 @@ final class QuietCoverPainter: NSObject, WKNavigationDelegate {
             }
         }
     }
+
+    /// The page being loaded, to tell its callbacks from an earlier one's.
+    private var loading: WKNavigation?
 
     private func finish(_ result: Load) {
         waiting?.resume(returning: result)
@@ -194,11 +200,18 @@ final class QuietCoverPainter: NSObject, WKNavigationDelegate {
         return .allow
     }
 
-    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { finish(.loaded) }
-    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { finish(.failed) }
+    // Each answers for the page being loaded now only: the page before it,
+    // stopped for this one, reported its failure late and had this one
+    // marked as unreadable until the next launch.
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        if navigation === loading { finish(.loaded) }
+    }
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        if navigation === loading { finish(.failed) }
+    }
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
         // Replaced by the next page: that one answers for itself.
-        if (error as NSError).code != NSURLErrorCancelled { finish(.failed) }
+        if navigation === loading, (error as NSError).code != NSURLErrorCancelled { finish(.failed) }
     }
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { finish(.failed) }
 }

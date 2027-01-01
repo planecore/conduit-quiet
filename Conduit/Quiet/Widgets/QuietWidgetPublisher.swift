@@ -15,13 +15,27 @@ final class QuietWidgetPublisher {
         self.reload = reload
     }
 
+    /// What the file holds. Only the app writes it, so it is read once:
+    /// read and decoded for every list, and again to compare before each
+    /// write, that was four reads of the file every three seconds on the
+    /// main thread while the app did anything.
+    private var kept: QuietWidgetData?
+    /// The dashboard whose lists the widgets show now (`show(agent:)`).
+    private var shownScope: String?
+
     /// Another dashboard's lists go as it comes into use.
     func update(scope: String, _ change: (inout QuietWidgetData) -> Void) {
-        var data = QuietWidgetData.read(from: folder) ?? QuietWidgetData()
-        if data.scope != scope { data = QuietWidgetData(scope: scope) }
+        let before = kept ?? QuietWidgetData.read(from: folder) ?? QuietWidgetData()
+        var data = before.scope == scope ? before : QuietWidgetData(scope: scope)
         change(&data)
+        kept = data
+        guard data != before else { return }
         if (try? data.write(to: folder)) == true { reloadSoon() }
     }
+
+    /// A list gathered for a dashboard that isn't the one in use any more:
+    /// written late, it wiped the new one's lists to put its own in.
+    private func isShown(_ scope: String) -> Bool { shownScope == nil || shownScope == scope }
 
     private func reloadSoon() {
         guard !isWaiting else { return }
@@ -34,7 +48,10 @@ final class QuietWidgetPublisher {
         }
     }
 
-    func show(agent: QuietWidgetData.Agent, scope: String) { update(scope: scope) { $0.agent = agent } }
+    func show(agent: QuietWidgetData.Agent, scope: String) {
+        shownScope = scope
+        update(scope: scope) { $0.agent = agent }
+    }
 
     func show(goals: [QuietGoal], scope: String) {
         update(scope: scope) { $0.goals = Self.rows(goals) }
@@ -57,7 +74,7 @@ final class QuietWidgetPublisher {
             let text = item.plainBody.split(whereSeparator: \.isWhitespace).joined(separator: " ")
             rows.append(.init(id: item.id, title: item.title, text: String(text.prefix(280)), emoji: item.emoji, picture: name))
         }
-        guard !Task.isCancelled else { return }
+        guard !Task.isCancelled, isShown(scope) else { return }
         update(scope: scope) { $0.feed = rows }
     }
 
@@ -76,7 +93,7 @@ final class QuietWidgetPublisher {
             }
             rows.append(row)
         }
-        guard !Task.isCancelled else { return }
+        guard !Task.isCancelled, isShown(scope) else { return }
         update(scope: scope) { $0.spaces = rows }
     }
 

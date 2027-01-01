@@ -45,7 +45,12 @@ final class QuietServersModel {
 
     // MARK: Reading
 
+    /// Counts the lists followed: a read that was out for the last one
+    /// doesn't mark this one as read, nor write its waits into it.
+    @ObservationIgnored private var following = 0
+
     func follow(_ link: QuietServersLink, agents: [QuietTeammate]) async {
+        following += 1
         self.link = link
         self.agents = agents
         stores = Dictionary(agents.map { ($0.id, link.store($0.id)) }, uniquingKeysWith: { first, _ in first })
@@ -55,18 +60,19 @@ final class QuietServersModel {
     }
 
     func load() async {
-        let stores = stores
+        let stores = stores, list = following
         await withTaskGroup(of: Void.self) { group in
             for (agent, store) in stores {
                 group.addTask { await store.loadConnectors() }
-                group.addTask { await self.readWaiting(agent) }
+                group.addTask { await self.readWaiting(agent, list: list) }
             }
         }
-        if stores.keys == self.stores.keys { isLoaded = true }
+        if list == following { isLoaded = true }
     }
 
-    private func readWaiting(_ agent: String) async {
-        guard let names = await link?.waiting(agent) else { return }
+    private func readWaiting(_ agent: String, list: Int? = nil) async {
+        let list = list ?? following
+        guard let names = await link?.waiting(agent), list == following else { return }
         waiting[agent] = names
     }
 

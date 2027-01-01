@@ -31,8 +31,14 @@ final class QuietDigestModel: ObservableObject {
     init(kind: QuietDigestKind) { self.kind = kind }
 
     /// `scope` names the profile and dashboard: another one's list goes.
+    /// Counts the lists followed. A save compares it after each wait: the
+    /// scope's name alone comes back the same after a switch away and back,
+    /// with the edits it was saving gone.
+    private var following = 0
+
     func follow(_ source: QuietDigestSource, scope: String) {
         guard self.scope != scope else { return }
+        following += 1
         self.scope = scope
         self.source = source
         writing?.cancel()
@@ -63,29 +69,38 @@ final class QuietDigestModel: ObservableObject {
         edit(&shown)
         brief = shown
         edits.append(edit)
-        guard !isSaving else { return }
+        startSaving()
+    }
+
+    private func startSaving() {
+        guard !isSaving, !edits.isEmpty else { return }
         isSaving = true
-        Task { await saveEdits() }
+        Task {
+            await saveEdits()
+            isSaving = false
+            // Edits made for another list while this one's save was out.
+            startSaving()
+        }
     }
 
     private func saveEdits() async {
-        defer { isSaving = false }
-        guard let source, let scope else { return }
-        while !edits.isEmpty, scope == self.scope {
+        guard let source else { return }
+        let list = following
+        while !edits.isEmpty, list == following {
             let batch = edits
             do {
                 var fresh = try await source.brief(kind) ?? QuietDigestBrief()
-                guard scope == self.scope else { return }
+                guard list == following else { return }
                 batch.forEach { $0(&fresh) }
                 try await source.save(fresh, kind)
-                guard scope == self.scope else { return }
-                edits.removeFirst(batch.count)
+                guard list == following else { return }
+                edits.removeFirst(min(batch.count, edits.count))
                 if edits.isEmpty { brief = fresh }
             } catch {
-                guard scope == self.scope else { return }
+                guard list == following else { return }
                 edits = []
                 saveFailed = true
-                if let kept = try? await source.brief(kind), scope == self.scope { brief = kept }
+                if let kept = try? await source.brief(kind), list == following { brief = kept }
                 return
             }
         }

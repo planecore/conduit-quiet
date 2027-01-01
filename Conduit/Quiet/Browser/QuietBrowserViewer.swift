@@ -216,7 +216,11 @@ final class QuietBrowserViewer: NSObject, ObservableObject, WKNavigationDelegate
         open(with: typed)
     }
 
+    /// Counts the pages opened: a look at the last one ends without acting.
+    private var opens = 0
+
     private func open(with password: String?) {
+        opens += 1
         self.password = password
         given = nil
         phase = .connecting
@@ -377,8 +381,14 @@ final class QuietBrowserViewer: NSObject, ObservableObject, WKNavigationDelegate
     }
 
     private func look() async {
+        let page = opens
         guard phase != .signedOut, phase != .unreachable,
-              let answer = try? await view.evaluateJavaScript(Self.read) as? [Any], answer.count == 3 else { return }
+              let answer = try? await view.evaluateJavaScript(Self.read) as? [Any], answer.count == 3,
+              // The answer is the page's that was open when it was asked. A
+              // password typed meanwhile opened another: "locked" from the
+              // old one used the password up on a page being replaced, and
+              // the sheet came back after a right one.
+              page == opens else { return }
         let next: Phase
         switch answer[0] as? String {
         case "live":

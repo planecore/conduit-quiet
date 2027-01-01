@@ -12,6 +12,7 @@ struct QuietBrowserPage: View {
     @State private var isTyping = false
     /// Opened with its button: the page's word doesn't close it.
     @State private var typesByHand = false
+    @State private var typing: Task<Void, Never>?
     /// How far down the page the field being typed in is.
     @State private var typingAt: CGFloat = 0.5
     @State private var asksToInstall = false
@@ -283,8 +284,12 @@ struct QuietBrowserPage: View {
     private func type(_ on: Bool, byHand: Bool = false) {
         // A Mac's keys go to the page itself.
         guard !QuietMac.isMac else { return }
-        Task {
+        // The latest ask is the one that stands: putting the keyboard away
+        // while an ask to bring it up still waited on the page brought it back.
+        typing?.cancel()
+        typing = Task {
             if on, !isTyping { typingAt = await viewer.lastTouch() ?? 0.5 }
+            guard !Task.isCancelled else { return }
             typesByHand = on && byHand
             withAnimation(.snappy) { isTyping = on }
         }

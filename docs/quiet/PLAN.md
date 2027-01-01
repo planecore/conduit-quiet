@@ -520,4 +520,16 @@ Six testers used the iPhone, the Duo, the Mac and the Watch against the real Her
 - **The face moves aside for the bar's buttons.** On an open Duo held upright each Live Activity pushes the bar's trailing
   buttons further in, onto the face in the middle. The system builds those buttons itself and nothing put inside one
   reports where it is, so the bar is asked (`QuietBarButtons`), as the app comes forward and as the page is laid out.
+- **A launch is one step.** The last side chat stays out of sight until the launch has settled on the main chat, so it
+  no longer shows for a moment first. A chat on its way is waited for until it is open or Hermes made none, not for 0.9 s
+  by a clock. An empty chat's invitation and "No saved copy" don't show for a chat that is still coming.
+- **Hermes out of reach says so.** The composer and the banner say "Can't reach Hermes", Sign In is offered only where no
+  sign-in is kept, and after a launch that found no Hermes the app asks its address now and then and reconnects by itself.
+- **The Mac's window resizes.** It came up with its smallest and largest size both set to the size it was left at. Typed
+  letters go to the message field from anywhere in the chat, ⌘C copies a selection across a reply's blocks, and the menus
+  bring the window back after ⌘W. The app is named Conduit Quiet in its menus.
+- **The Watch keeps its place.** A call's screen took the faces' place, and when it closed the Watch was on the first
+  bot: the open chat and the bot chosen are kept outside the view, the bot for the next launch too. Errors, "Working on
+  it…" and a reply's end scroll clear of the buttons, which have a ground behind them and look off while they are. A
+  message that didn't go stays, marked not sent. A reply cut at 1,600 characters says the rest is on the iPhone.
 

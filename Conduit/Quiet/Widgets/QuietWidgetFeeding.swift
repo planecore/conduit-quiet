@@ -81,9 +81,10 @@ final class QuietWidgetFeeding {
     private func showFeed(_ feed: QuietFeedModel) {
         guard let appState, appState.activeDashboardID != nil else { return }
         let items = Array(feed.items().prefix(QuietWidgetData.feedLimit))
+        // The one still gathering is for the list before this one, empty or not.
+        feedWork?.cancel()
         guard !items.isEmpty else { return }
         let scope = appState.quietTeamScope
-        feedWork?.cancel()
         feedWork = Task { await publisher.show(feed: items, scope: scope) }
     }
 

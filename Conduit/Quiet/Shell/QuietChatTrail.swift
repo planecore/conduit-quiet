@@ -23,7 +23,11 @@ final class QuietChatTrail: ObservableObject {
     @Published private(set) var hasLanded = false
 
     /// Where a tap was, until the chat it asked for opens.
-    private var pending: (stop: Stop, from: String?)?
+    private var pending: (stop: Stop, from: String?, at: Date)?
+    /// An open that failed, or asked for the chat already open, changes no
+    /// chat: what it left waiting is dropped past this, so the next chat to
+    /// open for another reason isn't pushed over a picture of this one.
+    private static let pendingLasts: TimeInterval = 8
     private var landing: Task<Void, Never>?
     /// The chat page on screen, to picture it.
     weak var page: UIView?
@@ -31,13 +35,14 @@ final class QuietChatTrail: ObservableObject {
     /// A work's chat, or one a message links to, was asked for.
     func willOpen(in appState: AppState) {
         guard returning == nil, let open = appState.activeSessionId else { return }
-        pending = (Stop(sessionID: appState.quietMainChatIsOpen ? nil : open, picture: picture()), open)
+        pending = (Stop(sessionID: appState.quietMainChatIsOpen ? nil : open, picture: picture()), open, Date())
     }
 
     /// The open chat changed: the one asked for goes over the last.
     func chatChanged(to id: String?) {
         guard let pending, id != nil, id != pending.from else { return }
         self.pending = nil
+        guard Date().timeIntervalSince(pending.at) < Self.pendingLasts else { return }
         stops.append(pending.stop)
     }
 

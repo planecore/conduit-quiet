@@ -221,6 +221,8 @@ final class TranscriptScroller: ObservableObject {
     static let quietRestingInset: CGFloat = 200
     /// QUIET: the last bottom inset seen without one.
     private var quietRestingSeen: CGFloat?
+    /// QUIET: the viewport's height it was seen at.
+    private var quietRestingViewport: CGFloat = 0
     /// QUIET: on a Mac a row's gap, so nothing of the message before shows
     /// under the toolbar. On a phone it passes behind the bot's face, and
     /// the wider gap clears the lines under the bot's name.
@@ -240,6 +242,12 @@ final class TranscriptScroller: ObservableObject {
     private var quietStillRoom: CGFloat = 0
     /// QUIET: a send was tapped and its message hasn't gone to the top yet.
     var quietSendIsComing: @MainActor () -> Bool = { false }
+    /// QUIET: a send begins, its message not made yet: the chat's last
+    /// message of the person's is noted now. It was noted only at a pin made
+    /// while no send was coming, and a chat being browsed had none since it
+    /// opened: its latest message then passed for the one sent, and the send
+    /// could land on the exchange before it.
+    func quietSendBegan() { quietRowBeforeSend = latestUserRowID }
     /// QUIET: the latest user message before that send.
     private var quietRowBeforeSend: String?
     private var quietWaitScheduled = false
@@ -494,6 +502,11 @@ final class TranscriptScroller: ObservableObject {
         defer { surfaceCallbackDepth -= 1 }
         guard let surface, !isPaused else { return }
         // QUIET: what the field takes with no keyboard, for the stop a sent message has once it's gone
+        // QUIET: another screen (a fold, a turn): the inset seen at rest was the last one's.
+        if abs(surface.viewportHeight - quietRestingViewport) > 1 {
+            quietRestingViewport = surface.viewportHeight
+            quietRestingSeen = nil
+        }
         if surface.insetBottom < Self.quietRestingInset { quietRestingSeen = surface.insetBottom }
         let barChanged = lastInsetBottom.map { abs($0 - surface.insetBottom) > 0.5 } ?? false
         let quietKept = quietKeepEndOverBar(on: surface, was: lastInsetBottom) // QUIET

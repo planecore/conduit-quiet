@@ -14,10 +14,32 @@ final class QuietSendLanding {
     /// A send was tapped and its message isn't at the top yet. Not for long:
     /// one that brings no message leaves the chat to its usual ways.
     private var comingUntil: Date?
-    var isComing: Bool { comingUntil.map { $0 > Date() } ?? false }
+    var isComing: Bool { holds > 0 || (comingUntil.map { $0 > Date() } ?? false) }
     static let patience: TimeInterval = 0.7
+    /// Sends still waiting on something before their message is made.
+    private var holds = 0
+    /// Told as each send begins, before its message is made: the scroller
+    /// notes the chat's last message then (`quietSendBegan`).
+    var began: (() -> Void)?
 
-    func sendBegan() { comingUntil = Date(timeIntervalSinceNow: Self.patience) }
+    func sendBegan() {
+        if !isComing { began?() }
+        comingUntil = Date(timeIntervalSinceNow: Self.patience)
+    }
+
+    /// A send that has to wait before its message is made (someone named in
+    /// it is shared first, for up to three seconds) is coming for as long:
+    /// the clock alone ran out, the chat went back to its end with room
+    /// kept for a keyboard that had gone, and the message came up in the
+    /// middle of it.
+    func waiting<Result>(_ work: () async -> Result) async -> Result {
+        holds += 1
+        defer {
+            holds -= 1
+            comingUntil = Date(timeIntervalSinceNow: Self.patience)
+        }
+        return await work()
+    }
 
     /// The chat is taking the sent message to the top.
     func landed() { comingUntil = nil }

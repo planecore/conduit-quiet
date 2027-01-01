@@ -12,7 +12,8 @@ final class QuietSettingsSync {
     enum State: Equatable { case idle, syncing, synced(Date), failed }
 
     private(set) var state = State.idle
-    @ObservationIgnored private var isOwed = false
+    /// Counts the asks: one that waited and isn't the latest gives way to it.
+    @ObservationIgnored private var asked = 0
     @ObservationIgnored private let defaults: UserDefaults
 
     private static let ledgerKey = "quiet.settings.sync"
@@ -36,16 +37,17 @@ final class QuietSettingsSync {
     /// took something.
     func sync(_ slots: [SyncedPreferenceSlot], with dashboard: String, onlyIfChanged: Bool = false,
               put: ([String: Any]) async throws -> [String: Any]?) async -> Bool {
-        guard state != .syncing else {
-            isOwed = true
-            return false
+        // One at a time, and the latest ask is the one that runs next, with
+        // its own slots and its own Hermes, whatever came of the one before:
+        // a second ask used to run again with the first one's, and not at
+        // all once the first had failed.
+        asked += 1
+        let mine = asked
+        while state == .syncing {
+            guard (try? await Task.sleep(for: .milliseconds(120))) != nil else { return false }
         }
-        var took = false
-        repeat {
-            isOwed = false
-            took = await once(slots, with: dashboard, onlyIfChanged: onlyIfChanged && !took, put: put) || took
-        } while isOwed && state != .failed
-        return took
+        guard mine == asked else { return false }
+        return await once(slots, with: dashboard, onlyIfChanged: onlyIfChanged, put: put)
     }
 
     private func once(_ slots: [SyncedPreferenceSlot], with dashboard: String, onlyIfChanged: Bool,
