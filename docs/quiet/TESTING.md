@@ -696,6 +696,7 @@ run tests before had 14 more, and every one of them passed on the new one or is 
 
 **`check-l10n-coverage.py`** fails on 423 keys: Quiet's own words are in English alone. It was 415 before the second review of cards and email, 404 before the first review of cards and email, 310 before cards and email, and 301 before these rounds.
 **`check-l10n-coverage.py`** fails on 361 keys: Quiet's own words are in English alone. It was 310 before the Mac's panels.
+**`check-l10n-coverage.py`** fails on 372 keys: Quiet's own words are in English alone. It was 310 before the Mac's panels.
 A new one is fine when it is Quiet's; an upstream one isn't. The other three checks pass.
 
 ## What was never tested
