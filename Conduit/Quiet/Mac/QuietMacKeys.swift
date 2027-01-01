@@ -23,7 +23,12 @@ enum QuietMacKeys {
         let appState = AppState.quiet
         guard QuietPlaceGuard.shared.chatShows, !appState.isModalSheetPresented, appState.composerIsEnabled,
               let chat = appState.activeSessionId,
-              QuietMacMain.shared.scene?.windows.contains(where: \.isKeyWindow) == true else { return false }
+              let window = QuietMacMain.shared.scene?.windows.first(where: \.isKeyWindow),
+              // A sheet, an alert or a cover is up over the chat: its own
+              // fields take no cursor until one is clicked, and the letters
+              // went into the message field under it, where Return sent them.
+              !isCovered(window.rootViewController),
+              !(UIResponder.quietFirst is UIKeyInput) else { return false }
         appState.requestComposerFocus(on: chat)
         // The key that asked goes in once the field has the cursor.
         Task {
@@ -36,6 +41,12 @@ enum QuietMacKeys {
             }
         }
         return true
+    }
+
+    /// Something is presented over this controller or one inside it.
+    static func isCovered(_ controller: UIViewController?) -> Bool {
+        guard let controller else { return false }
+        return controller.presentedViewController != nil || controller.children.contains(where: isCovered)
     }
 
     /// The key's own words, for one that writes something.
