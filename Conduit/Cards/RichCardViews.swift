@@ -116,11 +116,12 @@ struct RichCardView: View {
 /// The card surface every rich card sits on.
 private struct RichCardSurface: ViewModifier {
     @Environment(\.quietInBubble) private var quietInBubble // QUIET
+    @Environment(\.quietCardFill) private var quietCardFill // QUIET: the Feed's own color
 
     func body(content: Content) -> some View {
         if QuietPreference.isOn, !quietInBubble { // QUIET: one of the bot's own bubbles
             content
-                .background(QuietTheme.agentBubble)
+                .background(quietCardFill)
                 .clipShape(RoundedRectangle(cornerRadius: QuietTheme.bubbleRadius, style: .continuous))
         } else {
             content

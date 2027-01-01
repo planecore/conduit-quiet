@@ -21,6 +21,10 @@ struct QuietFeedItem: Identifiable, Equatable {
     /// A picture its writer gave it, and the page to take one from otherwise.
     var image: URL?
     var page: URL?
+    /// The page it says it is from, to open.
+    var link: URL?
+    /// What it shows rather than says.
+    var card: RichCard?
 
     /// The morning brief in Pulse's own parts, where it gives them.
     private var brief: QuietFeedWords?
@@ -41,7 +45,9 @@ struct QuietFeedItem: Identifiable, Equatable {
         source = String(localized: "Written for your feed")
         date = item.date
         image = item.image
-        page = Self.page(in: body)
+        link = item.link
+        page = item.link ?? Self.page(in: body)
+        card = item.shown.flatMap(QuietFeedCards.card)
     }
 
     /// Nil for a card that is done, waits for the brief, or asks for an
@@ -149,10 +155,18 @@ struct QuietFeedItem: Identifiable, Equatable {
         return (words, rest)
     }
 
+    /// Its words, or its card's where it has none of its own.
+    var summary: String {
+        let body = plainBody.trimmingCharacters(in: .whitespacesAndNewlines)
+        return body.isEmpty ? card.map(QuietFeedCards.words) ?? "" : body
+    }
+
     /// What Discuss puts in the composer.
     var discussPrompt: String {
         let body = plainBody.trimmingCharacters(in: .whitespacesAndNewlines)
-        return [String(localized: "About this from my feed:"), body.isEmpty ? title : "\(title)\n\(body.prefix(2_000))", ""]
+        let about = [title, body, card.map(QuietFeedCards.words) ?? ""].filter { !$0.isEmpty }.joined(separator: "\n")
+        return [String(localized: "About this from my feed:"),
+                [String(about.prefix(2_000)), link?.absoluteString].compactMap { $0 }.joined(separator: "\n"), ""]
             .joined(separator: "\n\n")
     }
 }

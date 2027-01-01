@@ -175,17 +175,42 @@ extension QuietDigestKind {
             only include what is true, new since your last run and useful to them. Two to five items, best first; \
             none is fine when nothing is worth their time. Write in the language they write to you in.
 
+            Show, don't tell: the person looks at this for a minute. Whenever there are numbers, dates, places, choices or \
+            several things, put them in a "card", which the app draws, and not in sentences. Then "body" is one short sentence, \
+            or left out, and never says again what the card shows.
+
             Answer with one fenced json block and nothing else:
             ```json
-            {"items": [{"emoji": "🎾", "title": "One short sentence", "body": "One or two short sentences, 200 characters at most. Markdown links are fine.", \
+            {"items": [{"emoji": "🎾", "title": "One short sentence", \
+            "body": "One short sentence, 120 characters at most; without a card, two. Markdown links are fine.", \
             "why": "One sentence on why they are seeing this", \
-            "image": "https://… the address of a picture", \
-            "card": {"title": "Optional: a short timeline or list", "rows": [{"label": "Jan 13", "text": "What happens"}]}}]}
+            "link": "https://… the page it is from", \
+            "card": {"type": "timeline", "timeline": [{"label": "Sat 13 Feb", "stops": [{"time": "19:30", "text": "Doors open"}]}]}}]}
             ```
-            Leave "card" out unless a few dates or facts read better as a list.
-            Give "image" whenever you can: the picture the page you read shows for itself (its og:image), or a photo on it, \
-            as a full https address you saw there. Never guess an address, and never use a logo or an icon. \
-            When there is none, leave it out and link the page in "body".
+            "link" is the address of the page you read, as you saw it, for everything you found on the web: the app takes the \
+            item's picture from that page, so without it there is none. Prefer a page with a good picture of its own. \
+            Never guess an address. Give "image" too, a picture's own https address, only when you saw a better one; \
+            never a logo or an icon.
+
+            A card is one of these. Use the shape that fits, not always the same one:
+            - {"type": "timeline", "timeline": [{"label": "day or date", "stops": [{"time": "", "text": "", "place": "name and town"}]}]}: \
+            dates and plans
+            - {"type": "list", "list": [{"title": "", "detail": "", "value": "short", "url": "https://…"}]}: several things; \
+            "ranked": true numbers them
+            - {"type": "stats", "stats": [{"label": "", "value": "42 km", "detail": "", "change": "+3 km", "trend": "up", "tone": "good"}]}: \
+            one to six numbers; trend is up, down or flat, tone good, bad or neutral
+            - {"type": "chart", "chart": {"kind": "line", "labels": ["Mon", "Tue"], "series": [{"name": "", "values": [1, 2]}], "unit": ""}}: \
+            how something changed; kind is line, bar, area or pie
+            - {"type": "comparison", "options": [{"name": "", "summary": "", "facts": [{"label": "", "value": ""}], "pros": [""], \
+            "cons": [""], "recommended": true}]}: two to four things to choose between
+            - {"type": "places", "places": [{"name": "", "address": "", "note": ""}]}: where to go
+            - {"type": "weather", "weather": {"place": "", "unit": "C", "days": [{"day": "Sat", "low": 8, "high": 15, \
+            "condition": "partly_cloudy"}]}, "source": {"name": "", "url": "https://…"}}: a forecast, always with its source; condition is clear, partly_cloudy, cloudy, fog, drizzle, rain, heavy_rain, \
+            thunderstorm, snow, sleet or wind
+            - {"type": "table", "table": {"columns": [""], "rows": [[""]]}}, \
+            {"type": "progress", "progress": [{"label": "", "value": 3, "goal": 5, "unit": ""}]}
+            Any card can have a short "title" and a "source": {"name": "", "url": "https://…"}. Put in a card only what you know \
+            or looked up, never a number you guessed. An item that is one thought needs no card.
             """
         case .ideas:
             """
@@ -225,8 +250,12 @@ struct QuietDigestItem: Codable, Equatable, Identifiable, Sendable {
     /// Who would do it, by profile, on a list for several agents.
     var agent: String?
     var card: Card?
+    /// A card of Hermes' as the chat has them, normalized (`QuietFeedCards`).
+    var shown: String?
     /// A picture on the web that goes with it.
     var image: URL?
+    /// The page it is from.
+    var link: URL?
     var date: Date
 }
 
@@ -274,18 +303,22 @@ enum QuietDigestReader {
                 .flatMap { $0.isEmpty ? nil : $0 }
         }
         guard let title = text("title", in: raw) else { return nil }
+        let link = text("link", in: raw).flatMap(QuietPictures.address)
         var card: QuietDigestItem.Card?
+        var shown: String?
         if let object = raw["card"] as? [String: Any] {
             let rows = (object["rows"] as? [[String: Any]] ?? []).compactMap { row in
                 text("text", in: row).map { QuietDigestItem.Card.Row(label: text("label", in: row) ?? "", text: $0) }
             }
             if !rows.isEmpty { card = .init(title: text("title", in: object) ?? "", rows: rows) }
+            shown = card == nil ? QuietFeedCards.kept(object, under: title, from: link) : nil
         }
         return QuietDigestItem(
             id: id, emoji: text("emoji", in: raw), title: title, body: text("body", in: raw) ?? "",
             why: text("why", in: raw), theme: text("theme", in: raw), start: text("start", in: raw),
-            agent: text("agent", in: raw), card: card,
-            image: text("image", in: raw).flatMap(QuietPictures.address), date: date
+            agent: text("agent", in: raw), card: card, shown: shown,
+            image: text("image", in: raw).flatMap(QuietPictures.address),
+            link: link, date: date
         )
     }
 }

@@ -68,7 +68,8 @@ enum QuietCardAnswers {
         case .composed, .comparison, .stats, .steps, .contact, .status, .table, .timeline, .checklist, .list, .progress, .callout: break
         default: return nil
         }
-        let words = card.title ?? card.options.first?.name ?? ""
+        let words = card.title ?? card.options.first?.name ?? card.timeline.first?.stops.first?.text ?? card.list.first?.title
+            ?? card.stats.first?.label ?? card.progress.first?.label ?? card.callout?.text ?? card.table?.columns.first ?? ""
         return QuietTextDirection.isRightToLeft(words).map { $0 ? .rightToLeft : .leftToRight }
     }
 
@@ -95,6 +96,8 @@ extension EnvironmentValues {
     /// Inside a reply's bubble, where a card stands out from it a little
     /// rather than being one itself.
     @Entry var quietInBubble = false
+    /// What a card stands on.
+    @Entry var quietCardFill = QuietTheme.agentBubble
 }
 
 /// A board in Quiet's chat: as wide as the bot's other bubbles, and told

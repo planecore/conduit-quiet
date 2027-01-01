@@ -336,6 +336,62 @@ final class QuietPagesTests: XCTestCase {
         XCTAssertEqual(items[2].page?.absoluteString, "https://example.com/c")
     }
 
+    func testAnItemCanShowACardOfTheChats() throws {
+        func item(_ card: String, title: String = "A", more: String = "") throws -> QuietDigestItem {
+            let answer = #"{"items":[{"title":"\#(title)"\#(more),"card":\#(card)}]}"#
+            return try XCTUnwrap(QuietDigestReader.items(in: answer, run: "r", date: now)?.first)
+        }
+        let stats = #""stats":[{"label":"Distance","value":"41 km","change":"+6 km"}]"#
+        let shown = try item("{\"type\":\"stats\",\(stats)}", more: #","link":"https://example.com/p""#)
+        XCTAssertNil(shown.card)
+        // Kept with the run, and the same when read again.
+        let again = try JSONDecoder().decode(QuietDigestItem.self, from: JSONEncoder().encode(shown))
+        XCTAssertEqual(again, shown)
+        let drawn = QuietFeedItem(again)
+        XCTAssertEqual(drawn.card?.kind, .stats)
+        XCTAssertEqual(drawn.summary, "Distance: 41 km, +6 km")
+        XCTAssertEqual(drawn.page?.absoluteString, "https://example.com/p")
+        XCTAssertTrue(drawn.discussPrompt.contains("A\nDistance: 41 km, +6 km\nhttps://example.com/p"))
+        // A writer that forgot the type, or said the item's title again.
+        XCTAssertEqual(QuietFeedItem(try item("{\(stats),\"title\":\"My week\"}", title: "My week")).card?.kind, .stats)
+        XCTAssertNil(QuietFeedItem(try item("{\(stats),\"title\":\"My week\"}", title: "My week")).card?.title)
+        // One that can't be read leaves the item as it was.
+        XCTAssertNil(try item(#"{"type":"stats","stats":[]}"#).shown)
+        XCTAssertNil(try item(#"{"type":"stats"}"#).shown)
+    }
+
+    func testACardInTheFeedAsksNothingAndLoadsNothingOfTheHosts() throws {
+        func card(_ raw: [String: Any]) -> RichCard? { QuietFeedCards.kept(raw, under: "A").flatMap(QuietFeedCards.card) }
+        let stats: [[String: Any]] = [["label": "A", "value": "1"]]
+        let asking = card(["type": "stats", "stats": stats, "live": "x",
+                           "actions": [["label": "Go", "style": "primary", "action": ["type": "reply", "text": "Go"]]]])
+        XCTAssertEqual(asking?.actions.count, 0)
+        XCTAssertNotNil(asking)
+        XCTAssertNil(asking?.live)
+        // A forecast needs to say where it's from: the item's own page will do.
+        let forecast: [String: Any] = ["type": "weather", "weather": ["unit": "C", "days": [["day": "Sat", "low": 8, "high": 15] as [String: Any]]] as [String: Any]]
+        XCTAssertNil(card(forecast))
+        XCTAssertNotNil(QuietFeedCards.kept(forecast, under: "A", from: URL(string: "https://example.com/w")))
+        for kind in ["composed", "media", "review", "checklist", "diff", "contact", "status", "made up"] {
+            XCTAssertNil(card(["type": kind, "stats": stats]), kind)
+        }
+        for (address, isKept) in [("https://example.com/a.jpg", true), ("https://192.168.1.4/a.jpg", false), ("http://example.com/a.jpg", false)] {
+            let photo = ["url": address, "source": "example.com"]
+            let list = card(["type": "list", "list": [["title": "One", "photo": photo] as [String: Any]]])
+            XCTAssertEqual(list?.list.count, 1, address)
+            XCTAssertEqual(list?.list.first?.photo != nil, isKept, address)
+        }
+    }
+
+    /// What the prompt shows the agent is what the app can read.
+    func testEveryShapeInThePromptIsOne() throws {
+        let prompt = QuietDigestBrief().prompt(for: .feed)
+        XCTAssertEqual(try XCTUnwrap(QuietDigestReader.items(in: prompt, run: "r", date: now)).compactMap(\.shown).count, 1)
+        for kind in ["timeline", "list", "stats", "chart", "comparison", "places", "weather", "table", "progress"] {
+            XCTAssertTrue(prompt.contains(#"{"type": "\#(kind)", "#), kind)
+        }
+    }
+
     func testAPageNamesItsPicture() throws {
         let page = try XCTUnwrap(URL(string: "https://example.com/news/1"))
         func shown(_ html: String) -> String? { QuietPictures.read(html, at: page).picture?.absoluteString }

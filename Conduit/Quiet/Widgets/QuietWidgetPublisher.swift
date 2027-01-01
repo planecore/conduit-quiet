@@ -80,7 +80,7 @@ final class QuietWidgetPublisher {
             if rows.isEmpty, let picture = await QuietPictures.picture(image: item.image, page: item.page) {
                 name = await keep(picture, as: "feed-" + Self.fileName(item.id))
             }
-            let text = item.plainBody.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+            let text = item.summary.split(whereSeparator: \.isWhitespace).joined(separator: " ")
             rows.append(.init(id: item.id, title: item.title, text: String(text.prefix(280)), emoji: item.emoji, picture: name))
         }
         guard !Task.isCancelled, isShown(scope) else { return }

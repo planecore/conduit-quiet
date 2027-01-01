@@ -65,7 +65,7 @@ struct QuietFeedPage: View {
                     showSource: source(of: item)
                 )
                 if QuietMac.isMac {
-                    row.quietMacCard().quietRow(bottom: 12)
+                    row.quietMacCard().clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous)).quietRow(bottom: 12)
                 } else {
                     row.quietFeedCard().quietRow(bottom: 12)
                 }
@@ -172,6 +172,7 @@ private struct QuietFeedRow: View {
     var showSource: (() -> Void)?
 
     @State private var showsSource = false
+    @Environment(\.openURL) private var openURL
 
     private var isRightToLeft: Bool { QuietTextDirection.isRightToLeft(item.title) == true }
 
@@ -208,7 +209,11 @@ private struct QuietFeedRow: View {
     private var card: some View {
         switch item.origin {
         case .digest(let written):
-            if let card = written.card { QuietWarmCard(card: card).padding(.top, 6) }
+            if let card = item.card {
+                RichCardView(card: card).environment(\.quietCardFill, QuietTheme.warmCard).padding(.top, 6)
+            } else if let card = written.card {
+                QuietWarmCard(card: card).padding(.top, 6)
+            }
         case .pulse(let card):
             if let look = card.look, look.drawsBody {
                 PulseLookBody(look: look)
@@ -245,6 +250,16 @@ private struct QuietFeedRow: View {
                 .contentShape(Rectangle())
             }
             Spacer(minLength: 0)
+            if let link = item.link {
+                Button { openURL(link) } label: {
+                    Image(systemName: "safari")
+                        .foregroundStyle(QuietTheme.textSecondary)
+                        .frame(minWidth: 28, minHeight: 36)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel(Text("Open page"))
+                .accessibilityValue(Text(verbatim: link.host() ?? ""))
+            }
             Button { showsSource = true } label: {
                 Image(systemName: "info.circle")
                     .foregroundStyle(QuietTheme.textSecondary)
@@ -286,7 +301,9 @@ extension View {
     func quietFeedCard() -> some View {
         padding(16)
             .frame(maxWidth: .infinity, alignment: .topLeading)
-            .background(QuietTheme.agentBubble.opacity(0.55), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .background(QuietTheme.agentBubble.opacity(0.55))
+            // A row of places slides under its edge.
+            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
     }
 }
 

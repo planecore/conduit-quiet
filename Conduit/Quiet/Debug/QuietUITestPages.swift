@@ -222,7 +222,9 @@ private final class QuietSampleDigests: QuietDigestSource {
         MainActor.assumeIsolated {
             QuietPictures.keep(Self.picture, for: URL(string: "https://example.com/picture.jpg")!)
             briefs = [.feed: QuietDigestBrief(request: QuietDigestBrief.defaultFeedRequest), .ideas: QuietDigestBrief()]
-            written = [.feed: [Self.run("f1", hours: 1, Self.feed), Self.run("f2", hours: 25, Self.older)],
+            // `-QUIET_UI_TEST_FEED <file>`: a run's answer to show instead.
+            let given = UserDefaults.standard.string(forKey: "QUIET_UI_TEST_FEED").flatMap { try? String(contentsOfFile: $0, encoding: .utf8) }
+            written = [.feed: [Self.run("f1", hours: 1, given ?? Self.feed), Self.run("f2", hours: 25, Self.older)],
                        .ideas: [Self.run("i1", hours: 3, Self.ideas)]]
         }
     }
@@ -294,9 +296,21 @@ private final class QuietSampleDigests: QuietDigestSource {
     ```json
     {"items": [
      {"emoji": "🌌", "title": "The northern lights might reach Edinburgh tonight",
-      "body": "The forecast is strongest around 23:00, and the sky to the north should be clear. Here is [where to look](https://example.com/link) without leaving the city.",
-      "why": "You missed them twice, and were sad about it both times.", "image": "https://example.com/picture.jpg",
-      "card": {"title": "If you go", "rows": [{"label": "When", "text": "From about 22:30"}, {"label": "Where", "text": "Anywhere dark, facing north"}, {"label": "Bring", "text": "The big flask"}]}},
+      "body": "Clear to the north, and strongest around 23:00.",
+      "why": "You missed them twice, and were sad about it both times.", "image": "https://example.com/picture.jpg", "link": "https://example.com/link",
+      "card": {"type": "timeline", "title": "If you go", "timeline": [{"label": "Tonight", "stops": [
+       {"time": "22:30", "text": "Leave, with the big flask"}, {"time": "23:00", "text": "Calton Hill, facing north", "place": "Calton Hill, Edinburgh"}, {"time": "00:30", "text": "Last bus home"}]}]}},
+     {"emoji": "🏃", "title": "Your easiest 40 km week so far",
+      "card": {"type": "stats", "stats": [{"label": "Distance", "value": "41 km", "change": "+6 km", "trend": "up", "tone": "good"}, {"label": "Pace", "value": "5:52", "detail": "per km", "change": "-0:08", "trend": "down", "tone": "good"}, {"label": "Longest", "value": "16 km", "detail": "on Sunday"}]},
+      "why": "You are training for the spring half."},
+     {"emoji": "🔥", "title": "Three kilns that fit the shed", "body": "All under your limit, and all on a normal plug.",
+      "link": "https://example.com/kilns", "why": "You asked me to keep an eye on them.",
+      "card": {"type": "comparison", "options": [
+       {"name": "Ember 30", "summary": "Small and quick", "facts": [{"label": "Price", "value": "£640"}, {"label": "Inside", "value": "30 l"}], "pros": ["Ready in six hours"], "cons": ["Four bowls at a time"]},
+       {"name": "Ember 60", "summary": "Room for a whole set", "facts": [{"label": "Price", "value": "£890"}, {"label": "Inside", "value": "60 l"}], "pros": ["Nora's bowls in two firings"], "recommended": true},
+       {"name": "Tor Studio", "summary": "The one with the good lid", "facts": [{"label": "Price", "value": "£910"}, {"label": "Inside", "value": "54 l"}], "cons": ["Six weeks to arrive"]}]}},
+     {"emoji": "🎧", "title": "Worth your ears this week",
+      "card": {"type": "list", "ranked": true, "list": [{"title": "The glaze that never was", "detail": "On the lost recipes of a small pottery", "value": "42 min", "url": "https://example.com/a"}, {"title": "Running slowly, on purpose", "detail": "Why easy days work", "value": "28 min", "url": "https://example.com/b"}]}},
      {"emoji": "🏺", "title": "Why glaze crawls, by someone who gave up on it twice", "body": "It's nearly always dust or oil on the bisque. A wipe with a damp sponge first, and nothing thicker than cream.", "why": "Your celadon crawled again on Tuesday."}
     ]}
     ```
