@@ -80,8 +80,9 @@ struct OfflineChatBanner: View {
             }
             .buttonStyle(.plain)
             .foregroundStyle(Color.conduitAccent)
-            // QUIET: a Hermes with a sign-in kept here needs reaching, not signing in to again
-            if appState.connection == nil, !(QuietPreference.isOn && appState.quietHasSavedSignIn) {
+            // QUIET: a Hermes with a sign-in kept here that is only out of reach needs reaching, not signing in to again
+            if appState.connection == nil,
+               !(QuietPreference.isOn && appState.quietHasSavedSignIn && appState.quietIsOnlyOutOfReach) {
                 Button {
                     appState.signInFromOfflineChat()
                 } label: {

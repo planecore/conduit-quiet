@@ -27,6 +27,7 @@ struct QuietShellDuties: ViewModifier {
         let pulse: String
         let cover: Cover
         let waitsForHermes: Bool
+        let isConnected: Bool
         let botsListNotice: String?
         let sheetIsUp: Bool
         let room: String?
@@ -39,6 +40,7 @@ struct QuietShellDuties: ViewModifier {
             pulse = "\(appState.quietPageKey)|\(appState.showsPulseScreen)"
             cover = Cover(isOn: appState.showSidebar, openIsUnderWay: appState.quietOpenIsUnderWay)
             waitsForHermes = appState.quietWaitsForHermes
+            isConnected = appState.isConnected
             botsListNotice = appState.botsListNotice
             sheetIsUp = appState.isModalSheetPresented
             room = appState.activeRoomSurface?.room.roomID
@@ -57,6 +59,9 @@ struct QuietShellDuties: ViewModifier {
             .modifier(QuietPreferenceSync(botsHaveNews: botsHaveNews))
             .task(id: facts.pulse) { await appState.quietReadPulse() }
             .task(id: facts.waitsForHermes) { await appState.quietRetryWhenReachable() }
+            .onChange(of: facts.isConnected) { _, isConnected in
+                if isConnected { QuietReconnect.shared.pace.connected() }
+            }
             #if DEBUG
             .task { await QuietTouchedText.run() }
             .task { await QuietFocusMeter.run(appState) }

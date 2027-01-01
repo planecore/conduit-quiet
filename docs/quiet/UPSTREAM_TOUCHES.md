@@ -50,7 +50,8 @@ List them again after a merge:
 | `Conduit/Voice/VoiceMessageRecorder.swift` | Recording starts before the words' recognizer is ready, which then hears it all |
 | `Conduit/Views/Components/ComposerPasteTextView.swift`, `ReturnKeyTextView.swift` | A picture dropped on the field keeps its file's name (`QuietDroppedName`), and the row of attachments shows its scroller (`ComposerBar.swift`); the caret's color, and its place in a Mac's empty field; one line of text sits in the middle of the field, whatever its size; no typing while a recording runs or goes out, with the keyboard kept |
 | `Conduit/Views/SentBubbleDrip.swift` | A sent message fades in and rises a little (`QuietSentMessage`) |
-| `Conduit/Views/OfflineChatBanner.swift` | Says Hermes can't be reached, and offers Sign In only to a Hermes with no sign-in kept |
+| `Conduit/Views/OfflineChatBanner.swift` | Says Hermes can't be reached, and leaves Sign In out only for a Hermes with a sign-in kept that is merely out of reach (`quietIsOnlyOutOfReach`) |
+| `Conduit/Services/AppState+Connection.swift` | `showsRecoveringConnection` stays false through Quiet's own tries behind the saved copy (`QuietReconnect`): the composer and the banner change once it has connected, not for each try |
 | `Conduit/Views/Components/MarkdownText.swift` | Words in an unnamed fence wrap, each line on its own side, and an unnamed fence is colored as nothing (`QuietCodeLook`) |
 | `Conduit/Views/Components/ReadableContentWidth.swift` | On a Mac the chat keeps one width and one text size, beside a sidebar or not |
 | `Conduit/Views/Components/MarkdownText.swift`, `MarkdownProseRun.swift` | List markers in the text's color; bullets written flush under a numbered item stand inside it (`QuietFlushSubList`); a table's links as the rest; each marker carries its depth; four parser helpers lose `private` |

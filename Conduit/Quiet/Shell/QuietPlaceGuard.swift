@@ -89,7 +89,7 @@ extension AppState {
     /// "What's on your mind?" or "No saved copy" then is saying it of a chat
     /// that shows a second later.
     var quietChatIsStillComing: Bool {
-        isConnecting || isProfileSwitching || turnState == .synchronizing || botChatOpening != nil
+        quietIsSeenConnecting || isProfileSwitching || turnState == .synchronizing || botChatOpening != nil
             || botChatOnItsWay != nil || chatScreenOpening != nil || explicitSessionOpenRequestID != nil
             || isOpeningNotificationSession || QuietComingChat.shared.isLanding
     }

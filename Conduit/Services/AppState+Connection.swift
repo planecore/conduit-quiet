@@ -35,6 +35,7 @@ extension AppState {
     /// flip them to Reconnecting… and back.
     var showsRecoveringConnection: Bool {
         networkPathUsable && isRecoveringConnection
+            && !QuietReconnect.shared.isTrying // QUIET: nor does a try of its own behind the saved copy
     }
 
     /// The retries after a drop that still read as reconnecting, before
