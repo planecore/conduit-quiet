@@ -983,6 +983,7 @@ struct ChatView: View {
                     }
                 )
             }
+                QuietChatSettle.shared.left(scroller) // QUIET
             .onDisappear {
                 scroller.viewDisappeared()
                 // Reinstalled on appear; late events go nowhere meanwhile.
@@ -1419,7 +1420,7 @@ struct ChatView: View {
         scroller.holdsRepliesAtStart = { ChatReplyStartPreference.isOn }
         scroller.quietSentMessageLands = { QuietSendLanding.shared.landed() } // QUIET
         scroller.quietSendIsComing = { QuietSendLanding.shared.isComing } // QUIET
-        scroller.quietSettling = { QuietChatSettle.shared.set($0) } // QUIET
+        scroller.quietSettling = { [weak scroller = scroller] in if let scroller { QuietChatSettle.shared.set($0, by: scroller) } } // QUIET
         QuietSendLanding.shared.began = { [weak scroller = scroller] in scroller?.quietSendBegan() } // QUIET
         scroller.onEvent = { [weak scroller = scroller, weak router] event in
             // Requests made while handling a UIKit callback can land in the

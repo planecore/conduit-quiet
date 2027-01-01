@@ -10,10 +10,21 @@ final class QuietChatSettle {
     static let shared = QuietChatSettle()
 
     private(set) var isSettling = false
+    /// Whose chat it is: a chat's view can go while the next one's is
+    /// settling already.
+    @ObservationIgnored private var owner: ObjectIdentifier?
 
-    func set(_ settling: Bool) {
+    func set(_ settling: Bool, by scroller: AnyObject) {
+        let id = ObjectIdentifier(scroller)
+        // The one that began is the one that ends.
+        guard settling || owner == nil || owner == id else { return }
+        owner = settling ? id : nil
         if isSettling != settling { isSettling = settling }
     }
+
+    /// The chat's view went. Nothing was left to say it stands still, and
+    /// the next chat, an empty one, stayed out of sight until it had a row.
+    func left(_ scroller: AnyObject) { set(false, by: scroller) }
 }
 
 /// Hermes' rows for a chat whose saved copy was behind: what they add.
