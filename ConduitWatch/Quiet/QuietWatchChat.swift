@@ -30,6 +30,18 @@ struct QuietWatchChat: View {
         ZStack {
             Color.black.ignoresSafeArea()
             transcript.opacity(isFull ? 0 : 1)
+            // The words end above the buttons: they showed between and
+            // behind them. Under the face, which stands among the buttons.
+            VStack(spacing: 0) {
+                Spacer(minLength: 0)
+                LinearGradient(stops: [.init(color: .black.opacity(0), location: 0), .init(color: .black, location: 0.4)],
+                               startPoint: .top, endPoint: .bottom)
+                    .frame(height: Self.barHeight + 26)
+            }
+            .ignoresSafeArea(.container, edges: .bottom)
+            .opacity(isFull ? 0 : 1)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
             GeometryReader { proxy in
                 // Scaled as one picture: resized, what it holds is laid out
                 // anew and strays from the circle on the way.
@@ -226,14 +238,6 @@ struct QuietWatchChat: View {
         }
         .padding(.horizontal, 10)
         .padding(.bottom, 8)
-        // The words end above the buttons: they showed between and behind them.
-        .background(alignment: .bottom) {
-            LinearGradient(stops: [.init(color: .black.opacity(0), location: 0), .init(color: .black, location: 0.4)],
-                           startPoint: .top, endPoint: .bottom)
-                .frame(height: Self.barHeight + 26)
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-        }
         .ignoresSafeArea(.container, edges: .bottom)
     }
 
