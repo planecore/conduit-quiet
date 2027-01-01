@@ -3,7 +3,7 @@ import SwiftUI
 /// Quiet's settings: the few things that matter day to day, and the way into
 /// every upstream setting.
 struct QuietSettingsSheet: View {
-    private enum Page: Hashable { case agent, agents, voice, connections, notifications, channels, channel(SessionSource) }
+    private enum Page: Hashable { case agent, agents, voice, connections, mail, notifications, channels, channel(SessionSource) }
 
     /// WhatsApp, Telegram and the like, once Hermes has chats from them.
     let channels: [QuietSidebarContent.Channel]
@@ -22,6 +22,7 @@ struct QuietSettingsSheet: View {
     @EnvironmentObject private var appState: AppState
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var notifications = PushNotificationService.shared
+    @ObservedObject private var mail = QuietMailIdentity.shared
     @AppStorage(QuietPreference.key) private var quietEnabled = QuietPreference.defaultValue
     @State private var path = NavigationPath()
     @State private var upstream: Upstream?
@@ -52,6 +53,9 @@ struct QuietSettingsSheet: View {
                 Section {
                     row { path.append(Page.voice) } label: { label("Voice", symbol: "waveform") } value: { voice }
                     row { path.append(Page.connections) } label: { label("Connections", symbol: "powerplug.portrait") }
+                    row { path.append(Page.mail) } label: { label("Mail", symbol: "envelope") } value: {
+                        mail.senders.first?.address ?? ""
+                    }
                     row { path.append(Page.notifications) } label: { label("Notifications", symbol: "bell") } value: {
                         notifications.isEnabled ? String(localized: "On") : String(localized: "Off")
                     }
@@ -97,6 +101,7 @@ struct QuietSettingsSheet: View {
                 case .agent: QuietAgentForm(showsSettings: true)
                 case .agents:
                     QuietAgentPicker(changed: changedAgent)
+                case .mail: QuietMailSettings()
                 case .notifications: QuietNotificationsForm(notifications: .shared)
                 // Upstream's Voice page alone, in this stack: opened as a
                 // sheet it stood over all of upstream's settings, and its

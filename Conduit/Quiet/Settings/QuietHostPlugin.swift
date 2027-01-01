@@ -28,6 +28,9 @@ struct QuietHostPlugin {
     /// The agent's own pages and small apps, on a site the person hosts.
     static let artifacts = QuietHostPlugin(name: "artifacts", source: "planecore/hermes-plugin-artifacts")
 
+    /// Lets the agent write emails only the person can send. A copy of the folder in host/.
+    static let mail = QuietHostPlugin(name: QuietMailPlugin.name, source: "planecore/\(QuietMailPlugin.name)")
+
     @MainActor
     func state(_ manage: Manage) async throws -> State {
         let rows = try await manage("list", [:])["plugins"] as? [[String: Any]] ?? []

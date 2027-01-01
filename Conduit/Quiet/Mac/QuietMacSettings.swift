@@ -4,7 +4,7 @@ import SwiftUI
 /// Settings, laid out as System Settings is: pages at the side.
 struct QuietMacSettings: View {
     private enum Page: String, CaseIterable, Identifiable {
-        case general, agent, voice, connections, notifications, channels, everything
+        case general, agent, voice, connections, mail, notifications, channels, everything
         var id: Self { self }
 
         var title: LocalizedStringKey {
@@ -13,6 +13,7 @@ struct QuietMacSettings: View {
             case .agent: "Your bot"
             case .voice: "Voice"
             case .connections: "Connections"
+            case .mail: "Mail"
             case .notifications: "Notifications"
             case .channels: "Channels"
             case .everything: "All settings"
@@ -25,6 +26,7 @@ struct QuietMacSettings: View {
             case .agent: "person.crop.circle"
             case .voice: "waveform"
             case .connections: "powerplug.portrait"
+            case .mail: "envelope"
             case .notifications: "bell"
             case .channels: "bubble.left.and.bubble.right"
             case .everything: "slider.horizontal.3"
@@ -104,6 +106,7 @@ struct QuietMacSettings: View {
                 case .channels: QuietMacChannels(channels: channels)
                 case .notifications: QuietNotificationsForm(notifications: .shared)
                 case .connections: QuietMacConnections()
+                case .mail: QuietMailSettings().formStyle(.grouped)
                 // Voice alone, at the stack's root: opened as a link it came
                 // as a page pushed over all of upstream's settings, with a
                 // Back to them, and was pushed in the pass that made its stack.
