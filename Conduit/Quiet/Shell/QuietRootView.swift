@@ -458,7 +458,9 @@ struct QuietRootView: View {
                                     .background(QuietTheme.background.ignoresSafeArea())
                                     .environment(\.quietUsesNavigationTitles, true)
                                     .navigationBarTitleDisplayMode(place.isSpace ? .inline : .automatic)
-                                    .toolbarVisibility(place.isSpace ? .hidden : .automatic, for: .tabBar)
+                                    // As on a Duo: a place with no tab of its own stands without
+                                    // the tab bar. With it, the Library showed Feed lit.
+                                    .toolbarVisibility(.hidden, for: .tabBar)
                                     .toolbar { spaceToolbar(place) }
                             }
                     }
