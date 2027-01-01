@@ -22,6 +22,8 @@ struct QuietSidebarButton: View {
     let diameter: CGFloat?
     /// Asked here, so only the button draws again.
     let isShown: () -> Bool
+    /// Told, where the toolbar draws the button, whether it has room for it.
+    var isInBar: (Bool) -> Void = { _ in }
     let action: () -> Void
 
     var body: some View {
@@ -37,9 +39,12 @@ struct QuietSidebarButton: View {
                         if isUnread { QuietUnreadDot().offset(QuietUnreadDot.offset(diameter: diameter)) }
                     }
             } else {
-                // Named, for the menu a short strip folds its buttons into:
-                // a picture alone is left out of it.
-                Label { isShown() ? Text("Hide sidebar") : Text("Show sidebar") } icon: { lines }
+                lines.background {
+                    QuietBarMenuEntry(
+                        title: isShown() ? String(localized: "Hide sidebar") : String(localized: "Show sidebar"),
+                        symbol: "equal", action: action, isInBar: isInBar
+                    )
+                }
             }
         }
         .modifier(QuietOwnGlassPress(isOn: diameter != nil))

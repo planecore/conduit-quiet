@@ -92,6 +92,18 @@ enum QuietBarButtons {
 
     nonisolated static func start(ofButtonAt minX: CGFloat) -> CGFloat { (minX - 4).rounded() }
 
+    /// The bar item `view` is drawn in. Folded into the menu, the item is
+    /// still its bar's, but its view is in no window.
+    static func item(holding view: UIView) -> UIBarButtonItem? {
+        let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
+        for page in windows.flatMap(bars).flatMap({ $0.items ?? [] }) {
+            let groups = page.leadingItemGroups + page.centerItemGroups + page.trailingItemGroups
+            let found = groups.flatMap(\.barButtonItems).first { $0.customView.map(view.isDescendant) ?? false }
+            if let found { return found }
+        }
+        return nil
+    }
+
     private static func bars(in view: UIView) -> [UINavigationBar] {
         if let bar = view as? UINavigationBar { return [bar] }
         return view.subviews.flatMap(bars)
@@ -131,6 +143,51 @@ private struct QuietBarMarkView: UIViewRepresentable {
     func updateUIView(_ view: MarkView, context: Context) {
         mark.view = view
         view.moved = moved
+    }
+}
+
+/// Names a bar button that a page draws itself, for the menu a short strip
+/// folds its buttons into: one the system can't name is left out of it. A
+/// `Label` would do, but the system draws that one its own way, smaller,
+/// and then nothing says where it stands for the dot over it.
+struct QuietBarMenuEntry: UIViewRepresentable {
+    let title: String
+    let symbol: String
+    let action: () -> Void
+    /// Whether the button stands in the bar, and not in the menu.
+    var isInBar: (Bool) -> Void = { _ in }
+
+    final class Mark: UIView {
+        var entry: UIAction?
+        var isInBar: (Bool) -> Void = { _ in }
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            nameSoon()
+        }
+
+        /// After SwiftUI is done with the item: it takes off a name it didn't give.
+        func nameSoon() {
+            DispatchQueue.main.async { [weak self] in
+                // A button the bar has let go of has nothing to say about the next one.
+                guard let self, let item = QuietBarButtons.item(holding: self) else { return }
+                item.menuRepresentation = entry
+                isInBar(window != nil)
+            }
+        }
+    }
+
+    func makeUIView(context: Context) -> Mark {
+        let mark = Mark()
+        mark.isUserInteractionEnabled = false
+        return mark
+    }
+
+    func updateUIView(_ mark: Mark, context: Context) {
+        let action = action
+        mark.entry = UIAction(title: title, image: UIImage(systemName: symbol)) { _ in action() }
+        mark.isInBar = isInBar
+        mark.nameSoon()
     }
 }
 
