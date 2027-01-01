@@ -1910,11 +1910,21 @@ final class TranscriptScroller: ObservableObject {
     }
 
     private func refreshJumpButton() {
+        // QUIET: the button is for rows out of sight below. The room kept
+        // under a sent message is empty: with the last reply in view and
+        // only that room below it, the arrow moved the chat and showed nothing.
         let shows = mode == .browsing
-            && (surface?.distanceFromBottom ?? 0) > Self.nearBottomTolerance
+            && (surface.map { Self.quietHiddenBelow($0, isQuiet: QuietPreference.isOn) } ?? 0) > Self.nearBottomTolerance
         guard shows != showsJumpToLatest else { return }
         showsJumpToLatest = shows
         renderInputsMayHaveChanged()
+    }
+
+    /// QUIET: how much of the rows is below the screen's foot.
+    static func quietHiddenBelow(_ surface: any TranscriptScrollSurface, isQuiet: Bool) -> CGFloat {
+        guard isQuiet else { return surface.distanceFromBottom }
+        let emptyRoom = max(0, surface.contentHeight - surface.rowsHeight)
+        return surface.distanceFromBottom - emptyRoom
     }
 
     private func refreshTrackedMessageVisibility(forcePublish: Bool = false) {

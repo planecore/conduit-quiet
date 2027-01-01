@@ -504,3 +504,85 @@ final class QuietSearchTidyTests: XCTestCase {
         XCTAssertTrue(QuietSearchTidy.isMachineText("\"a\": 1, \"b\": 2"))
     }
 }
+
+/// A folded turn's time without the hours between two turns (`QuietWorkedTime`).
+final class QuietWorkedTimeTests: XCTestCase {
+    private let day = Date(timeIntervalSince1970: 1_800_000_000)
+    private func step(_ after: TimeInterval, _ duration: TimeInterval) -> (start: Date, duration: TimeInterval) {
+        (day.addingTimeInterval(after), duration)
+    }
+
+    func testStepsAndShortPausesAreCounted() {
+        XCTAssertEqual(QuietWorkedTime.active([step(0, 4), step(10, 5), step(20, 9)]), 29)
+    }
+
+    func testHoursBetweenTwoStepsAreNot() {
+        // A step yesterday evening and a job's report this morning.
+        XCTAssertEqual(QuietWorkedTime.active([step(0, 2), step(15 * 3600 + 13 * 60 + 55, 2)]), 4)
+    }
+
+    func testStepsThatOverlapAreCountedOnce() {
+        XCTAssertEqual(QuietWorkedTime.active([step(0, 10), step(2, 3), step(5, 10)]), 15)
+    }
+
+    func testTheTurnsOwnTimesStandWhenTheStepsAccountForThem() {
+        XCTAssertEqual(QuietWorkedTime.worked(whole: 44, steps: [step(3, 40)]), 44)
+    }
+
+    func testTheTurnsOwnTimesGiveWayWhenTheyHoldHoursOfNothing() {
+        XCTAssertEqual(QuietWorkedTime.worked(whole: 32_712, steps: [step(0, 2), step(32_708, 2)]), 4)
+    }
+
+    func testWithNoStepTimesTheTurnsOwnAreAllThereIs() {
+        XCTAssertEqual(QuietWorkedTime.worked(whole: 30, steps: []), 30)
+        XCTAssertNil(QuietWorkedTime.worked(whole: nil, steps: []))
+    }
+}
+
+/// The jump button counts rows out of sight, not the empty room under a sent message.
+@MainActor
+final class QuietJumpButtonTests: XCTestCase {
+    private final class Surface: TranscriptScrollSurface {
+        var contentOffsetY: CGFloat = 0
+        var contentHeight: CGFloat = 0
+        var viewportHeight: CGFloat = 800
+        var insetTop: CGFloat = 0
+        var insetBottom: CGFloat = 0
+        var isTracking = false
+        var isDecelerating = false
+        var reservedContentHeight: CGFloat = 0
+        var rowsHeight: CGFloat = 0
+        func setContentOffsetY(_ y: CGFloat, animated: Bool) { contentOffsetY = y }
+        func frame(ofRow id: String) -> TranscriptRowFrame? { nil }
+        func rows(crossing band: ClosedRange<CGFloat>) -> [TranscriptRowFrame] { [] }
+        func reserveContentHeight(_ height: CGFloat) { reservedContentHeight = height }
+    }
+
+    func testTheEmptyRoomUnderTheLastReplyIsNotHidden() {
+        let surface = Surface()
+        // 1,000 pt of rows, and 600 pt of room kept under them for a reply.
+        surface.rowsHeight = 1000
+        surface.contentHeight = 1600
+        // The last row's foot is at the screen's foot: only the room is below.
+        surface.contentOffsetY = 200
+        XCTAssertEqual(surface.distanceFromBottom, 600)
+        XCTAssertEqual(TranscriptScroller.quietHiddenBelow(surface, isQuiet: true), 0)
+        XCTAssertEqual(TranscriptScroller.quietHiddenBelow(surface, isQuiet: false), 600)
+    }
+
+    func testRowsBelowTheScreenAreHidden() {
+        let surface = Surface()
+        surface.rowsHeight = 1000
+        surface.contentHeight = 1600
+        surface.contentOffsetY = 50
+        XCTAssertEqual(TranscriptScroller.quietHiddenBelow(surface, isQuiet: true), 150)
+    }
+
+    func testWithNoRoomItIsTheDistanceToTheEnd() {
+        let surface = Surface()
+        surface.rowsHeight = 2000
+        surface.contentHeight = 2000
+        surface.contentOffsetY = 700
+        XCTAssertEqual(TranscriptScroller.quietHiddenBelow(surface, isQuiet: true), 500)
+    }
+}
