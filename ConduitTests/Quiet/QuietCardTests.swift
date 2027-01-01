@@ -60,6 +60,18 @@ final class QuietCardTests: XCTestCase {
         XCTAssertEqual(Array(QuietCardAnswers.of([first, again, said("Order it · Clay")]).keys), ["b2"])
     }
 
+    /// "Yes" says nothing of what it is a yes to.
+    func testWordsThatDontNameTheirCardAnswerItOnlyAtOnce() throws {
+        let actions: [[String: Any]] = [["label": "Yes", "action": "send", "target": "Yes"], ["label": "No", "action": "send", "target": "No"]]
+        let row = try board("b1", [composed("Delete the old backups?", actions)])
+        let hers = ChatMessage(id: "a", role: .assistant, content: "Rain. Shall I remind you of the umbrella?", timestamp: "")
+        XCTAssertEqual(QuietCardAnswers.of([row, said("Never mind. What's the weather?"), hers, said("Yes")]), [:])
+        XCTAssertEqual(QuietCardAnswers.of([row, hers, said("Yes")])["b1"]?.values.first, "Yes", "the next thing said is to the card")
+        XCTAssertEqual(QuietCardAnswers.of([row, said("Yes"), hers, said("No")])["b1"]?.values.first, "Yes")
+        let named = try board("b2", [composed("Delete the old backups?", [["label": "Keep", "action": "send", "target": "Keep the backups"]] + actions)])
+        XCTAssertEqual(QuietCardAnswers.of([named, said("How many are there?"), said("Keep the backups")])["b2"]?.values.first, "Keep")
+    }
+
     func testWithQuietOffNothingIsRead() throws {
         UserDefaults.standard.set(false, forKey: QuietPreference.key)
         XCTAssertEqual(QuietCardAnswers.of([try board("b1", [composed("Clay", yesNo)]), said("Order it · Clay")]), [:])

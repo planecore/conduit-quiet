@@ -8,31 +8,50 @@ enum QuietCardAnswers {
     /// By the card's JSON, the words of the button or option.
     typealias Answers = [String: String]
 
-    /// By the row that showed the cards. The last answer counts.
+    /// By the row that showed the cards. The last answer counts. Words that
+    /// say nothing of their card ("Yes") answer it only as the next thing the
+    /// person says: later they are about something else.
     static func of(_ rows: [ChatMessage]) -> [String: Answers] {
         guard QuietPreference.isOn else { return [:] }
-        var asked: [String: (row: String, card: String, answer: String)] = [:]
+        var asked: [String: (row: String, way: Way)] = [:]
         var found: [String: Answers] = [:]
+        var isNext: Set<String> = []
         for row in rows {
             if row.role == .tool, let tool = row.tool, tool.name.lowercased() == RichCard.toolName {
-                for way in ways(tool) { asked[way.message] = (row.id, way.card, way.answer) }
-            } else if row.role == .user, !asked.isEmpty,
-                      let hit = asked[row.content.trimmingCharacters(in: .whitespacesAndNewlines)] {
-                found[hit.row, default: [:]][hit.card] = hit.answer
+                for way in ways(tool) { asked[way.message] = (row.id, way) }
+                isNext.insert(row.id)
+            } else if row.role == .user, !asked.isEmpty {
+                if let (id, way) = asked[row.content.trimmingCharacters(in: .whitespacesAndNewlines)], way.namesCard || isNext.contains(id) {
+                    found[id, default: [:]][way.card] = way.answer
+                }
+                isNext = []
             }
         }
         return found
     }
 
-    private struct Way { let message: String; let card: String; let answer: String }
+    private struct Way {
+        let message: String
+        let card: String
+        let answer: String
+        /// It has a word of the card's title in it.
+        let namesCard: Bool
+    }
     private static let memo = FinishedToolMemo<[Way]>()
 
     private static func ways(_ tool: ToolActivity) -> [Way] {
         memo.value(for: tool) {
             (RichBoard.board(for: tool)?.cards ?? []).flatMap { card in
-                messages(card).map { Way(message: $0.key, card: card.normalizedJSON, answer: $0.value) }
+                let title = words(card.title ?? "").filter { $0.count > 2 }
+                return messages(card).map {
+                    Way(message: $0.key, card: card.normalizedJSON, answer: $0.value, namesCard: !title.isDisjoint(with: words($0.key)))
+                }
             }
         }
+    }
+
+    private static func words(_ text: String) -> Set<String> {
+        Set(text.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init))
     }
 
     /// Each message `card` can send, and the words it stands for.
