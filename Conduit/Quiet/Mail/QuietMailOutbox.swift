@@ -1,0 +1,336 @@
+import Foundation
+import UIKit
+
+/// What was on the card when Send was tapped. Nothing else is ever sent.
+struct QuietMailLetter: Equatable {
+    let draft: String
+    let revision: Int
+    let isEdited: Bool
+    let from: QuietMailAddress
+    let content: QuietMailContent
+    /// In the order of `content.attachments`.
+    let files: [Data]
+
+    var messageID: String { QuietMailMIME.messageID(draft: draft, from: from, content: content) }
+
+    /// Somebody to go to, and each file the very one the card listed.
+    var isWhole: Bool {
+        !content.everyone.isEmpty && files.count == content.attachments.count
+            && zip(files, content.attachments).allSatisfy { $0.count == $1.size && QuietMailAttachment.hash($0) == $1.sha256 }
+    }
+}
+
+/// How a letter leaves: the real servers, or the tests'.
+struct QuietMailTransport {
+    /// Throws `QuietMailUncertain` when it may have gone, anything else when it didn't.
+    var deliver: (QuietMailAccount, QuietMailLetter, Date, @escaping () async throws -> Void) async throws -> Void
+    /// A copy for the Sent folder.
+    var keep: (QuietMailAccount, QuietMailLetter, Date) async throws -> Void
+
+    static func message(_ letter: QuietMailLetter, _ date: Date) -> QuietMailMIME {
+        QuietMailMIME(from: letter.from, content: letter.content, files: letter.files, messageID: letter.messageID, date: date)
+    }
+
+    static func servers(anchors: [SecCertificate] = []) -> QuietMailTransport {
+        QuietMailTransport(
+            deliver: { account, letter, date, handingOver in
+                let smtp = try await QuietMailSMTP(
+                    account.smtp, login: .init(username: account.username, password: account.password), anchors: anchors
+                )
+                defer { smtp.close() }
+                try await smtp.send(message(letter, date).data(), from: letter.from, to: letter.content.everyone, handingOver: handingOver)
+                await smtp.quit()
+            },
+            keep: { account, letter, date in
+                let imap = try await QuietMailIMAP(
+                    account.imap, usernames: account.mailboxNames, password: account.password, anchors: anchors
+                )
+                try await imap.saveSent(message(letter, date).data(showingBcc: true), messageID: letter.messageID, date: date)
+                await imap.close()
+            }
+        )
+    }
+}
+
+/// Sends a letter once, and remembers how far it got across a crash: what is
+/// written down before the last line goes out decides what a relaunch says.
+/// It never tries again by itself.
+@MainActor
+final class QuietMailOutbox: ObservableObject {
+    struct Record: Codable, Equatable {
+        enum Stage: String, Codable {
+            /// On its way, and not all of it has gone: nothing was sent.
+            case sending
+            /// The server has all but the last line, and may have that too.
+            case handedOver
+            case uncertain
+            case sent
+        }
+
+        var stage: Stage
+        var revision: Int
+        var digest: String
+        var at: Date
+        /// In the Sent folder; nil until that was tried.
+        var isKept: Bool?
+        /// The host knows.
+        var isReported = false
+    }
+
+    /// Why nothing was sent.
+    enum Problem: Equatable {
+        case mail(QuietMailFailure)
+        case host(QuietMailHostFailure)
+        /// The app was closed while it was on its way.
+        case closed
+        case noAccount
+        case notConfirmed
+        case notWhole
+        /// This device couldn't write down that it is sending.
+        case noRoom
+    }
+
+    private struct Journal: Codable {
+        var device = UUID().uuidString
+        var records: [String: Record] = [:]
+        /// Addresses something was sent to.
+        var known: Set<String> = []
+        /// What the agent is still to hear, by draft.
+        var untold: [String: String] = [:]
+    }
+
+    static let shared: QuietMailOutbox = {
+        #if DEBUG
+        if let sample = QuietSampleMail.outbox { return sample }
+        #endif
+        return QuietMailOutbox()
+    }()
+
+    @Published private(set) var records: [String: Record] = [:]
+    @Published private(set) var problems: [String: Problem] = [:]
+    @Published private(set) var busy: Set<String> = []
+    private var journal: Journal
+    private let file: URL
+    private let transport: QuietMailTransport
+    private let account: () -> QuietMailAccount?
+    private let confirm: () async -> Bool
+
+    var device: String { journal.device }
+    var known: Set<String> { journal.known }
+
+    init(
+        file: URL = URL.applicationSupportDirectory.appending(path: "QuietMail/journal.json"),
+        transport: QuietMailTransport = .servers(),
+        account: @escaping () -> QuietMailAccount? = { QuietMailKeychain().load() },
+        confirm: @escaping () async -> Bool = QuietMailOutbox.askWhoItIs
+    ) {
+        self.file = file
+        self.transport = transport
+        self.account = account
+        self.confirm = confirm
+        journal = (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode(Journal.self, from: $0) } ?? Journal()
+        for (id, record) in journal.records {
+            switch record.stage {
+            case .sending:
+                journal.records[id] = nil
+                problems[id] = .closed
+            case .handedOver:
+                journal.records[id]?.stage = .uncertain
+            case .uncertain, .sent: break
+            }
+        }
+        // The oldest are long settled on the host.
+        for old in journal.records.sorted(by: { $0.value.at > $1.value.at }).dropFirst(500) { journal.records[old.key] = nil }
+        records = journal.records
+    }
+
+    /// Sends `letter`, unless it was sent, is being sent or may have been.
+    /// `again` is the person's own word about one that may have been.
+    func send(_ letter: QuietMailLetter, through host: QuietMailHost, again: Bool = false) async {
+        let id = letter.draft
+        let before = records[id]
+        guard !busy.contains(id), before?.stage != .sent, before == nil || again else { return }
+        busy.insert(id)
+        problems[id] = nil
+        let background = UIApplication.shared.beginBackgroundTask(withName: "quiet.mail")
+        defer {
+            busy.remove(id)
+            UIApplication.shared.endBackgroundTask(background)
+        }
+        guard let account = account(), account.senders.contains(letter.from) else { return problems[id] = .noAccount }
+        guard letter.isWhole else { return problems[id] = .notWhole }
+        guard await confirm() else { return problems[id] = .notConfirmed }
+
+        let date = Date()
+        guard note(id, Record(stage: .sending, revision: letter.revision, digest: letter.content.digest(from: letter.from), at: date)) else {
+            note(id, before)
+            return problems[id] = .noRoom
+        }
+        do {
+            try await host.claim(id, revision: letter.revision, device: device, again: again)
+        } catch {
+            note(id, before)
+            problems[id] = .host(error as? QuietMailHostFailure ?? .unreachable)
+            // It may have got the turn, and its answer was lost.
+            if problems[id] == .host(.unreachable) { try? await host.settle(id, as: again ? .uncertain : .draft, device: device) }
+            return
+        }
+        do {
+            try await transport.deliver(account, letter, date) { [weak self] in
+                guard let self, handOver(id) else { throw QuietMailNoRoom() }
+            }
+        } catch is QuietMailUncertain {
+            change(id) { $0.stage = .uncertain }
+            await report(id, to: host)
+            return
+        } catch {
+            note(id, before)
+            problems[id] = error is QuietMailNoRoom ? .noRoom : .mail(error as? QuietMailFailure ?? .dropped)
+            try? await host.settle(id, as: again ? .uncertain : .draft, device: device)
+            return
+        }
+        journal.known.formUnion(letter.content.everyone.map(\.key))
+        journal.untold[id] = Self.words(for: letter)
+        change(id) { $0.stage = .sent }
+        await report(id, to: host)
+        let kept: Void? = try? await transport.keep(account, letter, date)
+        change(id) { $0.isKept = kept != nil }
+    }
+
+    /// The person's No. Nothing was sent, and the agent hears so.
+    func decline(_ draft: QuietMailDraft, through host: QuietMailHost) async {
+        guard !busy.contains(draft.id), records[draft.id] == nil else { return }
+        busy.insert(draft.id)
+        defer { busy.remove(draft.id) }
+        problems[draft.id] = nil
+        do {
+            try await host.settle(draft.id, as: .declined, device: device)
+            journal.untold[draft.id] = draft.content.subject.isEmpty
+                ? String(localized: "I won't send that email.")
+                : String(localized: "I won't send the email “\(draft.content.subject)”.")
+            save()
+        } catch {
+            problems[draft.id] = .host(error as? QuietMailHostFailure ?? .unreachable)
+        }
+    }
+
+    /// After a relaunch or a lost answer: the host hears what this device knows.
+    func reconcile(_ draft: QuietMailDraft, with host: QuietMailHost) async {
+        guard !busy.contains(draft.id) else { return }
+        if let record = records[draft.id] {
+            if !record.isReported || record.stage == .sent && draft.state != .sent { await report(draft.id, to: host) }
+        } else if draft.state == .sending, draft.claimedBy == device {
+            try? await host.settle(draft.id, as: .draft, device: device)
+        }
+    }
+
+    /// Says what the agent is still to hear, once: `say` is false while the
+    /// chat can't take a message.
+    func tell(_ id: String, _ say: (String) -> Bool) {
+        guard let words = journal.untold[id], say(words) else { return }
+        journal.untold[id] = nil
+        save()
+    }
+
+    func forgetProblem(_ id: String) { problems[id] = nil }
+
+    private static func words(for letter: QuietMailLetter) -> String {
+        let people = letter.content.everyone.map(\.address).formatted(.list(type: .and))
+        let subject = letter.content.subject
+        switch (subject.isEmpty, letter.isEdited) {
+        case (false, false): return String(localized: "I sent the email “\(subject)” to \(people).")
+        case (false, true): return String(localized: "I sent the email “\(subject)” to \(people), with my own changes.")
+        case (true, false): return String(localized: "I sent the email to \(people).")
+        case (true, true): return String(localized: "I sent the email to \(people), with my own changes.")
+        }
+    }
+
+    private func report(_ id: String, to host: QuietMailHost) async {
+        guard let record = records[id], record.stage == .sent || record.stage == .uncertain else { return }
+        for wait in [0.0, 1, 3] {
+            if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
+            do {
+                try await host.settle(id, as: record.stage == .sent ? .sent : .uncertain, device: device)
+                return change(id) { $0.isReported = true }
+            } catch QuietMailHostFailure.unreachable {
+                continue
+            } catch {
+                return
+            }
+        }
+    }
+
+    private func handOver(_ id: String) -> Bool {
+        guard var record = records[id] else { return false }
+        record.stage = .handedOver
+        return note(id, record)
+    }
+
+    private func change(_ id: String, _ work: (inout Record) -> Void) {
+        guard var record = records[id] else { return }
+        work(&record)
+        note(id, record)
+    }
+
+    @discardableResult
+    private func note(_ id: String, _ record: Record?) -> Bool {
+        records[id] = record
+        journal.records[id] = record
+        return save()
+    }
+
+    /// On the disk, not only on its way there, before it says so.
+    @discardableResult
+    private func save() -> Bool {
+        do {
+            var folder = file.deletingLastPathComponent()
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            // Another device's copy of this one would say what it never did.
+            var values = URLResourceValues()
+            values.isExcludedFromBackup = true
+            try? folder.setResourceValues(values)
+            try JSONEncoder().encode(journal).write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+            let handle = try FileHandle(forReadingFrom: file)
+            defer { try? handle.close() }
+            try handle.synchronize()
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    /// Face ID, Touch ID or the passcode, when Settings asks for it.
+    static func askWhoItIs() async -> Bool {
+        guard UserDefaults.standard.bool(forKey: QuietMailIdentity.asksKey) else { return true }
+        return await BiometricAuth.authenticate(reason: String(localized: "Send the email"))
+    }
+
+    private struct QuietMailNoRoom: Error {}
+}
+
+/// What a card says of its draft, from what this device did and what the host
+/// says. This device's own word goes first: a host can't make a sent email
+/// one to send.
+enum QuietMailStanding: Equatable {
+    case waiting
+    case sending
+    case sendingElsewhere
+    case sent(Date?, here: Bool)
+    case uncertain(here: Bool)
+    case declined
+
+    static func of(_ draft: QuietMailDraft, record: QuietMailOutbox.Record?, isBusy: Bool, device: String) -> QuietMailStanding {
+        if record?.stage == .sent { return .sent(record?.at, here: true) }
+        if isBusy { return .sending }
+        if let record, record.stage != .sending {
+            return draft.state == .sent ? .sent(draft.since, here: draft.claimedBy == device) : .uncertain(here: true)
+        }
+        switch draft.state {
+        case .draft: return .waiting
+        case .declined: return .declined
+        case .sending: return draft.claimedBy == device ? .waiting : .sendingElsewhere
+        case .sent: return .sent(draft.since, here: false)
+        case .uncertain: return .uncertain(here: false)
+        }
+    }
+}

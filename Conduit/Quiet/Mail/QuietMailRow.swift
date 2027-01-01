@@ -1,0 +1,142 @@
+import SwiftUI
+
+/// Which of a chat's tool rows is an email draft's card: the newest row that
+/// saved each draft. The ones before it are steps, and so is asking how a
+/// draft stands.
+enum QuietMailRow: Equatable {
+    case draft(String)
+    /// Hermes' short copy of the chat leaves answers out: the chat's newest draft.
+    case newest
+
+    static let tool = "quiet_mail_draft"
+    private static let memo = FinishedToolMemo<QuietMailRow?>()
+
+    static func of(_ message: ChatMessage) -> QuietMailRow? {
+        guard QuietPreference.isOn, message.role == .tool, let tool = message.tool, tool.status == .complete,
+              tool.name == Self.tool || ToolSearchBridge.isWrapper(tool.name) else { return nil }
+        return memo.value(for: tool, id: message.id) { read(tool) }
+    }
+
+    static func read(_ tool: ToolActivity) -> QuietMailRow? {
+        guard let output = tool.output, output.contains(where: { !$0.isWhitespace }) else {
+            return tool.name == Self.tool ? .newest : nil
+        }
+        // Only a save's answer has a revision of its own.
+        guard let answer = (try? JSONSerialization.jsonObject(with: Data(output.utf8))) as? [String: Any],
+              answer["ok"] as? Bool == true, answer["revision"] is Int,
+              let id = answer["draft_id"] as? String, QuietMailDraft.isID(id) else { return nil }
+        return .draft(id)
+    }
+
+    /// The rows a later one took the place of.
+    static func superseded(in messages: [ChatMessage]) -> Set<String> {
+        var seen: [QuietMailRow] = [], found: Set<String> = []
+        for message in messages.reversed() where message.role == .tool {
+            guard let row = of(message) else { continue }
+            if seen.contains(row) || row == .newest && !seen.isEmpty { found.insert(message.id) } else { seen.append(row) }
+        }
+        return found
+    }
+
+    /// What the agent wrote, from the call itself, to show in the card's
+    /// place until the host has answered. Never sent.
+    static func preview(_ tool: ToolActivity?) -> QuietMailDraft? {
+        guard let text = tool?.input, var json = (try? JSONSerialization.jsonObject(with: Data(text.utf8))) as? [String: Any],
+              json["draft_id"] == nil, json["body"] is String, json["to"] is [String] else { return nil }
+        json["id"] = "draft-00000000000000000000"
+        json["revision"] = 0
+        json["attachments"] = nil
+        return QuietMailDraft(json)
+    }
+}
+
+/// One draft's card: what it shows, and what it has read from the host. Kept
+/// while the app runs, so a row that scrolls away comes back as it was.
+@MainActor
+final class QuietMailCardModel: ObservableObject {
+    private static var kept: [String: QuietMailCardModel] = [:]
+
+    static func of(_ key: String) -> QuietMailCardModel {
+        if let model = kept[key] { return model }
+        let model = QuietMailCardModel()
+        kept[key] = model
+        return model
+    }
+
+    /// On the screen. Only this can be sent.
+    @Published private(set) var shown: QuietMailDraft?
+    /// The agent has changed it since, or another device has.
+    @Published private(set) var newer: QuietMailDraft?
+    @Published private(set) var files: [Int: Data] = [:]
+    @Published private(set) var filesFailed = false
+    @Published private(set) var failure: QuietMailHostFailure?
+    /// A long email, opened whole.
+    @Published var showsAll = false
+    /// A settled card, opened again.
+    @Published var isOpen = false
+    /// The row it was last drawn in: a new row has shown nothing yet.
+    private var row = ""
+    private var isLoading = false
+
+    func load(_ which: QuietMailRow, row: String, from host: QuietMailHost) async {
+        guard !isLoading else { return }
+        isLoading = true
+        defer { isLoading = false }
+        do {
+            let found: QuietMailDraft
+            switch which {
+            case .draft(let id): found = try await host.read(id)
+            case .newest:
+                guard let draft = try await host.newest() else { throw QuietMailHostFailure.gone }
+                found = draft
+            }
+            failure = nil
+            await QuietMailOutbox.shared.reconcile(found, with: host)
+            take(found, isNewRow: self.row != row)
+            self.row = row
+        } catch {
+            failure = error as? QuietMailHostFailure ?? .unreachable
+        }
+        await fetchFiles(from: host)
+    }
+
+    /// The same words in a new state are shown at once; other words only when
+    /// the person asks for them, so nothing changes under their finger.
+    func take(_ draft: QuietMailDraft, isNewRow: Bool = false) {
+        guard let shown, !isNewRow, shown.content != draft.content || shown.unreadable != draft.unreadable else {
+            if shown?.content.attachments != draft.content.attachments { files = [:] }
+            shown = draft
+            newer = nil
+            return
+        }
+        newer = draft
+    }
+
+    func showNewer(from host: QuietMailHost) async {
+        guard let newer else { return }
+        take(newer, isNewRow: true)
+        await fetchFiles(from: host)
+    }
+
+    func fetchFiles(from host: QuietMailHost) async {
+        guard let draft = shown, [.draft, .declined, .uncertain].contains(draft.state) else { return }
+        filesFailed = false
+        for file in draft.content.attachments where files[file.index] == nil {
+            guard let data = try? await host.file(file, of: draft), shown?.revision == draft.revision else {
+                filesFailed = true
+                return
+            }
+            files[file.index] = data
+        }
+    }
+
+    /// Exactly what the card shows, or nil while it can't be sent.
+    func letter(from sender: QuietMailAddress?) -> QuietMailLetter? {
+        guard let shown, newer == nil, shown.unreadable.isEmpty, let sender else { return nil }
+        let letter = QuietMailLetter(
+            draft: shown.id, revision: shown.revision, isEdited: shown.isEdited, from: sender, content: shown.content,
+            files: shown.content.attachments.compactMap { files[$0.index] }
+        )
+        return letter.files.count == shown.content.attachments.count && !letter.content.everyone.isEmpty ? letter : nil
+    }
+}
