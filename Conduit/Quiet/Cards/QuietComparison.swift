@@ -14,7 +14,7 @@ struct QuietComparison: View {
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(Array(card.options.enumerated()), id: \.offset) { index, option in
                     if index > 0 { QuietHairline() }
-                    Button { opened = Opened(id: index) } label: { QuietOptionRow(option: option) }
+                    Button { opened = Opened(id: index) } label: { QuietOptionRow(option: option, title: card.title) }
                         .buttonStyle(.plain)
                         .accessibilityHint(Text("Opens the details"))
                 }
@@ -40,17 +40,18 @@ struct QuietRecommendedTag: View {
 
 private struct QuietOptionRow: View {
     let option: RichOption
+    let title: String?
 
     var body: some View {
         HStack(alignment: .center, spacing: 10) {
             VStack(alignment: .leading, spacing: 4) {
                 if option.recommended { QuietRecommendedTag() }
-                Text(verbatim: option.name).font(.body.weight(.medium)).quietNaturalSide(of: option.name)
+                Text(verbatim: option.name).font(.body.weight(.medium)).quietNaturalSide(of: option.name, under: title)
                 let facts = option.facts.prefix(3).map(\.value).joined(separator: " · ")
                 if !facts.isEmpty {
-                    Text(verbatim: facts).font(.subheadline).foregroundStyle(QuietTheme.textSecondary).quietNaturalSide(of: facts)
+                    Text(verbatim: facts).font(.subheadline).foregroundStyle(QuietTheme.textSecondary).quietNaturalSide(of: facts, under: title)
                 } else if let summary = option.summary {
-                    Text(verbatim: summary).font(.subheadline).foregroundStyle(QuietTheme.textSecondary).lineLimit(2).quietNaturalSide(of: summary)
+                    Text(verbatim: summary).font(.subheadline).foregroundStyle(QuietTheme.textSecondary).lineLimit(2).quietNaturalSide(of: summary, under: title)
                 }
             }
             .multilineTextAlignment(.leading)

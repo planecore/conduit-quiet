@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 @testable import Conduit
 
@@ -76,6 +77,14 @@ final class QuietCardTests: XCTestCase {
     func testAnOptionThatWouldBeACommandCantBeChosen() throws {
         let card = try XCTUnwrap(cards(board("b", [ferries])).first)
         XCTAssertEqual(card.options.map { QuietCardAnswers.choice($0, in: card) }, ["Morning · Ferries", "Evening · Ferries", nil])
+    }
+
+    func testACardOfWordsReadsFromTheSideItsTitleDoes() throws {
+        func side(_ card: [String: Any]) throws -> LayoutDirection? { QuietCardAnswers.side(try XCTUnwrap(cards(board("b", [card])).first)) }
+        XCTAssertEqual(try side(composed("חימר", yesNo)), .rightToLeft)
+        XCTAssertEqual(try side(composed("Clay", yesNo)), .leftToRight)
+        XCTAssertNil(try side(composed("2027", yesNo)))
+        XCTAssertNil(try side(["type": "chart", "title": "חימר", "chart": ["kind": "bar", "labels": ["a"], "series": [["name": "b", "values": [1]]]] as [String: Any]]))
     }
 
     func testAFailedTapSaysSoUntilTheNextTry() {

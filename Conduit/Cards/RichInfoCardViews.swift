@@ -260,10 +260,12 @@ private func richPercent(_ percent: Int) -> String {
 
 private struct RichWeatherSymbol: View {
     let condition: RichWeather.Condition?
+    @Environment(\.colorScheme) private var colorScheme // QUIET
 
     var body: some View {
         Image(systemName: condition?.symbol ?? "thermometer.medium")
-            .symbolRenderingMode(.multicolor)
+            // QUIET: a white cloud can't be seen on a light bubble
+            .symbolRenderingMode(QuietPreference.isOn && colorScheme == .light ? .hierarchical : .multicolor)
             .accessibilityHidden(true)
     }
 }

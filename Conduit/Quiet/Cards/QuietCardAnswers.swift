@@ -59,6 +59,19 @@ enum QuietCardAnswers {
         return RichCardSchema.isPlainMessage(message) ? message : nil
     }
 
+    /// The side a card of words reads from: a Hebrew one from the right, its
+    /// table and its buttons too. Nil with Quiet off, and for pictures, maps,
+    /// charts, code and whatever draws itself.
+    static func side(_ card: RichCard) -> LayoutDirection? {
+        guard QuietPreference.isOn, !card.runsCode else { return nil }
+        switch card.kind {
+        case .composed, .comparison, .stats, .steps, .contact, .status, .table, .timeline, .checklist, .list, .progress, .callout: break
+        default: return nil
+        }
+        let words = card.title ?? card.options.first?.name ?? ""
+        return QuietTextDirection.isRightToLeft(words).map { $0 ? .rightToLeft : .leftToRight }
+    }
+
     /// Whether an answered card has done its work and folds: one that asked
     /// for a decision. Anything to read or play with stays, however many
     /// buttons it has.
@@ -138,9 +151,15 @@ struct QuietAnsweredCard<Content: View>: View {
 
     @Environment(\.quietCardRow) private var row
     @Environment(\.chatRowDisclosure) private var disclosure
+    @Environment(\.layoutDirection) private var layoutDirection
     @ObservedObject private var taps = QuietCardTaps.shared
 
     var body: some View {
+        drawn.environment(\.layoutDirection, QuietCardAnswers.side(card) ?? layoutDirection)
+    }
+
+    @ViewBuilder
+    private var drawn: some View {
         if let row, let answer = row.answers[card.normalizedJSON], QuietCardAnswers.folds(card) {
             let key = "\(row.id) \(card.normalizedJSON)"
             let isOpen = taps.open.contains(key)
