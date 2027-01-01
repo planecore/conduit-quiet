@@ -25,7 +25,7 @@ struct QuietMacRootView: View {
             mainBot = appState.quietMainBot?.name
             gatewayIsUnsupported = appState.botModePhase == .gatewayUnsupported
             isConnected = appState.isConnected
-            session = appState.activeSessionId
+            session = appState.quietChatOnScreenID
             isRouted = appState.quietRouteIsUnderWay
             agent = appState.quietAgentIdentity
         }
@@ -103,6 +103,7 @@ struct QuietMacRootView: View {
             get: { browserWindow.isOpen }, set: { if $0 { QuietMacWindow.browser.open(with: openWindow) } }
         ))
         .focusedSceneValue(\.quietMac, menuActions)
+        .modifier(QuietKeepsChatList(chats: model.sidebar.sideChats.map(\.id), isConnected: facts.isConnected))
         .modifier(QuietShellDuties(
             shell: shell,
             chatIsVisible: destination == .chat,

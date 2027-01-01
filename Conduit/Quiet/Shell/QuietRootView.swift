@@ -23,7 +23,7 @@ struct QuietRootView: View {
             mainBot = appState.quietMainBot?.name
             gatewayIsUnsupported = appState.botModePhase == .gatewayUnsupported
             isConnected = appState.isConnected
-            session = appState.activeSessionId
+            session = appState.quietChatOnScreenID
             isRouted = appState.quietRouteIsUnderWay
         }
     }
@@ -184,6 +184,7 @@ struct QuietRootView: View {
         .task(id: QuietReadAhead.Key(model.sidebar, isReady: facts.isConnected && scenePhase == .active)) {
             await QuietReadAhead.shared.read(model.sidebar.sideChats, in: appState)
         }
+        .modifier(QuietKeepsChatList(chats: model.sidebar.sideChats.map(\.id), isConnected: facts.isConnected))
         .onAppear {
             QuietKeyboard.shared.listen()
             // A new shell is on its own page, whatever the last one was on.

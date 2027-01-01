@@ -7,6 +7,13 @@ extension AppState {
         Self.linkedBot(named: activeProfile, in: shownBotRoster)
     }
 
+    /// The chat the page draws: the open one, or a chat picked from the
+    /// saved list whose copy stands in for it while Hermes is out of reach.
+    /// The shell waited for the open chat's id to change before it showed
+    /// a chat that was picked, and a saved copy changes no id: offline, a
+    /// tap on a chat showed an empty page for four seconds.
+    var quietChatOnScreenID: String? { savedCopyScrollSessionKey?.sessionID ?? activeSessionId }
+
     /// The open chat is the main chat, not a side chat.
     var quietMainChatIsOpen: Bool {
         activeBotChatProfile.map { Self.profilesMatch($0, activeProfile) } ?? false
@@ -83,6 +90,7 @@ extension AppState {
 
     var quietSidebarContent: QuietSidebarContent {
         let listed = chatListRows.sessions
+        let picked = offlineChatPresentation?.picked
         let listedIDs = Set(listed.flatMap(\.nestingIDs))
         let rows = QuietSidebarContent.split(
             listed,
@@ -91,14 +99,16 @@ extension AppState {
             isPinned: { self.isSessionPinned($0) },
             isUnread: { self.isSessionUnread($0) },
             isOpen: { session in
-                self.activeSessionId.map { session.nestingIDs.contains($0) } ?? false
+                // A chat picked from the saved list is the one on the page.
+                if let picked { return !picked.sessionIDs.isDisjoint(with: session.nestingIDs) }
+                return self.activeSessionId.map { session.nestingIDs.contains($0) } ?? false
             }
         )
         return QuietSidebarContent(
             agentName: quietAgentName,
             agents: quietAgents,
             takesNewAgents: quietTakesNewAgents,
-            mainChatIsOpen: quietMainChatIsOpen,
+            mainChatIsOpen: quietMainChatIsOpen && picked == nil,
             mainChatIsUnread: quietMainBot.map { self.isBotChatUnread($0) } ?? false,
             feedIsUnread: pulseUnseen > 0 || QuietNews.shared.unseen.feed,
             channels: rows.channels,

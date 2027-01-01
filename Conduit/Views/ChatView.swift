@@ -1220,6 +1220,8 @@ struct ChatView: View {
                 .padding(.horizontal, 18)
                 .padding(.top, 10)
                 .padding(.bottom, 4)
+                // QUIET: the chat passes behind the page's color, not through the banner's glass
+                .background { if QuietPreference.isOn { QuietVeil(side: .top, fade: 12) } }
                 .transition(.opacity)
             } else {
                 pinnedReplyBar
