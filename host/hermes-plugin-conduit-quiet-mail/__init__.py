@@ -62,7 +62,8 @@ SCHEMA = {
             },
             "attachments": {
                 "type": "array", "items": {"type": "string"},
-                "description": "Whole paths of files on this computer, 14 MB together at most. Given again, it replaces all of them; [] takes them off.",
+                "description": "Whole paths of files on this computer, 14 MB together at most. Files with passwords or keys "
+                "in them are refused. Given again, it replaces all of them; [] takes them off.",
             },
         },
     },

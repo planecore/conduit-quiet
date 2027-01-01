@@ -51,9 +51,27 @@ On the Hermes host:
 
     hermes plugins install planecore/hermes-plugin-conduit-quiet-mail --enable
 
-then restart Hermes, so the agent gets the tool in its next chat. Hermes keeps
-plugins per profile, so do it in each one that has its own. Then in the app:
-Settings, Mail.
+Then restart the dashboard (`hermes dashboard`, or its service) as well. The
+gateway gives the agent the tool in its next chat; the dashboard has the
+routes the app reads the drafts from, and takes new ones in only at its start.
+Without the second restart the agent can draft, and the app says the plugin
+isn't there.
+
+Hermes keeps plugins per profile, so do it in each one that has its own
+(`~/.hermes/profiles/<name>/plugins/`). Then in the app: Settings, Mail.
+
+Once it is published, `hermes plugins install <its repository> --enable` takes
+the place of the first two lines, and the app's `QuietHostPlugin.mail` has one
+constant to turn on, after which Settings offers to install it.
+
+## Files
+
+A file that goes with an email is copied when the agent drafts it, so what the
+person opened is what goes. The link to a file is followed first, and the card
+shows the real file's name. What Hermes' own file tools refuse to read (its
+credential stores, any `.env`) can't be attached, under no name. An agent with
+a shell can still copy such a file somewhere else and attach the copy: the
+card shows each file's type, and opens it, before Send.
 
 If the agent has another way to send email (Hermes' email gateway, an MCP
 server, a command line mail client), turn that off.

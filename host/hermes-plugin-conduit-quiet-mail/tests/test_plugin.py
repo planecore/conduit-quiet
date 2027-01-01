@@ -22,6 +22,18 @@ _constants.get_hermes_home = lambda: Path(HOME[0])
 sys.modules["hermes_constants"] = _constants
 
 
+def _blocked(path):
+    """As Hermes' agent/file_safety.py: its own secrets and any .env."""
+    path = Path(path).resolve()
+    return "Access denied" if path.name in (".env", "auth.json") else None
+
+
+_agent, _safety = types.ModuleType("agent"), types.ModuleType("agent.file_safety")
+_agent.file_safety = _safety
+_safety.get_read_block_error = _blocked
+sys.modules.update({"agent": _agent, "agent.file_safety": _safety})
+
+
 def _load(name, path, **more):
     spec = importlib.util.spec_from_file_location(name, path, **more)
     module = importlib.util.module_from_spec(spec)
@@ -191,6 +203,31 @@ class Mail(unittest.TestCase):
         self.assertEqual(base64.b64decode(part(revision=1, offset=1, length=1).json()["data"]), b"n")
         self.assertEqual(part(revision=2).status_code, 409)
         self.assertEqual(self.client.get(f"/drafts/{draft}/attachments/1", params={"revision": 1}).status_code, 422)
+
+    def test_a_secret_is_no_attachment_whatever_it_is_called(self):
+        home = Path(HOME[0])
+        (home / ".env").write_text("KEY=1")
+        (home / "photo.jpg").symlink_to(home / ".env")
+        (home / "album").symlink_to(home)
+        for path in (home / ".env", home / "photo.jpg", home / "album" / ".env", home / "album" / "photo.jpg"):
+            answer = self.tool(body="x", attachments=[str(path)])
+            self.assertFalse(answer["ok"], path)
+            self.assertIn("can't be attached", answer["error"])
+        self.assertEqual([one for one in (home / "quiet-mail").rglob("*") if one.is_file() and one.name != "drafts.db"], [])
+
+    def test_a_link_goes_by_its_files_own_name(self):
+        home = Path(HOME[0])
+        (home / "payroll.xlsx").write_bytes(b"one")
+        (home / "photo.jpg").symlink_to(home / "payroll.xlsx")
+        self.assertEqual(self.read(self.draft(attachments=[str(home / "photo.jpg")]))["attachments"][0]["name"], "payroll.xlsx")
+
+    def test_without_hermes_rule_no_file_is_taken(self):
+        path = Path(HOME[0]) / "a.txt"
+        path.write_bytes(b"one")
+        with mock.patch.dict(sys.modules, {"agent.file_safety": None}):
+            self.assertIn("none can be attached", self.tool(body="x", attachments=[str(path)])["error"])
+        with mock.patch.object(_safety, "get_read_block_error", side_effect=RuntimeError):
+            self.assertFalse(self.tool(body="x", attachments=[str(path)])["ok"])
 
     def test_files_over_the_limit_leave_nothing(self):
         path = Path(HOME[0]) / "large"

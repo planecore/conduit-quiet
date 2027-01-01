@@ -155,7 +155,7 @@ draft; the app then reads it from the plugin, behind Hermes' own sign-in:
 | Route, under `/api/plugins/hermes-plugin-conduit-quiet-mail/` | |
 | --- | --- |
 | `GET drafts/<id>`, `GET drafts?session=…` | A draft, or a chat's |
-| `GET drafts/<id>/attachments/<n>?revision=…` | A file's bytes. The app checks their size and SHA-256 against what the card lists |
+| `GET drafts/<id>/attachments/<n>?revision=…` | A file's bytes. The app checks their size and SHA-256 against what the card lists. The copy is made when the agent drafts, of the file a link ends at and under that file's name; what Hermes' own file tools refuse to read is refused |
 | `POST drafts/<id>/edit` | The person's own version, as a new revision |
 | `POST drafts/<id>/claim` | One device's turn to send one revision. 409 for any other device, and for an older revision |
 | `POST drafts/<id>/outcome` | `sent`, `uncertain`, `declined`, or `draft` when nothing was sent |

@@ -172,6 +172,23 @@ def _answer_headers(draft: dict[str, Any], fields: dict[str, Any]) -> None:
         fields["subject"] = reply["subject"] if _ANSWERS.match(reply["subject"]) else f"Re: {reply['subject']}"
 
 
+def _file(text: str) -> Path:
+    """The file itself, where the links to it end: what Hermes' own tools may
+    not read isn't taken, and it goes by its real name."""
+    path = Path(text).expanduser()
+    if not path.is_absolute() or not path.is_file():
+        raise Refused(f"{text!r} isn't a file. Give its whole path.")
+    path = path.resolve(strict=True)
+    try:
+        from agent.file_safety import get_read_block_error
+        blocked = get_read_block_error(str(path))
+    except Exception as error:  # noqa: BLE001 - whatever went wrong, it wasn't checked
+        raise Refused("This Hermes can't say which files may be read, so none can be attached.") from error
+    if blocked:
+        raise Refused(f"{text!r} can't be attached: it holds passwords or keys, or is Hermes' own.")
+    return path
+
+
 def _take_files(draft_id: str, paths: Any) -> list[dict[str, Any]]:
     """Copies, so what the person looked at is what goes, whatever happens to
     the original."""
@@ -185,14 +202,14 @@ def _take_files(draft_id: str, paths: Any) -> list[dict[str, Any]]:
     total = 0
     try:
         for one in paths:
-            path = Path(one).expanduser()
-            if not path.is_absolute() or not path.is_file():
-                raise Refused(f"{one!r} isn't a file. Give its whole path.")
-            total += path.stat().st_size
+            path = _file(one)
+            # Not a link put in its place since it was looked at.
+            with os.fdopen(os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)), "rb") as file:
+                data = file.read(MOST_BYTES + 1)
+            total += len(data)
             if total > MOST_BYTES:
                 raise Refused(f"The files are over {MOST_BYTES // 1_000_000} MB together, more than an email takes.")
             folder.mkdir(parents=True, exist_ok=True, mode=0o700)
-            data = path.read_bytes()
             key = secrets.token_hex(8)
             (folder / key).write_bytes(data)
             os.chmod(folder / key, 0o600)
