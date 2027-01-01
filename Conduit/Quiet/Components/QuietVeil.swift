@@ -41,11 +41,21 @@ struct QuietHeaderVeil: View {
     let model: QuietShellModel
     var isOverChat = true
 
-    @ScaledMetric(relativeTo: .footnote) private var lineHeight: CGFloat = 18
+    @ScaledMetric(relativeTo: .footnote) private var lineHeight: CGFloat = Self.line
 
+    /// The name's second line at the usual text size.
+    static let line: CGFloat = 18
     /// The room the header keeps under the name's pill.
     static let foot: CGFloat = 8
     static let fade: CGFloat = 14
+
+    /// How far under the header the veil ends with the second line showing,
+    /// and a hair: where a sent message stops to be clear of it. It grows
+    /// with the text as the line does. Fixed at the usual size's 26 pt, a
+    /// sent message's first line stood under the veil at the large sizes.
+    nonisolated static var clearance: CGFloat {
+        UIFontMetrics(forTextStyle: .footnote).scaledValue(for: line) - foot + fade + 2
+    }
 
     var body: some View {
         let header = model.header

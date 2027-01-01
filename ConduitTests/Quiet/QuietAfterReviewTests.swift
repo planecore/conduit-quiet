@@ -206,3 +206,13 @@ final class QuietWatchRulesTests: XCTestCase {
         XCTAssertNil(try JSONDecoder().decode(QuietWatchWire.Message.self, from: wire).isAside)
     }
 }
+
+/// Small rules the review asked for.
+final class QuietAfterReviewSmallRulesTests: XCTestCase {
+    func testTheStopUnderTheHeaderIsTheVeilsReachAtTheUsualTextSize() {
+        XCTAssertEqual(QuietHeaderVeil.line - QuietHeaderVeil.foot + QuietHeaderVeil.fade + 2, 26)
+        // Whatever the size, a sent message stops under the veil's end.
+        let line = UIFontMetrics(forTextStyle: .footnote).scaledValue(for: QuietHeaderVeil.line)
+        XCTAssertGreaterThan(TranscriptScroller.quietPhoneTopGap, line - QuietHeaderVeil.foot + QuietHeaderVeil.fade)
+    }
+}

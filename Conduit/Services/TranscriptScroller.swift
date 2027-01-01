@@ -235,8 +235,8 @@ final class TranscriptScroller: ObservableObject {
         // in the gap, and the one sent looked left in the middle.
         return QuietMac.isMac ? ChatStepStyle.transcriptRowSpacing : quietPhoneTopGap
     }
-    /// Clear of the name's second line and of the fade under it (`QuietHeaderVeil`).
-    static let quietPhoneTopGap: CGFloat = 26
+    /// Clear of the name's second line and of the fade under it, at the text's size.
+    nonisolated static var quietPhoneTopGap: CGFloat { QuietHeaderVeil.clearance }
     /// QUIET: told as a sent message goes to the top (QuietSendLanding).
     var quietSentMessageLands: @MainActor () -> Void = {}
     /// QUIET: the content height that keeps the chat where it is while the
