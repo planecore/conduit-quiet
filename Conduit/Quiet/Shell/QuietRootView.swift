@@ -15,6 +15,7 @@ struct QuietRootView: View {
         let isConnected: Bool
         let session: String?
         let isRouted: Bool
+        let isStartingChat: Bool
 
         @MainActor init(_ appState: AppState) {
             takesDrops = ComposerBar.takesAttachments(composerIsEnabled: appState.composerIsEnabled,
@@ -25,6 +26,7 @@ struct QuietRootView: View {
             isConnected = appState.isConnected
             session = appState.activeSessionId
             isRouted = appState.quietRouteIsUnderWay
+            isStartingChat = appState.isStartingNewChat
         }
     }
     @Environment(\.scenePhase) private var scenePhase
@@ -174,13 +176,20 @@ struct QuietRootView: View {
         // A link's or a notification's chat is where this launch goes: the
         // bots can come after it, and the main chat would take its place.
         .onChange(of: facts.isRouted, initial: true) { _, isRouted in
-            if isRouted { hasLanded = true }
+            guard isRouted else { return }
+            hasLanded = true
+            QuietComingChat.shared.landed()
+        }
+        // Hermes made no chat for a New Chat: the one left shows again.
+        .onChange(of: facts.isStartingChat) { _, isStarting in
+            if !isStarting { QuietComingChat.shared.gaveUp() }
         }
         .task(id: QuietReadAhead.Key(model.sidebar, isReady: facts.isConnected && scenePhase == .active)) {
             await QuietReadAhead.shared.read(model.sidebar.sideChats, in: appState)
         }
         .onAppear {
             QuietKeyboard.shared.listen()
+            QuietComingChat.shared.launched()
             model.follow(appState)
             widgets.follow(appState, feed: feed, spaces: spaces)
             #if DEBUG
@@ -777,6 +786,7 @@ struct QuietRootView: View {
 
     private func open(_ next: QuietDestination) {
         hasLanded = true
+        QuietComingChat.shared.landed()
         returnsToChat = false
         // A chat picked in the menu a moment ago isn't opened over this.
         comingChat?.cancel()
@@ -881,7 +891,14 @@ struct QuietRootView: View {
         hasLanded = true
         // A shortcut's or a widget's chat can be open by now.
         guard !appState.hasPendingExplicitNavigation, !appState.isOpeningNotificationSession, appState.settingsDismissRequest == 0,
-              !appState.isVoiceCallScreenPresented else { return }
+              !appState.isVoiceCallScreenPresented else { return QuietComingChat.shared.landed() }
+        // The side chat upstream brought back stays out of sight until the
+        // main chat is in its place (`QuietComingChat.isLanding`).
+        if appState.quietMainChatIsOpen || appState.quietMainBot == nil {
+            QuietComingChat.shared.landed()
+        } else {
+            QuietComingChat.shared.landsSoon()
+        }
         appState.openQuietMainChat()
         #if DEBUG
         if let place = QuietUITestFixture.place {

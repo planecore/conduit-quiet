@@ -16,6 +16,7 @@ struct QuietMacRootView: View {
         let isConnected: Bool
         let session: String?
         let isRouted: Bool
+        let isStartingChat: Bool
         let agent: ConversationAgentIdentity
 
         @MainActor init(_ appState: AppState) {
@@ -27,6 +28,7 @@ struct QuietMacRootView: View {
             isConnected = appState.isConnected
             session = appState.activeSessionId
             isRouted = appState.quietRouteIsUnderWay
+            isStartingChat = appState.isStartingNewChat
             agent = appState.quietAgentIdentity
         }
     }
@@ -118,7 +120,13 @@ struct QuietMacRootView: View {
         // A link's or a notification's chat is where this launch goes: the
         // bots can come after it, and the main chat would take its place.
         .onChange(of: facts.isRouted, initial: true) { _, isRouted in
-            if isRouted { hasLanded = true }
+            guard isRouted else { return }
+            hasLanded = true
+            QuietComingChat.shared.landed()
+        }
+        // Hermes made no chat for a New Chat: the one left shows again.
+        .onChange(of: facts.isStartingChat) { _, isStarting in
+            if !isStarting { QuietComingChat.shared.gaveUp() }
         }
         #if DEBUG
         .task {
@@ -141,6 +149,7 @@ struct QuietMacRootView: View {
             await QuietReadAhead.shared.read(model.sidebar.sideChats, in: appState)
         }
         .onAppear {
+            QuietComingChat.shared.launched()
             model.follow(appState)
             widgets.follow(appState, feed: feed, spaces: spaces)
         }
@@ -175,7 +184,12 @@ struct QuietMacRootView: View {
                 act(menuActions)
             }
         }
-        .onChange(of: facts.session) { _, id in trail.chatChanged(to: id) }
+        .onChange(of: facts.session) { _, id in
+            trail.chatChanged(to: id)
+            QuietComingChat.shared.arrived()
+            // The name over the page, without waiting for the next reading.
+            model.read()
+        }
         .modifier(QuietMacChatFocus(showsChat: destination == .chat))
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
             Task { await appState.quietRefreshEveryone() }
@@ -379,6 +393,7 @@ struct QuietMacRootView: View {
 
     private func open(_ next: QuietDestination) {
         hasLanded = true
+        QuietComingChat.shared.landed()
         returnsToChat = false
         QuietPlaceGuard.shared.went(to: next, in: appState)
         destination = next
@@ -460,7 +475,14 @@ struct QuietMacRootView: View {
         hasLanded = true
         // A shortcut's or a widget's chat can be open by now.
         guard !appState.hasPendingExplicitNavigation, !appState.isOpeningNotificationSession, appState.settingsDismissRequest == 0,
-              !appState.isVoiceCallScreenPresented else { return }
+              !appState.isVoiceCallScreenPresented else { return QuietComingChat.shared.landed() }
+        // The side chat upstream brought back stays out of sight until the
+        // main chat is in its place (`QuietComingChat.isLanding`).
+        if appState.quietMainChatIsOpen || appState.quietMainBot == nil {
+            QuietComingChat.shared.landed()
+        } else {
+            QuietComingChat.shared.landsSoon()
+        }
         appState.openQuietMainChat()
         #if DEBUG
         if let place = QuietUITestFixture.place {

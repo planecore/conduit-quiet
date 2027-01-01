@@ -639,7 +639,8 @@ struct ChatView: View {
             // land (#1533).
             // QUIET: the chat left stays in sight for a moment first
             .opacity(appState.showsPendingNewChat || (awaitsAnotherChat && !QuietPreference.isOn)
-                     || QuietComingChat.shared.isComing ? 0 : 1)
+                     || QuietComingChat.shared.isComing
+                     || (QuietComingChat.shared.isLanding && !appState.quietMainChatIsOpen) ? 0 : 1)
             .modifier(QuietLeftChatHold(
                 awaits: QuietPreference.isOn && awaitsAnotherChat && !appState.showsPendingNewChat,
                 skipsGrace: appState.isOpeningNotificationSession
