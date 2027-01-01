@@ -68,7 +68,7 @@ Regressions are in *italics*.
 | `AuxiliaryViews.swift`, `WatchSettingsSection.swift`, `HandsFree…`, `Strings/*.xcstrings` | ST1–ST6, *M10 M22 P17 W14* |
 | `Views/Login/`, `ConnectionSetupView.swift` | ST7, NE7 |
 | `CarPlay/`, `Intents/`, `Phone/`, `HealthSettingsViews.swift` | Unit tests only: nothing here was tried by hand |
-| `Conduit/Quiet/Shell/` | SM1, SM5, SM8, SM11, LA, CO, DU, PG8, *C2 C5 F1 F6 F7 F8 L4 M23 N1 V2 V7 V10 V12 S4 V11 P1 P3 P4 P5 P8 P15 R10f R11 R12 Y3 Y7* |
+| `Conduit/Quiet/Shell/` | SM1, SM5, SM8, SM11, LA, CO, DU, PG8, *C2 C5 F1 F6 F7 F8 L4 M23 N1 V2 V7 V10 V12 S4 V11 P1 P3 P4 P5 P8 P15 R10f R11 R12 Y3 Y7 Z5* |
 | `Conduit/Quiet/Chat/` | SM2–SM7, CO, SE, RE, *"Sending and reading" and "Opening chats"; J6 M11 P26 Y1 Y2 Y5 Y6 Y8 Y11 Y13* |
 | `Conduit/Cards/`, `Conduit/Quiet/Cards/` | SM16, CA1–CA10 |
 | `Conduit/Quiet/Mail/`, `host/hermes-plugin-conduit-quiet-mail/` | SM17, EM1–EM19, `QuietMailUITests`, the plugin's own tests |
@@ -484,6 +484,12 @@ test alone, *read* only read and built. Where a test is named, it guards the rul
 | Y13 | LI2, with the connection gone as the app is left, and back a minute later | Hermes is asked then, and the card goes | `QuietLongTurns` | `QuietWaitsTests` for the waiting | test; needs a device |
 | Y14 | MA16 | MA16. The upload was cut off after a second and a half | `QuietSendsUnderWay`, `QuietMacMenus` | `QuietWaitsTests` | test; that Quit still ends the app, app |
 | Y15 | Sign out on the iPhone while the Watch waits for a chat's answer | Nothing of that account is kept | `QuietWatchModel`, `QuietWatchKeep` | `QuietWatchKeepTests` | test |
+
+### Found by the third review
+
+| Id | To bring it back | Expect | Code | Test | Seen |
+| --- | --- | --- | --- | --- | --- |
+| Z5 | SM1 on a slow connection | SM1. The side chat's id arriving ended the launch's cover | `QuietComingChat` | `QuietLaunchCoverTests` | app P, with the sample chats held back |
 
 ## How to run it
 

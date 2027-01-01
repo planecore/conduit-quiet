@@ -95,12 +95,15 @@ final class QuietComingChat {
         }
     }
 
+    /// The open chat is another one. It doesn't end a launch: the first to
+    /// come then is the chat that was kept, which can be a side chat, and it
+    /// showed for the moment the main chat took to replace it. What does is
+    /// in `landed` and `landsSoon`.
     func arrived() {
         wait?.cancel()
         wait = nil
         if isComing { isComing = false }
         if isNew { isNew = false }
-        landed()
         // The chat is there, and read for a moment yet.
         if holdsField { releaseField(after: .milliseconds(500)) }
     }
@@ -135,14 +138,15 @@ final class QuietComingChat {
         }
     }
 
-    /// The launch has its chat, or the person chose something.
+    /// The launch has its chat, or the person chose something. The main chat
+    /// shows as it opens, without waiting for this (ChatView).
     func landed() {
         landing?.cancel()
         if isLanding { isLanding = false }
     }
 
     /// The main chat is on its way in the place of the one brought back: the
-    /// cover stays until it is open (`arrived`), or until `isComing` says
+    /// cover stays until it is open, or until `isComing` says
     /// twice in a row that nothing opens it any more. A clock ended this
     /// after three seconds, whatever had happened: a connection that took
     /// that long showed the chat brought back for a moment, and the main
