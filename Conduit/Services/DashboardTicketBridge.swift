@@ -2045,6 +2045,10 @@ struct DashboardTicketBridgeView: UIViewRepresentable {
 
     func makeUIView(context: Context) -> WKWebView {
         bridge.webView.isUserInteractionEnabled = false
+        // QUIET: the page it holds is the host's status, as JSON: SwiftUI's
+        // own hiding left it in the accessibility tree, where VoiceOver
+        // reached versions, profile names and addresses.
+        bridge.webView.accessibilityElementsHidden = true
         return bridge.webView
     }
 
