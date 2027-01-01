@@ -143,7 +143,7 @@ struct QuietActivitySections: View {
                 Circle().fill(QuietTheme.accent).frame(width: 8, height: 8).accessibilityLabel(Text("Unread"))
             }
             VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: title).font(QuietMac.isMac ? .headline : .body)
+                Text(verbatim: QuietJobName.readable(title)).font(QuietMac.isMac ? .headline : .body)
                 if let detail, !detail.isEmpty {
                     Text(verbatim: detail)
                         .font(.subheadline)

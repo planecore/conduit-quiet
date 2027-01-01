@@ -185,7 +185,7 @@ private struct QuietFeedRow: View {
                     Text(verbatim: item.title)
                         .font(.headline)
                         .accessibilityAddTraits(.isHeader)
-                    Text(verbatim: "\(item.source) · \(QuietRelativeTime.text(item.date))")
+                    Text(verbatim: "\(QuietJobName.readable(item.source)) · \(QuietRelativeTime.text(item.date))")
                         .font(.footnote)
                         .foregroundStyle(QuietTheme.textSecondary)
                         .lineLimit(1)
@@ -404,7 +404,7 @@ struct QuietFeedPromptEditor: View {
             }
         }
         .interactiveDismissDisabled(isSending)
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.medium, .large]).quietGrabber()
         .onAppear {
             words = model.brief.map(\.request).flatMap { $0.isEmpty ? nil : $0 } ?? QuietDigestBrief.defaultFeedRequest
             isFocused = true
