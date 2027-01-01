@@ -708,8 +708,58 @@ final class QuietWordsInAReportTests: XCTestCase {
         XCTAssertEqual(pieces[0], .note("\(head)\nAll quiet today."))
     }
 
-    func testTypedWordsAfterAList() {
-        XCTAssertEqual(QuietHostNotes.pieces(of: "\(head)\n\(list)\n\nWhat about Friday?")?.last, .said("What about Friday?"))
+    /// Nobody can tell who wrote them: they stay in the report, and show.
+    func testWordsAfterAListStayInTheReport() throws {
+        let note = "\(head)\n\(list)\n\nThat was the last one."
+        XCTAssertNil(QuietHostNotes.pieces(of: note))
+        let report = try XCTUnwrap(CronBotChatReport.parse(note))
+        XCTAssertEqual(QuietHostNotes.afterList(report)?.report, "That was the last one.")
+        XCTAssertEqual(QuietHostNotes.afterList(report)?.job, "Quiet Ideas")
+        XCTAssertNil(QuietHostNotes.afterList(try XCTUnwrap(CronBotChatReport.parse("\(head)\n\(list)"))))
+        XCTAssertNil(QuietHostNotes.afterList(try XCTUnwrap(CronBotChatReport.parse("\(head)\nNo list today."))))
+    }
+
+    /// A job delivers a file as the same line a sent message opens with.
+    func testAFileTheJobDeliversStaysInItsReport() throws {
+        for rest in ["", "\n\nTwo pages are new.", "\n@file:/srv/out/chart.pdf", "\n\n[Voice note attached]"] {
+            let note = "\(head)\nThe summary is ready.\n\n@file:/srv/out/summary.pdf\(rest)"
+            XCTAssertNil(QuietHostNotes.pieces(of: note), rest)
+            XCTAssertTrue(try XCTUnwrap(CronBotChatReport.parse(note)).shown.contains("summary.pdf"))
+        }
+        XCTAssertNil(QuietHostNotes.pieces(of: "\(head)\n\(list)\n\n@file:/srv/out/summary.pdf\nAll done."))
+    }
+
+    /// The job's file stays with the job, the person's goes with their message.
+    func testAMessageWithAFileAfterAReportThatDeliversOne() throws {
+        let report = "\(head)\nThe summary is ready.\n\n@file:/srv/out/summary.pdf\n\nTwo pages are new."
+        let sent = """
+        @file:`.hermes/attachments/my plan.pdf`
+
+        Is this the same plan?
+
+        --- Attached Context ---
+
+        📎 @file:`.hermes/attachments/my plan.pdf` (application/pdf, 40.0 KB) — binary file, not inlined as text.
+        """
+        XCTAssertEqual(QuietHostNotes.pieces(of: "\(report)\n\n\(sent)"), [.note(report), .said(sent)])
+        let own = QuietHostNotes.message(ChatMessage(id: "9", role: .system, content: "", timestamp: "t"), saying: sent)
+        XCTAssertEqual(own.content, "Is this the same plan?")
+        XCTAssertEqual(own.attachments?.count, 1)
+
+        let missing = "@file:old.txt\n\nAnd this?\n\n--- Context Warnings ---\n- @file:old.txt: file not found"
+        XCTAssertEqual(QuietHostNotes.pieces(of: "\(report)\n\n\(missing)")?.last, .said(missing))
+    }
+
+    /// Hermes' heading in a report names no file of the message: nothing is the person's.
+    func testAHeadingAloneDoesNotSplitAReport() {
+        XCTAssertNil(QuietHostNotes.pieces(of: "\(head)\n@file:/srv/out/summary.pdf\n\n--- Attached Context ---\n\nNotes about @file:/srv/out/summary.pdf (new)"))
+    }
+
+    func testARecordingWithoutWhatHermesRead() throws {
+        let sent = "@file:voice-message-20270101-090000.m4a\n\n[Voice message, 0:12. Transcript:]\nCall the hotel"
+        XCTAssertEqual(QuietHostNotes.pieces(of: "\(head)\nAll quiet today.\n\n\(sent)"), [.note("\(head)\nAll quiet today."), .said(sent)])
+        // The words of a recording without its file could be anyone's.
+        XCTAssertNil(QuietHostNotes.pieces(of: "\(head)\nAll quiet today.\n\n[Voice message, 0:12. Transcript:]\nCall the hotel"))
     }
 
     func testAReportAloneIsOneNote() {

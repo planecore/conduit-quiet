@@ -1753,7 +1753,7 @@ struct MessageBubble: View, Equatable {
     private func quietHostNote(_ text: String, at index: Int) -> some View {
         if let report = CronBotChatReport.parse(text) {
             if let digest = QuietDigestKind.named(report.job) {
-                QuietDigestReportRow(kind: digest)
+                quietDigest(digest, report: report, disclosureID: "\(message.id)#\(index)")
             } else {
                 CronReportCard(report: report, timestamp: message.timestamp, gatewayResolver: gatewayResolver,
                                disclosureID: "\(message.id)#\(index)")
@@ -1763,6 +1763,16 @@ struct MessageBubble: View, Equatable {
         } else {
             // A head the splitter takes and neither reader does: its words, not nothing.
             SystemBubble(message: QuietHostNotes.row(message, holding: text))
+        }
+    }
+
+    /// QUIET: a digest's report: one line for its list, and a card for what stands after the list.
+    private func quietDigest(_ digest: QuietDigestKind, report: CronBotChatReport, disclosureID: String) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            QuietDigestReportRow(kind: digest)
+            if let rest = QuietHostNotes.afterList(report) {
+                CronReportCard(report: rest, timestamp: message.timestamp, gatewayResolver: gatewayResolver, disclosureID: disclosureID)
+            }
         }
     }
 
@@ -1994,7 +2004,7 @@ struct MessageBubble: View, Equatable {
                 // A cron job's report the bot wasn't asked to act on: the
                 // report itself, not a system line (cron_bot_chat).
                 if QuietPreference.isOn, let digest = QuietDigestKind.named(report.job) { // QUIET: its list is a page
-                    QuietDigestReportRow(kind: digest)
+                    quietDigest(digest, report: report, disclosureID: message.id)
                 } else {
                 CronReportCard(report: report, timestamp: message.timestamp, gatewayResolver: gatewayResolver, disclosureID: message.id)
                 }

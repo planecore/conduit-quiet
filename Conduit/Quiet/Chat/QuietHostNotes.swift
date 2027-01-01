@@ -27,9 +27,9 @@ enum QuietHostNotes {
     }
 
     /// What a row kept as one holds: the host's notes, and the person's own
-    /// words where Hermes joined their message to the note before it. A
-    /// voice message sent after a job's report was kept inside the report,
-    /// so it showed in its card, and nowhere once the report was one line.
+    /// message where Hermes joined it to the note before it. A voice message
+    /// sent after a job's report was kept inside the report, so it showed in
+    /// its card, and nowhere once the report was one line.
     enum Piece: Equatable { case note(String), said(String) }
 
     /// Nil for a row that holds one note, or isn't the host's.
@@ -43,24 +43,56 @@ enum QuietHostNotes {
         return pieces.count > 1 ? pieces : nil
     }
 
-    /// A message with a file or a recording opens with a line of its own.
-    private static let fileOrVoice = try? NSRegularExpression(
-        pattern: #"^(?:@file:[^\n]+\n\s*)*(?:\[Voice message, \d+:\d{2}|@file:)"#, options: [.anchorsMatchLines]
+    /// Lines that hold one file each, at the start of a line.
+    private static let fileLine = try? NSRegularExpression(pattern: #"^@file:[^\n]+$"#, options: [.anchorsMatchLines])
+    /// Under a message with a file Hermes writes what it read of it, and
+    /// names the file there as the message does.
+    private static let attached = try? NSRegularExpression(
+        pattern: #"^--- (?:Attached Context|Context Warnings) ---[ \t]*$"#, options: [.anchorsMatchLines]
     )
+    /// The line this app writes under a recording's file.
+    private static let recording = try? NSRegularExpression(pattern: #"\A\s*\[Voice message, \d+:\d{2}"#)
 
-    /// Where the person's words begin in a job's report, when that can be
-    /// told: after the list a digest writes as JSON, or at a file's or a
-    /// recording's own line. Words typed after a report in prose can't be.
+    /// Where the person's words begin in a job's report: at the first file
+    /// that only a sent message can have written. A job delivers a file as
+    /// the same `@file:` line (`CronBotChatReport.shown`), so the line alone
+    /// says nothing: what Hermes wrote under a sent message has to name the
+    /// file, or the line this app writes for a recording has to follow.
+    /// Anything else stays in the report. Words typed after one can't be
+    /// told from the bot's, and the bot's are never shown as the person's.
     private static func ownWords(in note: String) -> (note: String, words: String)? {
         let text = note.replacingOccurrences(of: "\r\n", with: "\n")
-        var start = endOfList(in: text)
-        if start == nil, let found = fileOrVoice?.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) {
-            start = Range(found.range, in: text)?.lowerBound
+        let words = text as NSString
+        let everything = NSRange(location: 0, length: words.length)
+        guard let lines = fileLine?.matches(in: text, range: everything).map(\.range), !lines.isEmpty else { return nil }
+        let under = attached?.firstMatch(in: text, range: everything)?.range.location
+        let read = under.map(words.substring(from:)) ?? ""
+        let own = lines.first { line in
+            guard line.location < under ?? .max else { return false }
+            let file = words.substring(with: line).trimmingCharacters(in: .whitespaces)
+            if names(file, in: read) { return true }
+            let after = words.substring(from: NSMaxRange(line)) as NSString
+            return recording?.firstMatch(in: after as String, range: NSRange(location: 0, length: after.length)) != nil
         }
-        guard let start else { return nil }
-        let words = text[start...].trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !words.isEmpty else { return nil }
-        return (text[..<start].trimmingCharacters(in: .whitespacesAndNewlines), words)
+        guard let own else { return nil }
+        return (words.substring(to: own.location).trimmingCharacters(in: .whitespacesAndNewlines),
+                words.substring(from: own.location).trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+
+    /// "📎 @file:notes.pdf (application/pdf, 20 KB)", or "- @file:notes.pdf: file not found".
+    private static func names(_ file: String, in read: String) -> Bool {
+        read.components(separatedBy: "\n").contains { line in
+            guard let found = line.range(of: file), line[..<found.lowerBound].count <= 2 else { return false }
+            return line[found.upperBound...].hasPrefix(" (") || line[found.upperBound...].hasPrefix(": ")
+        }
+    }
+
+    /// What a digest's report says after its list. The list is on its own
+    /// page; whoever wrote these words, they are shown as the report's.
+    static func afterList(_ report: CronBotChatReport) -> CronBotChatReport? {
+        guard let end = endOfList(in: "\n" + report.report) else { return nil }
+        let rest = ("\n" + report.report)[end...].trimmingCharacters(in: .whitespacesAndNewlines)
+        return rest.isEmpty ? nil : CronBotChatReport(job: report.job, report: rest, acted: report.acted)
     }
 
     /// The end of a report that is one JSON value, its fence included.
