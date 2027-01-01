@@ -42,6 +42,7 @@ struct QuietMacScenes: Scene {
         }
         .commandsRemoved()
         .defaultSize(width: 820, height: 600)
+        QuietMenuChatScene(dress: dress)
     }
 }
 

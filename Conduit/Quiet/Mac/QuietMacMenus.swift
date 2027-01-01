@@ -53,6 +53,7 @@ final class QuietMacQuit {
         watches.append(center.addObserver(forName: UIScene.didActivateNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.hasBeenInFront = true }
         })
+        QuietMacPanels.shared.startWithFirstWindow()
         for name in [UIApplication.didEnterBackgroundNotification, UIScene.didDisconnectNotification] {
             watches.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.leaveIfQuit() }
@@ -62,6 +63,8 @@ final class QuietMacQuit {
 
     private func leaveIfQuit() {
         guard hasBeenInFront else { return }
+        // The icon and the hot key go at once, not with the process.
+        if isQuit { QuietMacPanels.shared.stop() }
         Task {
             try? await Task.sleep(for: Self.grace)
             if isQuit {

@@ -100,6 +100,9 @@ extension AppState {
         // background-chat consumption or reconciliation buffering so chats
         // left mid-reply, idle chats, and far chats keep updating live (#4702).
         observeFloatingLiveCardStreamEvent(event)
+        #if targetEnvironment(macCatalyst) || DEBUG
+        QuietChatWaits.shared.note(event) // QUIET: a kept chat takes no question or approval
+        #endif
         // A chat left mid-reply follows the rest of it (stage 2).
         if applyBackgroundChatEvent(event, turnFailure: resolvedTurnFailure) { return }
         if bufferIfReconciling(event, turnGeneration: turnGeneration, turnFailure: resolvedTurnFailure) { return }

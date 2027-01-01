@@ -1,7 +1,7 @@
 # Upstream files Quiet changes
 
 Everything else Quiet adds is in `Conduit/Quiet/`, `ConduitWatch/Quiet/`, `ConduitWidgets/Quiet/`, `ConduitTests/Quiet/`,
-`Config/`, `docs/quiet/`, `.github/README.md`, `host/`, `project.quiet.yml`, `scripts/quiet-sync-upstream.sh`, `Shared/DateOrder/QuietAppIdentity.swift`,
+`Config/`, `QuietMacKit/`, `docs/quiet/`, `.github/README.md`, `host/`, `project.quiet.yml`, `scripts/quiet-sync-upstream.sh`, `Shared/DateOrder/QuietAppIdentity.swift`,
 `scripts/quiet-mac-wording.py`, `scripts/quiet-qa/`, `Shared/WatchVoice/QuietWatch*.swift`, `Shared/Widgets/QuietWidgetData.swift`, `Shared/Widgets/QuietControlIntents.swift`, `ConduitWatch/Widgets/Quiet/` and the
 `QuietAppIconPreview` set in the app's asset catalog. Each edit below is marked `QUIET:` in the
 source, and does nothing while `quiet.enabled` is off, except the identity ones, which follow the bundle id, the two texts under
@@ -74,6 +74,8 @@ List them again after a merge:
 | `Conduit/Views/ChatView.swift` | A picture Hermes didn't give is asked for again with a tap (`QuietPictureRetry`); a person's message that Hermes kept inside a job's report has its own bubble (`QuietHostNotes.pieces`); what a digest's report says after its list is a card (`quietDigest`) |
 | `Conduit/Views/CronReportCard.swift` | A handoff's card without the rule written under it for the bot (`QuietBotNotes`) |
 | `Conduit/Views/TranscriptView.swift` | A tap on a row's words puts the keyboard away, and one on a field, a button or a link in the row doesn't; the list takes the touch where a bar covers a row, so nothing is pressed there (`hitTest`; both `QuietRowTap`); on a Mac the transcript, holding the keys after a click, hands a typed letter to the field |
+| `Conduit/Views/Components/ComposerBar.swift` | On a Mac, + has Screenshot, by the system's own picker; the empty field of a chat beside the open one shows Send dimmed, not a lock, as Quiet has no mic there; unsent words put back in that field have the cursor after them |
+| `Conduit/Services/AppState+StreamEvents.swift` | On a Mac, `QuietChatWaits` hears each event too: a question or an approval in a chat beside the open one, which the Mac's panels show, was dropped. The iPhone's Release build has none of it |
 | `Conduit/Views/Components/ComposerBar.swift`, `ComposerPasteTextView.swift` | Lines scrolled out of a full field fade at its edges, and a Mac's scroller inside it is gone; the cursor goes after words put in the field; a late connection error waits three seconds while a reconnect is under way |
 | `Conduit/Services/SessionContentSearch.swift` | A hit says who wrote the message, so a search leaves out a subagent's chat and a job's prompt, and lists a chat that only a tool's output matched by its title alone (`QuietSearchTidy`) |
 

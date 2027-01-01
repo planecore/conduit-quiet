@@ -202,6 +202,7 @@ private struct QuietMacGeneral: View {
                     QuietSettingLabel(title: "Theme", symbol: "circle.lefthalf.filled")
                 }
             }
+            QuietMacPanelSettings()
             QuietSyncSection(controller: appState.syncedPreferences)
             QuietLockSection()
             Section {

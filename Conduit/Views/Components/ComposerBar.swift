@@ -588,7 +588,8 @@ struct ComposerBar: View {
             action: lookAction,
             voiceButtonBeside: keepsVoiceButtonBeside,
             composerIsEnabled: chat.composerIsEnabled || heldLook != nil
-        )
+        // QUIET: and in a chat beside the open one, which has no mic there
+        ) || (QuietMac.isMac && !writesToChatOnScreen && lookAction == .unavailable && chat.composerIsEnabled)
     }
 
     static func showsEmptyDraftSend(action: ComposerAction, voiceButtonBeside: Bool, composerIsEnabled: Bool) -> Bool {
@@ -2001,6 +2002,20 @@ struct ComposerBar: View {
             } label: {
                 Label("Document", systemImage: "doc")
             }
+            #if targetEnvironment(macCatalyst)
+            // QUIET: a window or a display, as a picture
+            if QuietMacPanels.shared.canTakeScreenshot {
+                Button {
+                    let origin = asyncAttachmentContext
+                    QuietMacPanels.shared.takeScreenshot { picture in
+                        guard shouldAcceptAsyncAttachmentCompletion(startedIn: origin) else { return }
+                        if let picture { handleDroppedFiles([picture]) } else { composerErrorMessage = String(localized: "Couldn't take the screenshot.") }
+                    }
+                } label: {
+                    Label("Screenshot", systemImage: "camera.viewfinder")
+                }
+            }
+            #endif
             // V2 keeps the chat's folder in ⋯ › Artifacts (#1389); the
             // drawer shell has no Artifacts, so it stays here.
             // The chat on screen's folder: not offered beside it.
@@ -3769,7 +3784,8 @@ struct ComposerBar: View {
         if text != draft.text {
             suppressNextTextChangeSuggestions = true
         }
-        replaceComposerText(draft.text)
+        // QUIET: beside the open chat the cursor goes on where the words end
+        replaceComposerText(draft.text, cursorAtEnd: QuietMac.isMac && !writesToChatOnScreen)
         attachments = draft.attachments
         replyReference = draft.replyReference
         loadedDraftKey = key

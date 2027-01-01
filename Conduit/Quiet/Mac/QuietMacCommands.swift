@@ -61,6 +61,8 @@ struct QuietMacCommands: Commands {
     }
 
     var body: some Commands {
+        // For the menu bar's icon, with no window there to open one.
+        let _ = { QuietMacPanels.shared.openWindow = openWindow }()
         CommandGroup(replacing: .appSettings) {
             Button("Settings…") { QuietMacWindow.settings.open(with: openWindow) }
                 .keyboardShortcut(",")
