@@ -373,6 +373,13 @@ final class ImageGalleryViewController: UIViewController {
         super.viewDidLayoutSubviews()
         topShade.frame = topBar.bounds
         bottomShade.frame = bottomShadeView.bounds
+        // QUIET: in a Mac's window the picture stands under the bar; behind
+        // it, the window's title and the bar hid its top 70 points.
+        if QuietPreference.isOn, QuietMac.isMac {
+            let top = topBar.frame.maxY
+            let under = CGRect(x: 0, y: top, width: view.bounds.width, height: max(0, view.bounds.height - top))
+            if pager.view.frame != under { pager.view.frame = under }
+        }
     }
 
     /// Removes every copy fetched for the viewer. Safe to call twice.
