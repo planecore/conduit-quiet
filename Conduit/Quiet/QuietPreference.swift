@@ -10,7 +10,35 @@ enum QuietPreference {
     /// testing upstream's own behavior.
     static let defaultValue = NSClassFromString("XCTestCase") == nil
 
-    static var isOn: Bool { isOn(in: .standard) }
+    /// Asked thousands of times a second while a chat scrolls (every row,
+    /// the scroller, the composer): 2.6% of the main thread in a measured
+    /// scroll, all of it the defaults lookup. Kept until the defaults say
+    /// something changed.
+    static var isOn: Bool {
+        cache.lock.lock()
+        defer { cache.lock.unlock() }
+        if let kept = cache.value { return kept }
+        if cache.watch == nil {
+            cache.watch = NotificationCenter.default.addObserver(
+                forName: UserDefaults.didChangeNotification, object: nil, queue: nil
+            ) { _ in
+                cache.lock.lock()
+                cache.value = nil
+                cache.lock.unlock()
+            }
+        }
+        let value = isOn(in: .standard)
+        cache.value = value
+        return value
+    }
+
+    private final class Cache: @unchecked Sendable {
+        let lock = NSLock()
+        var value: Bool?
+        var watch: NSObjectProtocol?
+    }
+
+    private static let cache = Cache()
 
     static func isOn(in defaults: UserDefaults) -> Bool {
         defaults.object(forKey: key) as? Bool ?? defaultValue
