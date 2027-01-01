@@ -342,9 +342,15 @@ struct V2VoiceButtonContent: View, Equatable {
                 .menuIndicator(.hidden)
             // QUIET: a Duo's strip stacks only plain bar buttons
             } else if style == .toolbar, QuietPreference.isOn {
-                // Named, for the menu a short strip folds its buttons into.
                 Button { if looksAvailable || !QuietMacToolbar.keepsButtonsEnabled { tap() } } label: {
-                    Label { Text(verbatim: label) } icon: { face }
+                    if QuietMacToolbar.keepsButtonsEnabled {
+                        // A Mac's toolbar folds nothing, and drew a named
+                        // button as a bare dim glyph without its round glass.
+                        face
+                    } else {
+                        // Named, for the menu a short strip folds its buttons into.
+                        Label { Text(verbatim: label) } icon: { face }
+                    }
                 }
             } else {
                 Button(action: tap) { face }
