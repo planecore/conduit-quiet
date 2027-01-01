@@ -673,26 +673,29 @@ struct QuietRootView: View {
     // MARK: Rail
 
     /// On a Duo iOS stands toolbar items in the strip beside the clock by
-    /// itself, in both poses.
+    /// itself, in both poses. The cover's strip is short: with a Live
+    /// Activity in it and the keyboard under it, three buttons each in
+    /// their own glass did not fit and iOS folded all of them into "More".
+    /// There they stand together in one, which takes a quarter less room.
     @ToolbarContentBuilder
     private func stripButtons(_ layout: QuietLayout) -> some ToolbarContent {
         if layout.isDuo, !(layout.isUpright && drawer.isOut) {
             sidebarItem(layout, placement: layout.isUpright ? .topBarLeading : .topBarTrailing)
             // Held upright the face stands in the bar's row, as on a phone.
             if layout.isUpright { faceTarget }
-            if #available(iOS 26, *) { ToolbarSpacer(.fixed, placement: .topBarTrailing) }
+            if #available(iOS 26, *), layout.spacesStrip { ToolbarSpacer(.fixed, placement: .topBarTrailing) }
             if destination == .chat {
                 if layout.isOpen, !trail.stops.isEmpty {
                     ToolbarItem(placement: .topBarTrailing) {
                         backButton
                     }
-                    if #available(iOS 26, *) { ToolbarSpacer(.fixed, placement: .topBarTrailing) }
+                    if #available(iOS 26, *), layout.spacesStrip { ToolbarSpacer(.fixed, placement: .topBarTrailing) }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     V2VoiceButton(context: .conversation, style: .toolbar).modifier(QuietDimsBesideDrawer(drawer: drawer))
                 }
                 if trail.stops.isEmpty {
-                    if #available(iOS 26, *) { ToolbarSpacer(.fixed, placement: .topBarTrailing) }
+                    if #available(iOS 26, *), layout.spacesStrip { ToolbarSpacer(.fixed, placement: .topBarTrailing) }
                     ToolbarItem(placement: .topBarTrailing) { newChatButton.modifier(QuietDimsBesideDrawer(drawer: drawer)) }
                 }
             } else if destination.hasContextButton {
@@ -700,7 +703,7 @@ struct QuietRootView: View {
                     contextButton(destination).modifier(QuietDimsBesideDrawer(drawer: drawer))
                 }
                 if destination.isSpace {
-                    if #available(iOS 26, *) { ToolbarSpacer(.fixed, placement: .topBarTrailing) }
+                    if #available(iOS 26, *), layout.spacesStrip { ToolbarSpacer(.fixed, placement: .topBarTrailing) }
                     ToolbarItem(placement: .topBarTrailing) {
                         wayBack(diameter: 32).modifier(QuietDimsBesideDrawer(drawer: drawer))
                     }

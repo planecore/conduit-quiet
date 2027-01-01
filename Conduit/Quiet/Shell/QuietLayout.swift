@@ -51,6 +51,9 @@ struct QuietLayout: Equatable {
 
     /// The toolbar's buttons stand beside the clock.
     var isInStrip: Bool { isDuo && !isUpright }
+    /// The strip's buttons each stand in their own glass, apart: on the open
+    /// Duo, whose strip is long. The cover's is short, and its buttons share one.
+    var spacesStrip: Bool { isOpen }
 
     /// iOS stands the tab bar in the strip: the pages move for the drawer,
     /// and the tab view under them stays (see QuietDrawerStack).
