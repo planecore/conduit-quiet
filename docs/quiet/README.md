@@ -147,6 +147,7 @@ More arguments choose what it shows:
 | `-QUIET_UI_TEST_PLACE feed` | A page: `chat`, `feed`, `ideas`, `goals`, `library`, `connectors`, `space` |
 | `-QUIET_UI_TEST_STEPS` | Folded steps, reviews, a work and its result |
 | `-QUIET_UI_TEST_WORKING`, `-QUIET_UI_TEST_QUESTION` | A reply under way; a question with choices |
+| `-QUIET_UI_TEST_CARDS` | A job's report with a file, a login and a question to type into, and an approval |
 | `-QUIET_UI_TEST_WORKING -QUIET_UI_TEST_ENDS` | That reply, over after 25 seconds |
 | `-QUIET_UI_TEST_BROWSER`, `-QUIET_UI_TEST_BRIDGES` | The browser card; a host that serves every bridge |
 | `-QUIET_UI_TEST_DRAWER 1` | Opens and closes the sidebar by itself and logs how late its frames were |

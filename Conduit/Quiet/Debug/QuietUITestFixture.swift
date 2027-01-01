@@ -50,6 +50,9 @@ enum QuietUITestFixture {
 
     private static var hasPicture: Bool { ProcessInfo.processInfo.arguments.contains(pictureArgument) }
     private static var browses: Bool { ProcessInfo.processInfo.arguments.contains(browserArgument) }
+    /// Ends the main chat on a job's report with a file, a login and a
+    /// question to type into, and an approval.
+    private static var showsCards: Bool { ProcessInfo.processInfo.arguments.contains("-QUIET_UI_TEST_CARDS") }
     private static var asks: Bool { ProcessInfo.processInfo.arguments.contains(questionArgument) }
     private static var showsSteps: Bool { ProcessInfo.processInfo.arguments.contains("-QUIET_UI_TEST_STEPS") }
     private static var isWorking: Bool { ProcessInfo.processInfo.arguments.contains(workingArgument) }
@@ -66,7 +69,7 @@ enum QuietUITestFixture {
         // `-QUIET_UI_TEST_LONG`: the main chat has a long history over it,
         // with tables, code and tool rows, to scroll through.
         let history = ProcessInfo.processInfo.arguments.contains("-QUIET_UI_TEST_LONG") ? longMessages : []
-        let transcripts = [mainChat: history + mainMessages + (showsSteps ? steps : browses ? browsing : isWorking ? [approval] : asks ? [question] : drawsPages ? pages : drawsLists ? lists : []),
+        let transcripts = [mainChat: history + mainMessages + (showsSteps ? steps : showsCards ? cards : browses ? browsing : isWorking ? [approval] : asks ? [question] : drawsPages ? pages : drawsLists ? lists : []),
                            longChat: longMessages]
         var operations = ChatResumeLifecycleOperations(
             loadCatalog: { _, _ in sessions },
@@ -80,7 +83,7 @@ enum QuietUITestFixture {
                     sessionId: id,
                     storedSessionId: id,
                     messages: messages,
-                    snapshot: SessionRuntimeSnapshot(object: ["running": .bool(isWorking && id == mainChat)])
+                    snapshot: SessionRuntimeSnapshot(object: ["running": .bool((isWorking || showsCards) && id == mainChat)])
                 )
             },
             refreshContext: { _, _ in },
@@ -227,13 +230,34 @@ enum QuietUITestFixture {
 
     /// A question waiting for Allow or Don't allow.
     private static var approval: ChatMessage {
-        var row = message("m9", .approval, "", rowId: 9)
+        var row = message("ask-allow", .approval, "", rowId: 9)
         row.approval = ApprovalActivity(
             sessionId: mainChat, requestId: "quiet-approval", command: "rm -r ~/studio/photos/blurry",
             description: "Delete 38 blurry photos of the same bowl", choices: ["once", "deny"],
             allowPermanent: false, smartDenied: false, status: .pending
         )
         return row
+    }
+
+    private static var cards: [ChatMessage] {
+        let report = message("card-report", .system, """
+        [Cron job "Glaze stock" report: shown in the chat, no reply asked for]
+        The stock list is ready.
+
+        @file:/srv/out/glazes.pdf
+
+        Two glazes are nearly out.
+        """, rowId: 9)
+        var allow = approval
+        allow.rowId = 10
+        var login = message("card-login", .inputPrompt, "", rowId: 11)
+        login.inputPrompt = InputPromptActivity(
+            requestId: "quiet-login", sessionId: mainChat, kind: .vaultSaveLogin,
+            origin: "https://clay.example", site: "clay.example", profile: profile
+        )
+        var open = message("card-question", .clarify, "", rowId: 12)
+        open.clarify = ClarifyActivity(requestId: "quiet-open-question", question: "What should the label on the crate say?", choices: [])
+        return [report, allow, login, open]
     }
 
     private static var browsing: [ChatMessage] {
