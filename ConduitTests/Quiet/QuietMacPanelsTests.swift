@@ -31,6 +31,8 @@ final class QuietMacPanelsTests: XCTestCase {
         XCTAssertFalse(QuietHotKey(key: 56, modifiers: .command).isUsable, "Shift by itself is no key")
         XCTAssertTrue(QuietHotKey(key: 96, modifiers: []).isUsable, "F5 may stand alone")
         XCTAssertTrue(QuietHotKey(key: 40, modifiers: .option).isUsable)
+        XCTAssertFalse(QuietHotKey(key: 8, modifiers: .command).isUsable, "⌘C would be gone from every app")
+        XCTAssertTrue(QuietHotKey(key: 96, modifiers: .command).isUsable)
     }
 
     func testAKeptHotKeyThatCantBeReadIsTheStandardOne() {

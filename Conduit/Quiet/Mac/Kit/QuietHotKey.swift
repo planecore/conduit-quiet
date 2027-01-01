@@ -28,10 +28,13 @@ struct QuietHotKey: Codable, Equatable {
     static let standard = QuietHotKey(key: 49, modifiers: [.option, .shift])
 
     /// Whether it can be one: a key alone, or with Shift, is a key people
-    /// type. An F key may stand alone.
+    /// type, and one with ⌘ alone is what every app has its own commands on
+    /// (⌘C, ⌘W, ⌘Q), which would be taken from all of them. An F key may
+    /// stand alone.
     var isUsable: Bool {
         guard (0...127).contains(key), !Self.modifierKeys.contains(key) else { return false }
-        return !modifiers.isDisjoint(with: [.control, .option, .command]) || Self.functionKeys[key] != nil
+        if Self.functionKeys[key] != nil { return true }
+        return modifiers != .command && !modifiers.isDisjoint(with: [.control, .option, .command])
     }
 
     /// As the system's menus write it. `name` is what the key types in the
