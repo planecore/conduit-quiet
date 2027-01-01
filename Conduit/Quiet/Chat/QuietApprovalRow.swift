@@ -10,42 +10,20 @@ struct QuietApprovalRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(verbatim: approval.title).font(.body)
-            if !approval.command.isEmpty {
-                ScrollView {
-                    Text(verbatim: approval.command)
-                        .font(.footnote.monospaced())
-                        .foregroundStyle(QuietTheme.textSecondary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .textSelection(.enabled)
-                }
-                .frame(maxHeight: 160)
-                .fixedSize(horizontal: false, vertical: true)
-            }
-            HStack(spacing: 10) {
+            if !approval.command.isEmpty { QuietCommand(text: approval.command) }
+            let isSending = isSending || approval.isSending
+            QuietAnswerButtons {
                 if approval.canDeny {
-                    Button { answer(allow: false) } label: {
-                        Text("Don't allow")
-                            .foregroundStyle(QuietTheme.textPrimary)
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.bordered)
-                    .tint(QuietTheme.textSecondary)
+                    Button("Don't allow") { answer(allow: false) }.buttonStyle(QuietAnswerButtonStyle())
                 }
+            } main: {
                 if approval.canAllow {
-                    Button { answer(allow: true) } label: {
-                        Text("Allow")
-                            .foregroundStyle(.white)
-                            .frame(maxWidth: .infinity)
-                            .opacity(isSending || approval.isSending ? 0 : 1)
-                            .overlay { if isSending || approval.isSending { ProgressView() } }
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .tint(QuietTheme.accent)
+                    Button("Allow once") { answer(allow: true) }
+                        .buttonStyle(QuietAnswerButtonStyle(kind: .primary, isSending: isSending))
+                        .accessibilityValue(isSending ? Text("Sending") : Text(verbatim: ""))
                 }
             }
-            .buttonBorderShape(.capsule)
-            .controlSize(.large)
-            .disabled(isSending || approval.isSending)
+            .disabled(isSending)
             if let error = approval.error, !error.isEmpty {
                 Text(verbatim: error)
                     .font(.footnote)
@@ -59,6 +37,51 @@ struct QuietApprovalRow: View {
         Task {
             await appState.quietAnswer(approval, allow: allow)
             isSending = false
+        }
+    }
+}
+
+/// The very command, as it will run.
+struct QuietCommand: View {
+    let text: String
+
+    var body: some View {
+        ScrollView {
+            Text(verbatim: text)
+                .font(.footnote.monospaced())
+                .foregroundStyle(QuietTheme.textSecondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .textSelection(.enabled)
+        }
+        .frame(maxHeight: 160)
+        .fixedSize(horizontal: false, vertical: true)
+        .environment(\.layoutDirection, .leftToRight)
+    }
+}
+
+/// An approval that was answered, in one line that opens what it was about.
+struct QuietApprovalReceipt: View {
+    let message: ChatMessage
+    let approval: ApprovalActivity
+
+    @Environment(\.chatRowDisclosure) private var disclosure
+    @State private var isOpen = false
+
+    private var title: String { ApprovalDisplayText.revealingHidden(HermesApprovalText.description(approval.description)) }
+
+    var body: some View {
+        QuietAgentRow {
+            VStack(alignment: .leading, spacing: 10) {
+                QuietReceipt(
+                    symbol: approval.status == .approved ? "checkmark" : approval.status == .rejected ? "xmark" : "clock",
+                    title: QuietApprovalMessage.outcome(approval), detail: title, isOpen: isOpen
+                ) {
+                    disclosure?.willToggle(nil, row: message.id, to: !isOpen)
+                    isOpen.toggle()
+                }
+                let command = ApprovalDisplayText.revealingHidden(HermesApprovalText.command(approval.command))
+                if isOpen, !command.isEmpty { QuietCommand(text: command) }
+            }
         }
     }
 }

@@ -937,7 +937,7 @@ final class QuietPagesTests: XCTestCase {
         }
         let choices = [ClarifyChoice(label: "Yes", value: "y")]
         XCTAssertTrue(QuietQuestionMessage.draws(ask(ClarifyQuestion(id: "q", question: "?", choices: choices))))
-        XCTAssertFalse(QuietQuestionMessage.draws(ask(ClarifyQuestion(id: "q", question: "?", choices: []))))
+        XCTAssertTrue(QuietQuestionMessage.draws(ask(ClarifyQuestion(id: "q", question: "?", choices: []))))
         XCTAssertFalse(QuietQuestionMessage.draws(ask(ClarifyQuestion(id: "q", question: "?", choices: choices, multiSelect: true))))
     }
 

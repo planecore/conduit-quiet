@@ -4,6 +4,8 @@ import SwiftUI
 /// width, a thin dashed line, no fill. Ignoring them and typing is fine.
 struct QuietQuickReplies: View {
     let replies: [String]
+    /// The one the bot would pick, by its place.
+    var recommended: Int?
     let send: (String) -> Void
     /// Puts it in the composer to change first (long press). Nil where the
     /// answer must be sent as it is.
@@ -13,8 +15,8 @@ struct QuietQuickReplies: View {
 
     var body: some View {
         VStack(spacing: 12) {
-            ForEach(Array(replies.enumerated()), id: \.offset) { _, text in
-                QuietQuickReply(text: text, send: send, edit: edit)
+            ForEach(Array(replies.enumerated()), id: \.offset) { index, text in
+                QuietQuickReply(text: text, isRecommended: index == recommended, send: send, edit: edit)
             }
         }
         .frame(maxWidth: Self.maxWidth)
@@ -24,16 +26,20 @@ struct QuietQuickReplies: View {
 
 private struct QuietQuickReply: View {
     let text: String
+    var isRecommended = false
     let send: (String) -> Void
     let edit: ((String) -> Void)?
 
     private let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
 
     var body: some View {
-        Text(verbatim: text)
-            .font(.body)
-            .foregroundStyle(QuietTheme.textPrimary)
-            .quietNaturalSide(of: text)
+        VStack(alignment: .leading, spacing: 4) {
+            if isRecommended { QuietRecommendedTag() }
+            Text(verbatim: text)
+                .font(.body)
+                .foregroundStyle(QuietTheme.textPrimary)
+                .quietNaturalSide(of: text)
+        }
             .padding(.horizontal, 14)
             .padding(.vertical, 12)
             .frame(minHeight: 50)
@@ -148,17 +154,21 @@ final class QuietKeptReplies: ObservableObject {
     }
 }
 
-/// A question the agent waits on, with answers to choose from: its words and
-/// its choices in one bubble. Forms and questions with several answers keep
-/// upstream's card.
+/// A question the agent waits on: its words and its choices in one bubble,
+/// and a field for an answer of one's own. Forms and questions with several
+/// answers keep upstream's card.
 struct QuietQuestionMessage: View {
     let message: ChatMessage
 
     @Environment(\.chatRowActions) private var rowActions
+    @Environment(\.chatRowDisclosure) private var disclosure
+    /// The person's own words, kept when sending them fails.
+    @State private var typed = ""
+    @State private var isTyping = false
 
     static func draws(_ clarify: ClarifyActivity) -> Bool {
         guard let question = clarify.questions.first, clarify.questions.count == 1, !clarify.isForm else { return false }
-        return !question.multiSelect && !question.choices.isEmpty && question.status != .expired
+        return !question.multiSelect && question.status != .expired
     }
 
     var body: some View {
@@ -167,9 +177,21 @@ struct QuietQuestionMessage: View {
                 VStack(alignment: .leading, spacing: 14) {
                     HugsIdealWidth { MarkdownText(source: question.question) }
                     if question.isAnswerable {
-                        QuietQuickReplies(replies: question.choices.map(Self.words)) { picked in
-                            guard let choice = question.choices.first(where: { Self.words($0) == picked }) else { return }
-                            answer(choice.value, question, clarify)
+                        if !question.choices.isEmpty {
+                            QuietQuickReplies(
+                                replies: question.choices.map(Self.words) + (isTyping ? [] : [Self.ownAnswer]),
+                                recommended: question.choices.firstIndex { HermesCallWaiting.isRecommended($0.label) }
+                            ) { picked in
+                                if let choice = question.choices.first(where: { Self.words($0) == picked }) {
+                                    answer(choice.value, question, clarify)
+                                } else {
+                                    disclosure?.willToggle(nil, row: message.id, to: true)
+                                    isTyping = true
+                                }
+                            }
+                        }
+                        if isTyping || question.choices.isEmpty {
+                            QuietAnswerField(text: $typed, takesFocus: isTyping) { answer($0, question, clarify) }
                         }
                         if clarify.mayLeaveBlank(question) {
                             Button("Skip") { answer(nil, question, clarify) }
@@ -181,7 +203,7 @@ struct QuietQuestionMessage: View {
                     } else if question.status == .submitting {
                         ProgressView().controlSize(.small)
                     } else if let answer = question.resolvedAnswer {
-                        Label { Text(verbatim: answer) } icon: { Image(systemName: "checkmark") }
+                        Label { Text(verbatim: HermesCallWaiting.strippingRecommended(answer)) } icon: { Image(systemName: "checkmark") }
                             .font(.subheadline)
                             .foregroundStyle(QuietTheme.textSecondary)
                     }
@@ -195,13 +217,58 @@ struct QuietQuestionMessage: View {
         }
     }
 
+    private static var ownAnswer: String { AppLocalization.string("Something else…", table: .chat) }
+
     private static func words(_ choice: ClarifyChoice) -> String {
-        choice.label.isEmpty ? choice.value : choice.label
+        HermesCallWaiting.strippingRecommended(choice.label.isEmpty ? choice.value : choice.label)
     }
 
     private func answer(_ value: String?, _ question: ClarifyQuestion, _ clarify: ClarifyActivity) {
         Haptics.selection()
         guard let appState = rowActions?.appState else { return }
         Task { await appState.respondToClarify(requestId: clarify.requestId, questionId: question.id, answer: value) }
+    }
+}
+
+/// A line to answer in, with its own way to send it.
+private struct QuietAnswerField: View {
+    @Binding var text: String
+    let takesFocus: Bool
+    let send: (String) -> Void
+
+    @FocusState private var isFocused: Bool
+
+    private var words: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    var body: some View {
+        HStack(alignment: .bottom, spacing: 8) {
+            TextField(AppLocalization.string("Type your answer…", table: .chat), text: $text, axis: .vertical)
+                .lineLimit(1...6)
+                .focused($isFocused)
+                .frame(minHeight: 32)
+            Button {
+                isFocused = false
+                send(words)
+            } label: {
+                Image(systemName: "arrow.up")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 32, height: 32)
+                    .background(QuietTheme.accent, in: Circle())
+                    .contentShape(Circle().inset(by: -6))
+            }
+            .buttonStyle(.plain)
+            .opacity(words.isEmpty ? 0.4 : 1)
+            .disabled(words.isEmpty)
+            .accessibilityLabel(Text("Send"))
+        }
+        .padding(.leading, 14)
+        .padding(.trailing, 9)
+        .padding(.vertical, 9)
+        .frame(maxWidth: QuietQuickReplies.maxWidth)
+        .overlay {
+            RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(QuietTheme.textSecondary.opacity(0.7), lineWidth: 1)
+        }
+        .onAppear { if takesFocus { isFocused = true } }
     }
 }
