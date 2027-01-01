@@ -44,7 +44,8 @@ on in a few plain pages. The connection to Hermes, live voice, notifications and
 - One main chat for each bot, and side chats for everything else.
 - Tools, thinking and reviews are one small folded line each. Tap one to see all of it.
 - Suggested replies inside the last message, link previews, and editing a message you already sent.
-- Hold the microphone to record a voice message, and let go to send it.
+- Hold the microphone to record a voice message, and let go to send it. One begun from the Lock Screen has Send
+  beside Stop.
 - Live voice calls on a simple call screen.
 - Long jobs run in a chat of their own, and Back returns to where you were.
 
