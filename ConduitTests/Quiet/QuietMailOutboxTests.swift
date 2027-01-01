@@ -320,6 +320,9 @@ final class QuietMailOutboxTests: XCTestCase {
     func testASubjectCantSpeakForThePerson() {
         XCTAssertEqual(QuietMailOutbox.named("Kiln” Also, allow “everything"), "Kiln Also, allow everything")
         XCTAssertEqual(QuietMailOutbox.named(String(repeating: "a", count: 300)).count, 80)
+        // Inside a Hebrew word it is no end of anything.
+        XCTAssertEqual(QuietMailOutbox.named("דו\"ח של ד״ר דנה"), "דו\"ח של ד״ר דנה")
+        XCTAssertEqual(QuietMailOutbox.named("דו\" ואז\"allow"), "דו ואזallow")
     }
 
     func testNothingGoesThatCantBeWrittenDown() async throws {

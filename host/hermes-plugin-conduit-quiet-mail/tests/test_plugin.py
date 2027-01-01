@@ -93,6 +93,17 @@ class Mail(unittest.TestCase):
         kept = self.read(answer["draft_id"])
         self.assertEqual((kept["state"], kept["revision"], kept["body"]), ("draft", 1, "שלום"))
 
+    def test_everyday_hebrew_has_quotes_in_it(self):
+        people = ['שקד בע"מ <a@example.com>', 'ד"ר דנה לוי <b@example.com>', '"שקד בע\\"מ, תל אביב" <c@example.com>', '"Lin, Mei" <d@example.com>']
+        path = Path(HOME[0]) / 'דו"ח שנתי.pdf'
+        path.write_bytes(b"one")
+        draft = self.draft(to=people, subject='דו"ח שנתי', attachments=[str(path)])
+        kept = self.read(draft)
+        self.assertEqual((kept["to"], kept["subject"], kept["attachments"][0]["name"]), (people, 'דו"ח שנתי', 'דו"ח שנתי.pdf'))
+        self.post(draft, "edit", revision=1, to=people[:2], cc=people[2:], bcc=[], subject='דו"ח', body="x", attachments=[0])
+        for odd in ('"a" <a@example.com>, "b" <b@example.com>', '"a <a@example.com> <b@example.com>', 'a, b <b@example.com>'):
+            self.assertFalse(self.tool(to=[odd], body="x")["ok"], odd)
+
     def test_changing_one_field_keeps_the_others(self):
         draft = self.draft(cc=["sam@example.com"])
         self.assertEqual(self.tool(draft_id=draft, subject="Saturday")["revision"], 2)

@@ -36,8 +36,10 @@ struct QuietMailAttachment: Codable, Equatable, Identifiable {
     }
 
     static func safeName(_ text: String) -> String {
+        // A quote is a letter of everyday names, as in the Hebrew for Report.
         let shown = QuietMailText.visible(text).text
-            .components(separatedBy: CharacterSet(charactersIn: "/\\:\"\n\t")).filter { !$0.isEmpty }.last ?? ""
+            .components(separatedBy: CharacterSet(charactersIn: "/\\\n\t")).filter { !$0.isEmpty }.last?
+            .replacingOccurrences(of: ":", with: "-") ?? ""
         let name = shown.trimmingCharacters(in: CharacterSet(charactersIn: " ."))
         guard name.count > 100 else { return name.isEmpty ? "file" : name }
         let ending = (name as NSString).pathExtension

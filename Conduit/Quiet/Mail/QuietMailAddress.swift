@@ -7,16 +7,17 @@ struct QuietMailAddress: Codable, Hashable {
     var address: String
 
     /// `mei@example.com`, `Mei Lin <mei@example.com>` or `"Lin, Mei" <…>`, and
-    /// nothing looser: what can't be read whole isn't an address.
+    /// nothing looser: what can't be read whole isn't an address. A quote
+    /// inside a name is one of its letters, as in the Hebrew for Dr. or Ltd.
     init?(_ text: String) {
         // Never cleaned: a line break here is someone writing their own headers.
         guard !text.unicodeScalars.contains(where: { $0.properties.generalCategory == .control }) else { return nil }
         let text = text.trimmingCharacters(in: .whitespaces)
         if text.last == ">", let open = text.lastIndex(of: "<") {
             var name = text[..<open].trimmingCharacters(in: .whitespaces)
-            if name.count >= 2, name.first == "\"", name.last == "\"" {
+            if name.wholeMatch(of: /"(?:[^"\\]|\\.)*"/) != nil {
                 name = name.dropFirst().dropLast().replacingOccurrences(of: "\\\"", with: "\"").replacingOccurrences(of: "\\\\", with: "\\")
-            } else if name.contains(where: { "<>,;\"".contains($0) }) {
+            } else if name.contains(where: { "<>,;".contains($0) }) {
                 return nil
             }
             self.init(name: name, address: String(text[text.index(after: open)...].dropLast()))
@@ -48,7 +49,8 @@ struct QuietMailAddress: Codable, Hashable {
     static func list(_ text: String) -> [QuietMailAddress]? {
         var parts = [""], quoted = false, escaped = false, inside = false
         for character in text {
-            if escaped { escaped = false } else if character == "\\", quoted { escaped = true } else if character == "\"" { quoted.toggle() } else if !quoted {
+            let isFirst = parts[parts.count - 1].allSatisfy(\.isWhitespace)
+            if escaped { escaped = false } else if character == "\\", quoted { escaped = true } else if character == "\"", quoted || isFirst { quoted.toggle() } else if !quoted {
                 if character == "<" { inside = true } else if character == ">" { inside = false }
                 if !inside, ",;\n".contains(character) || character.isNewline { parts.append(""); continue }
             }
@@ -65,7 +67,7 @@ struct QuietMailAddress: Codable, Hashable {
     /// How it reads in a field that can be parsed again.
     var typed: String {
         guard !name.isEmpty else { return address }
-        guard name.contains(where: { "<>,;\"\\".contains($0) }) else { return "\(name) <\(address)>" }
+        guard name.first == "\"" || name.contains(where: { "<>,;\\".contains($0) }) else { return "\(name) <\(address)>" }
         return "\"\(name.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\""))\" <\(address)>"
     }
 

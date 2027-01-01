@@ -284,9 +284,14 @@ final class QuietMailOutbox: ObservableObject {
 
     /// The subject, in a message the person is the one to say. The agent wrote
     /// it, maybe from someone else's email, so it can't end its own quotes or
-    /// go on for long.
+    /// go on for long. One between two letters ends nothing: it is how Hebrew
+    /// shortens words.
     static func named(_ subject: String) -> String {
-        let plain = String(subject.filter { !"“”„\"".contains($0) })
+        let letters = Array(subject)
+        let plain = String(letters.enumerated().filter { index, letter in
+            guard "“”„\"״".contains(letter) else { return true }
+            return "\"״”".contains(letter) && index > 0 && index + 1 < letters.count && letters[index - 1].isHebrew && letters[index + 1].isHebrew
+        }.map(\.element)).replacingOccurrences(of: "”", with: "״")
         return plain.count > 80 ? plain.prefix(79) + "…" : plain
     }
 
@@ -406,4 +411,8 @@ enum QuietMailStanding: Equatable {
         case .uncertain: return .uncertain(here: false)
         }
     }
+}
+
+private extension Character {
+    var isHebrew: Bool { unicodeScalars.first.map { (0x05D0...0x05EA).contains($0.value) } ?? false }
 }

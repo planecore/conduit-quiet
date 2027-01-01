@@ -38,6 +38,19 @@ final class QuietMailAddressTests: XCTestCase {
         }
     }
 
+    /// Hebrew shortens words with a quote before the last letter: Dr., Ltd.
+    /// and Report are written so every day, with either kind of quote.
+    func testAHebrewNameHasQuotesInIt() throws {
+        for name in ["ד\"ר דנה כהן", "קדרות בע\"מ", "ד״ר דנה כהן", "דנה כהן, עו\"ד"] {
+            for address in ["\(name) <dana@example.com>", "\"\(name.replacingOccurrences(of: "\"", with: "\\\""))\" <dana@example.com>"] where !(name.contains(",") && address.hasPrefix("ד")) {
+                let person = try XCTUnwrap(QuietMailAddress(address), address)
+                XCTAssertEqual(person.name, name)
+                XCTAssertEqual(QuietMailAddress.list("mei@example.com, \(person.typed), sam@example.com")?.map(\.name), ["", name, ""])
+            }
+        }
+        XCTAssertEqual(QuietMailAddress.list("ד\"ר דנה <dana@example.com>, קדרות בע\"מ <k@example.com>")?.map(\.address), ["dana@example.com", "k@example.com"])
+    }
+
     func testADomainInOtherLettersIsSentAndShownAsItIs() throws {
         // A Cyrillic а in "example".
         let person = try XCTUnwrap(QuietMailAddress("mei@ex\u{0430}mple.com"))
@@ -93,6 +106,17 @@ final class QuietMailDraftTests: XCTestCase {
         XCTAssertNil(draft.content.inReplyTo)
         XCTAssertEqual(draft.content.references, ["<1@b>"])
         XCTAssertEqual(draft.content.attachments.first?.name, "rfdp.exe")
+    }
+
+    func testEverydayHebrewIsShownAsItIsWritten() throws {
+        let draft = try XCTUnwrap(QuietMailDraft([
+            "id": id, "revision": 1, "to": ["ד\"ר דנה כהן <dana@example.com>"], "subject": "דו\"ח מע\"מ", "body": "x",
+            "attachments": [["name": "דו\"ח 12:30.pdf", "size": 1, "sha256": "x"], ["name": "דו״ח.pdf", "size": 1, "sha256": "x"]],
+        ]))
+        XCTAssertEqual(draft.content.to.map(\.name), ["ד\"ר דנה כהן"])
+        XCTAssertEqual(draft.unreadable, [])
+        XCTAssertEqual(draft.content.subject, "דו\"ח מע\"מ")
+        XCTAssertEqual(draft.content.attachments.map(\.name), ["דו\"ח 12-30.pdf", "דו״ח.pdf"])
     }
 
     func testAFileSaysWhatItIs() {
@@ -195,6 +219,21 @@ final class QuietMailMIMETests: XCTestCase {
         XCTAssertTrue(lines.contains { $0.hasPrefix("From: =?UTF-8?B?") && $0.hasSuffix("?= <dana@example.com>") })
         XCTAssertTrue(lines.contains("To: <mei@example.com>"))
         XCTAssertTrue(lines.contains("Message-ID: <0123456789@example.com>"))
+    }
+
+    func testQuotesInHebrewArriveAsTheyAre() throws {
+        let name = "ד\"ר דנה כהן", subject = "דו\"ח של קדרות בע\"מ", file = "דו\"ח.pdf"
+        let person = try XCTUnwrap(QuietMailAddress("\(name) <dana@example.com>"))
+        let text = message(.init(to: [person], subject: subject, body: "x", attachments: [.init(index: 0, name: file, size: 1, sha256: "")]), files: [Data([1])])
+        let lines = headers(text)
+        XCTAssertEqual(decoded(String(try XCTUnwrap(lines.first { $0.hasPrefix("Subject: ") }).dropFirst(9))), subject)
+        XCTAssertEqual(decoded(String(try XCTUnwrap(lines.first { $0.hasPrefix("To: ") }).dropFirst(4))), name + "<dana@example.com>")
+        XCTAssertTrue(text.contains("filename*=UTF-8''%D7%93%D7%95%22%D7%97.pdf"), text)
+        // In letters every mail server reads.
+        let plain = message(.init(to: [QuietMailAddress("Mei \"Kiln\" Lin <mei@example.com>")!], subject: "a", body: "x",
+                                  attachments: [.init(index: 0, name: "the \"blue\" one.pdf", size: 1, sha256: "")]), files: [Data([1])])
+        XCTAssertFalse(plain.contains("filename=\"the \"blue"), "a quote in it can't end it")
+        XCTAssertFalse(plain.contains("To: \"Mei \"Kiln"))
     }
 
     func testAnEncodedLookingSubjectIsNotReadAsOne() {

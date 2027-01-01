@@ -26,7 +26,8 @@ TEXTS = ("subject", "body")
 PEOPLE = ("to", "cc", "bcc")
 DRAFT_ID = re.compile(r"draft-[0-9a-f]{20}")
 _PLAIN = r"[^\s@<>,;\"]+@[^\s@<>,;\"]+\.[^\s@<>,;\"]+"
-ADDRESS = re.compile(rf'(?:"[^"]*"|[^<>,;"]*)\s*<{_PLAIN}>|{_PLAIN}')
+# A quote inside a name is a letter of it, as in the Hebrew for Ltd or Dr.
+ADDRESS = re.compile(rf'(?:"(?:[^"\\]|\\.)*"|[^<>,;]*)\s*<{_PLAIN}>|{_PLAIN}')
 MESSAGE_ID = re.compile(r"<[!-;=?-~]+@[!-;=?-~]+>")
 MOST_PEOPLE = 100
 MOST_BODY = 200_000
