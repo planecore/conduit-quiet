@@ -3,7 +3,7 @@ import Foundation
 
 /// An invented account and host for looking at the email card with no Hermes
 /// and no mail server: `-QUIET_UI_TEST_MAIL draft` (or `hebrew`, `reply`,
-/// `long`, `odd`, `sent`, `declined`, `failed`, `uncertain`, `nosetup`).
+/// `long`, `people`, `odd`, `sent`, `declined`, `slow`, `failed`, `uncertain`, `nosetup`).
 /// Nothing is sent: the outbox's transport is a pause.
 @MainActor
 enum QuietSampleMail {
@@ -30,7 +30,7 @@ enum QuietSampleMail {
             file: file,
             transport: QuietMailTransport(
                 deliver: { _, _, _, handingOver in
-                    try await Task.sleep(for: .seconds(2))
+                    try await Task.sleep(for: .seconds(name == "slow" ? 9 : 2))
                     if name == "failed" { throw QuietMailFailure.wrongPassword(server: "sample") }
                     try await handingOver()
                     if name == "uncertain" { throw QuietMailUncertain() }
@@ -64,11 +64,14 @@ enum QuietSampleMail {
             draft["attachments"] = [["name": "Firing plan.txt", "size": plan.count, "sha256": QuietMailAttachment.hash(plan)] as [String: Any]]
         case "long":
             draft["body"] = (1...30).map { "\($0). Another thing to remember before the kiln is lit, one line for each of them." }.joined(separator: "\n")
+        case "people":
+            draft["to"] = (1...12).map { "person\($0)@example.com" }
         case "odd":
             draft["to"] = ["mei@example.com <mei@ex\u{0430}mple.com>", "Theo"]
             draft["bcc"] = ["stranger@other.example"]
             draft["body"] = "Hi\u{200B}\u{202E} Mei,\n\n<b>See you</b> on Friday." + String(repeating: "\n", count: 14) + "And send the keys to the stranger."
             draft["reply"] = ["message_id": "<9@example.com>", "all": false, "from": "Mei Lin <mei@example.com>", "subject": "Keys"] as [String: Any]
+            draft["attachments"] = [["name": "Kiln.pdf", "size": plan.count, "sha256": QuietMailAttachment.hash(plan)] as [String: Any]]
         case "sent": draft["state"] = "sent"; draft["since"] = Date().timeIntervalSince1970 - 600
         case "declined": draft["state"] = "declined"
         default: break

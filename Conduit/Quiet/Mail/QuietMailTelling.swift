@@ -1,11 +1,9 @@
 import SwiftUI
 
 extension AppState {
-    /// The open chat while it can take a message, and mail has something to
-    /// say in one.
-    var quietChatForMailWords: String? {
-        guard !QuietMailOutbox.shared.untold.isEmpty, isConnected, composerIsEnabled, !chatOnScreenIsBusy, !quietTurnWaitsForHermes
-        else { return nil }
+    /// The open chat, while it can take a message.
+    private var quietChatForMailWords: String? {
+        guard isConnected, composerIsEnabled, !chatOnScreenIsBusy, !quietTurnWaitsForHermes else { return nil }
         return richCardChat
     }
 
@@ -58,18 +56,15 @@ struct QuietMailTelling: ViewModifier {
     let chatIsVisible: Bool
 
     @ObservedObject private var outbox = QuietMailOutbox.shared
-    @State private var chat: String??
 
     func body(content: Content) -> some View {
-        let chat = chat ?? AppState.quiet.quietChatForMailWords
-        content
-            .quietReads($chat) { $0.quietChatForMailWords }
-            .task(id: "\(chat ?? "") \(chatIsVisible) \(outbox.held)") {
-                guard chat != nil, chatIsVisible else { return }
-                while !Task.isCancelled, !outbox.untold.isEmpty {
-                    await AppState.quiet.quietTellAboutMail()
-                    try? await Task.sleep(for: .seconds(5))
-                }
+        content.task(id: "\(chatIsVisible) \(outbox.held)") {
+            // Looks again rather than being told: another chat, a reply that
+            // ended and a composer emptied are news of three places.
+            while chatIsVisible, !Task.isCancelled, !outbox.untold.isEmpty {
+                await AppState.quiet.quietTellAboutMail()
+                try? await Task.sleep(for: .seconds(2))
             }
+        }
     }
 }
