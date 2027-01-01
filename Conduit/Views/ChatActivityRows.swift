@@ -938,6 +938,14 @@ enum ChatStepTiming {
             return from.map { max(0, now.timeIntervalSince($0)) }
         }
         if let duration = group.worked?.duration { return duration }
+        // QUIET: the hours between two turns folded into one line are not work.
+        if QuietPreference.isOn {
+            let steps = group.members.compactMap { member in
+                MessageTimestampFormatter.date(from: member.timestamp).map { (start: $0, duration: member.duration ?? 0) }
+            }
+            let whole = start.flatMap { start in group.worked?.endAt.flatMap { elapsed(from: start, to: $0) } }
+            return QuietWorkedTime.worked(whole: whole, steps: steps)
+        }
         if let start, let end = group.worked?.endAt, let value = elapsed(from: start, to: end) { return value }
         return span(of: group.members)
     }
