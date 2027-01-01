@@ -394,7 +394,7 @@ struct QuietMacRootView: View {
             place: destination, agents: model.sidebar.agents, showsAgent: showsAgent,
             canGoBack: canGoBack,
             open: { $0 == .chat ? openMainChat() : open($0) }, compose: compose, switchAgent: { switchAgent($0) },
-            newAgent: model.sidebar.takesNewAgents ? { sheet = .newAgent } : nil,
+            takesNewAgents: model.sidebar.takesNewAgents, newAgent: { sheet = .newAgent },
             toggleAgent: { showsAgent.toggle() }, search: { isSearching = true }, goBack: goBack
         )
     }

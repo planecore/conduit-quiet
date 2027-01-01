@@ -11,8 +11,10 @@ struct QuietMacActions {
     var open: (QuietDestination) -> Void
     var compose: (String?) -> Void
     var switchAgent: (String) -> Void
-    /// Nil while Hermes can't take one.
-    var newAgent: (() -> Void)?
+    /// Hermes can take one. A window that has just come back doesn't know
+    /// yet: that dims the item, and never drops what was already chosen.
+    var takesNewAgents: Bool
+    var newAgent: () -> Void
     var toggleAgent: () -> Void
     var search: () -> Void
     var goBack: () -> Void
@@ -72,7 +74,7 @@ struct QuietMacCommands: Commands {
                 .keyboardShortcut("n")
             if let agents = actions?.agents, !agents.isEmpty {
                 Menu("New Chat With") {
-                    QuietMacNewChatItems(agents: agents, inMenuBar: true) { actions?.compose($0) }
+                    QuietMacNewChatItems(agents: agents, inMenuBar: true) { agent in act { $0.compose(agent) } }
                 }
             }
         }
@@ -88,7 +90,7 @@ struct QuietMacCommands: Commands {
             Divider()
         }
         CommandMenu("Go") {
-            Button("Back") { actions?.goBack() }
+            Button("Back") { act { $0.goBack() } }
                 .keyboardShortcut("[")
                 .disabled(actions?.canGoBack != true)
             Divider()
@@ -99,11 +101,11 @@ struct QuietMacCommands: Commands {
         }
         CommandMenu("Bot") {
             if let agents = actions?.agents, !agents.isEmpty {
-                QuietMacAgentPicker(agents: agents) { actions?.switchAgent($0) }
+                QuietMacAgentPicker(agents: agents) { agent in act { $0.switchAgent(agent) } }
                 Divider()
             }
-            Button("New Bot…") { actions?.newAgent?() }.disabled(actions?.newAgent == nil)
-            Button(actions?.showsAgent == true ? "Hide Bot" : "Show Bot") { actions?.toggleAgent() }
+            Button("New Bot…") { act { $0.newAgent() } }.disabled(actions?.takesNewAgents != true)
+            Button(actions?.showsAgent == true ? "Hide Bot" : "Show Bot") { act { $0.toggleAgent() } }
                 .keyboardShortcut("i", modifiers: [.command, .option])
                 .disabled(actions == nil)
         }
@@ -111,9 +113,10 @@ struct QuietMacCommands: Commands {
         CommandGroup(replacing: .help) {}
     }
 
+    /// Every item goes through here, never through `actions` itself.
     private func act(_ action: @escaping (QuietMacActions) -> Void) {
         // A window that was closed leaves its actions behind for a while:
-        // run on those, Go > Feed and ⌘1 did nothing, with no window to show it.
+        // run on those, an item did nothing, with no window to show it.
         if let actions, QuietMacMain.shared.isOpen { action(actions) } else { QuietMacMain.shared.bring(openWindow, then: action) }
     }
 
