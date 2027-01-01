@@ -3785,13 +3785,28 @@ struct ChatCodeBlock: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
             .background(usesAccentSurface ? Color.black.opacity(0.28) : Color.primary.opacity(0.055))
-            ScrollView(.horizontal, showsIndicators: false) {
+            // QUIET: words in a fence wrap, each line on its own side (QuietCodeLook)
+            if QuietPreference.isOn, QuietCodeLook.isProse(source, normalizedLanguage: normalizedLanguage) {
+                SelectableTextView(
+                    text: source,
+                    font: codeFont,
+                    textColor: usesAccentSurface ? UIColor.white.withAlphaComponent(0.96) : .label,
+                    lineSpacing: 3,
+                    selectionCoordinator: selectionCoordinator,
+                    selectionSegment: selectionSegment
+                )
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+            // QUIET: a line longer than the block shows it can be scrolled
+            ScrollView(.horizontal, showsIndicators: QuietPreference.isOn) {
                 Group {
-                    if usesAccentSurface {
+                    // QUIET: a fence with no language named is colored as nothing
+                    if usesAccentSurface || (QuietPreference.isOn && QuietCodeLook.isUnnamed(normalizedLanguage)) {
                         SelectableTextView(
                             text: source,
                             font: codeFont,
-                            textColor: UIColor.white.withAlphaComponent(0.96),
+                            textColor: usesAccentSurface ? UIColor.white.withAlphaComponent(0.96) : .label,
                             lineSpacing: 3,
                             wrapsLines: false,
                             selectionCoordinator: selectionCoordinator,
@@ -3810,6 +3825,8 @@ struct ChatCodeBlock: View {
                     }
                 }
                 .padding(12)
+            }
+            .modifier(QuietFlashesScroller())
             }
         }
         .background(
