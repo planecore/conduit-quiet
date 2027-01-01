@@ -56,15 +56,6 @@ final class QuietHostNotesTests: XCTestCase {
         XCTAssertNil(QuietJobDigestSource.keptKind(jobID: "job-1", dashboard: there, in: defaults))
         XCTAssertNil(QuietJobDigestSource.keptKind(jobID: "job-3", dashboard: here, in: defaults))
     }
-
-    func testOnlyADeliveryThatLeavesTheJobIsPutBack() {
-        XCTAssertTrue(QuietJobDigestSource.deliversElsewhere("bot-chat"))
-        XCTAssertTrue(QuietJobDigestSource.deliversElsewhere("bot-chat:home"))
-        XCTAssertFalse(QuietJobDigestSource.deliversElsewhere("local"))
-        XCTAssertFalse(QuietJobDigestSource.deliversElsewhere(" Local "))
-        XCTAssertFalse(QuietJobDigestSource.deliversElsewhere(nil))
-        XCTAssertFalse(QuietJobDigestSource.deliversElsewhere(""))
-    }
 }
 
 /// Small rules of the chat's words and files.

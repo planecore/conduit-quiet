@@ -267,6 +267,23 @@ final class QuietWatchRulesTests: XCTestCase {
 
 /// Small rules the review asked for.
 final class QuietAfterReviewSmallRulesTests: XCTestCase {
+    func testOnlyWhatPutsARunIntoABotsChatIsTakenOutOfAJobsDelivery() {
+        XCTAssertEqual(QuietJobDigestSource.deliverOutOfChat("bot-chat"), "local")
+        XCTAssertEqual(QuietJobDigestSource.deliverOutOfChat("Bot-Chat:home"), "local")
+        // Hermes reads a list: beside `local`, `bot-chat` still writes into the chat.
+        XCTAssertEqual(QuietJobDigestSource.deliverOutOfChat("local,bot-chat"), "local")
+        XCTAssertEqual(QuietJobDigestSource.deliverOutOfChat("local, telegram ,bot-chat:home"), "local,telegram")
+        XCTAssertEqual(QuietJobDigestSource.deliverOutOfChat("telegram,bot-chat"), "telegram")
+        // What the person set besides is left as it is.
+        XCTAssertNil(QuietJobDigestSource.deliverOutOfChat("local,telegram"))
+        XCTAssertNil(QuietJobDigestSource.deliverOutOfChat("telegram"))
+        XCTAssertNil(QuietJobDigestSource.deliverOutOfChat("origin"))
+        XCTAssertNil(QuietJobDigestSource.deliverOutOfChat("local"))
+        XCTAssertNil(QuietJobDigestSource.deliverOutOfChat(" Local "))
+        XCTAssertNil(QuietJobDigestSource.deliverOutOfChat(nil))
+        XCTAssertNil(QuietJobDigestSource.deliverOutOfChat(""))
+    }
+
     func testAJobThatIsNoLongerAListsIsForgotten() throws {
         let suite = "QuietAfterReviewSmallRulesTests.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))

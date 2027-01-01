@@ -263,22 +263,32 @@ final class QuietJobDigestSource: QuietDigestSource {
 
     /// The list is read from the job's runs. Set to deliver to a bot's chat,
     /// by Hermes' own job editor or the bot's cron tool, each run also put
-    /// its JSON into that chat. Put back once for each job, so a delivery
+    /// its JSON into that chat. Taken out once for each job, so a delivery
     /// the person sets after that stays.
     private func keepLocal(_ job: CronJob, in profile: String) async {
         let key = "quiet.digests.local"
         let id = "\(appState.activeDashboardID?.uuidString ?? "none")|\(profile)|\(job.id)"
         var done = defaults.stringArray(forKey: key) ?? []
-        guard !done.contains(id), Self.deliversElsewhere(job.deliver) else { return }
-        guard (try? await send(Self.path(job), profile, method: "PUT", body: ["updates": ["deliver": "local"]])) != nil else { return }
+        guard !done.contains(id), let deliver = Self.deliverOutOfChat(job.deliver) else { return }
+        guard (try? await send(Self.path(job), profile, method: "PUT", body: ["updates": ["deliver": deliver]])) != nil else { return }
         done = defaults.stringArray(forKey: key) ?? []
         done.append(id)
         defaults.set(done, forKey: key)
     }
 
-    nonisolated static func deliversElsewhere(_ deliver: String?) -> Bool {
-        let deliver = deliver?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? ""
-        return !deliver.isEmpty && deliver != "local"
+    /// `deliver` without what puts a run into a bot's chat (`bot-chat`,
+    /// `bot-chat:<bot>`), or nil for one that has none and is left as it is.
+    /// Hermes reads the value as a list (cron/scheduler_delivery.py): beside
+    /// `local` or Telegram, `bot-chat` still writes into the chat, and what
+    /// the person added besides is theirs.
+    nonisolated static func deliverOutOfChat(_ deliver: String?) -> String? {
+        let targets = (deliver ?? "").split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        let kept = targets.filter { target in
+            let name = target.lowercased()
+            return name != "bot-chat" && !name.hasPrefix("bot-chat:")
+        }
+        guard kept.count != targets.count else { return nil }
+        return kept.isEmpty ? "local" : kept.joined(separator: ",")
     }
 
     // MARK: Runs
