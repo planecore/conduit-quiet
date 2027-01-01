@@ -112,6 +112,10 @@ struct QuietMacSpaceIcon: View {
                 Image(uiImage: icon).resizable().scaledToFit()
                     .frame(width: 18, height: 18)
                     .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+                    // A white icon had no edge on the light sidebar.
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 4, style: .continuous).strokeBorder(Color.primary.opacity(0.14), lineWidth: 0.5)
+                    }
             } else {
                 QuietMacIcon(symbol: space.symbol)
             }

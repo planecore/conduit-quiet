@@ -86,7 +86,8 @@ struct QuietModelSections: View {
             Picker(selection: Binding(get: { mode }, set: { models.setApprovals($0) })) {
                 ForEach(ApprovalMode.allCases) { Text(verbatim: Self.words(for: $0)).tag($0) }
             } label: {
-                QuietSettingLabel(title: "Ask me first", symbol: "hand.raised")
+                // Whole on one line in a Mac's narrow panel; the menu beside it gives way.
+                QuietSettingLabel(title: "Ask me first", symbol: "hand.raised").fixedSize()
             }
             .settingMenu(isWriting: models.writing != nil)
         }
