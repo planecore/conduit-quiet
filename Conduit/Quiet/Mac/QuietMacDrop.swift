@@ -2,13 +2,12 @@
 import SwiftUI
 import UIKit
 
-/// Files dropped anywhere in the window go to the chat. SwiftUI's own drop
-/// target around a Mac's chat says it will take a drop and then gives it to
-/// nobody: a picture dropped on the transcript or the sidebar was turned
-/// away, and only the field, which has a target of its own, took it. The
-/// deepest target under the pointer wins, so the transcript has one of its
-/// own (`QuietMacDrops.watch`), and the window has one for everywhere else;
-/// the field still takes its own first.
+/// Files dropped anywhere in the window go to the chat. Whether a drop
+/// reached a target depended on what lay under the pointer: SwiftUI looks
+/// for a drag's view in its own way, and over a table, a bubble or the
+/// sidebar no target of the chat's was ever given the file, though each was
+/// asked and said yes. A clear view over the page takes them all
+/// (`QuietMacDropShield`); only an editable field keeps its own.
 struct QuietMacDropTarget: ViewModifier {
     let isEnabled: Bool
     let onDrop: ([NSItemProvider]) -> Void
@@ -46,7 +45,7 @@ struct QuietMacDropTarget: ViewModifier {
     }
 }
 
-/// The window's drop target: it sets what every one of Quiet's targets does.
+/// Puts the shield over the window's page, and says what a drop on it does.
 struct QuietMacDropCatcher: UIViewRepresentable {
     let isEnabled: Bool
     let onDrop: ([NSItemProvider]) -> Void
@@ -65,26 +64,48 @@ struct QuietMacDropCatcher: UIViewRepresentable {
         QuietMacDrops.shared.onTarget = onTarget
     }
 
-    static func dismantleUIView(_ mark: Mark, coordinator: ()) { mark.leave() }
+    static func dismantleUIView(_ mark: Mark, coordinator: ()) { mark.shield.removeFromSuperview() }
 
     final class Mark: UIView {
-        private weak var host: UIWindow?
-        private var interaction: UIDropInteraction?
+        let shield = QuietMacDropShield()
 
         override func didMoveToWindow() {
             super.didMoveToWindow()
-            guard window !== host else { return }
-            leave()
-            guard let window else { return }
-            interaction = QuietMacDrops.shared.watch(window)
-            host = window
+            // Beside the page, not in it: SwiftUI's own view passes over a
+            // view it didn't make.
+            guard let page = window?.rootViewController?.view, let stand = page.superview else { return shield.removeFromSuperview() }
+            shield.frame = stand.bounds
+            shield.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            stand.insertSubview(shield, aboveSubview: page)
         }
+    }
+}
 
-        func leave() {
-            if let interaction { host?.removeInteraction(interaction) }
-            interaction = nil
-            host = nil
+/// Over everything on the page, and there for a drag alone: a click, a
+/// scroll or a key never meets it. A sheet stands above it.
+final class QuietMacDropShield: UIView {
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        backgroundColor = .clear
+        accessibilityElementsHidden = true
+        addInteraction(UIDropInteraction(delegate: QuietMacDrops.shared))
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    /// UIKit has no public name for a drag's event.
+    private static func isDrag(_ event: UIEvent) -> Bool { String(describing: type(of: event)).contains("Drag") }
+
+    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+        guard let event, Self.isDrag(event), let page = superview else { return false }
+        // The field takes words as words, and files too.
+        var under = page.hitTest(convert(point, to: page), with: nil)
+        while let view = under {
+            if let field = view as? UITextView, field.isEditable { return false }
+            if view is UITextField { return false }
+            under = view.superview
         }
+        return true
     }
 }
 
@@ -96,15 +117,6 @@ final class QuietMacDrops: NSObject, UIDropInteractionDelegate {
     var isEnabled = false
     var onDrop: ([NSItemProvider]) -> Void = { _ in }
     var onTarget: (Bool) -> Void = { _ in }
-
-    /// Makes the view a target. The transcript asks for one: it is what a
-    /// picture is most often dropped on, and it stands under SwiftUI's own.
-    @discardableResult
-    func watch(_ view: UIView) -> UIDropInteraction {
-        let interaction = UIDropInteraction(delegate: self)
-        view.addInteraction(interaction)
-        return interaction
-    }
 
     func dropInteraction(_ interaction: UIDropInteraction, canHandle session: any UIDropSession) -> Bool {
         isEnabled && session.items.contains { AttachmentDrop.takes($0.itemProvider) }
