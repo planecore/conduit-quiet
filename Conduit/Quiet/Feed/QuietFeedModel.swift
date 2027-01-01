@@ -55,7 +55,8 @@ struct QuietFeedItem: Identifiable, Equatable {
         self.emoji = emoji ?? (card.isMorningBrief ? "☀️" : nil)
         symbol = card.isNoticed ? "eye" : "bell"
         self.title = title
-        body = said.body
+        // Pulse sends a short item's words as its heading too: once is enough.
+        body = Self.repeats(title: title, body: String(said.body.characters)) ? AttributedString() : said.body
         why = card.why.isEmpty ? nil : card.why
         source = card.chatTitle.isEmpty ? String(localized: "Noticed for you") : card.chatTitle
         date = card.updatedAt ?? card.createdAt ?? .distantPast
@@ -84,6 +85,18 @@ struct QuietFeedItem: Identifiable, Equatable {
         why = nil
         source = row.report.feedName
         date = row.report.at
+    }
+
+    /// The words under a heading say the heading again, whole or cut short.
+    nonisolated static func repeats(title: String, body: String) -> Bool {
+        func plain(_ text: String) -> String {
+            var words = text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+            for end in ["…", "..."] where words.hasSuffix(end) { words.removeLast(end.count) }
+            return words.trimmingCharacters(in: .whitespaces).lowercased()
+        }
+        let (title, body) = (plain(title), plain(body))
+        guard !title.isEmpty, !body.isEmpty else { return false }
+        return title == body || (body.count >= 24 && title.hasPrefix(body)) || (title.count >= 24 && body.hasPrefix(title) && body.count - title.count < 8)
     }
 
     /// Newest first; what was written together keeps its order.

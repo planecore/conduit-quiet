@@ -78,6 +78,9 @@ struct QuietSidebar: View {
         .refreshable { await appState.loadSessions(forceRefresh: true) }
         .safeAreaInset(edge: .top, spacing: 0) { title }
         .safeAreaInset(edge: .bottom, spacing: 0) { bottomBar }
+        // The keyboard is the chat's: beside it, on an open Duo, it pushed
+        // Settings and Search up over the list's rows.
+        .ignoresSafeArea(.keyboard, edges: .bottom)
         .background(QuietTheme.background)
         .task(id: isShown) {
             // Not while it is still sliding in.

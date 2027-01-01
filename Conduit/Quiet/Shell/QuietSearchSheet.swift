@@ -24,9 +24,17 @@ struct QuietSearchSheet: View {
             .searchable(text: $query, isPresented: $isFocused, placement: .navigationBarDrawer(displayMode: .always))
             .navigationTitle("Search")
             .navigationBarTitleDisplayMode(.inline)
+            // The field's own X closes the page: it ended the search alone,
+            // and left an empty page with a second X to find. While the
+            // field has its X the page shows no other.
+            .onChange(of: isFocused) { _, isSearching in
+                if !isSearching { dismiss() }
+            }
             .quietSheetToolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    QuietDoneButton { dismiss() }
+                if !isFocused {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        QuietDoneButton { dismiss() }
+                    }
                 }
             }
         }

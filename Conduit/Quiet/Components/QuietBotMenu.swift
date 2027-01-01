@@ -57,7 +57,16 @@ struct QuietBotItems: View {
                 Label {
                     Text(verbatim: agent.title)
                 } icon: {
-                    if agent.isUnread { Image(systemName: "circle.fill").accessibilityLabel(Text("Unread")) }
+                    // Small and in the accent, as the dot is everywhere
+                    // else: left to the menu it was a large black disc.
+                    if agent.isUnread {
+                        Image(systemName: "circle.fill")
+                            .symbolRenderingMode(.palette)
+                            .foregroundStyle(QuietTheme.accent)
+                            .imageScale(.small)
+                            .font(.system(size: 8))
+                            .accessibilityLabel(Text("Unread"))
+                    }
                 }
             }
         }

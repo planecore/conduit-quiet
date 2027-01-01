@@ -438,12 +438,21 @@ struct QuietMessageMenu: ViewModifier {
                 QuietMenuItems {
                     if let appState = rowActions?.appState {
                         if message.role != .user, rowState.canReact(to: message) {
-                            ControlGroup {
-                                ForEach(MessageReaction.tapbacks.prefix(4), id: \.self) { emoji in
-                                    Button(emoji) { Task { await appState.react(to: message.id, with: emoji) } }
+                            if QuietMac.isMac {
+                                // A Mac's menu draws a palette as one empty row.
+                                Menu("React", systemImage: "face.smiling") {
+                                    ForEach(MessageReaction.tapbacks.prefix(4), id: \.self) { emoji in
+                                        Button(emoji) { Task { await appState.react(to: message.id, with: emoji) } }
+                                    }
                                 }
+                            } else {
+                                ControlGroup {
+                                    ForEach(MessageReaction.tapbacks.prefix(4), id: \.self) { emoji in
+                                        Button(emoji) { Task { await appState.react(to: message.id, with: emoji) } }
+                                    }
+                                }
+                                .controlGroupStyle(.palette)
                             }
-                            .controlGroupStyle(.palette)
                         }
                         Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = text }
                         // A finger held on the words opens this menu, so it
