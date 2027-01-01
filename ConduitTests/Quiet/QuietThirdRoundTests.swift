@@ -614,3 +614,33 @@ final class QuietBotNotesTests: XCTestCase {
         XCTAssertEqual(QuietBotNotes.without("  hello\n"), "  hello\n")
     }
 }
+
+/// A table's column keeps room for its longest word (`QuietTableWords`).
+final class QuietTableWordsTests: XCTestCase {
+    func testAColumnGivesWayOnlyDownToItsLongestWord() {
+        // Three columns of 200 in 300 pt, where upstream gives each 78.5.
+        let widths = QuietTableWords.resolved(capped: [200, 200, 200], availableWidth: 300, floors: [120, 40, 0])
+        XCTAssertEqual(widths, [120, 64, 64])
+        XCTAssertEqual(MarkdownTableLayout.resolveColumnContentWidths(ideals: [200, 200, 200], availableWidth: 300), [78.5, 78.5, 78.5])
+    }
+
+    func testWithRoomNothingChanges() {
+        XCTAssertEqual(QuietTableWords.resolved(capped: [80, 90], availableWidth: 400, floors: [70, 70]), [80, 90])
+    }
+
+    func testTheSharingIsUpstreamsWhereNoWordIsLong() {
+        let ideals: [CGFloat] = [220, 150, 90]
+        for available in [300, 360, 420] as [CGFloat] {
+            XCTAssertEqual(QuietTableWords.resolved(capped: ideals, availableWidth: available, floors: [0, 0, 0]),
+                           MarkdownTableLayout.resolveColumnContentWidths(ideals: ideals, availableWidth: available))
+        }
+    }
+
+    func testAWordsWidthIsMeasuredWithoutMarkdownsMarks() {
+        let font = UIFont.systemFont(ofSize: 15)
+        let plain = QuietTableWords.floors(headers: ["Sight"], rows: [["Brandenburg Gate"]], columns: 1, headerFont: font, bodyFont: font)
+        let bold = QuietTableWords.floors(headers: ["Sight"], rows: [["**Brandenburg** Gate"]], columns: 1, headerFont: font, bodyFont: font)
+        XCTAssertEqual(plain, bold)
+        XCTAssertGreaterThan(plain[0], 64)
+    }
+}

@@ -2095,7 +2095,11 @@ enum MarkdownTableLayout {
             }
         }
 
-        let widths = resolveColumnContentWidths(ideals: ideals, availableWidth: availableWidth)
+        // QUIET: a column keeps room for its longest word, so none is cut in two ("Colosse-um")
+        let floors = QuietPreference.isOn
+            ? QuietTableWords.floors(headers: headers, rows: rows, columns: columnCount, headerFont: headerFont, bodyFont: bodyFont)
+            : nil
+        let widths = resolveColumnContentWidths(ideals: ideals, availableWidth: availableWidth, floors: floors)
         cache.setObject(widths as NSArray, forKey: key, cost: key.byteCount)
         return widths
     }
@@ -2104,10 +2108,12 @@ enum MarkdownTableLayout {
     /// A non-positive available width means the viewport is not yet known
     /// (first layout pass): fall back to the cap-and-scroll layout, which is
     /// deterministic and re-resolves once the real width arrives.
-    static func resolveColumnContentWidths(ideals: [CGFloat], availableWidth: CGFloat) -> [CGFloat] {
+    static func resolveColumnContentWidths(ideals: [CGFloat], availableWidth: CGFloat, floors: [CGFloat]? = nil) -> [CGFloat] {
         guard !ideals.isEmpty else { return [] }
         let capped = ideals.map { min($0, maxColumnContentWidth) }
         guard availableWidth > 0 else { return halfPointRounded(capped) }
+        // QUIET: each column's own floor, where it has one: its longest word.
+        if let floors { return QuietTableWords.resolved(capped: capped, availableWidth: availableWidth, floors: floors) }
 
         // Cell padding, dividers, and the table border consume viewport width
         // exactly once, before any column sees it.
@@ -2285,6 +2291,7 @@ struct MarkdownTable: View {
                         .strokeBorder(usesAccentSurface ? Color.white.opacity(0.26) : Color.secondary.opacity(0.20), lineWidth: 1)
                 }
             }
+            .modifier(QuietTableEdge()) // QUIET: a table that goes on past its bubble fades there
             .modifier(MarkdownTableMenu(
                 isOn: !selectsText,
                 copyText: { [headers, rows, references] in
@@ -2752,6 +2759,7 @@ struct LargeMarkdownTable: View {
                         .strokeBorder(usesAccentSurface ? Color.white.opacity(0.26) : Color.secondary.opacity(0.20), lineWidth: 1)
                 }
             }
+            .modifier(QuietTableEdge()) // QUIET: a table that goes on past its bubble fades there
             .modifier(MarkdownTableMenu(
                 isOn: !selectsText,
                 copyText: { [headers, rows, references] in

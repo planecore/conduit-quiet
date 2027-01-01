@@ -98,3 +98,76 @@ enum QuietTableCopy {
         return isQuiet && column - drawn >= room ? drawn + room : drawn
     }
 }
+
+/// A table's columns give way to fit the bubble, down to 64 points each:
+/// a word longer than that was cut in two ("Colosse-um", "Branden-burg
+/// Gate"). A column keeps room for its longest word, and the table scrolls
+/// sooner instead.
+enum QuietTableWords {
+    /// The width each column's longest word needs.
+    static func floors(headers: [String], rows: [[String]], columns: Int, headerFont: UIFont, bodyFont: UIFont) -> [CGFloat] {
+        var floors = [CGFloat](repeating: 0, count: columns)
+        func take(_ cell: String, _ index: Int, _ font: UIFont) {
+            guard index < columns else { return }
+            for word in cell.split(whereSeparator: \.isWhitespace) {
+                // Markdown's own marks aren't drawn.
+                let drawn = word.filter { $0 != "*" && $0 != "`" && $0 != "_" }
+                let width = ceil((String(drawn) as NSString).size(withAttributes: [.font: font]).width)
+                if width > floors[index] { floors[index] = width }
+            }
+        }
+        for (index, header) in headers.enumerated() { take(header, index, headerFont) }
+        for row in rows { for (index, cell) in row.enumerated() { take(cell, index, bodyFont) } }
+        return floors
+    }
+
+    /// Upstream's sharing of the width, with each column's own floor.
+    static func resolved(capped: [CGFloat], availableWidth: CGFloat, floors: [CGFloat]) -> [CGFloat] {
+        func floor(_ index: Int) -> CGFloat {
+            let word = index < floors.count ? floors[index] : 0
+            return min(capped[index], max(MarkdownTableLayout.shrinkFloorContentWidth, word))
+        }
+        let overhead = CGFloat(capped.count) * MarkdownTableLayout.cellHorizontalPadding * 2
+            + CGFloat(capped.count - 1) * MarkdownTableLayout.dividerWidth
+            + MarkdownTableLayout.borderAllowance
+        let available = max(0, availableWidth - overhead)
+        let total = capped.reduce(0, +)
+        func rounded(_ widths: [CGFloat]) -> [CGFloat] { widths.map { ($0 * 2).rounded() / 2 } }
+        if total <= available { return rounded(capped) }
+        let shrinkable = capped.indices.reduce(CGFloat(0)) { $0 + max(capped[$1] - floor($1), 0) }
+        let deficit = total - available
+        // Every column at its floor, and the table scrolls.
+        if deficit >= shrinkable { return rounded(capped.indices.map(floor)) }
+        let factor = deficit / shrinkable
+        return rounded(capped.indices.map { capped[$0] - max(capped[$0] - floor($0), 0) * factor })
+    }
+}
+
+/// A table wider than its bubble was cut at the edge with nothing to show
+/// there was more. It fades out where it goes on, until scrolled to its end.
+struct QuietTableEdge: ViewModifier {
+    @State private var goesOn = false
+    @Environment(\.layoutDirection) private var direction
+
+    func body(content: Content) -> some View {
+        if QuietPreference.isOn {
+            content
+                .onScrollGeometryChange(for: Bool.self) { geometry in
+                    let hidden = geometry.contentSize.width - geometry.containerSize.width
+                    guard hidden > 4 else { return false }
+                    return direction == .rightToLeft ? geometry.contentOffset.x > 4 : hidden - geometry.contentOffset.x > 4
+                } action: { _, now in
+                    goesOn = now
+                }
+                .mask {
+                    HStack(spacing: 0) {
+                        Color.black
+                        LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing)
+                            .frame(width: goesOn ? 28 : 0)
+                    }
+                }
+        } else {
+            content
+        }
+    }
+}
