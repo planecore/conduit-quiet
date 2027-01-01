@@ -24,6 +24,7 @@ final class ConduitAppDelegate: UIResponder, // QUIET: a responder, for the Mac'
     }
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        QuietDuoTurning.listen() // QUIET
         // A freeze saves what the chat did just before (#1533).
         MainThreadHangWatchdog.shared.start()
         UNUserNotificationCenter.current().delegate = self

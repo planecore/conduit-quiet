@@ -25,7 +25,8 @@ enum InterfaceOrientationGate {
     static let turnBackTime: TimeInterval = 2
 
     static var supported: UIInterfaceOrientationMask {
-        supported(idiom: UIDevice.current.userInterfaceIdiom, landscapeHolders: landscapeHolders)
+        if QuietDuoTurning.turns { return .allButUpsideDown } // QUIET: a Duo's cover turns with the phone
+        return supported(idiom: UIDevice.current.userInterfaceIdiom, landscapeHolders: landscapeHolders)
     }
 
     static func supported(idiom: UIUserInterfaceIdiom, landscapeHolders: Int) -> UIInterfaceOrientationMask {
@@ -126,6 +127,8 @@ enum InterfaceOrientationGate {
             scene.requestGeometryUpdate(.iOS(interfaceOrientations: orientation)) { _ in }
         }
     }
+
+    static func quietAskAgain() { updateSupported() } // QUIET
 
     /// Every screen asks `supported` again, so a phone already held
     /// sideways turns the interface with it once landscape is allowed.
