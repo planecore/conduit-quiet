@@ -1,0 +1,147 @@
+import CryptoKit
+import Foundation
+import UniformTypeIdentifiers
+
+/// A file that goes with an email. The name is as it will arrive, and the
+/// size and hash are of the bytes this device holds.
+struct QuietMailAttachment: Codable, Equatable, Identifiable {
+    var index: Int
+    var name: String
+    var size: Int
+    var sha256: String
+
+    var id: Int { index }
+
+    /// By the name's ending, as the person's Mail would see it: never what
+    /// the host says it is.
+    var type: String {
+        let type = UTType(filenameExtension: (name as NSString).pathExtension)?.preferredMIMEType ?? "application/octet-stream"
+        return type.hasPrefix("multipart/") || type.hasPrefix("message/") ? "application/octet-stream" : type
+    }
+
+    static func safeName(_ text: String) -> String {
+        let shown = QuietMailText.visible(text).text
+            .components(separatedBy: CharacterSet(charactersIn: "/\\:\"\n\t")).filter { !$0.isEmpty }.last ?? ""
+        let name = shown.trimmingCharacters(in: CharacterSet(charactersIn: " ."))
+        guard name.count > 100 else { return name.isEmpty ? "file" : name }
+        let ending = (name as NSString).pathExtension
+        return ending.isEmpty || ending.count > 10 ? String(name.prefix(100)) : "\(name.prefix(99 - ending.count)).\(ending)"
+    }
+
+    static func hash(_ data: Data) -> String {
+        SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    }
+}
+
+/// Everything in an email the person reads before Send. What is sent is a
+/// value of this, the very one that was on screen: nothing is read again from
+/// the host on the way out.
+struct QuietMailContent: Codable, Equatable {
+    var to: [QuietMailAddress] = []
+    var cc: [QuietMailAddress] = []
+    var bcc: [QuietMailAddress] = []
+    var subject = ""
+    var body = ""
+    var inReplyTo: String?
+    var references: [String] = []
+    var attachments: [QuietMailAttachment] = []
+
+    /// Once each, as the server is told them.
+    var everyone: [QuietMailAddress] {
+        (to + cc + bcc).reduce(into: []) { all, next in
+            if !all.contains(where: { $0.isSame(next) }) { all.append(next) }
+        }
+    }
+
+    /// Of all of it and who it is from: the same only for the same email.
+    func digest(from: QuietMailAddress) -> String {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        struct All: Encodable { var from: QuietMailAddress; var content: QuietMailContent }
+        return QuietMailAttachment.hash((try? encoder.encode(All(from: from, content: self))) ?? Data())
+    }
+}
+
+/// A draft as the host keeps it (host/hermes-plugin-conduit-quiet-mail), read
+/// without trusting it: what can't be shown is taken out and counted, and a
+/// recipient that can't be read stops Send until the person has put it right.
+struct QuietMailDraft: Equatable, Identifiable {
+    enum State: String { case draft, sending, sent, declined, uncertain }
+
+    let id: String
+    var revision: Int
+    var state: State = .draft
+    /// When it took on that state.
+    var since: Date?
+    /// The device whose Send is under way, as it named itself.
+    var claimedBy: String?
+    /// Who wrote this revision: the person, in Edit, or the agent.
+    var isEdited = false
+    var content = QuietMailContent()
+    /// Recipients as written, that aren't addresses.
+    var unreadable: [String] = []
+    /// Characters that don't show, taken out of what the agent wrote.
+    var hidden = 0
+
+    static let idPattern = "draft-[0-9a-f]{20}"
+
+    static func isID(_ text: String) -> Bool { text.range(of: "^\(idPattern)$", options: .regularExpression) != nil }
+
+    init(id: String, revision: Int, content: QuietMailContent) {
+        self.id = id
+        self.revision = revision
+        self.content = content
+    }
+
+    init?(_ json: [String: Any]) {
+        guard let id = json["id"] as? String, Self.isID(id), let revision = json["revision"] as? Int else { return nil }
+        self.id = id
+        self.revision = revision
+        // A state this version doesn't know can't be sent from.
+        state = State(rawValue: json["state"] as? String ?? "") ?? .uncertain
+        since = (json["since"] as? Double).map(Date.init(timeIntervalSince1970:))
+        claimedBy = json["claimed_by"] as? String
+        isEdited = json["edited_by_person"] as? Bool ?? false
+
+        var hidden = 0
+        func clean(_ text: String) -> String {
+            let seen = QuietMailText.visible(text)
+            hidden += seen.hidden
+            return seen.text
+        }
+        var unreadable: [String] = []
+        func people(_ key: String) -> [QuietMailAddress] {
+            (json[key] as? [Any] ?? []).reduce(into: []) { found, next in
+                let text = next as? String ?? ""
+                let shown = clean(text)
+                if let person = QuietMailAddress(text) ?? (shown.contains("\n") ? nil : QuietMailAddress(shown)) {
+                    if !found.contains(where: { $0.isSame(person) }) { found.append(person) }
+                } else {
+                    unreadable.append(shown.replacingOccurrences(of: "\n", with: "⏎"))
+                }
+            }
+        }
+        content.to = people("to")
+        content.cc = people("cc")
+        content.bcc = people("bcc")
+        content.subject = clean(json["subject"] as? String ?? "")
+            .components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.joined(separator: " ")
+        content.body = clean(json["body"] as? String ?? "")
+        content.inReplyTo = (json["in_reply_to"] as? String).flatMap(QuietMailMIME.reference)
+        content.references = (json["references"] as? [String] ?? []).compactMap(QuietMailMIME.reference).suffix(20)
+        content.attachments = (json["attachments"] as? [[String: Any]] ?? []).enumerated().map { index, file in
+            QuietMailAttachment(
+                index: index, name: QuietMailAttachment.safeName(file["name"] as? String ?? ""),
+                size: file["size"] as? Int ?? 0, sha256: file["sha256"] as? String ?? ""
+            )
+        }
+        self.unreadable = unreadable
+        self.hidden = hidden
+    }
+
+    /// For the host: the person's own version of it.
+    static func json(_ content: QuietMailContent) -> [String: Any] {
+        ["to": content.to.map(\.typed), "cc": content.cc.map(\.typed), "bcc": content.bcc.map(\.typed),
+         "subject": content.subject, "body": content.body, "attachments": content.attachments.map(\.index)]
+    }
+}

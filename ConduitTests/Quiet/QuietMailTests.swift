@@ -1,0 +1,354 @@
+import XCTest
+@testable import Conduit
+
+final class QuietMailAddressTests: XCTestCase {
+    func testWhatIsAnAddress() {
+        XCTAssertEqual(QuietMailAddress("mei@example.com")?.address, "mei@example.com")
+        XCTAssertEqual(QuietMailAddress(" Mei Lin <mei@Example.COM> ")?.address, "mei@example.com")
+        XCTAssertEqual(QuietMailAddress("Mei Lin <mei@example.com>")?.name, "Mei Lin")
+        XCTAssertEqual(QuietMailAddress("\"Lin, \\\"Mei\\\"\" <mei@example.com>")?.name, "Lin, \"Mei\"")
+        XCTAssertEqual(QuietMailAddress("דנה כהן <dana@example.com>")?.name, "דנה כהן")
+        XCTAssertEqual(QuietMailAddress("o'neil+news@mail.example.co.uk")?.mailbox, "o'neil+news")
+    }
+
+    func testWhatIsNot() {
+        for text in [
+            "", "mei", "mei@", "@example.com", "mei@localhost", "mei@example", "a b@example.com", "mei@@example.com", "mei@exa mple.com",
+            ".mei@example.com", "me..i@example.com", "mei@example..com", "mei@-example.com", "mei@192.0.2.1", "mei@example.com/x",
+            "mei@example.com\r\nBcc: x@example.com", "Mei\nBcc: x@example.com <mei@example.com>", "Mei <mei@example.com> x", "a <b@example.com>, <c@example.com>",
+            "mei@example.com>", "<mei@example.com", "Lin, Mei <mei@example.com>", "mei@example.com%0abcc", "mei<x@example.com>y@example.com",
+        ] {
+            XCTAssertNil(QuietMailAddress(text), text)
+        }
+    }
+
+    func testAListKeepsCommasInNamesAndDropsNobodyQuietly() {
+        XCTAssertEqual(
+            QuietMailAddress.list("\"Lin, Mei\" <mei@example.com>, sam@example.com; MEI@example.com\n")?.map(\.address), ["mei@example.com", "sam@example.com"]
+        )
+        XCTAssertNil(QuietMailAddress.list("mei@example.com, sam"))
+        XCTAssertEqual(QuietMailAddress.list(" ")?.count, 0)
+    }
+
+    func testATypedAddressReadsBackTheSame() throws {
+        for (name, address) in [("", "a@example.com"), ("Lin, \"Mei\" \\", "a@example.com"), ("דנה", "a@example.com"), ("Mei <x>", "a@example.com")] {
+            let person = try XCTUnwrap(QuietMailAddress(name: name, address: address))
+            XCTAssertEqual(QuietMailAddress(person.typed), person)
+            XCTAssertEqual(QuietMailAddress.list("\(person.typed), b@example.com")?.first, person)
+        }
+    }
+
+    func testADomainInOtherLettersIsSentAndShownAsItIs() throws {
+        // A Cyrillic а in "example".
+        let person = try XCTUnwrap(QuietMailAddress("mei@ex\u{0430}mple.com"))
+        XCTAssertTrue(person.address.hasPrefix("mei@xn--"), person.address)
+        XCTAssertEqual(QuietPunycode.readable(String(person.domain)), "ex\u{0430}mple.com")
+        XCTAssertEqual(QuietPunycode.readable("xn--mnchen-3ya.example"), "münchen.example")
+        XCTAssertTrue(QuietMailWarning.of(person, known: [person.key]).contains(.foreignDomain("ex\u{0430}mple.com")))
+    }
+
+    func testWarnings() throws {
+        func warnings(_ text: String, known: Bool = true) throws -> [QuietMailWarning] {
+            let person = try XCTUnwrap(QuietMailAddress(text), text)
+            return QuietMailWarning.of(person, known: known ? [person.key] : [])
+        }
+        XCTAssertEqual(try warnings("Mei Lin <mei@example.com>"), [])
+        XCTAssertEqual(try warnings("mei@example.com <mei@example.com>"), [])
+        XCTAssertEqual(try warnings("mei@example.com <x@other.example>"), [.nameIsAnother])
+        XCTAssertEqual(try warnings("example.com <x@other.example>"), [.nameIsAnother])
+        XCTAssertEqual(try warnings("Support (example.com) <help@mail.example.com>"), [])
+        XCTAssertEqual(try warnings("J. R. Smith Jr. <j@example.com>"), [])
+        XCTAssertEqual(try warnings("Mei, Ph.D. <j@example.com>".replacingOccurrences(of: "Mei, Ph.D.", with: "\"Mei, Ph.D.\"")), [])
+        XCTAssertEqual(try warnings("mei@example.com", known: false), [.firstTime])
+        XCTAssertEqual(try warnings("meí@example.com"), [.foreignMailbox])
+    }
+
+    func testWhatCantBeSeenIsTakenOutAndWhatLanguagesNeedStays() {
+        XCTAssertEqual(QuietMailText.visible("a\u{202E}b\u{200B}c\u{2066}d\u{E0041}e\u{0007}").text, "abcde")
+        XCTAssertEqual(QuietMailText.visible("a\u{202E}b\u{200B}c\u{2066}d\u{E0041}e\u{0007}").hidden, 5)
+        for kept in ["שלום \u{200F}(1)", "👩‍👩‍👧", "می\u{200C}خواهم", "🏴\u{E0067}\u{E0062}\u{E0073}\u{E0063}\u{E0074}\u{E007F}", "a\tb\nc", "❤️"] {
+            XCTAssertEqual(QuietMailText.visible(kept).text, kept)
+            XCTAssertEqual(QuietMailText.visible(kept).hidden, 0, kept)
+        }
+        XCTAssertEqual(QuietMailText.visible("a\r\nb\rc").text, "a\nb\nc")
+        XCTAssertTrue(QuietMailText.hasLongGap("hi" + String(repeating: "\n", count: 30) + "PS"))
+        XCTAssertFalse(QuietMailText.hasLongGap("hi\n\n\nPS\n\n\n\n\n\n\n\n\n\n\n"))
+    }
+}
+
+final class QuietMailDraftTests: XCTestCase {
+    private let id = "draft-0123456789abcdef0123"
+
+    func testADraftIsReadWithoutTrustingIt() throws {
+        let draft = try XCTUnwrap(QuietMailDraft([
+            "id": id, "revision": 3, "state": "draft", "to": ["Mei <mei@example.com>", "nobody", "x@example.com\r\nBcc: y@example.com"],
+            "subject": "Hi\r\nBcc: z@example.com", "body": "<b>a</b>\u{200B}\r\nb", "in_reply_to": "<a@b>\r\nX: y", "references": ["<1@b>", "<2 @b>"],
+            "attachments": [["name": "../../etc/r\u{202E}fdp.exe", "size": 3, "sha256": "x"]],
+        ]))
+        XCTAssertEqual(draft.content.to.map(\.address), ["mei@example.com"])
+        XCTAssertEqual(draft.unreadable.count, 2, "a recipient that can't be read is said, never dropped")
+        XCTAssertEqual(draft.content.subject, "Hi Bcc: z@example.com")
+        XCTAssertEqual(draft.content.body, "<b>a</b>\nb")
+        XCTAssertEqual(draft.hidden, 1)
+        XCTAssertNil(draft.content.inReplyTo)
+        XCTAssertEqual(draft.content.references, ["<1@b>"])
+        XCTAssertEqual(draft.content.attachments.first?.name, "rfdp.exe")
+    }
+
+    func testWhatIsNoDraft() {
+        XCTAssertNil(QuietMailDraft(["id": "draft-../../x", "revision": 1]))
+        XCTAssertNil(QuietMailDraft(["id": id]))
+        XCTAssertEqual(QuietMailDraft(["id": id, "revision": 1, "state": "approved"])?.state, .uncertain, "what isn't understood can't be sent from")
+    }
+
+    func testTheDigestIsOfEverythingSent() throws {
+        let from = try XCTUnwrap(QuietMailAddress("me@example.com")), other = try XCTUnwrap(QuietMailAddress("m2@example.com"))
+        var content = QuietMailContent(to: [other], subject: "a", body: "b")
+        var seen = [content.digest(from: from), content.digest(from: other)]
+        content.bcc = [from]; seen.append(content.digest(from: from))
+        content.body = "b "; seen.append(content.digest(from: from))
+        content.attachments = [.init(index: 0, name: "a", size: 1, sha256: "1")]; seen.append(content.digest(from: from))
+        content.attachments[0].sha256 = "2"; seen.append(content.digest(from: from))
+        content.inReplyTo = "<a@b>"; seen.append(content.digest(from: from))
+        XCTAssertEqual(Set(seen).count, seen.count)
+        XCTAssertEqual(content.digest(from: from), content.digest(from: from))
+    }
+}
+
+final class QuietMailMIMETests: XCTestCase {
+    private let from = QuietMailAddress("דנה כהן <dana@example.com>")!
+
+    private func message(_ content: QuietMailContent, files: [Data] = [], bcc: Bool = false) -> String {
+        String(decoding: QuietMailMIME(
+            from: from, content: content, files: files, messageID: "<0123456789@example.com>", date: Date(timeIntervalSince1970: 1_700_000_000)
+        ).data(showingBcc: bcc), as: UTF8.self)
+    }
+
+    private func headers(_ text: String) -> [String] {
+        let head = text.components(separatedBy: "\r\n\r\n")[0]
+        return head.replacingOccurrences(of: "\r\n ", with: " ").components(separatedBy: "\r\n")
+    }
+
+    /// RFC 2047 read back.
+    private func decoded(_ text: String) -> String {
+        text.components(separatedBy: " ").map { word in
+            guard word.hasPrefix("=?UTF-8?B?"), word.hasSuffix("?=") else { return word }
+            return String(decoding: Data(base64Encoded: String(word.dropFirst(10).dropLast(2)))!, as: UTF8.self)
+        }.joined()
+    }
+
+    func testEveryLineIsPlainAndShort() {
+        let long = String(repeating: "מילים ועוד words ", count: 40)
+        let text = message(.init(
+            to: (0..<30).map { QuietMailAddress("\(long.prefix(50)) <p\($0)@example.com>".replacingOccurrences(of: "  ", with: " "))! },
+            subject: long, body: long + "\n" + String(repeating: "x", count: 3000), inReplyTo: "<a@b>", references: ["<1@b>", "<2@b>"],
+            attachments: [.init(index: 0, name: "דו״ח שנתי ארוך מאוד עם שם שלא נגמר לעולם.pdf", size: 3, sha256: "")]
+        ), files: [Data(repeating: 7, count: 1000)])
+        for line in text.components(separatedBy: "\r\n") {
+            XCTAssertLessThanOrEqual(line.utf8.count, 78, line)
+            XCTAssertTrue(line.utf8.allSatisfy { (0x20...0x7E).contains($0) }, line)
+        }
+        XCTAssertFalse(text.replacingOccurrences(of: "\r\n", with: "").contains("\n"))
+    }
+
+    func testHebrewHeadersReadBack() {
+        let subject = "פגישה ביום שישי 14:00 — Café ☕️ with Mei"
+        let lines = headers(message(.init(to: [QuietMailAddress("mei@example.com")!], subject: subject, body: "x")))
+        XCTAssertEqual(decoded(String(lines.first { $0.hasPrefix("Subject: ") }!.dropFirst(9))), subject)
+        XCTAssertTrue(lines.contains { $0.hasPrefix("From: =?UTF-8?B?") && $0.hasSuffix("?= <dana@example.com>") })
+        XCTAssertTrue(lines.contains("To: <mei@example.com>"))
+        XCTAssertTrue(lines.contains("Message-ID: <0123456789@example.com>"))
+    }
+
+    func testAnEncodedLookingSubjectIsNotReadAsOne() {
+        let lines = headers(message(.init(to: [QuietMailAddress("mei@example.com")!], subject: "=?UTF-8?B?aGk=?=", body: "x")))
+        XCTAssertEqual(decoded(String(lines.first { $0.hasPrefix("Subject: ") }!.dropFirst(9))), "=?UTF-8?B?aGk=?=")
+    }
+
+    func testNoHeaderCanBeWrittenFromASubjectOrAName() {
+        var content = QuietMailContent(to: [QuietMailAddress("mei@example.com")!], subject: "Hi\r\nBcc: x@example.com", body: "x")
+        content.attachments = [.init(index: 0, name: "a\"\r\nX-Evil: 1", size: 1, sha256: "")]
+        let text = message(content, files: [Data([1])])
+        XCTAssertFalse(text.contains("\r\nBcc:"))
+        XCTAssertFalse(text.contains("\r\nX-Evil"))
+    }
+
+    func testBccIsOnlyInThePersonsOwnCopy() {
+        let content = QuietMailContent(to: [QuietMailAddress("mei@example.com")!], bcc: [QuietMailAddress("sam@example.com")!], subject: "a", body: "b")
+        XCTAssertFalse(message(content).contains("sam@example.com"))
+        XCTAssertTrue(message(content, bcc: true).contains("Bcc: <sam@example.com>"))
+    }
+
+    func testPlainTextStaysPlainAndRightToLeftGoesBothWays() throws {
+        let plain = message(.init(to: [QuietMailAddress("mei@example.com")!], subject: "a", body: "Hi = Mei \n.\nFrom here"))
+        XCTAssertTrue(plain.contains("Content-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\nHi =3D Mei=20\r\n.\r\nFrom here\r\n"))
+        XCTAssertFalse(plain.contains("text/html"))
+
+        let hebrew = message(.init(to: [QuietMailAddress("mei@example.com")!], subject: "a", body: "שלום <b>Mei</b>\n\nbye"))
+        XCTAssertTrue(hebrew.contains("multipart/alternative"))
+        let parts = hebrew.components(separatedBy: "base64\r\n\r\n").dropFirst().map { part in
+            String(decoding: Data(base64Encoded: part.components(separatedBy: "\r\n--")[0].replacingOccurrences(of: "\r\n", with: "")) ?? Data(), as: UTF8.self)
+        }
+        let all = parts.joined() + hebrew
+        XCTAssertTrue(all.contains("שלום <b>Mei</b>\r\n\r\nbye"))
+        XCTAssertFalse(all.contains("<div dir=\"auto\">שלום <b>"), "what looks like HTML stays what it is")
+    }
+
+    func testAFileArrivesWithItsNameAndBytes() {
+        let bytes = Data((0..<600).map { UInt8($0 % 256) })
+        let text = message(.init(
+            to: [QuietMailAddress("mei@example.com")!], subject: "a", body: "b", attachments: [.init(index: 0, name: "דוח.pdf", size: 600, sha256: "")]
+        ), files: [bytes])
+        XCTAssertTrue(text.contains("filename*=UTF-8''%D7%93%D7%95%D7%97.pdf"))
+        XCTAssertTrue(text.contains("Content-Type: application/pdf;"))
+        XCTAssertTrue(text.contains(String(decoding: QuietMailMIME.base64(bytes), as: UTF8.self)))
+    }
+
+    func testDotsAreStuffed() {
+        XCTAssertEqual(String(decoding: QuietMailSMTP.stuffed(Data(".a\r\nb.\r\n.\r\n..c".utf8)), as: UTF8.self), "..a\r\nb.\r\n..\r\n...c\r\n")
+    }
+
+    func testTheSameEmailHasTheSameID() {
+        let content = QuietMailContent(to: [from], subject: "a", body: "b")
+        var other = content
+        other.body = "c"
+        XCTAssertEqual(QuietMailMIME.messageID(draft: "1", from: from, content: content), QuietMailMIME.messageID(draft: "1", from: from, content: content))
+        XCTAssertNotEqual(QuietMailMIME.messageID(draft: "1", from: from, content: content), QuietMailMIME.messageID(draft: "1", from: from, content: other))
+        XCTAssertNotEqual(QuietMailMIME.messageID(draft: "1", from: from, content: content), QuietMailMIME.messageID(draft: "2", from: from, content: content))
+    }
+}
+
+/// The dialogue, against a server on this machine.
+final class QuietMailServerTests: XCTestCase {
+    private let login = QuietMailSMTP.Login(username: "dana@example.com", password: "abcd-efgh-ijkl-mnop")
+    private let from = QuietMailAddress("dana@example.com")!
+    private let mei = QuietMailAddress("mei@example.com")!, sam = QuietMailAddress("sam@example.com")!
+
+    private func failure(_ work: () async throws -> Void) async -> Error? {
+        do { try await work(); return nil } catch { return error }
+    }
+
+    private func send(_ server: QuietFakeMailServer, _ text: String = "Subject: a\r\n\r\n.b\r\n", handing: () async throws -> Void = {}) async throws {
+        let smtp = try await QuietMailSMTP(server.address, login: login, anchors: QuietFakeMailServer.anchors)
+        defer { smtp.close() }
+        try await smtp.send(Data(text.utf8), from: from, to: [mei, sam], handingOver: handing)
+        await smtp.quit()
+    }
+
+    func testAnEmailIsHandedOverOnceWhole() async throws {
+        let server = try await QuietFakeMailServer(.smtp)
+        var handed = 0
+        try await send(server) { handed += 1; XCTAssertEqual(server.emails.count, 0) }
+        XCTAssertEqual(handed, 1)
+        XCTAssertEqual(server.emails.map { String(decoding: $0, as: UTF8.self) }, ["Subject: a\r\n\r\n..b\r\n"])
+        XCTAssertEqual(server.lines.filter { $0.hasPrefix("RCPT") }, ["RCPT TO:<mei@example.com>", "RCPT TO:<sam@example.com>"])
+    }
+
+    func testALargeEmailArrivesWhole() async throws {
+        let server = try await QuietFakeMailServer(.smtp)
+        let text = String(repeating: String(repeating: "x", count: 76) + "\r\n", count: 40_000)
+        try await send(server, text)
+        XCTAssertEqual(server.emails.first?.count, text.utf8.count)
+    }
+
+    func testNothingIsSaidWithoutACheckedCertificate() async throws {
+        let server = try await QuietFakeMailServer(.smtp)
+        let unknownRoot = await failure { _ = try await QuietMailSMTP(server.address, login: self.login) }
+        XCTAssertEqual(unknownRoot as? QuietMailFailure, .notPrivate(host: "localhost"))
+        var wrongName = server.address
+        wrongName.host = "127.0.0.1"
+        let other = await failure { _ = try await QuietMailSMTP(wrongName, login: self.login, anchors: QuietFakeMailServer.anchors) }
+        XCTAssertEqual(other as? QuietMailFailure, .notPrivate(host: "127.0.0.1"))
+        XCTAssertEqual(server.lines, [])
+    }
+
+    func testNoTLSNoPassword() async throws {
+        for manners in [QuietFakeMailServer.Manners(offersTLS: false), .init(injects: true)] {
+            let server = try await QuietFakeMailServer(.smtp, manners)
+            let error = await failure { _ = try await QuietMailSMTP(server.address, login: self.login, anchors: QuietFakeMailServer.anchors) }
+            XCTAssertEqual(error as? QuietMailFailure, .notPrivate(host: "localhost"))
+            XCTAssertEqual(server.lines, [])
+        }
+    }
+
+    func testAWrongPasswordSaysSo() async throws {
+        let server = try await QuietFakeMailServer(.smtp, .init(password: "other"))
+        let error = await failure { try await self.send(server) }
+        XCTAssertEqual(error as? QuietMailFailure, .wrongPassword(server: "Error: authentication failed"))
+        XCTAssertFalse(server.lines.contains { $0.hasPrefix("MAIL") })
+    }
+
+    func testOneRefusedRecipientStopsItForAll() async throws {
+        let server = try await QuietFakeMailServer(.smtp, .init(refused: ["sam@example.com": "550 5.1.1 User unknown"]))
+        let error = await failure { try await self.send(server) }
+        XCTAssertEqual(error as? QuietMailFailure, .recipientRefused(address: "sam@example.com", server: "User unknown"))
+        XCTAssertTrue(server.lines.contains("RSET"))
+        XCTAssertFalse(server.lines.contains("DATA"))
+        XCTAssertEqual(server.emails.count, 0)
+    }
+
+    func testLimitsAndRefusals() async throws {
+        for (answer, expected) in [
+            ("452 4.5.3 Too many recipients today", QuietMailFailure.overLimit(server: "Too many recipients today")),
+            ("552 5.3.4 Message too big", .tooLarge), ("554 5.7.1 Looks like spam", .refused(server: "Looks like spam")),
+        ] {
+            let server = try await QuietFakeMailServer(.smtp, .init(answerToData: answer))
+            let error = await failure { try await self.send(server) }
+            XCTAssertEqual(error as? QuietMailFailure, expected)
+            XCTAssertEqual(server.emails.count, 0)
+        }
+    }
+
+    func testAConnectionLostAfterItAllMayHaveSentIt() async throws {
+        let server = try await QuietFakeMailServer(.smtp, .init(hangsUpAfterData: true))
+        let error = await failure { try await self.send(server) }
+        XCTAssertTrue(error is QuietMailUncertain, "\(String(describing: error))")
+    }
+
+    func testAStepThatCantBeWrittenDownSendsNothing() async throws {
+        struct Full: Error {}
+        let server = try await QuietFakeMailServer(.smtp)
+        let error = await failure { try await self.send(server) { throw Full() } }
+        XCTAssertTrue(error is Full)
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertEqual(server.emails.count, 0)
+    }
+
+    func testAServerThatIsNotThere() async throws {
+        let server = try await QuietFakeMailServer(.smtp)
+        let address = server.address
+        server.stop()
+        try await Task.sleep(for: .milliseconds(200))
+        let error = await failure { _ = try await QuietMailSMTP(address, login: self.login, anchors: QuietFakeMailServer.anchors) }
+        XCTAssertEqual(error as? QuietMailFailure, .cannotReach(host: "localhost"))
+    }
+
+    func testTheSentFolderGetsACopyOnce() async throws {
+        let server = try await QuietFakeMailServer(.imap, .init(usernames: ["dana@example.com"]))
+        let imap = try await QuietMailIMAP(
+            server.address, usernames: ["dana", "dana@example.com"], password: login.password, anchors: QuietFakeMailServer.anchors
+        )
+        XCTAssertEqual(imap.username, "dana@example.com")
+        try await imap.saveSent(Data("Subject: שלום\r\n\r\nx\r\n".utf8), messageID: "<1@example.com>", date: .now)
+        XCTAssertEqual(server.emails.map { String(decoding: $0, as: UTF8.self) }, ["Subject: שלום\r\n\r\nx\r\n"])
+        XCTAssertTrue(server.lines.contains { $0.contains("APPEND \"Sent Messages\" (\\Seen)") }, "\(server.lines.filter { !$0.contains("LOGIN") })")
+        server.manners.sent = ["<1@example.com>"]
+        try await imap.saveSent(Data("x".utf8), messageID: "<1@example.com>", date: .now)
+        XCTAssertEqual(server.emails.count, 1, "the server had put it there itself")
+        await imap.close()
+    }
+
+    func testAWrongMailboxPassword() async throws {
+        let server = try await QuietFakeMailServer(.imap, .init(password: "other"))
+        let error = await failure {
+            _ = try await QuietMailIMAP(server.address, usernames: ["dana"], password: self.login.password, anchors: QuietFakeMailServer.anchors)
+        }
+        XCTAssertEqual(error as? QuietMailFailure, .wrongPassword(server: "Authentication failed"))
+    }
+
+    func testFolderLines() {
+        XCTAssertEqual(QuietMailIMAP.folder("* LIST (\\HasNoChildren \\Sent) \"/\" \"Sent \\\"M\\\"\"")?.name, "Sent \"M\"")
+        XCTAssertEqual(QuietMailIMAP.folder("* LIST (\\Sent) NIL Gesendet")?.isSent, true)
+        XCTAssertNil(QuietMailIMAP.folder("* OK hello"))
+    }
+}
