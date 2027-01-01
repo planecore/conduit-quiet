@@ -21,6 +21,9 @@ enum QuietChatDisplay {
     /// begins would pull the chat out from under whoever is reading them.
     static func foldingInBetween(_ flags: [Bool], in messages: [ChatMessage]) -> [Bool] {
         var folded = flags
+        // Only the newest row of an email draft is its card.
+        let earlier = QuietMailRow.superseded(in: messages)
+        if !earlier.isEmpty { for index in messages.indices where earlier.contains(messages[index].id) { folded[index] = true } }
         var stepFollows = false
         var replyFollows = false
         var leadsIn = false

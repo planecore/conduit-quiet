@@ -1944,6 +1944,8 @@ struct MessageBubble: View, Equatable {
                 // call's saved answer, so it comes back with the chat,
                 // whatever the tool-progress setting.
                 ChatBoardView(board: board, rowID: message.id, followUps: true)
+            } else if step == nil, let draft = QuietMailRow.of(message) { // QUIET: an email to read and send
+                QuietMailCard(message: message, row: draft)
             } else if let step {
                 ChatStepRow(message: message, placement: step, gatewayResolver: gatewayResolver)
             } else {

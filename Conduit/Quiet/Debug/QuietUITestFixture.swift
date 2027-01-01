@@ -69,7 +69,7 @@ enum QuietUITestFixture {
         // `-QUIET_UI_TEST_LONG`: the main chat has a long history over it,
         // with tables, code and tool rows, to scroll through.
         let history = ProcessInfo.processInfo.arguments.contains("-QUIET_UI_TEST_LONG") ? longMessages : []
-        let transcripts = [mainChat: history + mainMessages + (showsSteps ? steps : showsCards ? cards : browses ? browsing : isWorking ? [approval] : asks ? [question] : drawsPages ? pages : drawsLists ? lists : []),
+        let transcripts = [mainChat: history + mainMessages + (QuietSampleMail.isOn ? mail : showsSteps ? steps : showsCards ? cards : browses ? browsing : isWorking ? [approval] : asks ? [question] : drawsPages ? pages : drawsLists ? lists : []),
                            longChat: longMessages]
         var operations = ChatResumeLifecycleOperations(
             loadCatalog: { _, _ in sessions },
@@ -258,6 +258,17 @@ enum QuietUITestFixture {
         var open = message("card-question", .clarify, "", rowId: 12)
         open.clarify = ClarifyActivity(requestId: "quiet-open-question", question: "What should the label on the crate say?", choices: [])
         return [report, allow, login, open]
+    }
+
+    private static var mail: [ChatMessage] {
+        [
+            message("mail-1", .user, "Tell Mei the kiln is free on Friday", rowId: 9),
+            message("mail-2", .tool, "", rowId: 10, tool: ToolActivity(
+                id: "mail-t1", name: QuietMailRow.tool, input: nil,
+                output: #"{"ok": true, "draft_id": "\#(QuietSampleMail.id)", "revision": 1, "state": "draft"}"#, status: .complete, duration: 1
+            )),
+            message("mail-3", .assistant, "It's ready for you to read.", rowId: 11),
+        ]
     }
 
     private static var browsing: [ChatMessage] {

@@ -795,6 +795,7 @@ struct ChatStepGroup: Equatable {
             // Hermes showed are part of the reply.
             guard let tool = message.tool else { return false }
             return tool.name.lowercased() != "clarify" && !RichCard.hasCards(message)
+                && QuietMailRow.of(message) == nil // QUIET: an email to send is part of the reply
         default:
             return false
         }
