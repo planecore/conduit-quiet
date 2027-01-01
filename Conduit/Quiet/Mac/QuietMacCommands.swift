@@ -54,6 +54,12 @@ struct QuietMacCommands: Commands {
     @FocusedValue(\.quietMac) private var actions
     @Environment(\.openWindow) private var openWindow
 
+    init() {
+        // Before AppKit adds its own items to the menus.
+        QuietMacAppKit.turnAutoFillMenuOff()
+        MainActor.assumeIsolated { QuietMacQuit.shared.watch() }
+    }
+
     var body: some Commands {
         CommandGroup(replacing: .appSettings) {
             Button("Settings…") { QuietMacWindow.settings.open(with: openWindow) }

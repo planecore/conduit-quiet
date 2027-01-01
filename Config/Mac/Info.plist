@@ -92,6 +92,10 @@
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>
 		<true/>
+		<!-- One window of each kind: no Show Tab Bar, Show All Tabs or the
+		     Window menu's tab items, whose + opened nothing. -->
+		<key>UIApplicationSupportsTabbedSceneCollection</key>
+		<false/>
 		<key>UISceneConfigurations</key>
 		<dict/>
 	</dict>

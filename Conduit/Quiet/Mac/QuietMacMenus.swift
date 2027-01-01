@@ -14,6 +14,73 @@ extension ConduitAppDelegate {
         // Help had one item, which said there is no help: the menu keeps
         // the system's search of the menus alone.
         builder.remove(menu: .help)
+        QuietMacAppKit.turnAutoFillMenuOff()
+    }
+}
+
+/// What AppKit adds by itself to a Mac app's menus.
+enum QuietMacAppKit {
+    /// Takes Edit > AutoFill (Contact, Passwords, Credit Card) out: nothing
+    /// here takes them. AppKit appends it after the app's own menus are
+    /// built and reads this setting once, so it is kept for the next launch
+    /// too. A field that wants a password is still offered one in place.
+    static func turnAutoFillMenuOff() {
+        let key = "NSAutoFillSystemInsertMenuEnabled"
+        UserDefaults.standard.register(defaults: [key: false])
+        if UserDefaults.standard.object(forKey: key) as? Bool != false { UserDefaults.standard.set(false, forKey: key) }
+    }
+}
+
+/// Quit ends the app. The system keeps a Catalyst app that takes pushes in
+/// the background alive after Quit, as a process with no windows, no Dock
+/// icon and no menus (322 MB of it, and the next "launch" was no launch).
+/// A push still reaches the Mac without it: the system starts the app for one.
+@MainActor
+final class QuietMacQuit {
+    static let shared = QuietMacQuit()
+
+    /// A window of this process has been in front: a start in the
+    /// background, for a push, never has one and is left to finish.
+    private var hasBeenInFront = false
+    private var watches: [NSObjectProtocol] = []
+    /// Long enough for what was being saved as the windows closed.
+    static let grace: Duration = .seconds(1.5)
+
+    func watch() {
+        guard watches.isEmpty else { return }
+        let center = NotificationCenter.default
+        watches.append(center.addObserver(forName: UIScene.didActivateNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.hasBeenInFront = true }
+        })
+        for name in [UIApplication.didEnterBackgroundNotification, UIScene.didDisconnectNotification] {
+            watches.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.leaveIfQuit() }
+            })
+        }
+    }
+
+    private func leaveIfQuit() {
+        guard hasBeenInFront else { return }
+        Task {
+            try? await Task.sleep(for: Self.grace)
+            guard Self.wasQuit(policy: Self.activationPolicy, scenes: UIApplication.shared.connectedScenes.count) else { return }
+            exit(0)
+        }
+    }
+
+    /// Quit leaves no scene and takes the app out of the Dock; closing the
+    /// last window leaves it there, with its menus.
+    nonisolated static func wasQuit(policy: Int?, scenes: Int) -> Bool {
+        scenes == 0 && policy == prohibited
+    }
+
+    /// `NSApplication.ActivationPolicy.prohibited`.
+    nonisolated static let prohibited = 2
+
+    private static var activationPolicy: Int? {
+        guard let kind = NSClassFromString("NSApplication") as? NSObject.Type,
+              let app = kind.value(forKey: "sharedApplication") as? NSObject else { return nil }
+        return app.value(forKey: "activationPolicy") as? Int
     }
 }
 #endif
