@@ -5,7 +5,8 @@ For testing Conduit Quiet by hand on simulators. What to test is in `docs/quiet/
     scripts/quiet-qa/qa.sh            # lists the commands
 
 They need Xcode, XcodeGen and Python 3. Everything they build or record goes to `$QA_DIR`, or `quiet-qa` in the
-temporary folder, never here. The app they drive is the one in `Config/Quiet.xcconfig`; `QA_APP` names another.
+temporary folder. Only XcodeGen writes here: the two projects, `driver/QuietDriver.xcodeproj` and
+`live-activity/QuietLive.xcodeproj`, and the activity's plist, which git ignores. The app they drive is the one in `Config/Quiet.xcconfig`; `QA_APP` names another.
 
 | File | What it is |
 | --- | --- |
@@ -22,6 +23,10 @@ temporary folder, never here. The app they drive is the one in `Config/Quiet.xcc
     scripts/quiet-qa/qa.sh do $SIM "tapel Feed" "sleep 1" "el Ideas"
     scripts/quiet-qa/qa.sh do $SIM "tree"
 
+**In a signed-in app everything is real.** `tapel` taps the first thing with that name: `tapel Delete` deletes, and
+`tapel Allow` lets a bot do what it asked for. Look with `tree` or a picture first, and use a chat made for testing, or
+the sample chats in `docs/quiet/README.md`, where nothing leaves the simulator.
+
 Points are the app's, from its top left. Start the driver again after installing a new build. Opening the keyboard or
 dismissing it is the same as on a phone, so turn the simulator's hardware keyboard off first.
 
@@ -34,6 +39,7 @@ It reaches the app's own sockets. A web view asks from a process of its own and 
 
 ## Look at what moves
 
+    export QA_DIR=${TMPDIR%/}/quiet-qa                          # or a folder of yours, for every command
     scripts/quiet-qa/qa.sh record $SIM 6 /tmp/switch.mov        # records, then sums up each move
     $QA_DIR/frames pull /tmp/switch.mov /tmp/f 40 60            # those frames as pictures
     scripts/quiet-qa/qa.sh viewport $SIM                        # a Debug build's own log of the chat's place
