@@ -81,7 +81,14 @@ struct QuietMacSettings: View {
     @ViewBuilder
     private func detail(of page: Page, channels: [SessionSource]) -> some View {
         switch page {
-        case .everything: QuietUpstreamSettings().id(page)
+        case .everything:
+            QuietUpstreamSettings().id(page)
+                // Upstream's home hides its bar for a header of its own,
+                // which a window has no use for: its rows ran under the
+                // window's title with nothing behind them, and the title
+                // was the app's name.
+                .overlay(alignment: .top) { QuietVeil(side: .top, fade: 10).frame(height: 0) }
+                .background { QuietMacWindowTitle(title: String(localized: "All settings")) }
         default:
             NavigationStack {
                 switch page {
@@ -98,6 +105,39 @@ struct QuietMacSettings: View {
             }
             .id(page)
         }
+    }
+}
+
+/// The window's own title, for a page that has no bar to carry one.
+private struct QuietMacWindowTitle: UIViewRepresentable {
+    let title: String
+
+    final class Mark: UIView {
+        var title = ""
+        private weak var scene: UIWindowScene?
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            if let scene = window?.windowScene {
+                self.scene = scene
+                scene.title = title
+            } else {
+                // The next page's bar names the window again.
+                scene?.title = nil
+            }
+        }
+    }
+
+    func makeUIView(context: Context) -> Mark {
+        let mark = Mark()
+        mark.title = title
+        mark.isUserInteractionEnabled = false
+        return mark
+    }
+
+    func updateUIView(_ mark: Mark, context: Context) {
+        mark.title = title
+        mark.window?.windowScene?.title = title
     }
 }
 
