@@ -221,6 +221,7 @@ final class TranscriptViewController: UIViewController, UICollectionViewDelegate
         tap.cancelsTouchesInView = false
         tap.delegate = self
         collectionView.addGestureRecognizer(tap)
+        quietBackgroundTap = tap // QUIET
         // On a Mac a click anywhere in the transcript, on a row too, leaves
         // it the keys, so ⌘V pastes into the composer (issue 1692).
         if ComposerLayout.transcriptTakesPaste() {
@@ -927,8 +928,16 @@ final class TranscriptViewController: UIViewController, UICollectionViewDelegate
     /// them all.
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
         if let pasteTap, gestureRecognizer === pasteTap { return true }
+        // QUIET: a tap on a row's words puts the keyboard away too. Where a
+        // row's words can be selected (an open Duo) they took the tap, and
+        // the keyboard stayed.
+        if quietTapsPutKeyboardAway, gestureRecognizer === quietBackgroundTap { return true }
         return touch.view === collectionView
     }
+
+    /// QUIET: the tap that puts the keyboard away, and whether it hears taps on rows.
+    private weak var quietBackgroundTap: UITapGestureRecognizer?
+    private var quietTapsPutKeyboardAway: Bool { QuietPreference.isOn && !QuietMac.isMac }
 
     /// The Mac's click recognizer never takes a click from anyone else's.
     func gestureRecognizer(
@@ -936,6 +945,8 @@ final class TranscriptViewController: UIViewController, UICollectionViewDelegate
         shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
     ) -> Bool {
         if let pasteTap { return gestureRecognizer === pasteTap || otherGestureRecognizer === pasteTap }
+        // QUIET: beside whatever the row does with the tap.
+        if quietTapsPutKeyboardAway, let tap = quietBackgroundTap { return gestureRecognizer === tap || otherGestureRecognizer === tap }
         return false
     }
 }
