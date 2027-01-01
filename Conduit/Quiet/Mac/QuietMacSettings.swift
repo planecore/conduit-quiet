@@ -90,13 +90,17 @@ struct QuietMacSettings: View {
                 // window's title with nothing behind them, and the title
                 // was the app's name.
                 .overlay(alignment: .top) {
-                    LinearGradient(stops: [.init(color: QuietTheme.background, location: 0.8), .init(color: QuietTheme.background.opacity(0), location: 1)],
-                                   startPoint: .top, endPoint: .bottom)
-                        .padding(.bottom, -10)
-                        .frame(height: 0)
-                        .ignoresSafeArea(edges: [.top, .horizontal])
-                        .allowsHitTesting(false)
-                        .accessibilityHidden(true)
+                    GeometryReader { page in
+                        // As tall as the title's strip, and told so: given no
+                        // height to grow from it drew nothing at all.
+                        let strip = page.safeAreaInsets.top
+                        LinearGradient(stops: [.init(color: QuietTheme.background, location: 0.8), .init(color: QuietTheme.background.opacity(0), location: 1)],
+                                       startPoint: .top, endPoint: .bottom)
+                            .frame(height: strip + 10)
+                            .offset(y: -strip)
+                    }
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
                 }
                 .background { QuietMacWindowTitle(title: String(localized: "All settings")) }
         default:
