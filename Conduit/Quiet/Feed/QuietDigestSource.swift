@@ -135,6 +135,13 @@ final class QuietJobDigestSource: QuietDigestSource {
         defaults.set(kept, forKey: idsKey(dashboard))
     }
 
+    /// The job is no longer a list's: renamed, or given other work.
+    nonisolated static func forget(jobID: String, dashboard: UUID?, in defaults: UserDefaults = .standard) {
+        guard var kept = defaults.dictionary(forKey: idsKey(dashboard)) as? [String: String], kept[jobID] != nil else { return }
+        kept[jobID] = nil
+        defaults.set(kept, forKey: idsKey(dashboard))
+    }
+
     nonisolated static func keptKind(jobID: String, dashboard: UUID?, in defaults: UserDefaults = .standard) -> QuietDigestKind? {
         (defaults.dictionary(forKey: idsKey(dashboard)) as? [String: String])?[jobID].flatMap(QuietDigestKind.init(rawValue:))
     }

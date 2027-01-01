@@ -77,8 +77,15 @@ extension AppState {
     /// where it is loaded and the job is this bot's, else by what the lists
     /// noted of their jobs.
     func quietDigestKind(jobID id: String) -> QuietDigestKind? {
-        cronJobs.first { $0.id == id }.flatMap(QuietDigestKind.of)
-            ?? QuietJobDigestSource.keptKind(jobID: id, dashboard: activeDashboardID)
+        guard let job = cronJobs.first(where: { $0.id == id }) else {
+            return QuietJobDigestSource.keptKind(jobID: id, dashboard: activeDashboardID)
+        }
+        // The list has the job, and is what it is now: one renamed to do
+        // other work was a list's for good by its id, its runs kept out of
+        // Answers and its notification opening the list.
+        let kind = QuietDigestKind.of(job)
+        if kind == nil { QuietJobDigestSource.forget(jobID: id, dashboard: activeDashboardID) }
+        return kind
     }
 
     func quietPlace(of target: ConduitNotificationTarget) -> QuietTapPlace? {

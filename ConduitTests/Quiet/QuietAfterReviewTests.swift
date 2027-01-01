@@ -267,6 +267,21 @@ final class QuietWatchRulesTests: XCTestCase {
 
 /// Small rules the review asked for.
 final class QuietAfterReviewSmallRulesTests: XCTestCase {
+    func testAJobThatIsNoLongerAListsIsForgotten() throws {
+        let suite = "QuietAfterReviewSmallRulesTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let here = UUID()
+        QuietJobDigestSource.keep("job-1", as: .ideas, dashboard: here, in: defaults)
+        QuietJobDigestSource.keep("job-2", as: .feed, dashboard: here, in: defaults)
+        QuietJobDigestSource.forget(jobID: "job-1", dashboard: here, in: defaults)
+        XCTAssertNil(QuietJobDigestSource.keptKind(jobID: "job-1", dashboard: here, in: defaults))
+        XCTAssertEqual(QuietJobDigestSource.keptKind(jobID: "job-2", dashboard: here, in: defaults), .feed)
+        // One that was never kept changes nothing.
+        QuietJobDigestSource.forget(jobID: "job-9", dashboard: here, in: defaults)
+        XCTAssertEqual(QuietJobDigestSource.keptKind(jobID: "job-2", dashboard: here, in: defaults), .feed)
+    }
+
     func testTheStopUnderTheHeaderIsTheVeilsReachAtTheUsualTextSize() {
         XCTAssertEqual(QuietHeaderVeil.line - QuietHeaderVeil.foot + QuietHeaderVeil.fade + 2, 26)
         // Whatever the size, a sent message stops under the veil's end.
