@@ -219,6 +219,8 @@ final class TranscriptScroller: ObservableObject {
     /// all (#1436).
     /// QUIET: more under the chat than the field and a tab bar take is a keyboard.
     static let quietRestingInset: CGFloat = 200
+    /// QUIET: a bar that grew by more than this is a keyboard coming up.
+    static let quietKeyboardStep: CGFloat = 100
     /// QUIET: the last bottom inset seen without one.
     private var quietRestingSeen: CGFloat?
     /// QUIET: the viewport's height it was seen at.
@@ -556,7 +558,16 @@ final class TranscriptScroller: ObservableObject {
         disarmReplyHold()
         replyRoomArmed = false
         setMode(.following)
-        write(end + surface.insetBottom - surface.viewportHeight, animated: false, on: surface, by: "keep end")
+        let target = end + surface.insetBottom - surface.viewportHeight
+        // A keyboard comes up over a third of a second: the chat goes up
+        // with it, on its curve. Moved at once, it stood a keyboard's height
+        // over the field for as long as the field took to reach it. A line
+        // more in the field is a small step, taken at once.
+        if QuietGlide.isUsed, surface.insetBottom - insetBottom > Self.quietKeyboardStep, !prefersReducedMotion() {
+            startLatestAnimation(to: target, on: surface, by: "keep end")
+        } else {
+            write(target, animated: false, on: surface, by: "keep end")
+        }
         return true
     }
 
