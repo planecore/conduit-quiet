@@ -1,0 +1,5079 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "%@ isn't ready on Hermes. This iPhone can speak the replies instead, with nothing to set up." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ ist auf Hermes nicht bereit. Stattdessen kann dieser Mac die Antworten sprechen, ohne dass du etwas einrichten musst."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ isn't ready on Hermes. This Mac can speak the replies instead, with nothing to set up."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ no está listo en Hermes. Este Mac puede decir las respuestas en su lugar, sin configurar nada."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ n’est pas prêt sur Hermes. Ce Mac peut lire les réponses à la place, sans rien configurer."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ belum siap di Hermes. Mac ini bisa mengucapkan balasan sebagai gantinya, tanpa perlu mengatur apa pun."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ non è pronto su Hermes. Questo Mac può leggere le risposte al suo posto, senza configurare nulla."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@はHermesで準備ができていません。代わりにこのMacが返答を読み上げられます。設定は不要です。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@이(가) Hermes에서 준비되지 않았습니다. 대신 이 Mac이 설정 없이 답변을 읽어 줄 수 있습니다."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ nie jest gotowy na Hermesie. Ten Mac może zamiast tego czytać odpowiedzi, bez żadnej konfiguracji."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ não está pronto no Hermes. Este Mac pode falar as respostas no lugar, sem configurar nada."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ не готов на Hermes. Вместо него ответы может озвучивать этот Mac, без всякой настройки."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ Hermes'te hazır değil. Bunun yerine bu Mac yanıtları hiçbir ayar gerekmeden seslendirebilir."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 在 Hermes 上尚未就绪。可以改由这台 Mac 朗读回复，无需任何设置。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 在 Hermes 上尚未就緒。可以改由這部 Mac 朗讀回覆，無需任何設定。"
+          }
+        }
+      }
+    },
+    "%@ on Hermes isn't ready (%@). This iPhone can do it instead, with nothing to install." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ auf Hermes ist nicht bereit (%@). Dieser Mac kann das stattdessen übernehmen, ganz ohne Installation."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ on Hermes isn't ready (%@). This Mac can do it instead, with nothing to install."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ en Hermes no está listo (%@). Este Mac puede hacerlo en su lugar, sin instalar nada."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ sur Hermes n'est pas prêt (%@). Ce Mac peut s'en charger à la place, sans rien installer."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ di Hermes belum siap (%@). Mac ini dapat melakukannya sebagai gantinya, tanpa perlu memasang apa pun."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ su Hermes non è pronto (%@). Questo Mac può farlo al suo posto, senza installare nulla."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hermesの%@は準備ができていません（%@）。代わりにこのMacで処理でき、インストールは不要です。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hermes의 %@ 사용 준비가 되지 않았어요(%@). 대신 이 Mac에서 처리할 수 있으며 따로 설치할 것은 없어요."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dostawca %@ w Hermesie nie jest gotowy (%@). Zamiast niego może to robić ten Mac, bez instalowania czegokolwiek."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ no Hermes não está pronto (%@). Este Mac pode fazer isso no lugar dele, sem instalar nada."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ в Hermes не готов (%@). Вместо него можно использовать этот Mac — ничего устанавливать не нужно."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hermes'teki %@ hazır değil (%@). Bunun yerine bu Mac, hiçbir şey yüklemeden bu işi yapabilir."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hermes 上的 %@ 尚未就绪（%@）。可以改用这台 Mac，无需安装任何东西。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hermes 上的 %@ 尚未就緒（%@）。可以改由這部 Mac 處理，無需安裝任何項目。"
+          }
+        }
+      }
+    },
+    "After pairing, run these on the same Hermes profile. First confirm the local relay credential, then send a test. You should receive the test notification on this iPhone within a few seconds." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Führe diese Befehle nach dem Koppeln im selben Hermes-Profil aus. Bestätige zuerst die lokalen Relay-Zugangsdaten und sende dann einen Test. Die Testmitteilung sollte innerhalb weniger Sekunden auf diesem Mac ankommen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "After pairing, run these on the same Hermes profile. First confirm the local relay credential, then send a test. You should receive the test notification on this Mac within a few seconds."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Después de vincular, ejecuta esto en el mismo perfil de Hermes. Primero confirma la credencial local del relay y luego envía una prueba. Deberías recibir la notificación de prueba en este Mac en unos segundos."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Après le jumelage, exécutez ces commandes sur le même profil Hermes. Confirmez d'abord l'identifiant local du relais, puis envoyez un test. Vous devriez recevoir la notification de test sur ce Mac en quelques secondes."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Setelah pemasangan, jalankan perintah berikut di profil Hermes yang sama. Pertama, konfirmasi kredensial relai lokal, lalu kirim uji coba. Anda akan menerima pemberitahuan uji di Mac ini dalam beberapa detik."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dopo l'abbinamento, esegui questi comandi sullo stesso profilo Hermes. Prima conferma la credenziale locale del relay, poi invia un test. Dovresti ricevere la notifica di prova su questo Mac entro pochi secondi."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ペアリング後、同じHermesプロファイルで以下を実行します。まずローカルのリレー認証情報を確認し、次にテストを送信します。数秒以内にこのMacでテスト通知を受信するはずです。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "페어링한 후 같은 Hermes 프로필에서 다음을 실행하세요. 먼저 로컬 릴레이 자격 증명을 확인한 다음 테스트를 보내세요. 몇 초 안에 이 Mac에서 테스트 알림을 받게 돼요."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Po sparowaniu uruchom te polecenia w tym samym profilu Hermes. Najpierw potwierdź lokalne dane uwierzytelniające przekaźnika, a następnie wyślij test. Testowe powiadomienie powinno dotrzeć na ten Mac w ciągu kilku sekund."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Depois de emparelhar, execute estes comandos no mesmo perfil do Hermes. Primeiro confirme a credencial da retransmissão local e depois envie um teste. A notificação de teste deve chegar a este Mac em poucos segundos."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "После сопряжения выполните эти команды в том же профиле Hermes. Сначала проверьте локальные учётные данные ретранслятора, затем отправьте тестовое уведомление. Оно должно прийти на этот Mac в течение нескольких секунд."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eşlemeden sonra bunları aynı Hermes profilinde çalıştırın. Önce yerel aktarıcı kimlik bilgisini doğrulayın, ardından bir test gönderin. Test bildirimini birkaç saniye içinde bu Mac'te almanız gerekir."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "配对完成后，请在同一个 Hermes 档案上执行这些步骤。先确认本地中继凭据，然后发送测试。几秒内应能在这台 Mac 上收到测试通知。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "配對完成後，請在同一個 Hermes 設定檔上執行這些指令。先確認本機的中繼認證資訊，再傳送測試。你應該會在幾秒內於這部 Mac 上收到測試通知。"
+          }
+        }
+      }
+    },
+    "Allow Speech Recognition for Conduit in iPhone Settings > Conduit, or choose another speech-to-text option in Settings > Voice." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erlaube die Spracherkennung für Conduit unter „Systemeinstellungen“ > „Datenschutz & Sicherheit“ oder wähle unter „Einstellungen“ > „Sprachmodus“ eine andere Option für Sprache zu Text."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allow Speech Recognition for Conduit in System Settings > Privacy & Security, or choose another speech-to-text option in Settings > Voice."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permite el reconocimiento de voz para Conduit en Ajustes del Sistema > Privacidad y seguridad, o elige otra opción de voz a texto en Ajustes > Voz."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Autorisez la reconnaissance vocale pour Conduit dans Réglages Système > Confidentialité et sécurité, ou choisissez une autre option de transcription vocale dans Réglages > Voix."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Izinkan Pengenalan Ucapan untuk Conduit di Pengaturan Sistem > Privasi & Keamanan, atau pilih opsi ucapan ke teks lain di Pengaturan > Suara."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Consenti il riconoscimento vocale per Conduit in Impostazioni di Sistema > Privacy e sicurezza, oppure scegli un'altra opzione di trascrizione vocale in Impostazioni > Voce."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「システム設定」>「プライバシーとセキュリティ」で音声認識を許可するか、「設定」>「音声」で別の音声入力方法を選択してください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "‘시스템 설정’ > ‘개인정보 보호 및 보안’에서 Conduit의 음성 인식을 허용하거나, ‘설정’ > ‘음성’에서 다른 음성 텍스트 변환 옵션을 선택하세요."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zezwól Conduit na rozpoznawanie mowy w Ustawieniach systemowych > Prywatność i ochrona lub wybierz inną opcję zamiany mowy na tekst w sekcji Ustawienia > Głos."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permita o Reconhecimento de Fala para o Conduit nos Ajustes do Sistema > Privacidade e Segurança ou escolha outra opção de fala para texto em Ajustes > Voz."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Разрешите Conduit распознавание речи: «Системные настройки» > «Конфиденциальность и безопасность». Или выберите другой вариант распознавания речи в разделе «Настройки › Голос»."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sistem Ayarları > Gizlilik ve Güvenlik bölümünde Conduit'e Konuşma Tanıma izni verin veya Ayarlar > Ses bölümünden başka bir konuşmadan metne seçeneği seçin."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请在「系统设置」>「隐私与安全性」中允许语音识别，或在「设置」>「语音」中选择其他语音转文字方式。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "請在「系統設定」>「隱私權與安全性」中允許 Conduit 使用語音辨識，或在「設定」>「語音」中選擇其他語音轉文字選項。"
+          }
+        }
+      }
+    },
+    "Allow the mic in iPhone Settings" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mikrofon in den Systemeinstellungen erlauben"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allow the mic in System Settings"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permite el micrófono en los Ajustes del Sistema"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Autoriser le micro dans les Réglages Système"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Izinkan mikrofon di Pengaturan Sistem"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Consenti il microfono in Impostazioni di Sistema"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "システム設定でマイクを許可してください"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "시스템 설정에서 마이크 허용"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zezwól na mikrofon w Ustawieniach systemowych"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permitir o microfone nos Ajustes do Sistema"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Разрешите доступ к микрофону в Системных настройках"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sistem Ayarları'nda mikrofona izin verin"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请在系统设置中允许麦克风"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在「系統設定」中允許麥克風"
+          }
+        }
+      }
+    },
+    "Apple's dictation, on this iPhone when your language allows. Words appear as you speak." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apples Diktierfunktion, auf diesem Mac, wenn deine Sprache es zulässt. Die Wörter erscheinen, während du sprichst."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple's dictation, on this Mac when your language allows. Words appear as you speak."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El dictado de Apple, en este Mac cuando tu idioma lo permite. Las palabras aparecen mientras hablas."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La dictée d’Apple, sur ce Mac quand votre langue le permet. Les mots s’affichent pendant que vous parlez."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dikte Apple, di Mac ini jika bahasa Anda mendukung. Kata-kata muncul saat Anda berbicara."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La dettatura di Apple, su questo Mac quando la lingua lo consente. Le parole appaiono mentre parli."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple の音声入力です。言語が対応していればこの Mac 上で処理します。話すそばから文字が表示されます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple 받아쓰기로, 언어가 지원되면 이 Mac에서 처리합니다. 말하는 동안 글자가 나타납니다."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dyktowanie Apple, na tym Macu, jeśli pozwala na to język. Słowa pojawiają się w trakcie mówienia."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O ditado da Apple, neste Mac quando seu idioma permite. As palavras aparecem enquanto você fala."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Диктовка Apple, на этом Mac, если язык это позволяет. Слова появляются по мере речи."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple dikte özelliği; diliniz destekliyorsa bu Mac'te çalışır. Siz konuştukça sözcükler görünür."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple 的听写，语言支持时在这台 Mac 上处理。说话时文字会随即出现。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple 的聽寫，語言支援時在這部 Mac 上處理。說話時文字會隨即出現。"
+          }
+        }
+      }
+    },
+    "Apple's new speech model isn't available on this iPhone." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apples neues Sprachmodell ist auf diesem Mac nicht verfügbar."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple's new speech model isn't available on this Mac."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El nuevo modelo de voz de Apple no está disponible en este Mac."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le nouveau modèle vocal d’Apple n’est pas disponible sur ce Mac."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Model suara baru Apple tidak tersedia di Mac ini."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il nuovo modello vocale di Apple non è disponibile su questo Mac."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この Mac では Apple の新しい音声モデルを利用できません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 Mac에서는 Apple의 새 음성 모델을 사용할 수 없습니다."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nowy model mowy Apple nie jest dostępny na tym Macu."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O novo modelo de voz da Apple não está disponível neste Mac."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Новая речевая модель Apple недоступна на этом Mac."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple’ın yeni konuşma modeli bu Mac'te kullanılamıyor."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这台 Mac 无法使用 Apple 的新语音模型。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "這部 Mac 無法使用 Apple 的新語音模型。"
+          }
+        }
+      }
+    },
+    "Apple's newer speech model, on this iPhone. Better with long sentences, though it may not use your custom words. The first use may download it." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apples neueres Sprachmodell, auf diesem Mac. Besser bei langen Sätzen, nutzt deine eigenen Wörter aber eventuell nicht. Bei der ersten Nutzung wird es eventuell geladen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple's newer speech model, on this Mac. Better with long sentences, though it may not use your custom words. The first use may download it."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El modelo de voz más reciente de Apple, en este Mac. Mejor con frases largas, aunque puede no usar tus palabras personalizadas. Puede descargarse la primera vez que lo uses."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le modèle vocal plus récent d’Apple, sur ce Mac. Meilleur avec les longues phrases, mais il peut ignorer vos mots personnalisés. Il peut être téléchargé à la première utilisation."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Model suara Apple yang lebih baru, di Mac ini. Lebih baik untuk kalimat panjang, tetapi mungkin tidak memakai kata khusus Anda. Mungkin diunduh saat pertama kali digunakan."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il modello vocale più recente di Apple, su questo Mac. Migliore con frasi lunghe, ma potrebbe non usare le tue parole personalizzate. Al primo utilizzo potrebbe essere scaricato."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple の新しい音声モデルで、この Mac 上で処理します。長い文に強い一方、カスタム単語は使われない場合があります。初回はモデルのダウンロードが必要な場合があります。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple의 최신 음성 모델로, 이 Mac에서 처리합니다. 긴 문장을 더 잘 인식하지만 사용자 단어는 사용하지 않을 수 있습니다. 처음 사용할 때 다운로드될 수 있습니다."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nowszy model mowy Apple, na tym Macu. Lepiej radzi sobie z długimi zdaniami, ale może nie używać Twoich własnych słów. Przy pierwszym użyciu może zostać pobrany."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O modelo de voz mais recente da Apple, neste Mac. Melhor com frases longas, mas pode não usar suas palavras personalizadas. Pode ser baixado no primeiro uso."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Более новая речевая модель Apple, на этом Mac. Лучше справляется с длинными фразами, но может не учитывать ваши слова. При первом использовании может загрузиться."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple’ın daha yeni konuşma modeli; bu Mac'te çalışır. Uzun cümlelerde daha iyidir ama özel kelimelerinizi kullanmayabilir. İlk kullanımda indirilebilir."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple 较新的语音模型，在这台 Mac 上处理。长句识别更好，但可能不会使用你的自定义词语。首次使用可能需要下载模型。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple 較新的語音模型，在這部 Mac 上處理。長句辨識更好，但可能不會使用你的自訂字詞。首次使用可能需要下載模型。"
+          }
+        }
+      }
+    },
+    "Conduit couldn't save this list on this iPhone just now. It tries again with your next change and when you come back to Conduit." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conduit konnte diese Liste gerade nicht auf diesem Mac speichern. Beim nächsten Ändern und wenn du zu Conduit zurückkehrst, versucht es Conduit erneut."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conduit couldn't save this list on this Mac just now. It tries again with your next change and when you come back to Conduit."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conduit no pudo guardar esta lista en este Mac ahora mismo. Lo intentará de nuevo con tu próximo cambio y cuando vuelvas a Conduit."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conduit n’a pas pu enregistrer cette liste sur ce Mac pour le moment. Il réessaiera à votre prochaine modification et quand vous reviendrez dans Conduit."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conduit tidak dapat menyimpan daftar ini di Mac ini barusan. Conduit akan mencoba lagi saat Anda membuat perubahan berikutnya dan saat Anda kembali ke Conduit."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conduit non è riuscito a salvare questo elenco su questo Mac. Riproverà alla prossima modifica e quando tornerai in Conduit."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conduit はいまこの Mac にこのリストを保存できませんでした。次に変更したときと、Conduit に戻ったときにもう一度試します。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conduit이 방금 이 Mac에 이 목록을 저장하지 못했습니다. 다음에 변경하거나 Conduit으로 돌아올 때 다시 시도합니다."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conduit nie mógł teraz zapisać tej listy na tym Macu. Spróbuje ponownie przy następnej zmianie i gdy wrócisz do Conduit."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O Conduit não conseguiu salvar esta lista neste Mac agora. Ele tenta de novo na sua próxima alteração e quando você voltar ao Conduit."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conduit не удалось сохранить этот список на этом Mac. Он попробует снова при следующем изменении и когда вы вернётесь в Conduit."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conduit bu listeyi şu anda bu Mac'e kaydedemedi. Bir sonraki değişikliğinizde ve Conduit'e döndüğünüzde yeniden dener."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conduit 刚才无法在这台 Mac 上保存此列表。它会在你下次更改以及你回到 Conduit 时再试一次。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conduit 剛才無法在這部 Mac 上儲存此列表。它會在你下次變更以及你回到 Conduit 時再試一次。"
+          }
+        }
+      }
+    },
+    "Conduit needs the microphone for voice. Allow it in iPhone Settings > Conduit." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conduit benötigt das Mikrofon für den Sprachmodus. Erlaube den Zugriff unter „Systemeinstellungen“ > „Datenschutz & Sicherheit“."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conduit needs the microphone for voice. Allow it in System Settings > Privacy & Security."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conduit necesita el micrófono para la voz. Permítelo en Ajustes del Sistema > Privacidad y seguridad."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conduit a besoin du micro pour la voix. Autorisez-le dans Réglages Système > Confidentialité et sécurité."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conduit memerlukan mikrofon untuk suara. Izinkan di Pengaturan Sistem > Privasi & Keamanan."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conduit ha bisogno del microfono per la voce. Consentilo in Impostazioni di Sistema > Privacy e sicurezza."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conduitの音声機能にはマイクへのアクセスが必要です。「システム設定」>「プライバシーとセキュリティ」で許可してください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conduit에서 음성을 사용하려면 마이크가 필요해요. ‘시스템 설정’ > ‘개인정보 보호 및 보안’에서 허용하세요."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conduit potrzebuje mikrofonu do obsługi głosu. Zezwól na to w Ustawieniach systemowych > Prywatność i ochrona."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O Conduit precisa do microfone para a voz. Permita-o nos Ajustes do Sistema > Privacidade e Segurança."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conduit нужен микрофон для голоса. Разрешите доступ в «Системные настройки» > «Конфиденциальность и безопасность»."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conduit'in ses için mikrofona ihtiyacı var. Sistem Ayarları > Gizlilik ve Güvenlik bölümünden izin verin."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "语音需要麦克风权限。请在「系统设置」>「隐私与安全性」中允许。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conduit 需要使用麥克風才能使用語音功能。請在「系統設定」>「隱私權與安全性」中允許。"
+          }
+        }
+      }
+    },
+    "Conduit uses the best voice installed for the reply's language, or the one you pick. Siri's own voices aren't open to apps, and Premium voices come closest: search iPhone Settings for “Voices” to download them." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conduit nutzt die beste installierte Stimme für die Sprache der Antwort oder die, die du wählst. Siris eigene Stimmen stehen Apps nicht zur Verfügung, Premium-Stimmen kommen ihnen am nächsten: Suche in den Systemeinstellungen nach „Stimmen“, um sie zu laden."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conduit uses the best voice installed for the reply's language, or the one you pick. Siri's own voices aren't open to apps, and Premium voices come closest: search System Settings for “Voices” to download them."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conduit usa la mejor voz instalada para el idioma de la respuesta, o la que elijas. Las voces de Siri no están disponibles para las apps; las voces Premium son las más parecidas: busca «Voces» en Ajustes del Sistema para descargarlas."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conduit utilise la meilleure voix installée pour la langue de la réponse, ou celle que tu choisis. Les voix de Siri ne sont pas accessibles aux apps ; les voix Premium s'en rapprochent le plus : cherche « Voix » dans Réglages Système pour les télécharger."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conduit memakai suara terbaik yang terpasang untuk bahasa balasan, atau yang Anda pilih. Suara Siri tidak tersedia untuk app, dan suara Premium paling mendekati: cari “Suara” di Pengaturan Sistem untuk mengunduhnya."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conduit usa la voce migliore installata per la lingua della risposta, o quella che scegli. Le voci di Siri non sono disponibili per le app; le voci Premium sono le più simili: cerca “Voci” in Impostazioni di Sistema per scaricarle."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conduitは返信の言語に合う、インストール済みの最も良い声か、選んだ声を使います。Siri自体の声はアプリから使えません。最も近いのはプレミアムの声です。「システム設定」で「声」を検索してダウンロードできます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conduit는 답장 언어에 맞는 가장 좋은 설치된 음성이나 직접 고른 음성을 사용합니다. Siri 자체 음성은 앱에서 쓸 수 없으며, 프리미엄 음성이 가장 비슷합니다. 시스템 설정에서 '음성'을 검색해 다운로드하세요."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conduit używa najlepszego zainstalowanego głosu dla języka odpowiedzi albo tego, który wybierzesz. Głosy Siri nie są dostępne dla aplikacji, a najbliżej nich są głosy Premium: wyszukaj „Głosy” w Ustawieniach systemowych, aby je pobrać."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O Conduit usa a melhor voz instalada para o idioma da resposta, ou a que você escolher. As vozes da Siri não estão disponíveis para apps, e as vozes Premium são as mais próximas: busque “Vozes” nos Ajustes do Sistema para baixá-las."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conduit использует лучший установленный голос для языка ответа или выбранный вами. Голоса Siri приложениям недоступны, ближе всего к ним премиум-голоса: найдите «Голоса» через поиск в Системных настройках, чтобы загрузить их."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conduit, yanıtın dili için yüklü en iyi sesi ya da sizin seçtiğinizi kullanır. Siri'nin kendi sesleri uygulamalara açık değildir; en yakını Premium seslerdir: indirmek için Sistem Ayarları'nda “Sesler” diye arayın."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conduit 会使用为回复语言安装的最佳声音，或你选择的声音。Siri 自己的声音不对 app 开放，优质声音最接近：在“系统设置”中搜索“声音”即可下载。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conduit 會使用為回覆語言安裝的最佳聲音，或你選擇的聲音。Siri 本身的聲音不開放給 App，高品質聲音最接近：在「系統設定」中搜尋「聲音」即可下載。"
+          }
+        }
+      }
+    },
+    "Enable Speech Recognition in System Settings → Privacy & Security → Speech Recognition, then retry selecting \"On this iPhone\"." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktiviere die Spracherkennung unter „Systemeinstellungen“ → „Datenschutz & Sicherheit“ → „Spracherkennung“ und wähle dann erneut „Auf diesem Mac“."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enable Speech Recognition in System Settings → Privacy & Security → Speech Recognition, then retry selecting \"On this Mac\"."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Activa Reconocimiento de voz en Ajustes del Sistema → Privacidad y seguridad → Reconocimiento de voz y vuelve a seleccionar «En este Mac»."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Activez la reconnaissance vocale dans Réglages Système → Confidentialité et sécurité → Reconnaissance vocale, puis sélectionnez à nouveau « Sur ce Mac »."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nyalakan Pengenalan Ucapan di Pengaturan Sistem → Privasi & Keamanan → Pengenalan Ucapan, lalu coba pilih “Di Mac ini” lagi."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Attiva Riconoscimento vocale in Impostazioni di Sistema → Privacy e sicurezza → Riconoscimento vocale, poi riprova a selezionare “Su questo Mac”."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「システム設定」→「プライバシーとセキュリティ」→「音声認識」で音声認識を有効にしてから、もう一度「このMac上」を選択してください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "‘시스템 설정’ → ‘개인정보 보호 및 보안’ → ‘음성 인식’에서 음성 인식을 켠 다음 ‘이 Mac에서’를 다시 선택하세요."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Włącz rozpoznawanie mowy w Ustawieniach systemowych → Prywatność i ochrona → Rozpoznawanie mowy, a następnie ponownie wybierz „Na tym Macu”."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ative o Reconhecimento de Fala em Ajustes do Sistema → Privacidade e Segurança → Reconhecimento de Fala e tente selecionar “Neste Mac” novamente."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Включите распознавание речи в «Системные настройки» → «Конфиденциальность и безопасность» → «Распознавание речи», затем снова выберите «На этом Mac»."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sistem Ayarları → Gizlilik ve Güvenlik → Konuşma Tanıma bölümünden Konuşma Tanıma'yı etkinleştirin, ardından “Bu Mac'te” seçeneğini yeniden seçmeyi deneyin."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在「系统设置」→「隐私与安全性」→「语音识别」中启用语音识别，然后重新选择「在这台 Mac 上」。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "請在「系統設定」→「隱私權與安全性」→「語音辨識」中啟用語音辨識，然後再試著選擇「在這部 Mac 上」。"
+          }
+        }
+      }
+    },
+    "End-to-end encrypted and quantum-safe, with a key from %@. Only this iPhone can read these notifications; the relay sees when they arrive, not what they say. The key changes every 7 days." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ende-zu-Ende-verschlüsselt und quantensicher, mit einem Schlüssel vom %@. Nur dieser Mac kann diese Mitteilungen lesen; das Relay sieht, wann sie ankommen, nicht, was sie sagen. Der Schlüssel wechselt alle 7 Tage."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "End-to-end encrypted and quantum-safe, with a key from %@. Only this Mac can read these notifications; the relay sees when they arrive, not what they say. The key changes every 7 days."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cifrado de extremo a extremo y resistente a la computación cuántica, con una clave del %@. Solo este Mac puede leer estas notificaciones; el relé ve cuándo llegan, no lo que dicen. La clave cambia cada 7 días."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chiffré de bout en bout et résistant aux ordinateurs quantiques, avec une clé du %@. Seul ce Mac peut lire ces notifications ; le relais voit quand elles arrivent, pas ce qu’elles disent. La clé change tous les 7 jours."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Terenkripsi end-to-end dan tahan komputer kuantum, dengan kunci dari %@. Hanya Mac ini yang bisa membaca notifikasi ini; relay melihat kapan notifikasi tiba, bukan isinya. Kunci berganti setiap 7 hari."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Crittografia end-to-end resistente ai computer quantistici, con una chiave del %@. Solo questo Mac può leggere queste notifiche; il relay vede quando arrivano, non cosa dicono. La chiave cambia ogni 7 giorni."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@のキーでエンドツーエンド暗号化済み、量子コンピュータにも安全です。この通知を読めるのはこのMacだけです。リレーには届いた時刻はわかりますが、内容はわかりません。キーは7日ごとに変わります。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@에 만든 키로 종단 간 암호화되었으며 양자 컴퓨터에도 안전합니다. 이 알림은 이 Mac만 읽을 수 있습니다. 릴레이는 알림이 도착한 시간만 보고 내용은 보지 못합니다. 키는 7일마다 바뀝니다."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Szyfrowanie end-to-end odporne na komputery kwantowe, kluczem z %@. Tylko ten Mac może czytać te powiadomienia; przekaźnik widzi, kiedy przychodzą, a nie, co zawierają. Klucz zmienia się co 7 dni."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Criptografado de ponta a ponta e resistente a computadores quânticos, com uma chave de %@. Só este Mac pode ler estas notificações; o relay vê quando elas chegam, não o que dizem. A chave muda a cada 7 dias."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сквозное шифрование, устойчивое к квантовым компьютерам, ключом от %@. Только этот Mac может читать эти уведомления; ретранслятор видит, когда они приходят, но не их содержание. Ключ меняется каждые 7 дней."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ tarihli bir anahtarla uçtan uca şifreli ve kuantuma dayanıklı. Bu bildirimleri yalnızca bu Mac okuyabilir; aktarıcı ne zaman geldiklerini görür, ne dediklerini görmez. Anahtar her 7 günde bir değişir."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已使用 %@ 的密钥进行端到端加密，并可抵御量子计算机。只有这台 Mac 能读取这些通知；中继只能看到通知何时到达，看不到内容。密钥每 7 天更换一次。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已使用 %@ 的金鑰進行端對端加密，並可抵禦量子電腦。只有這部 Mac 能讀取這些通知；中繼只能看到通知何時送達，看不到內容。金鑰每 7 天更換一次。"
+          }
+        }
+      }
+    },
+    "End-to-end encrypted with a key from %@. Only this iPhone can read these notifications; the relay sees when they arrive, not what they say. The key changes every 7 days." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ende-zu-Ende-verschlüsselt mit einem Schlüssel vom %@. Nur dieser Mac kann diese Mitteilungen lesen; das Relay sieht, wann sie ankommen, nicht, was sie sagen. Der Schlüssel wechselt alle 7 Tage."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "End-to-end encrypted with a key from %@. Only this Mac can read these notifications; the relay sees when they arrive, not what they say. The key changes every 7 days."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cifrado de extremo a extremo con una clave del %@. Solo este Mac puede leer estas notificaciones; el relé ve cuándo llegan, no lo que dicen. La clave cambia cada 7 días."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chiffré de bout en bout avec une clé du %@. Seul ce Mac peut lire ces notifications ; le relais voit quand elles arrivent, pas ce qu’elles disent. La clé change tous les 7 jours."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Terenkripsi end-to-end dengan kunci dari %@. Hanya Mac ini yang bisa membaca notifikasi ini; relay melihat kapan notifikasi tiba, bukan isinya. Kunci berganti setiap 7 hari."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Crittografia end-to-end con una chiave del %@. Solo questo Mac può leggere queste notifiche; il relay vede quando arrivano, non cosa dicono. La chiave cambia ogni 7 giorni."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@のキーでエンドツーエンド暗号化済み。この通知を読めるのはこのMacだけです。リレーには届いた時刻はわかりますが、内容はわかりません。キーは7日ごとに変わります。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@에 만든 키로 종단 간 암호화됨. 이 알림은 이 Mac만 읽을 수 있습니다. 릴레이는 알림이 도착한 시간만 보고 내용은 보지 못합니다. 키는 7일마다 바뀝니다."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Szyfrowanie end-to-end kluczem z %@. Tylko ten Mac może czytać te powiadomienia; przekaźnik widzi, kiedy przychodzą, a nie, co zawierają. Klucz zmienia się co 7 dni."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Criptografado de ponta a ponta com uma chave de %@. Só este Mac pode ler estas notificações; o relay vê quando elas chegam, não o que dizem. A chave muda a cada 7 dias."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сквозное шифрование ключом от %@. Только этот Mac может читать эти уведомления; ретранслятор видит, когда они приходят, но не их содержание. Ключ меняется каждые 7 дней."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ tarihli bir anahtarla uçtan uca şifreli. Bu bildirimleri yalnızca bu Mac okuyabilir; aktarıcı ne zaman geldiklerini görür, ne dediklerini görmez. Anahtar her 7 günde bir değişir."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已使用 %@ 的密钥进行端到端加密。只有这台 Mac 能读取这些通知；中继只能看到通知何时到达，看不到内容。密钥每 7 天更换一次。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已使用 %@ 的金鑰進行端對端加密。只有這部 Mac 能讀取這些通知；中繼只能看到通知何時送達，看不到內容。金鑰每 7 天更換一次。"
+          }
+        }
+      }
+    },
+    "End-to-end encrypted. Only this iPhone can read these notifications; the relay sees when they arrive, not what they say. Update this host's notifier so the key changes every 7 days." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ende-zu-Ende-verschlüsselt. Nur dieser Mac kann diese Mitteilungen lesen; das Relay sieht, wann sie ankommen, nicht, was sie sagen. Aktualisiere den Notifier dieses Hosts, damit der Schlüssel alle 7 Tage wechselt."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "End-to-end encrypted. Only this Mac can read these notifications; the relay sees when they arrive, not what they say. Update this host's notifier so the key changes every 7 days."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cifrado de extremo a extremo. Solo este Mac puede leer estas notificaciones; el relé ve cuándo llegan, no lo que dicen. Actualiza el notificador de este host para que la clave cambie cada 7 días."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chiffré de bout en bout. Seul ce Mac peut lire ces notifications ; le relais voit quand elles arrivent, pas ce qu’elles disent. Mettez à jour le notificateur de cet hôte pour que la clé change tous les 7 jours."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Terenkripsi end-to-end. Hanya Mac ini yang bisa membaca notifikasi ini; relay melihat kapan notifikasi tiba, bukan isinya. Perbarui notifier host ini agar kunci berganti setiap 7 hari."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Crittografia end-to-end. Solo questo Mac può leggere queste notifiche; il relay vede quando arrivano, non cosa dicono. Aggiorna il notifier di questo host perché la chiave cambi ogni 7 giorni."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "エンドツーエンド暗号化済み。この通知を読めるのはこのMacだけです。リレーには届いた時刻はわかりますが、内容はわかりません。キーが7日ごとに変わるよう、このホストの通知プラグインをアップデートしてください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "종단 간 암호화됨. 이 알림은 이 Mac만 읽을 수 있습니다. 릴레이는 알림이 도착한 시간만 보고 내용은 보지 못합니다. 키가 7일마다 바뀌도록 이 호스트의 알림 플러그인을 업데이트하세요."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Szyfrowanie end-to-end. Tylko ten Mac może czytać te powiadomienia; przekaźnik widzi, kiedy przychodzą, a nie, co zawierają. Zaktualizuj notifier tego hosta, aby klucz zmieniał się co 7 dni."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Criptografado de ponta a ponta. Só este Mac pode ler estas notificações; o relay vê quando elas chegam, não o que dizem. Atualize o notificador deste host para que a chave mude a cada 7 dias."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сквозное шифрование. Только этот Mac может читать эти уведомления; ретранслятор видит, когда они приходят, но не их содержание. Обновите notifier этого хоста, чтобы ключ менялся каждые 7 дней."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uçtan uca şifreli. Bu bildirimleri yalnızca bu Mac okuyabilir; aktarıcı ne zaman geldiklerini görür, ne dediklerini görmez. Anahtarın her 7 günde bir değişmesi için bu ana bilgisayarın bildiricisini güncelleyin."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已端到端加密。只有这台 Mac 能读取这些通知；中继只能看到通知何时到达，看不到内容。请更新此主机的通知插件，让密钥每 7 天更换一次。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已端對端加密。只有這部 Mac 能讀取這些通知；中繼只能看到通知何時送達，看不到內容。請更新此主機的通知外掛，讓金鑰每 7 天更換一次。"
+          }
+        }
+      }
+    },
+    "End-to-end encryption is set up on this iPhone. Conduit checks it with the host the next time it connects to this dashboard." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Ende-zu-Ende-Verschlüsselung ist auf diesem Mac eingerichtet. Conduit prüft sie mit dem Host beim nächsten Verbinden mit diesem Dashboard."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "End-to-end encryption is set up on this Mac. Conduit checks it with the host the next time it connects to this dashboard."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El cifrado de extremo a extremo está configurado en este Mac. Conduit lo comprueba con el host la próxima vez que se conecte a este panel."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le chiffrement de bout en bout est configuré sur ce Mac. Conduit le vérifie avec l’hôte à sa prochaine connexion à ce tableau de bord."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enkripsi end-to-end sudah disiapkan di Mac ini. Conduit memeriksanya dengan host saat berikutnya terhubung ke dasbor ini."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La crittografia end-to-end è configurata su questo Mac. Conduit la verifica con l’host alla prossima connessione a questa dashboard."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このMacでエンドツーエンド暗号化が設定されています。Conduitは次にこのダッシュボードに接続したときにホストと確認します。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 Mac에 종단 간 암호화가 설정되었습니다. Conduit는 다음에 이 대시보드에 연결할 때 호스트와 확인합니다."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Szyfrowanie end-to-end jest skonfigurowane na tym Macu. Conduit sprawdzi je z hostem przy następnym połączeniu z tym panelem."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A criptografia de ponta a ponta está configurada neste Mac. O Conduit a confere com o host na próxima vez que se conectar a este painel."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сквозное шифрование настроено на этом Mac. Conduit проверит его с хостом при следующем подключении к этой панели."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uçtan uca şifreleme bu Mac'te kuruldu. Conduit bunu bu panoya bir sonraki bağlanışında ana bilgisayarla doğrular."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这台 Mac 上已设置端到端加密。Conduit 下次连接此仪表板时会与主机核对。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "這部 Mac 已設定端對端加密。Conduit 下次連線到此儀表板時會與主機核對。"
+          }
+        }
+      }
+    },
+    "Ends a running call on this iPhone. The next call asks again." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beendet einen laufenden Anruf auf diesem Mac. Der nächste Anruf fragt erneut."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ends a running call on this Mac. The next call asks again."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Termina una llamada en curso en este Mac. La próxima llamada volverá a preguntar."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Met fin à un appel en cours sur ce Mac. Le prochain appel redemandera."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mengakhiri panggilan yang sedang berlangsung di Mac ini. Panggilan berikutnya akan bertanya lagi."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Termina una chiamata in corso su questo Mac. La prossima chiamata chiederà di nuovo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このMacで進行中の通話を終了します。次回の通話で再度確認します。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 Mac에서 진행 중인 통화를 종료해요. 다음 통화에서 다시 물어봐요."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kończy trwającą rozmowę na tym Macu. Następna rozmowa zapyta ponownie."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Encerra uma chamada em andamento neste Mac. A próxima chamada vai perguntar de novo."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Завершает текущий звонок на этом Mac. Следующий звонок спросит снова."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu Mac'te devam eden aramayı sonlandırır. Sonraki arama yeniden sorar."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "会结束此 Mac 上正在进行的通话。下次通话会再次询问。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "會結束此 Mac 上正在進行的通話。下次通話會再次詢問。"
+          }
+        }
+      }
+    },
+    "No voice for %@ is installed on this iPhone yet. To download one, search iPhone Settings for “Voices”." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Für %@ ist auf diesem Mac noch keine Stimme installiert. Suche zum Laden in den Systemeinstellungen nach „Stimmen“."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No voice for %@ is installed on this Mac yet. To download one, search System Settings for “Voices”."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este Mac aún no tiene ninguna voz para %@. Para descargar una, busca «Voces» en Ajustes del Sistema."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucune voix pour %@ n'est encore installée sur ce Mac. Pour en télécharger une, cherche « Voix » dans Réglages Système."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Belum ada suara untuk %@ yang terpasang di Mac ini. Untuk mengunduhnya, cari “Suara” di Pengaturan Sistem."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Su questo Mac non c'è ancora nessuna voce per %@. Per scaricarne una, cerca “Voci” in Impostazioni di Sistema."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このMacには%@の声がまだインストールされていません。ダウンロードするには、「システム設定」で「声」を検索してください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 Mac에는 아직 %@ 음성이 설치되어 있지 않습니다. 다운로드하려면 시스템 설정에서 '음성'을 검색하세요."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Na tym Macu nie ma jeszcze głosu dla języka %@. Aby go pobrać, wyszukaj „Głosy” w Ustawieniach systemowych."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ainda não há nenhuma voz para %@ instalada neste Mac. Para baixar uma, busque “Vozes” nos Ajustes do Sistema."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "На этом Mac пока нет голоса для языка «%@». Чтобы загрузить его, найдите «Голоса» через поиск в Системных настройках."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu Mac'te %@ için henüz yüklü bir ses yok. İndirmek için Sistem Ayarları'nda “Sesler” diye arayın."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这台 Mac 还没有安装%@的声音。要下载，请在“系统设置”中搜索“声音”。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "這部 Mac 尚未安裝%@的聲音。要下載，請在「系統設定」中搜尋「聲音」。"
+          }
+        }
+      }
+    },
+    "Not allowed. Allow the microphone for Conduit in iPhone Settings." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nicht erlaubt. Erlaube das Mikrofon für Conduit in den Systemeinstellungen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not allowed. Allow the microphone for Conduit in System Settings."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No permitido. Permite el acceso al micrófono para Conduit en los Ajustes del Sistema."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non autorisé. Autorisez le micro pour Conduit dans les Réglages Système."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tidak diizinkan. Izinkan mikrofon untuk Conduit di Pengaturan Sistem."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non consentito. Consenti l'accesso al microfono per Conduit nelle Impostazioni di Sistema."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "許可されていません。「システム設定」でConduitにマイクへのアクセスを許可してください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "허용되지 않았어요. ‘시스템 설정’에서 Conduit의 마이크 접근을 허용하세요."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Brak zgody. Zezwól aplikacji Conduit na dostęp do mikrofonu w Ustawieniach systemowych."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não permitido. Permita o microfone para o Conduit nos Ajustes do Sistema."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не разрешено. Разрешите Conduit доступ к микрофону в Системных настройках."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "İzin verilmedi. Sistem Ayarları'nda Conduit için mikrofona izin verin."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未允许。请在系统设置中允许 Conduit 使用麦克风。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未允許。請在「系統設定」中允許 Conduit 使用麥克風。"
+          }
+        }
+      }
+    },
+    "Notifications are off for Conduit in iPhone Settings." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mitteilungen für Conduit sind in den Systemeinstellungen aus."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notifications are off for Conduit in System Settings."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Las notificaciones de Conduit están desactivadas en los Ajustes del Sistema."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les notifications de Conduit sont désactivées dans les Réglages Système."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pemberitahuan untuk Conduit nonaktif di Pengaturan Sistem."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le notifiche di Conduit sono disattivate nelle Impostazioni di Sistema."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "システム設定でConduitの通知がオフになっています。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "시스템 설정에서 Conduit 알림이 꺼져 있어요."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Powiadomienia Conduit są wyłączone w Ustawieniach systemowych."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "As notificações do Conduit estão desativadas nos Ajustes do Sistema."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Уведомления Conduit выключены в Системных настройках."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conduit bildirimleri Sistem Ayarları'nda kapalı."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conduit 的通知已在系统设置中关闭。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conduit 的通知已在系統設定中關閉。"
+          }
+        }
+      }
+    },
+    "Notifications from this dashboard don't reach this iPhone yet. Create a pairing code below." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mitteilungen von diesem Dashboard erreichen diesen Mac noch nicht. Erstelle unten einen Kopplungscode."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notifications from this dashboard don't reach this Mac yet. Create a pairing code below."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Las notificaciones de este panel aún no llegan a este Mac. Crea un código de vinculación abajo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les notifications de ce tableau de bord n'arrivent pas encore sur ce Mac. Créez un code de jumelage ci-dessous."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pemberitahuan dari dasbor ini belum sampai ke Mac ini. Buat kode pemasangan di bawah."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le notifiche di questa dashboard non arrivano ancora su questo Mac. Crea un codice di abbinamento qui sotto."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このダッシュボードからの通知はまだこのMacに届きません。下でペアリングコードを作成してください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 대시보드의 알림이 아직 이 Mac에 전달되지 않아요. 아래에서 페어링 코드를 만드세요."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Powiadomienia z tego panelu jeszcze nie docierają do tego Maca. Utwórz kod parowania poniżej."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "As notificações deste painel ainda não chegam a este Mac. Crie um código de emparelhamento abaixo."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Уведомления от этого дашборда пока не приходят на этот Mac. Создайте код сопряжения ниже."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu panelden gelen bildirimler henüz bu Mac'e ulaşmıyor. Aşağıdan bir eşleme kodu oluşturun."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此仪表板的通知尚未发送到这台 Mac。请在下方创建配对码。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此儀表板的通知尚未送達這部 Mac。請在下方建立配對碼。"
+          }
+        }
+      }
+    },
+    "Notifications from this dashboard don't reach this iPhone yet. Pair it below." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mitteilungen von diesem Dashboard erreichen diesen Mac noch nicht. Kopple ihn unten."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notifications from this dashboard don't reach this Mac yet. Pair it below."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Las notificaciones de este panel aún no llegan a este Mac. Vincúlalo abajo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les notifications de ce tableau de bord n’arrivent pas encore sur ce Mac. Jumelez-le ci-dessous."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notifikasi dari dasbor ini belum sampai ke Mac ini. Pasangkan di bawah."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le notifiche di questa dashboard non arrivano ancora a questo Mac. Abbinala qui sotto."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このダッシュボードからの通知はまだこのMacに届きません。下でペアリングしてください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 대시보드의 알림이 아직 이 Mac에 도착하지 않습니다. 아래에서 페어링하세요."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Powiadomienia z tego panelu jeszcze nie docierają do tego Maca. Sparuj go poniżej."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "As notificações deste painel ainda não chegam a este Mac. Emparelhe-o abaixo."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Уведомления от этого дашборда пока не приходят на этот Mac. Выполните сопряжение ниже."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu panelin bildirimleri henüz bu Mac'e ulaşmıyor. Aşağıdan eşleyin."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此仪表板的通知尚未发送到这台 Mac。请在下方配对。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此儀表板的通知尚未傳送到這部 Mac。請在下方配對。"
+          }
+        }
+      }
+    },
+    "On this iPhone" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auf diesem Mac"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On this Mac"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En este Mac"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sur ce Mac"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Di Mac ini"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Su questo Mac"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このMac上"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 Mac에서"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Na tym Macu"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neste Mac"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "На этом Mac"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu Mac'te"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在这台 Mac 上"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在這部 Mac 上"
+          }
+        }
+      }
+    },
+    "On this iPhone. Speech Recognition isn't allowed yet." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auf diesem Mac. Spracherkennung ist noch nicht erlaubt."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On this Mac. Speech Recognition isn't allowed yet."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En este Mac. El reconocimiento de voz aún no está permitido."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sur ce Mac. La reconnaissance vocale n'est pas encore autorisée."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Di Mac ini. Pengenalan Ucapan belum diizinkan."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Su questo Mac. Il riconoscimento vocale non è ancora consentito."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このMacで処理。音声認識がまだ許可されていません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 Mac에서 처리. 음성 인식이 아직 허용되지 않았어요."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Na tym Macu. Rozpoznawanie mowy nie jest jeszcze dozwolone."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neste Mac. O Reconhecimento de Fala ainda não foi permitido."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "На этом Mac. Распознавание речи пока не разрешено."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu Mac'te. Konuşma Tanıma'ya henüz izin verilmedi."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在这台 Mac 上。尚未允许语音识别。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在這部 Mac 上。尚未允許語音辨識。"
+          }
+        }
+      }
+    },
+    "Only a screen-reader voice for %@ is installed on this iPhone, so replies sound robotic. To download a natural one, search iPhone Settings for “Voices”; it shows up here once it's done." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Für %@ ist auf diesem Mac nur eine Bildschirmleser-Stimme installiert, daher klingen Antworten roboterhaft. Suche zum Laden einer natürlichen Stimme in den Systemeinstellungen nach „Stimmen“; sobald sie fertig ist, erscheint sie hier."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only a screen-reader voice for %@ is installed on this Mac, so replies sound robotic. To download a natural one, search System Settings for “Voices”; it shows up here once it's done."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este Mac solo tiene una voz de lector de pantalla para %@, así que las respuestas suenan robóticas. Para descargar una natural, busca «Voces» en Ajustes del Sistema; aparecerá aquí cuando termine."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce Mac n'a qu'une voix de lecteur d'écran pour %@, les réponses sonnent donc robotiques. Pour télécharger une voix naturelle, cherche « Voix » dans Réglages Système ; elle apparaîtra ici une fois prête."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac ini hanya punya suara pembaca layar untuk %@, jadi balasan terdengar seperti robot. Untuk mengunduh suara yang alami, cari “Suara” di Pengaturan Sistem; suara itu muncul di sini setelah selesai."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Su questo Mac c'è solo una voce per lettore di schermo per %@, quindi le risposte suonano robotiche. Per scaricarne una naturale, cerca “Voci” in Impostazioni di Sistema; comparirà qui appena pronta."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このMacには%@のスクリーンリーダー用の声しかないため、返信はロボットのような声になります。自然な声をダウンロードするには、「システム設定」で「声」を検索してください。完了するとここに表示されます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 Mac에는 %@ 화면 읽기용 음성만 있어 답장이 로봇처럼 들립니다. 자연스러운 음성을 다운로드하려면 시스템 설정에서 '음성'을 검색하세요. 완료되면 여기에 표시됩니다."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ten Mac ma dla języka %@ tylko głos czytnika ekranu, więc odpowiedzi brzmią jak robot. Aby pobrać naturalny głos, wyszukaj „Głosy” w Ustawieniach systemowych; pojawi się tutaj po pobraniu."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este Mac só tem uma voz de leitor de tela para %@, então as respostas soam robóticas. Para baixar uma natural, busque “Vozes” nos Ajustes do Sistema; ela aparece aqui quando terminar."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "На этом Mac для языка «%@» есть только голос для чтения с экрана, поэтому ответы звучат как робот. Чтобы загрузить естественный голос, найдите «Голоса» через поиск в Системных настройках; он появится здесь, когда загрузится."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu Mac'te %@ için yalnızca ekran okuyucu sesi var, bu yüzden yanıtlar robot gibi duyuluyor. Doğal bir ses indirmek için Sistem Ayarları'nda “Sesler” diye arayın; bittiğinde burada görünür."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这台 Mac 只有%@的屏幕阅读器声音，所以回复听起来像机器人。要下载自然的声音，请在“系统设置”中搜索“声音”，下载完成后会显示在这里。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "這部 Mac 只有%@的螢幕閱讀器聲音，因此回覆聽起來像機器人。要下載自然的聲音，請在「系統設定」中搜尋「聲音」，完成後會顯示在這裡。"
+          }
+        }
+      }
+    },
+    "Pair %@ with this iPhone" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ mit diesem Mac koppeln"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pair %@ with this Mac"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vincular %@ con este Mac"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jumeler %@ avec ce Mac"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pasangkan %@ dengan Mac ini"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abbina %@ a questo Mac"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ をこのMacとペアリング"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@을(를) 이 Mac과 페어링"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sparuj %@ z tym Makiem"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Emparelhar %@ com este Mac"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сопрячь %@ с этим Mac"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ profilini bu Mac ile eşle"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将 %@ 与这台 Mac 配对"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "將 %@ 與這部 Mac 配對"
+          }
+        }
+      }
+    },
+    "Paired. Notifications and calls from %@ now come to this iPhone." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gekoppelt. Mitteilungen und Anrufe von %@ kommen jetzt auf diesen Mac."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paired. Notifications and calls from %@ now come to this Mac."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vinculado. Las notificaciones y llamadas de %@ llegan ahora a este Mac."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jumelé. Les notifications et les appels de %@ arrivent maintenant sur ce Mac."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dipasangkan. Notifikasi dan panggilan dari %@ kini masuk ke Mac ini."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abbinato. Le notifiche e le chiamate di %@ ora arrivano su questo Mac."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ペアリングしました。%@ からの通知と通話はこのMacに届きます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "페어링되었습니다. 이제 %@의 알림과 전화가 이 Mac으로 옵니다."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sparowano. Powiadomienia i połączenia od %@ trafiają teraz na ten Mac."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Emparelhado. Notificações e chamadas de %@ agora chegam a este Mac."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сопряжено. Уведомления и звонки от %@ теперь приходят на этот Mac."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eşlendi. %@ bildirimleri ve aramaları artık bu Mac'e geliyor."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已配对。%@ 的通知和来电现在会发到这台 Mac。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已配對。%@ 的通知和來電現在會傳到這部 Mac。"
+          }
+        }
+      }
+    },
+    "Pinned on this iPhone only. %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nur auf diesem Mac angeheftet. %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pinned on this Mac only. %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se fijó solo en este Mac. %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Épinglé sur ce Mac uniquement. %@"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Disematkan hanya di Mac ini. %@"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fissato solo su questo Mac. %@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このMacでのみピンで固定しました。%@"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 Mac에서만 고정했어요. %@"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Przypięto tylko na tym Macu. %@"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fixado apenas neste Mac. %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Закреплено только на этом Mac. %@"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yalnızca bu Mac'te sabitlendi. %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "仅在这台 Mac 上置顶。%@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "僅在這部 Mac 上釘選。%@"
+          }
+        }
+      }
+    },
+    "Rang this iPhone. Answer it to hear that calls work." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieser Mac klingelt. Nimm ab, um zu hören, dass Anrufe funktionieren."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rang this Mac. Answer it to hear that calls work."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ha sonado este Mac. Contesta para oír que las llamadas funcionan."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce Mac sonne. Répondez pour entendre que les appels fonctionnent."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac ini berdering. Angkat untuk mendengar bahwa panggilan berfungsi."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questo Mac sta squillando. Rispondi per sentire che le chiamate funzionano."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この Mac を呼び出しました。応答すると、通話が使えることを確認できます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 Mac으로 전화를 걸었습니다. 받으면 전화가 작동한다는 안내를 들을 수 있습니다."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zadzwoniono na ten Mac. Odbierz, aby usłyszeć, że połączenia działają."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este Mac tocou. Atenda para ouvir que as ligações funcionam."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Звонок на этот Mac. Ответьте, чтобы услышать, что звонки работают."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu Mac çaldırıldı. Aramaların çalıştığını duymak için açın."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已呼叫这台 Mac。接听即可听到通话正常的提示。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已呼叫這部 Mac。接聽即可聽到通話正常的提示。"
+          }
+        }
+      }
+    },
+    "Replies are spoken with the voices built into iOS, on this iPhone. Nothing to set up or pay for on Hermes." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Antworten werden mit den in macOS integrierten Stimmen auf diesem Mac gesprochen. Auf Hermes musst du nichts einrichten oder bezahlen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Replies are spoken with the voices built into macOS, on this Mac. Nothing to set up or pay for on Hermes."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Las respuestas se dicen con las voces integradas en macOS, en este Mac. No hay nada que configurar ni pagar en Hermes."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les réponses sont lues avec les voix intégrées à macOS, sur ce Mac. Rien à configurer ni à payer sur Hermes."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Balasan diucapkan dengan suara bawaan macOS, di Mac ini. Tidak ada yang perlu diatur atau dibayar di Hermes."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le risposte vengono lette con le voci integrate in macOS, su questo Mac. Niente da configurare o pagare su Hermes."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "返答はこのMac上で、macOSに内蔵された声で読み上げられます。Hermes側での設定や費用は不要です。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "답변은 이 Mac에서 macOS에 내장된 음성으로 읽어 줍니다. Hermes에서 설정하거나 비용을 낼 필요가 없습니다."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Odpowiedzi są czytane głosami wbudowanymi w macOS, na tym Macu. Na Hermesie nie trzeba nic konfigurować ani płacić."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "As respostas são faladas com as vozes integradas ao macOS, neste Mac. Nada para configurar ou pagar no Hermes."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ответы озвучиваются встроенными голосами macOS на этом Mac. На Hermes ничего не нужно настраивать или оплачивать."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yanıtlar bu Mac'te macOS'un yerleşik sesleriyle seslendirilir. Hermes'te ayarlanacak ya da ödenecek bir şey yok."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "回复会在这台 Mac 上用 macOS 内置的声音朗读。Hermes 上无需设置，也无需付费。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "回覆會在這部 Mac 上用 macOS 內建的聲音朗讀。Hermes 上無需設定，也無需付費。"
+          }
+        }
+      }
+    },
+    "Runs on the Hermes host using its local Whisper installation—not on this iPhone." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Läuft auf dem Hermes-Host mit dessen lokaler Whisper-Installation – nicht auf diesem Mac."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Runs on the Hermes host using its local Whisper installation—not on this Mac."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se ejecuta en el host de Hermes con su instalación local de Whisper, no en este Mac."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "S'exécute sur l'hôte Hermes avec son installation locale de Whisper, et non sur ce Mac."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Berjalan di host Hermes menggunakan instalasi Whisper lokalnya—bukan di Mac ini."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Viene eseguito sull'host Hermes con la sua installazione locale di Whisper, non su questo Mac."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このMacではなく、HermesホストにインストールされたローカルのWhisperを使って実行されます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 Mac이 아닌 Hermes 호스트에서 로컬 Whisper 설치를 사용해 실행돼요."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Działa na hoście Hermes przy użyciu jego lokalnej instalacji Whisper — nie na tym Macu."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Roda no host do Hermes usando a instalação local do Whisper — não neste Mac."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Работает на хосте Hermes с локальной установкой Whisper, а не на этом Mac."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu Mac'te değil, Hermes ana makinesinde yerel Whisper kurulumuyla çalışır."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在 Hermes 主机上以其本地 Whisper 安装运行，而非这台 Mac。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用 Hermes 主機本機安裝的 Whisper 在主機上執行，而不是在這部 Mac 上。"
+          }
+        }
+      }
+    },
+    "Saving moves this iPhone to the new relay. You'll need to pair each Hermes profile again." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beim Sichern wechselt dieser Mac zum neuen Relay. Du musst jedes Hermes-Profil erneut koppeln."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saving moves this Mac to the new relay. You'll need to pair each Hermes profile again."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Al guardar, este Mac pasa al nuevo relay. Tendrás que volver a vincular cada perfil de Hermes."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L'enregistrement fait passer ce Mac au nouveau relais. Vous devrez jumeler à nouveau chaque profil Hermes."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Menyimpan akan memindahkan Mac ini ke relai baru. Anda perlu memasangkan setiap profil Hermes lagi."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Salvando, questo Mac passa al nuovo relay. Dovrai abbinare di nuovo ogni profilo Hermes."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存すると、このMacは新しいリレーに移行します。各Hermesプロファイルをもう一度ペアリングする必要があります。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "저장하면 이 Mac이 새 릴레이로 이동해요. 각 Hermes 프로필을 다시 페어링해야 해요."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zapisanie przeniesie ten Mac do nowego przekaźnika. Trzeba będzie ponownie sparować każdy profil Hermes."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Salvar move este Mac para a nova retransmissão. Você precisará emparelhar cada perfil do Hermes de novo."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "При сохранении этот Mac перейдёт на новый ретранслятор. Потребуется заново выполнить сопряжение для каждого профиля Hermes."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kaydetmek, bu Mac'i yeni aktarıcıya taşır. Her Hermes profilini yeniden eşlemeniz gerekecek."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存后，此 Mac 将切换到新的中继，你需要重新配对每个 Hermes 配置档。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "儲存後，這部 Mac 會改用新的中繼。你需要重新配對每個 Hermes 設定檔。"
+          }
+        }
+      }
+    },
+    "Say the phrase while Conduit is open to start voice on this profile, in whichever voice mode it uses. Listening runs on this iPhone, stops during calls and in the background, and the microphone indicator stays on while it listens." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sag die Phrase, während Conduit geöffnet ist, um den Sprachmodus dieses Profils zu starten, egal welchen es verwendet. Das Zuhören läuft auf diesem Mac, pausiert bei Anrufen und im Hintergrund, und die Mikrofonanzeige bleibt an, solange zugehört wird."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Say the phrase while Conduit is open to start voice on this profile, in whichever voice mode it uses. Listening runs on this Mac, stops during calls and in the background, and the microphone indicator stays on while it listens."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Di la frase mientras Conduit está abierto para iniciar la voz en este perfil, con el modo de voz que use. La escucha funciona en este Mac, se detiene durante las llamadas y en segundo plano, y el indicador del micrófono permanece encendido mientras escucha."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dites la phrase pendant que Conduit est ouvert pour lancer la voix sur ce profil, dans le mode vocal qu'il utilise. L'écoute se fait sur ce Mac, s'arrête pendant les appels et en arrière-plan, et l'indicateur du micro reste allumé pendant l'écoute."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ucapkan frasa saat Conduit terbuka untuk memulai suara di profil ini, dalam mode suara yang digunakannya. Pendengaran berjalan di Mac ini, berhenti selama panggilan dan di latar belakang, dan indikator mikrofon tetap menyala selama mendengarkan."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pronuncia la frase mentre Conduit è aperto per avviare la voce su questo profilo, nella modalità vocale che usa. L'ascolto avviene su questo Mac, si interrompe durante le chiamate e in background, e l'indicatore del microfono resta acceso mentre ascolta."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conduitを開いている間にフレーズを話すと、このプロファイルの音声モードで音声が開始されます。聞き取りはこのMac上で行われ、通話中やバックグラウンドでは停止します。聞き取り中はマイクのインジケータが点灯したままになります。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conduit이 열려 있는 동안 호출어를 말하면 이 프로필에서 사용하는 음성 모드로 음성이 시작돼요. 듣기는 이 Mac에서 실행되고 통화 중이거나 백그라운드에서는 멈추며, 듣는 동안에는 마이크 표시가 계속 켜져 있어요."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wypowiedz frazę, gdy Conduit jest otwarty, aby uruchomić głos w tym profilu, w używanym przez niego trybie głosowym. Nasłuchiwanie działa na tym Macu, zatrzymuje się podczas połączeń i w tle, a wskaźnik mikrofonu świeci się, gdy trwa nasłuchiwanie."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diga a frase com o Conduit aberto para iniciar a voz neste perfil, no modo de voz que ele usar. A escuta acontece neste Mac, para durante chamadas e em segundo plano, e o indicador do microfone fica aceso enquanto ela ouve."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Произнесите фразу, пока Conduit открыт, чтобы запустить голос для этого профиля в том режиме, который он использует. Прослушивание выполняется на этом Mac, останавливается во время звонков и в фоне, а индикатор микрофона горит, пока идёт прослушивание."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu profilde, kullandığı ses modunda sesi başlatmak için Conduit açıkken ifadeyi söyleyin. Dinleme bu Mac'te çalışır, aramalar sırasında ve arka planda durur; dinlerken mikrofon göstergesi açık kalır."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在 Conduit 打开时说出唤醒词，即可按此配置文件当前使用的语音模式开始语音对话。监听在此 Mac 上进行，通话期间和后台时会停止，监听时麦克风指示灯会保持亮起。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在 Conduit 打開時說出喚醒詞，即可在此設定檔上以其使用的語音模式開始語音。聆聽在這部 Mac 上進行，會在通話期間和背景中停止，聆聽時麥克風指示燈會保持亮起。"
+          }
+        }
+      }
+    },
+    "Speech Recognition isn't allowed. Allow it for Conduit in iPhone Settings, or pick another under Listens with." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spracherkennung ist nicht erlaubt. Erlaube sie für Conduit in den Systemeinstellungen oder wähle unter Hört mit etwas anderes."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Speech Recognition isn't allowed. Allow it for Conduit in System Settings, or pick another under Listens with."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El reconocimiento de voz no está permitido. Permítelo para Conduit en los Ajustes del Sistema, o elige otra opción en Escucha con."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La reconnaissance vocale n'est pas autorisée. Autorisez-la pour Conduit dans les Réglages Système, ou choisissez autre chose sous Écoute avec."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pengenalan Suara tidak diizinkan. Izinkan untuk Conduit di Pengaturan Sistem, atau pilih yang lain di Mendengar dengan."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il riconoscimento vocale non è consentito. Consentilo a Conduit nelle Impostazioni di Sistema, oppure scegli un'altra opzione in Ascolta con."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "音声認識が許可されていません。Mac の設定で Conduit を許可するか、音声認識 で別の方法を選んでください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "음성 인식이 허용되지 않았습니다. 시스템 설정에서 Conduit를 허용하거나 음성 인식에서 다른 항목을 고르세요."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rozpoznawanie mowy jest niedozwolone. Zezwól na nie dla Conduit w Ustawieniach systemowych albo wybierz coś innego w sekcji Słucha przez."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O Reconhecimento de Fala não está permitido. Permita-o para o Conduit nos Ajustes do Sistema, ou escolha outra opção em Escuta com."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Распознавание речи не разрешено. Разрешите его для Conduit в Системных настройках или выберите другое в разделе «Распознавание»."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Konuşma Tanıma'ya izin verilmedi. Sistem Ayarları'nda Conduit'e izin verin veya Dinleme altında başka bir seçenek seçin."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未允许语音识别。请在系统设置中允许 Conduit，或在“语音识别”中选择其他方式。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未允許語音辨識。請在系統設定中允許 Conduit，或在「語音辨識」中選擇其他方式。"
+          }
+        }
+      }
+    },
+    "The push relay couldn't confirm this iPhone's push token. Try again." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Push-Relay konnte das Push-Token dieses Mac nicht bestätigen. Versuch es noch einmal."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The push relay couldn't confirm this Mac's push token. Try again."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El relay push no pudo confirmar el token push de este Mac. Inténtalo de nuevo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le relais push n'a pas pu confirmer le jeton push de ce Mac. Réessayez."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Relai push tidak dapat mengonfirmasi token push Mac ini. Coba lagi."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il relay push non è riuscito a confermare il token push di questo Mac. Riprova."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プッシュリレーがこのMacのプッシュトークンを確認できませんでした。もう一度お試しください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "푸시 릴레이가 이 Mac의 푸시 토큰을 확인하지 못했어요. 다시 시도하세요."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Przekaźnik push nie mógł potwierdzić tokenu push tego Maca. Spróbuj ponownie."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A retransmissão de push não conseguiu confirmar o token de push deste Mac. Tente novamente."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Push-ретранслятор не смог подтвердить push-токен этого Mac. Попробуйте ещё раз."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bildirim aktarıcısı bu Mac'in bildirim belirtecini doğrulayamadı. Yeniden deneyin."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "推送中继无法确认这台 Mac 的推送令牌。请重试。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "推播中繼無法確認這部 Mac 的推播權杖。請再試一次。"
+          }
+        }
+      }
+    },
+    "The push relay has no room for this iPhone. Ask whoever runs it to make room." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Push-Relay hat keinen Platz für diesen Mac. Bitte die Person, die es betreibt, Platz zu schaffen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The push relay has no room for this Mac. Ask whoever runs it to make room."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El relay push no tiene espacio para este Mac. Pide a quien lo gestiona que haga espacio."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le relais push n'a plus de place pour ce Mac. Demandez à la personne qui le gère de faire de la place."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Relai push tidak punya ruang untuk Mac ini. Minta pengelolanya untuk menyediakan ruang."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il relay push non ha spazio per questo Mac. Chiedi a chi lo gestisce di fare spazio."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プッシュリレーにこのMacを追加する空きがありません。運営者に空きを作るよう依頼してください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "푸시 릴레이에 이 Mac을 위한 자리가 없어요. 운영자에게 자리를 만들어 달라고 요청하세요."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Przekaźnik push nie ma miejsca dla tego Maca. Poproś osobę, która go prowadzi, o zwolnienie miejsca."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A retransmissão de push não tem espaço para este Mac. Peça a quem a administra para liberar espaço."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "В push-ретрансляторе нет места для этого Mac. Попросите его владельца освободить место."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bildirim aktarıcısında bu Mac için yer yok. İşleten kişiden yer açmasını isteyin."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "推送中继已没有空间容纳这台 Mac。请联系其运营者腾出空间。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "推播中繼已沒有空間容納這部 Mac。請聯絡其營運者騰出空間。"
+          }
+        }
+      }
+    },
+    "The push relay no longer knows this iPhone. Turn notifications off and on again in Settings > Notifications." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Push-Relay kennt diesen Mac nicht mehr. Schalte Mitteilungen unter Einstellungen > Mitteilungen aus und wieder ein."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The push relay no longer knows this Mac. Turn notifications off and on again in Settings > Notifications."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El relay push ya no reconoce este Mac. Desactiva y vuelve a activar las notificaciones en Ajustes > Notificaciones."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le relais push ne reconnaît plus ce Mac. Désactivez puis réactivez les notifications dans Réglages > Notifications."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Relai push tidak lagi mengenali Mac ini. Matikan lalu nyalakan lagi notifikasi di Pengaturan > Notifikasi."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il relay push non riconosce più questo Mac. Disattiva e riattiva le notifiche in Impostazioni > Notifiche."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プッシュリレーがこのMacを認識できなくなりました。設定 > 通知 で通知をオフにしてから、もう一度オンにしてください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "푸시 릴레이가 이 Mac을 더 이상 알지 못해요. 설정 > 알림에서 알림을 껐다가 다시 켜세요."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Przekaźnik push nie rozpoznaje już tego Maca. Wyłącz i ponownie włącz powiadomienia w Ustawieniach > Powiadomienia."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A retransmissão de push não reconhece mais este Mac. Desative e ative novamente as notificações em Ajustes > Notificações."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Push-ретранслятор больше не узнаёт этот Mac. Выключите и снова включите уведомления в разделе «Настройки» > «Уведомления»."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bildirim aktarıcısı bu Mac'i artık tanımıyor. Ayarlar > Bildirimler'de bildirimleri kapatıp yeniden açın."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "推送中继已不再识别这台 Mac。请在“设置”>“通知”中关闭通知后再重新打开。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "推播中繼已不再識別這部 Mac。請在「設定」>「通知」中關閉通知後再重新開啟。"
+          }
+        }
+      }
+    },
+    "The push relay's check didn't reach this iPhone in time. Check your connection and try again." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Prüfung des Push-Relays hat diesen Mac nicht rechtzeitig erreicht. Prüfe deine Verbindung und versuche es erneut."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The push relay's check didn't reach this Mac in time. Check your connection and try again."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La comprobación del relé push no llegó a este Mac a tiempo. Revisa tu conexión e inténtalo de nuevo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La vérification du relais push n'a pas atteint ce Mac à temps. Vérifiez votre connexion et réessayez."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pemeriksaan dari relay push tidak sampai ke Mac ini tepat waktu. Periksa koneksi Anda lalu coba lagi."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La verifica del relay push non ha raggiunto questo Mac in tempo. Controlla la connessione e riprova."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プッシュリレーの確認がこのMacに時間内に届きませんでした。接続を確認して、もう一度お試しください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "푸시 릴레이의 확인이 제시간에 이 Mac에 도착하지 않았어요. 연결을 확인하고 다시 시도하세요."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Weryfikacja z przekaźnika push nie dotarła na czas do tego Maca. Sprawdź połączenie i spróbuj ponownie."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A verificação do relay de push não chegou a este Mac a tempo. Verifique sua conexão e tente novamente."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Проверка от push-ретранслятора не дошла до этого Mac вовремя. Проверьте подключение и повторите попытку."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anlık bildirim aktarıcısının doğrulaması bu Mac'e zamanında ulaşmadı. Bağlantınızı kontrol edip yeniden deneyin."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "推送中继的验证未能及时送达此 Mac。请检查网络连接后重试。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "推播中繼的驗證未能及時送達此 Mac。請檢查網路連線後再試一次。"
+          }
+        }
+      }
+    },
+    "The words sent with a voice message, which are what Hermes reads. Choose another engine here to keep dictation on this iPhone while voice messages use Hermes, or the other way round." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Wörter, die mit einer Sprachnachricht gesendet werden – sie sind das, was Hermes liest. Wähle hier eine andere Engine, um das Diktat auf diesem Mac zu lassen, während Sprachnachrichten Hermes nutzen, oder umgekehrt."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The words sent with a voice message, which are what Hermes reads. Choose another engine here to keep dictation on this Mac while voice messages use Hermes, or the other way round."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Las palabras que se envían con un mensaje de voz, que son lo que lee Hermes. Elige aquí otro motor para mantener el dictado en este Mac mientras los mensajes de voz usan Hermes, o al revés."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les mots envoyés avec un message vocal, c'est-à-dire ce que lit Hermes. Choisissez ici un autre moteur pour garder la dictée sur ce Mac pendant que les messages vocaux utilisent Hermes, ou l'inverse."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kata-kata yang dikirim bersama pesan suara, yang dibaca oleh Hermes. Pilih mesin lain di sini agar dikte tetap di Mac ini sementara pesan suara memakai Hermes, atau sebaliknya."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le parole inviate con un messaggio vocale, che sono ciò che Hermes legge. Scegli qui un altro motore per tenere la dettatura su questo Mac mentre i messaggi vocali usano Hermes, o viceversa."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ボイスメッセージと一緒に送られる文字起こしで、Hermes が読むのはこの文字です。ここで別のエンジンを選ぶと、音声入力はこの Mac のまま、ボイスメッセージだけ Hermes を使えます（その逆も可能です）。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "음성 메시지와 함께 보내는 텍스트로, Hermes가 읽는 내용입니다. 여기서 다른 엔진을 선택하면 받아쓰기는 이 Mac에서 하고 음성 메시지는 Hermes를 사용하거나, 그 반대로 할 수 있습니다."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Słowa wysyłane z wiadomością głosową – to je czyta Hermes. Wybierz tu inny silnik, aby dyktowanie zostało na tym Macu, a wiadomości głosowe korzystały z Hermesa, albo odwrotnie."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "As palavras enviadas com uma mensagem de voz, que são o que o Hermes lê. Escolha outro mecanismo aqui para manter o ditado neste Mac enquanto as mensagens de voz usam o Hermes, ou o contrário."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Слова, которые отправляются вместе с голосовым сообщением, — именно их читает Hermes. Выберите здесь другой движок, чтобы диктовка оставалась на этом Mac, а голосовые сообщения шли через Hermes, или наоборот."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sesli mesajla birlikte gönderilen sözcükler; Hermes bunları okur. Dikteyi bu Mac'te tutup sesli mesajlarda Hermes'i kullanmak için ya da tam tersi için burada başka bir motor seçin."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "随语音消息一起发送的文字，Hermes 读取的就是这些文字。在这里选择其他引擎，可以让听写留在这台 Mac 上，而语音消息使用 Hermes，或者反过来。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "隨語音訊息一起傳送的文字，Hermes 讀取的就是這些文字。在這裡選擇其他引擎，可以讓聽寫留在這台 Mac 上，而語音訊息使用 Hermes，或者反過來。"
+          }
+        }
+      }
+    },
+    "These apply to every dashboard paired with this iPhone." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese gelten für jedes mit diesem Mac gekoppelte Dashboard."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "These apply to every dashboard paired with this Mac."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se aplican a todos los paneles vinculados con este Mac."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ces réglages s'appliquent à tous les tableaux de bord jumelés avec ce Mac."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pengaturan ini berlaku untuk setiap dasbor yang dipasangkan dengan Mac ini."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Queste impostazioni valgono per tutte le dashboard abbinate a questo Mac."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "これらの設定は、このMacとペアリングされたすべてのダッシュボードに適用されます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 설정은 이 Mac과 페어링된 모든 대시보드에 적용돼요."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dotyczą one wszystkich paneli sparowanych z tym Makiem."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Estes ajustes valem para todos os painéis emparelhados com este Mac."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Эти настройки действуют для всех дашбордов, сопряжённых с этим Mac."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bunlar, bu Mac ile eşlenen tüm paneller için geçerlidir."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这些设置适用于与这台 Mac 配对的所有仪表板。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "這些設定適用於與這部 Mac 配對的所有儀表板。"
+          }
+        }
+      }
+    },
+    "This host has a new encryption key that Conduit couldn't save on this iPhone, so its notifications show only generic text. Conduit asks for it again the next time it connects to this dashboard." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieser Host hat einen neuen Verschlüsselungsschlüssel, den Conduit auf diesem Mac nicht speichern konnte, daher zeigen seine Mitteilungen nur allgemeinen Text. Conduit fragt beim nächsten Verbinden mit diesem Dashboard erneut danach."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This host has a new encryption key that Conduit couldn't save on this Mac, so its notifications show only generic text. Conduit asks for it again the next time it connects to this dashboard."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este host tiene una clave de cifrado nueva que Conduit no pudo guardar en este Mac, así que sus notificaciones solo muestran texto genérico. Conduit la vuelve a pedir la próxima vez que se conecte a este panel."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cet hôte a une nouvelle clé de chiffrement que Conduit n’a pas pu enregistrer sur ce Mac : ses notifications n’affichent donc qu’un texte générique. Conduit la redemande à sa prochaine connexion à ce tableau de bord."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Host ini punya kunci enkripsi baru yang tidak bisa disimpan Conduit di Mac ini, jadi notifikasinya hanya menampilkan teks umum. Conduit memintanya lagi saat berikutnya terhubung ke dasbor ini."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questo host ha una nuova chiave di crittografia che Conduit non è riuscito a salvare su questo Mac, quindi le sue notifiche mostrano solo testo generico. Conduit la richiede di nuovo alla prossima connessione a questa dashboard."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このホストには新しい暗号化キーがありますが、ConduitはこのMacに保存できなかったため、通知には一般的なテキストだけが表示されます。Conduitは次にこのダッシュボードに接続したときにもう一度要求します。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 호스트에 새 암호화 키가 있지만 Conduit가 이 Mac에 저장하지 못해 알림에 일반 텍스트만 표시됩니다. Conduit는 다음에 이 대시보드에 연결할 때 다시 요청합니다."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ten host ma nowy klucz szyfrowania, którego Conduit nie mógł zapisać na tym Macu, więc jego powiadomienia pokazują tylko ogólny tekst. Conduit poprosi o niego ponownie przy następnym połączeniu z tym panelem."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este host tem uma nova chave de criptografia que o Conduit não conseguiu salvar neste Mac, então as notificações dele mostram só texto genérico. O Conduit a pede de novo na próxima vez que se conectar a este painel."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "У этого хоста новый ключ шифрования, который Conduit не смог сохранить на этом Mac, поэтому его уведомления показывают только общий текст. Conduit запросит его снова при следующем подключении к этой панели."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu ana bilgisayarın, Conduit'in bu Mac'e kaydedemediği yeni bir şifreleme anahtarı var, bu yüzden bildirimleri yalnızca genel metin gösteriyor. Conduit bu panoya bir sonraki bağlanışında anahtarı yeniden ister."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此主机有一个新的加密密钥，但 Conduit 无法将其保存到这台 Mac 上，因此它的通知只显示通用文本。Conduit 下次连接此仪表板时会再次请求。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此主機有一把新的加密金鑰，但 Conduit 無法將它儲存到這部 Mac 上，因此它的通知只顯示一般文字。Conduit 下次連線到此儀表板時會再次要求。"
+          }
+        }
+      }
+    },
+    "This host's encryption key doesn't match this iPhone's, so its notifications show only generic text. Conduit sets up a new key the next time it connects to this dashboard." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Verschlüsselungsschlüssel dieses Hosts passt nicht zu dem dieses Mac, daher zeigen seine Mitteilungen nur allgemeinen Text. Conduit richtet beim nächsten Verbinden mit diesem Dashboard einen neuen Schlüssel ein."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This host's encryption key doesn't match this Mac's, so its notifications show only generic text. Conduit sets up a new key the next time it connects to this dashboard."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La clave de cifrado de este host no coincide con la de este Mac, así que sus notificaciones solo muestran texto genérico. Conduit crea una clave nueva la próxima vez que se conecte a este panel."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La clé de chiffrement de cet hôte ne correspond pas à celle de ce Mac : ses notifications n’affichent donc qu’un texte générique. Conduit crée une nouvelle clé à sa prochaine connexion à ce tableau de bord."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kunci enkripsi host ini tidak cocok dengan kunci Mac ini, jadi notifikasinya hanya menampilkan teks umum. Conduit menyiapkan kunci baru saat berikutnya terhubung ke dasbor ini."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La chiave di crittografia di questo host non corrisponde a quella di questo Mac, quindi le sue notifiche mostrano solo testo generico. Conduit imposta una nuova chiave alla prossima connessione a questa dashboard."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このホストの暗号化キーがこのMacのキーと一致しないため、通知には一般的なテキストだけが表示されます。Conduitは次にこのダッシュボードに接続したときに新しいキーを設定します。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 호스트의 암호화 키가 이 Mac의 키와 일치하지 않아 알림에 일반 텍스트만 표시됩니다. Conduit는 다음에 이 대시보드에 연결할 때 새 키를 설정합니다."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Klucz szyfrowania tego hosta nie pasuje do klucza tego Maca, więc jego powiadomienia pokazują tylko ogólny tekst. Conduit ustawi nowy klucz przy następnym połączeniu z tym panelem."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A chave de criptografia deste host não corresponde à deste Mac, então as notificações dele mostram só texto genérico. O Conduit configura uma nova chave na próxima vez que se conectar a este painel."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ключ шифрования этого хоста не совпадает с ключом этого Mac, поэтому его уведомления показывают только общий текст. Conduit создаст новый ключ при следующем подключении к этой панели."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu ana bilgisayarın şifreleme anahtarı bu Mac'inkiyle eşleşmiyor, bu yüzden bildirimleri yalnızca genel metin gösteriyor. Conduit bu panoya bir sonraki bağlanışında yeni bir anahtar kurar."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此主机的加密密钥与这台 Mac 的不一致，因此它的通知只显示通用文本。Conduit 下次连接此仪表板时会设置新密钥。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此主機的加密金鑰與這部 Mac 的不一致，因此它的通知只顯示一般文字。Conduit 下次連線到此儀表板時會設定新金鑰。"
+          }
+        }
+      }
+    },
+    "This iPhone" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieser Mac"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This Mac"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este Mac"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce Mac"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac Ini"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questo Mac"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このMac"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 Mac"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ten Mac"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este Mac"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Этот Mac"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu Mac"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此 Mac"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "這部 Mac"
+          }
+        }
+      }
+    },
+    "This iPhone can't transcribe your language on the device. Pick another under Listens with." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieser Mac kann deine Sprache nicht auf dem Gerät transkribieren. Wähle unter Hört mit etwas anderes."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This Mac can't transcribe your language on the device. Pick another under Listens with."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este Mac no puede transcribir tu idioma en el dispositivo. Elige otra opción en Escucha con."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce Mac ne peut pas transcrire votre langue sur l'appareil. Choisissez autre chose sous Écoute avec."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac ini tidak dapat mentranskripsi bahasa Anda di perangkat. Pilih yang lain di Mendengar dengan."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questo Mac non può trascrivere la tua lingua sul dispositivo. Scegli un'altra opzione in Ascolta con."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この Mac はデバイス上であなたの言語を文字起こしできません。音声認識 で別の方法を選んでください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 Mac은 기기에서 사용자의 언어를 받아쓸 수 없습니다. 음성 인식에서 다른 항목을 고르세요."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ten Mac nie umie transkrybować Twojego języka na urządzeniu. Wybierz coś innego w sekcji Słucha przez."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este Mac não consegue transcrever seu idioma no aparelho. Escolha outra opção em Escuta com."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Этот Mac не может распознавать ваш язык на устройстве. Выберите другое в разделе «Распознавание»."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu Mac dilinizi cihazda yazıya dökemiyor. Dinleme altında başka bir seçenek seçin."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此 Mac 无法在设备上转写你的语言。请在“语音识别”中选择其他方式。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此 Mac 無法在裝置上轉寫你的語言。請在「語音辨識」中選擇其他方式。"
+          }
+        }
+      }
+    },
+    "This iPhone couldn't get the change from Hermes yet. Conduit tries again the next time it syncs with Hermes." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieser Mac konnte die Änderung noch nicht von Hermes abholen. Conduit versucht es erneut, wenn es sich das nächste Mal mit Hermes abgleicht."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This Mac couldn't get the change from Hermes yet. Conduit tries again the next time it syncs with Hermes."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este Mac aún no pudo recibir el cambio de Hermes. Conduit lo volverá a intentar la próxima vez que se sincronice con Hermes."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce Mac n'a pas encore pu récupérer la modification auprès de Hermes. Conduit réessaiera la prochaine fois qu'il se synchronisera avec Hermes."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac ini belum dapat mengambil perubahan dari Hermes. Conduit akan mencoba lagi saat berikutnya menyinkronkan dengan Hermes."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questo Mac non è ancora riuscito a ricevere la modifica da Hermes. Conduit riproverà la prossima volta che si sincronizza con Hermes."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このMacはまだHermesから変更を受け取れていません。Conduitは次にHermesと同期するときにもう一度試します。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 Mac이 아직 Hermes에서 변경 사항을 받지 못했어요. Conduit이 다음에 Hermes와 동기화할 때 다시 시도해요."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ten Mac nie mógł jeszcze pobrać zmiany z Hermesa. Conduit spróbuje ponownie przy następnej synchronizacji z Hermesem."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este Mac ainda não conseguiu receber a alteração do Hermes. O Conduit tenta de novo na próxima vez que sincronizar com o Hermes."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Этот Mac ещё не смог получить изменение от Hermes. Conduit попробует снова при следующей синхронизации с Hermes."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu Mac değişikliği henüz Hermes'ten alamadı. Conduit, Hermes ile bir sonraki eşitlemede yeniden dener."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这台 Mac 还没能从 Hermes 获取这项更改。Conduit 会在下次与 Hermes 同步时再试一次。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "這部 Mac 還無法從 Hermes 取得這項變更。Conduit 會在下次與 Hermes 同步時再試一次。"
+          }
+        }
+      }
+    },
+    "This iPhone doesn't share its calendar with Hermes, so the change waits for a device that does." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieser Mac teilt seinen Kalender nicht mit Hermes, daher wartet die Änderung auf ein Gerät, das ihn teilt."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This Mac doesn't share its calendar with Hermes, so the change waits for a device that does."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este Mac no comparte su calendario con Hermes, así que el cambio espera a un dispositivo que sí lo comparta."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce Mac ne partage pas son calendrier avec Hermes : la modification attend un appareil qui le partage."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac ini tidak membagikan kalendernya dengan Hermes, jadi perubahan ini menunggu perangkat yang membagikannya."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questo Mac non condivide il suo calendario con Hermes, quindi la modifica attende un dispositivo che lo condivida."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このMacはカレンダーをHermesと共有していないため、変更は共有しているデバイスを待ちます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 Mac은 캘린더를 Hermes와 공유하지 않아서, 변경 사항은 공유하는 기기를 기다려요."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ten Mac nie udostępnia swojego kalendarza Hermesowi, więc zmiana czeka na urządzenie, które to robi."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este Mac não compartilha o calendário com o Hermes, então a alteração espera um dispositivo que compartilhe."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Этот Mac не делится календарём с Hermes, поэтому изменение ждёт устройство, которое делится."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu Mac takvimini Hermes ile paylaşmıyor, bu yüzden değişiklik paylaşan bir cihazı bekliyor."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这台 Mac 没有与 Hermes 共享日历，因此这项更改会等待一台共享日历的设备。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "這部 Mac 沒有與 Hermes 分享行事曆，因此這項變更會等待一部有分享行事曆的裝置。"
+          }
+        }
+      }
+    },
+    "This iPhone has no Enhanced or Premium voice for %@ yet, so replies use a basic one. To download one, search iPhone Settings for “Voices”; it shows up here once it's done." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieser Mac hat noch keine erweiterte oder Premium-Stimme für %@, daher klingen Antworten einfach. Suche zum Laden in den Systemeinstellungen nach „Stimmen“; sobald sie fertig ist, erscheint sie hier."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This Mac has no Enhanced or Premium voice for %@ yet, so replies use a basic one. To download one, search System Settings for “Voices”; it shows up here once it's done."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este Mac aún no tiene una voz mejorada o Premium para %@, así que las respuestas usan una básica. Para descargar una, busca «Voces» en Ajustes del Sistema; aparecerá aquí cuando termine."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce Mac n'a pas encore de voix améliorée ou Premium pour %@, les réponses utilisent donc une voix basique. Pour en télécharger une, cherche « Voix » dans Réglages Système ; elle apparaîtra ici une fois prête."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac ini belum punya suara Ditingkatkan atau Premium untuk %@, jadi balasan memakai suara dasar. Untuk mengunduhnya, cari “Suara” di Pengaturan Sistem; suara itu muncul di sini setelah selesai."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questo Mac non ha ancora una voce migliorata o Premium per %@, quindi le risposte usano una voce di base. Per scaricarne una, cerca “Voci” in Impostazioni di Sistema; comparirà qui appena pronta."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このMacには%@の拡張またはプレミアムの声がまだないため、返信は基本の声で読み上げられます。ダウンロードするには、「システム設定」で「声」を検索してください。完了するとここに表示されます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 Mac에는 아직 %@ 향상된 음성이나 프리미엄 음성이 없어 답장이 기본 음성으로 읽힙니다. 다운로드하려면 시스템 설정에서 '음성'을 검색하세요. 완료되면 여기에 표시됩니다."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ten Mac nie ma jeszcze rozszerzonego ani Premium głosu dla języka %@, więc odpowiedzi czyta głos podstawowy. Aby go pobrać, wyszukaj „Głosy” w Ustawieniach systemowych; pojawi się tutaj po pobraniu."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este Mac ainda não tem uma voz Aprimorada ou Premium para %@, então as respostas usam uma básica. Para baixar uma, busque “Vozes” nos Ajustes do Sistema; ela aparece aqui quando terminar."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "На этом Mac пока нет улучшенного или премиум-голоса для языка «%@», поэтому ответы читает простой голос. Чтобы загрузить голос, найдите «Голоса» через поиск в Системных настройках; он появится здесь, когда загрузится."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu Mac'te %@ için henüz Geliştirilmiş ya da Premium ses yok, bu yüzden yanıtlar temel bir sesle okunuyor. İndirmek için Sistem Ayarları'nda “Sesler” diye arayın; bittiğinde burada görünür."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这台 Mac 还没有%@的增强或优质声音，所以回复使用基础声音。要下载，请在“系统设置”中搜索“声音”，下载完成后会显示在这里。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "這部 Mac 尚未有%@的增強或高品質聲音，因此回覆使用基本聲音。要下載，請在「系統設定」中搜尋「聲音」，完成後會顯示在這裡。"
+          }
+        }
+      }
+    },
+    "This iPhone isn't set up to answer from notifications. Set it up again in Settings > Notifications." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieser Mac ist nicht dafür eingerichtet, aus Mitteilungen heraus zu antworten. Richte es unter „Einstellungen“ > „Mitteilungen“ erneut ein."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This Mac isn't set up to answer from notifications. Set it up again in Settings > Notifications."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este Mac no está configurado para responder desde las notificaciones. Vuelve a configurarlo en Ajustes > Notificaciones."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce Mac n'est pas configuré pour répondre depuis les notifications. Configurez-le à nouveau dans Réglages > Notifications."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac ini belum disiapkan untuk menjawab dari pemberitahuan. Siapkan lagi di Pengaturan > Pemberitahuan."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questo Mac non è configurato per rispondere dalle notifiche. Configuralo di nuovo in Impostazioni > Notifiche."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このMacは通知から回答できるように設定されていません。「設定」>「通知」でもう一度設定してください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 Mac은 알림에서 답하도록 설정되어 있지 않아요. ‘설정’ > ‘알림’에서 다시 설정하세요."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ten Mac nie jest skonfigurowany do odpowiadania z powiadomień. Skonfiguruj go ponownie w sekcji Ustawienia > Powiadomienia."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este Mac não está configurado para responder pelas notificações. Configure-o de novo em Ajustes > Notificações."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Этот Mac не настроен для ответов из уведомлений. Настройте его снова в разделе «Настройки › Уведомления»."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu Mac bildirimlerden yanıt verecek şekilde ayarlanmamış. Ayarlar > Bildirimler bölümünden yeniden ayarlayın."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此 Mac 尚未设置为从通知中回复。请在“设置 > 通知”中重新设置。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "這部 Mac 尚未設定為可從通知回答。請在「設定」>「通知」中重新設定。"
+          }
+        }
+      }
+    },
+    "This is a development build of Conduit. Apple only rings TestFlight and App Store builds, so calls from Hermes can't ring this iPhone." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dies ist eine Entwicklungsversion von Conduit. Apple lässt nur TestFlight- und App-Store-Versionen klingeln, daher können Anrufe von Hermes diesen Mac nicht erreichen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This is a development build of Conduit. Apple only rings TestFlight and App Store builds, so calls from Hermes can't ring this Mac."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta es una versión de desarrollo de Conduit. Apple solo hace sonar las versiones de TestFlight y del App Store, así que las llamadas de Hermes no pueden sonar en este Mac."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ceci est une version de développement de Conduit. Apple ne fait sonner que les versions TestFlight et App Store, donc les appels de Hermes ne peuvent pas sonner sur ce Mac."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ini build pengembangan Conduit. Apple hanya membuat build TestFlight dan App Store berdering, jadi panggilan dari Hermes tidak bisa berdering di Mac ini."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questa è una build di sviluppo di Conduit. Apple fa squillare solo le build di TestFlight e dell’App Store, quindi le chiamate di Hermes non possono squillare su questo Mac."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "これは開発用ビルドの Conduit です。Apple が着信させるのは TestFlight と App Store のビルドだけなので、Hermes からの通話はこの Mac に届きません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "개발용 빌드의 Conduit입니다. Apple은 TestFlight와 App Store 빌드만 울리게 하므로 Hermes의 전화가 이 Mac에서 울릴 수 없습니다."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To wersja deweloperska Conduit. Apple dzwoni tylko do wersji z TestFlight i App Store, więc połączenia od Hermes nie zadzwonią na tym Macu."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta é uma versão de desenvolvimento do Conduit. A Apple só faz tocar versões do TestFlight e da App Store, então as ligações do Hermes não podem tocar neste Mac."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Это сборка Conduit для разработки. Apple доставляет звонки только сборкам из TestFlight и App Store, поэтому звонки от Hermes не придут на этот Mac."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu, Conduit’in bir geliştirme sürümü. Apple yalnızca TestFlight ve App Store sürümlerini çaldırır, bu yüzden Hermes aramaları bu Mac'te çalamaz."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这是开发版 Conduit。Apple 只会让 TestFlight 和 App Store 版本响铃，所以 Hermes 的来电无法打到这台 Mac。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "這是開發版 Conduit。Apple 只會讓 TestFlight 和 App Store 版本響鈴，所以 Hermes 的來電無法打到這部 Mac。"
+          }
+        }
+      }
+    },
+    "This is a test call from %@. Calls from Hermes ring this iPhone. Goodbye." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das ist ein Testanruf von %@. Anrufe von Hermes klingeln auf diesem Mac. Auf Wiederhören."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This is a test call from %@. Calls from Hermes ring this Mac. Goodbye."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta es una llamada de prueba de %@. Las llamadas de Hermes suenan en este Mac. Adiós."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ceci est un appel test de %@. Les appels de Hermes sonnent sur ce Mac. Au revoir."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ini panggilan uji dari %@. Panggilan dari Hermes berdering di Mac ini. Sampai jumpa."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questa è una chiamata di prova da %@. Le chiamate di Hermes squillano su questo Mac. Arrivederci."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ からのテスト通話です。Hermes からの通話はこの Mac に届きます。それでは。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@의 테스트 전화입니다. Hermes의 전화는 이 Mac으로 옵니다. 안녕히 계세요."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To połączenie testowe od %@. Połączenia od Hermes dzwonią na tym Macu. Do usłyszenia."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta é uma ligação de teste de %@. As ligações do Hermes tocam neste Mac. Tchau."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Это тестовый звонок от %@. Звонки от Hermes приходят на этот Mac. До свидания."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu, %@ tarafından yapılan bir test araması. Hermes aramaları bu Mac'te çalar. Hoşça kalın."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这是来自 %@ 的测试来电。Hermes 的来电会打到这台 Mac。再见。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "這是來自 %@ 的測試來電。Hermes 的來電會打到這部 Mac。再見。"
+          }
+        }
+      }
+    },
+    "Turn this on to talk to %@. Conduit asks for the microphone and Speech Recognition, and uses this iPhone to hear you and to speak the replies. Nothing to set up on Hermes." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schalte das ein, um mit %@ zu sprechen. Conduit fragt nach dem Mikrofon und der Spracherkennung und nutzt diesen Mac, um dich zu hören und die Antworten zu sprechen. Auf Hermes musst du nichts einrichten."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn this on to talk to %@. Conduit asks for the microphone and Speech Recognition, and uses this Mac to hear you and to speak the replies. Nothing to set up on Hermes."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Actívalo para hablar con %@. Conduit pide acceso al micrófono y al Reconocimiento de voz, y usa este Mac para escucharte y para decir las respuestas. No hay nada que configurar en Hermes."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Active cette option pour parler à %@. Conduit demande l’accès au micro et à la Reconnaissance vocale, et utilise ce Mac pour t’écouter et lire les réponses à voix haute. Rien à configurer sur Hermes."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktifkan ini untuk berbicara dengan %@. Conduit meminta akses mikrofon dan Pengenalan Ucapan, lalu memakai Mac ini untuk mendengarmu dan mengucapkan balasan. Tidak ada yang perlu diatur di Hermes."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Attivalo per parlare con %@. Conduit chiede l’accesso al microfono e al Riconoscimento vocale, e usa questo Mac per ascoltarti e per leggere le risposte. Niente da configurare su Hermes."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "オンにすると%@と話せます。Conduitはマイクと音声認識へのアクセスを求め、このMacであなたの声を聞き取り、返答を読み上げます。Hermes側の設定は不要です。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@와(과) 대화하려면 켜세요. Conduit는 마이크와 음성 인식 권한을 요청하고, 이 Mac으로 사용자의 말을 듣고 답변을 읽어 줍니다. Hermes에서 설정할 것은 없습니다."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Włącz, aby rozmawiać z %@. Conduit poprosi o dostęp do mikrofonu i rozpoznawania mowy, a następnie użyje tego Maca, aby cię słuchać i czytać odpowiedzi. Na Hermesie nie trzeba nic konfigurować."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ative para conversar com %@. O Conduit pede acesso ao microfone e ao Reconhecimento de Fala, e usa este Mac para ouvir você e falar as respostas. Nada para configurar no Hermes."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Включите, чтобы говорить с %@. Conduit запросит доступ к микрофону и распознаванию речи и будет использовать этот Mac, чтобы слышать вас и озвучивать ответы. На Hermes ничего настраивать не нужно."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ ile konuşmak için bunu açın. Conduit mikrofon ve Konuşma Tanıma izni ister, sizi duymak ve yanıtları seslendirmek için bu Mac'i kullanır. Hermes'te ayarlanacak bir şey yok."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打开后即可与 %@ 对话。Conduit 会请求麦克风和语音识别权限，并用这台 Mac 听你说话、朗读回复。Hermes 上无需任何设置。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "開啟後即可與 %@ 對話。Conduit 會要求麥克風和語音辨識權限，並用這部 Mac 聽你說話、朗讀回覆。Hermes 上無需任何設定。"
+          }
+        }
+      }
+    },
+    "Unpinned on this iPhone only. %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nur auf diesem Mac gelöst. %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unpinned on this Mac only. %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se dejó de fijar solo en este Mac. %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Désépinglé sur ce Mac uniquement. %@"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sematan dilepas hanya di Mac ini. %@"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rimosso dai fissati solo su questo Mac. %@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このMacでのみピンを外しました。%@"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 Mac에서만 고정을 해제했어요. %@"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Odpięto tylko na tym Macu. %@"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Desafixado apenas neste Mac. %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Откреплено только на этом Mac. %@"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sabitleme yalnızca bu Mac'te kaldırıldı. %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "仅在这台 Mac 上取消置顶。%@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "僅在這部 Mac 上取消釘選。%@"
+          }
+        }
+      }
+    },
+    "Use this iPhone" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diesen Mac verwenden"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use this Mac"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usar este Mac"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Utiliser ce Mac"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gunakan Mac ini"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usa questo Mac"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このMacを使用"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 Mac 사용"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Użyj tego Maca"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usar este Mac"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Использовать этот Mac"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu Mac'i kullan"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用这台 Mac"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用這部 Mac"
+          }
+        }
+      }
+    },
+    "Use this iPhone's time zone (%@)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zeitzone dieses Mac verwenden (%@)"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use this Mac's time zone (%@)"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usar la zona horaria de este Mac (%@)"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Utiliser le fuseau horaire de ce Mac (%@)"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gunakan zona waktu Mac ini (%@)"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usa il fuso orario di questo Mac (%@)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このMacのタイムゾーンを使用（%@）"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 Mac의 시간대 사용(%@)"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Użyj strefy czasowej tego Maca (%@)"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usar o fuso horário deste Mac (%@)"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Использовать часовой пояс этого Mac (%@)"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu Mac'in saat dilimini kullan (%@)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用这台 Mac 的时区（%@）"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用這部 Mac 的時區（%@）"
+          }
+        }
+      }
+    },
+    "Uses Apple's system-managed speech model. Captured audio stays on this iPhone." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verwendet das systemverwaltete Sprachmodell von Apple. Aufgenommenes Audio bleibt auf diesem Mac."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uses Apple's system-managed speech model. Captured audio stays on this Mac."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usa el modelo de voz gestionado por el sistema de Apple. El audio capturado se queda en este Mac."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Utilise le modèle vocal géré par le système d'Apple. L'audio capturé reste sur ce Mac."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Menggunakan model ucapan yang dikelola sistem Apple. Audio yang direkam tetap di Mac ini."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usa il modello vocale gestito dal sistema di Apple. L'audio acquisito resta su questo Mac."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Appleがシステムで管理する音声モデルを使用します。録音した音声はこのMac内に保持されます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple이 시스템에서 관리하는 음성 모델을 사용해요. 녹음된 오디오는 이 Mac에만 남아요."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Używa zarządzanego przez system modelu mowy Apple. Nagrany dźwięk pozostaje na tym Macu."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usa o modelo de fala gerenciado pelo sistema da Apple. O áudio captado fica neste Mac."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Использует системную речевую модель Apple. Записанный звук остаётся на этом Mac."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple'ın sistem tarafından yönetilen konuşma modelini kullanır. Kaydedilen ses bu Mac'te kalır."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用 Apple 系统管理的语音模型。录制的音频保留在这台 Mac 上。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用 Apple 系統管理的語音模型。擷取的音訊會保留在這部 Mac 上。"
+          }
+        }
+      }
+    },
+    "Voice is on for %@ on this iPhone." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sprachmodus ist für %@ auf diesem Mac an."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voice is on for %@ on this Mac."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La voz está activada para %@ en este Mac."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La voix est activée pour %@ sur ce Mac."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Suara aktif untuk %@ di Mac ini."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La voce è attiva per %@ su questo Mac."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この Mac で %@ の音声がオンです。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 Mac에서 %@ 음성이 켜져 있습니다."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Głos jest włączony dla %@ na tym Macu."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A voz está ativada para %@ neste Mac."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Голос включён для %@ на этом Mac."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu Mac'te %@ için ses açık."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已在此 Mac 上为 %@ 开启语音。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已在此 Mac 上為 %@ 開啟語音。"
+          }
+        }
+      }
+    },
+    "“%@” can't be heard: this iPhone has no on-device speech recognition for %@." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„%@“ ist nicht hörbar: Dieser Mac hat keine Spracherkennung auf dem Gerät für %@."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” can't be heard: this Mac has no on-device speech recognition for %@."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "«%@» no se puede oír: este Mac no tiene reconocimiento de voz en el dispositivo para %@."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "« %@ » ne peut pas être entendu : ce Mac n'a pas de reconnaissance vocale sur l'appareil pour %@."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” tidak dapat didengar: Mac ini tidak punya pengenalan ucapan di perangkat untuk %@."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” non può essere sentita: questo Mac non ha il riconoscimento vocale sul dispositivo per %@."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「%@」は聞き取れません：このMacには%@のオンデバイス音声認識がありません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@”은(는) 들을 수 없어요. 이 Mac에는 %@ 온디바이스 음성 인식이 없어요."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„%@” nie zostanie usłyszane: ten Mac nie ma rozpoznawania mowy na urządzeniu dla języka %@."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” não pode ser ouvida: este Mac não tem reconhecimento de fala no dispositivo para %@."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "«%@» не будет услышана: на этом Mac нет распознавания речи на устройстве для языка %@."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” duyulamaz: Bu Mac'te %@ için cihaz üzerinde konuşma tanıma yok."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法听到“%@”：这台 Mac 没有%@的设备端语音识别。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "無法聽到「%@」：這部 Mac 沒有%@的裝置端語音辨識。"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

@@ -100,6 +100,15 @@ targets:
       - path: Shared
       - path: Config/QuietAppIcon.icon
         buildPhase: resources
+      # The Mac's wording for upstream's strings that name the iPhone.
+      - path: Config/Mac/QuietMac.xcstrings
+        buildPhase: resources
+    postBuildScripts:
+      - name: Mac wording
+        basedOnDependencyAnalysis: false
+        script: |
+          python3 "$SRCROOT/scripts/quiet-mac-wording.py" \
+            --bundle "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH"
     settings:
       base:
         # Not the phone app's: two targets can't make one file.

@@ -4,14 +4,21 @@ import Foundation
 /// Quiet has a page of its own for. They are only left out of the lists:
 /// what they hold stays as it was, for the full Conduit UI.
 enum QuietHiddenSettings {
-    static let pages: Set<SettingsDestination> = [
-        // Quiet has one look.
-        .appearance,
-        // On Quiet's own pages: the agent's, and Connections.
-        .profile, .health, .location, .phone,
-        // Parts of Conduit that Quiet doesn't show.
-        .pulse, .people, .botDirectory, .conduitDesktop,
-    ]
+    static let pages: Set<SettingsDestination> = pages(onMac: QuietMac.isMac)
+
+    static func pages(onMac: Bool) -> Set<SettingsDestination> {
+        var pages: Set<SettingsDestination> = [
+            // Quiet has one look.
+            .appearance,
+            // On Quiet's own pages: the agent's, and Connections.
+            .profile, .health, .location, .phone,
+            // Parts of Conduit that Quiet doesn't show.
+            .pulse, .people, .botDirectory, .conduitDesktop,
+        ]
+        // A Mac has no car, no Watch of its own and no Action Button.
+        if onMac { pages.formUnion([.carPlayWatch, .screenQuestion]) }
+        return pages
+    }
 
     /// Hermes' settings for steps and thinking, which Quiet always folds.
     static let chatFields: Set<String> = [
