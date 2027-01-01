@@ -506,14 +506,14 @@ Six testers used the iPhone, the Duo, the Mac and the Watch against the real Her
   result note, written after the person read the result ("The user read the full result in its chat. Outcome: …"), is one
   line with the outcome behind it, and draws no second card. A run is known as the Feed's or the ideas' by its job's id,
   kept on the device, before Hermes' list of jobs is read.
-- **The header and the composer hide what scrolls under them.** This replaces §19's "what shows above it is behind the
+- **The header and the composer hide what scrolls under them.** *Taken back by the owner, see §23.* This replaced §19's "what shows above it is behind the
   header": the face, the name, the button to the latest message and the composer stood on readable words, a picture and
   table cells. The chat now goes behind the page's own color there and fades out at the edge (`QuietVeil`). A sent message
   stops 26 pt under the name, clear of the name's second line and the fade.
 - **A sent message that fits the screen stops by its head**, however tall, with 88 pt kept for the reply's first lines.
   Only one that doesn't fit stops by its foot, at half the screen on a phone and a third on a Mac as before. A picture or
   a dozen lines had stopped by the foot with the start under the bot's face.
-- **A Duo's short strip keeps every control.** Over a keyboard with a Live Activity in it, iOS folds the strip's buttons
+- **A Duo's short strip keeps every control.** *The menu is §23's now.* Over a keyboard with a Live Activity in it, iOS folds the strip's buttons
   into its own "More" menu, and leaves out a button that is a picture with no name: only New chat was left. The sidebar
   and the call button carry their names now, so the menu lists all three. Asking iOS to keep the sidebar button in the
   strip (`visibilityPriority`) changed nothing there: it folds all of them or none.
@@ -567,7 +567,7 @@ changed.
   on Conduit's app delegate, and SwiftUI's own delegate ends the chain before it. A view in the main window holds the keys
   while no field does (`QuietMacKeyCatcher`), and gives them to the chat only with nothing presented over the window.
 - **Nothing is touched through the veil**, whose solid part takes the touch, and a sent message's stop under the header
-  grows with the text as the veil does.
+  grows with the text as the veil does. *The veil is gone, see §23. The stop still grows with the text.*
 - **The Watch taps once for a reply.** The iPhone marks what the bot says on its way to more work (`isAside`), and only a
   reply taps the wrist. A chat opened before the iPhone's bots arrive stays open.
 - **New Bot opens on a Mac.** A sheet over the Mac's main window has no AppState in its environment, and the sheet that
@@ -587,8 +587,8 @@ What §20 and §21 had left open, traced and mostly fixed. What was decided on t
 - **An iPhone is portrait alone in Info.plist.** One held sideways at launch was started sideways and spun upright. The
   viewers still turn: the app delegate's answer is what lets them. A Duo's cover does go by the list, so it asks
   `QuietDuoTurning`, which says yes from the first time the phone is turned after a launch.
-- **The cover's strip has one glass for its buttons**, which needs less of it. With a Live Activity in the strip and the
-  keyboard up about 115 points are left, and three of the system's buttons need about 150: iOS shows the sidebar's and
+- **The cover's strip has one glass for its buttons**, which needs less room. *Taken back by the owner, see §23.* With a
+  Live Activity in the strip and the keyboard up about 115 points are left, and three of the system's buttons need about 150: iOS shows the sidebar's and
   puts Call and New chat in its "…" menu. Nothing an app can say keeps all three out there.
 - **The Library and Connectors stand without the tab bar** on a phone, as on a Duo: with it, Feed looked chosen.
 - **A Mac says Mac.** The wording is a table of its own put over upstream's in the built app, in every language, so
@@ -606,3 +606,43 @@ What §20 and §21 had left open, traced and mostly fixed. What was decided on t
 - **Left alone.** A Mac's first frame is an iPad's window for up to half a second: AppKit shows the window before any of the
   app's code can reach it. One Watch control that can't find its intent takes the widget extension down inside WidgetKit;
   seen on a fresh simulator only.
+
+## 23. After the second review (2027-01-01)
+
+Two decisions of the owner's first. They reverse parts of §20 and §22, and aren't to be done again.
+
+- **The chat shows through behind the composer and the bot's face.** §20 put the page's own color there (`QuietVeil`).
+  It hid too much of the chat. The look is the system's again: its soft edge, with the chat going on behind the glass,
+  on a phone, a Duo and a Mac. What §20 added beside it stays: a sent message that fits stops with its first line clear of
+  the name at every text size (`QuietHeaderRoom`), and the face moves aside for the bar's buttons.
+- **The Duo cover's buttons stand apart.** Sidebar, call and New chat are three round buttons, each in its own glass. One
+  glass for all of them (§22) is gone. Only where iOS has no room for them, over a keyboard with a Live Activity in
+  it, do they fold, and then its "…" menu lists all three by name. iOS folds them all or none, so there is no
+  half-way. They come back as soon as there is room.
+  The menu lists a button only if the system can name it. A `Label` names it, but the system then draws it its own way:
+  smaller, and with no place to put the unread dot. So the page draws the button, and its name for the menu is set on the
+  bar's item (`QuietBarMenuEntry`), again after each update, since SwiftUI takes it off.
+
+Then what the review found.
+
+- **Nothing is pressed where a bar covers it.** With the rows in sight again behind the bars, Allow could be pressed
+  under the tabs, and in the older builds too. A row takes a touch only between the header and the field (`QuietRowTap`).
+- **A file in a report is the report's, unless Hermes read it for the person.** §22 split a report at the first file or
+  recording, so a job that delivers a file had its last words drawn as the person's. Their message begins where a line names
+  something Hermes then describes: a file with its type and size, or a recording with its words.
+- **Only a tap on a row's words closes the keyboard.** A field in a card, its buttons and its links keep their touches.
+- **Search keeps a chat the host found by a tool's output, by its title alone.** This narrows §22. Hermes answers with one
+  message for each chat, its best match. When that one is a tool's, the word may have been said there as well, and
+  leaving the chat out lost it. The tool's words are still not shown.
+- **The Mac's drop leaves alone what isn't the chat's**: the app's own drags, a field, and a page with places of its own for
+  a file (`QuietMacDropRule`).
+- **A new chat's first message shows at once.** The wait for rows to stand still is for a chat that opens, not for one that
+  is begun.
+- **Quit waits for a message on its way**, for half a minute at most. The window is gone by then, so nobody waits on it, and
+  what hasn't gone comes back as a draft.
+- **A voice message begun hands-free has Send beside Stop.** Asked for by the owner. From the Lock Screen, Control Center,
+  the Action button or a complication there is no finger to lift, so sending took two taps: Stop, then Send. Send ends the
+  recording and sends it once, by the rules of a held one. Stop still keeps it to hear first.
+- **A main chat gone from the host is forgotten**, a tool without a duration counts as work until the next step, the bot
+  tapped last is the one called, a connection that comes back late still asks about the Lock Screen's turns, and the Watch keeps
+  nothing of an account that was signed out while it waited.
