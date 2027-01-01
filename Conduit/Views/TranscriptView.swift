@@ -904,6 +904,14 @@ final class TranscriptViewController: UIViewController, UICollectionViewDelegate
         pasteTarget != nil && ComposerLayout.transcriptTakesPaste()
     }
 
+    #if targetEnvironment(macCatalyst)
+    // QUIET: with the keys after a click, it hands a typed letter to the field
+    override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        if QuietMacKeys.typeIntoTheChat(presses) { return }
+        super.pressesBegan(presses, with: event)
+    }
+    #endif
+
     override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
         if action == #selector(paste(_:)) {
             return pasteTarget != nil && ComposerLayout.transcriptTakesPaste() && ComposerPaste.clipboardHasSomething
