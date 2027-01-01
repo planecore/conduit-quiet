@@ -5208,6 +5208,24 @@ extension AppStateVoiceCapabilityTests {
         }
     }
 
+    /// QUIET: Hermes, asked about the chat a call is for, until it answers.
+    @MainActor
+    private final class HeldChatUsage {
+        private(set) var asked = 0
+        private var waiting: [CheckedContinuation<Void, Never>]? = []
+
+        func ask() async -> SessionUsageReadout? {
+            asked += 1
+            if waiting != nil { await withCheckedContinuation { waiting?.append($0) } }
+            return .loaded(SessionUsage())
+        }
+
+        func answer() {
+            waiting?.forEach { $0.resume() }
+            waiting = nil
+        }
+    }
+
     // QUIET: two taps close together start one call and ask Hermes about the chat once.
     func testASecondTapLeavesTheFirstCallsScreenInQuiet() async {
         UserDefaults.standard.set(true, forKey: QuietPreference.key)
@@ -5219,22 +5237,20 @@ extension AppStateVoiceCapabilityTests {
         let (_, session) = installFakeGPTLive(in: appState)
         appState.notifierPlugin.state = .reported(version: "9.0.0", capabilities: [CallSideChat.capability])
         appState.activeSessionId = "rt-home"
-        var asked = 0
-        appState.openChatUsageForTesting = {
-            asked += 1
-            try? await Task.sleep(for: .milliseconds(150))
-            return .loaded(SessionUsage())
-        }
+        let hermes = HeldChatUsage()
+        appState.openChatUsageForTesting = hermes.ask
         let intent = PendingVoiceIntent(profile: nil, startsFreshConversation: false, source: .composer)
         async let first = appState.openVoiceConversation(intent)
-        try? await Task.sleep(for: .milliseconds(40))
+        await settle(until: { hermes.asked == 1 })
+        // Hermes hasn't answered the first tap yet.
         let second = await appState.openVoiceConversation(intent)
         XCTAssertTrue(second)
         XCTAssertTrue(appState.showGPTLiveSheet, "the first tap's screen stays")
+        hermes.answer()
         _ = await first
         await settle(until: { session.started == 1 })
         XCTAssertEqual(session.started, 1)
-        XCTAssertEqual(asked, 1)
+        XCTAssertEqual(hermes.asked, 1)
         XCTAssertTrue(appState.showGPTLiveSheet)
         appState.closeGPTLiveConversation()
     }
@@ -5250,19 +5266,18 @@ extension AppStateVoiceCapabilityTests {
         let (_, session) = installFakeGPTLive(in: appState)
         appState.notifierPlugin.state = .reported(version: "9.0.0", capabilities: [CallSideChat.capability])
         appState.activeSessionId = "rt-home"
-        appState.openChatUsageForTesting = {
-            try? await Task.sleep(for: .milliseconds(150))
-            return .loaded(SessionUsage())
-        }
+        let hermes = HeldChatUsage()
+        appState.openChatUsageForTesting = hermes.ask
         let intent = PendingVoiceIntent(profile: nil, startsFreshConversation: false, source: .composer)
         async let first = appState.openVoiceConversation(intent)
-        try? await Task.sleep(for: .milliseconds(40))
+        await settle(until: { hermes.asked == 1 })
         // The switch to the other bot, which its own tap makes first.
         appState.activeProfile = "other"
         appState.setGPTLiveEnabled(true)
         async let second = appState.openVoiceConversation(intent)
-        try? await Task.sleep(for: .milliseconds(40))
+        await settle(until: { appState.waitingCall?.profile == "other" })
         XCTAssertEqual(appState.waitingCall?.profile, "other", "the last one tapped is the one meant")
+        hermes.answer()
         _ = await (first, second)
         await settle(until: { session.started == 1 })
         XCTAssertEqual(session.started, 1, "and the only one that starts")
