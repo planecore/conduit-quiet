@@ -10,6 +10,7 @@ upstream can be merged in at any time. Hermes and its notifier plugin need no ch
 | `UPSTREAM_TOUCHES.md` | Every upstream file Quiet edits, and why |
 | `HOST_CONTRACT.md` | What Quiet reads from the host, and what would be better with a change |
 | `PERFORMANCE.md` | Measurements, Quiet against the full interface |
+| `TESTING.md` | What to test after a merge or a change, every bug fixed so far, and how to run it all |
 
 ## Build
 
@@ -119,6 +120,12 @@ After a merge, run the tests:
 
     xcodebuild test -project Conduit.xcodeproj -scheme Conduit \
       -destination 'platform=iOS Simulator,name=iPhone 18 Pro' -only-testing:ConduitTests
+
+Some fail without Quiet's doing: `TESTING.md` has their names. Then, from the same file:
+
+1. Look up the files the merge changed (`git diff --name-only HEAD^1 HEAD`) under "What to test for which change".
+2. Go through the smoke list, about 15 minutes, and the checks those files name.
+3. A bug found and fixed gets its row under "Regressions" in the same commit.
 
 ## Go back to the full interface
 
