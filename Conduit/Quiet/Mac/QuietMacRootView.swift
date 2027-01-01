@@ -95,6 +95,7 @@ struct QuietMacRootView: View {
         // The page makes room for the sidebar, never goes under it.
         .navigationSplitViewStyle(.balanced)
         .background { QuietMacWindowSize(minimum: QuietMacWindow.mainMinimum, isMain: true) }
+        .background { QuietMacKeyCatcher().accessibilityHidden(true) }
         .tint(QuietTheme.accent)
         .environment(\.quietUsesNavigationTitles, true)
         .environment(\.quietComposerFoot, 16)
