@@ -485,8 +485,9 @@ at for the cover's turning (L5).
 They fail on Quiet before these rounds too (`quiet/main` of 29 December 2026), with Xcode 27.3 on an iOS 27.3 simulator,
 as of 1 January 2027. None was looked into here. A name that isn't below is new.
 
-**Unit tests**, 46 of about 13,800. `SessionPresentationCacheTests` fails now and then; so does
-`NotificationCopyTests.testReadsAreSharedWithTheUsersOtherDevices`, which isn't in the list.
+**Unit tests**, 46 of about 13,800. `SessionPresentationCacheTests` fails now and then.
+`NotificationCopyTests.testReadsAreSharedWithTheUsersOtherDevices` isn't in the list and mostly fails: 17 of 20 runs alone,
+and 2 of 3 before these rounds. It takes the first request sent for the one it waits for, and another can come before it.
 `testANotificationOpenTheUserNavigatedAwayFromStandsDown` and `testAPopOrARoomChatTheUserOpenedStandsARouteRetryDown`
 passed in the last whole run.
 
