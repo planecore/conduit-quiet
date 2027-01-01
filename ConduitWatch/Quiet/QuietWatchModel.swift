@@ -68,6 +68,12 @@ extension WatchLink {
         }
     }
 
+    /// Conduit on the iPhone was never opened, or is signed out there.
+    var needsPhone: Bool {
+        guard let context = phoneContext else { return true }
+        return context.activeDashboardID == nil && context.agents?.isEmpty != false
+    }
+
     /// The iPhone's shell: Quiet's, unless it says otherwise.
     var isQuiet: Bool { phoneContext?.quiet != false }
 }
@@ -101,6 +107,13 @@ final class QuietWatchChatModel: ObservableObject {
     private let keep = QuietWatchKeep()
     private var dashboard: String? { WatchLink.shared.phoneContext?.activeDashboardID }
 
+    /// An answer asked for before a sign-out can come after it, and wrote
+    /// the chat back: only one for the dashboard still in use is kept.
+    private func keepAnswer(_ messages: [QuietWatchWire.Message], askedOn asked: String?) {
+        guard !WatchLink.shared.needsPhone, asked == dashboard else { return }
+        keep.keep(messages, of: agent, on: asked)
+    }
+
     init(agent: String) {
         self.agent = agent
         messages = keep.messages(of: agent, on: dashboard)
@@ -131,6 +144,7 @@ final class QuietWatchChatModel: ObservableObject {
 
     private func read() async {
         let asked = sending
+        let askedOn = dashboard
         asks += 1
         let ask = asks
         let reply = hasLoaded ? await WatchLink.shared.ask(.chat(agent: agent, sending: asked))
@@ -146,7 +160,7 @@ final class QuietWatchChatModel: ObservableObject {
         if let messages = answer.messages {
             if self.messages != messages {
                 self.messages = messages
-                keep.keep(messages, of: agent, on: dashboard)
+                keepAnswer(messages, askedOn: askedOn)
             }
             if pending != nil, sending == nil, messages.last(where: \.isMine)?.id != lastMine { pending = nil }
             // "Not sent" stood beside the message in the chat.

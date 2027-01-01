@@ -10,8 +10,11 @@ struct QuietWatchKeep {
 
     /// A bot of another dashboard may go by the same name.
     private func file(_ agent: String, _ dashboard: String?) -> URL {
-        let name = "\(dashboard ?? "")|\(agent)".addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "chat"
-        return folder.appending(path: name + ".json")
+        folder.appending(path: Self.encoded("\(dashboard ?? "")|\(agent)") + ".json")
+    }
+
+    private static func encoded(_ text: String) -> String {
+        text.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "chat"
     }
 
     func messages(of agent: String, on dashboard: String?) -> [QuietWatchWire.Message] {
@@ -27,4 +30,12 @@ struct QuietWatchKeep {
 
     /// The iPhone is signed out: nobody's chats stay on the wrist.
     func forget() { try? FileManager.default.removeItem(at: folder) }
+
+    /// The iPhone is on this dashboard now: the chats of any other go. A
+    /// sign-out and a sign-in elsewhere can both pass while the app is shut.
+    func forget(allBut dashboard: String?) {
+        let prefix = Self.encoded("\(dashboard ?? "")|")
+        let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+        for file in files where !file.lastPathComponent.hasPrefix(prefix) { try? FileManager.default.removeItem(at: file) }
+    }
 }

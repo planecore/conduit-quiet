@@ -90,6 +90,9 @@ struct QuietWatchHome: View {
         .onChange(of: link.phoneContext != nil && needsPhone, initial: true) { _, isSignedOut in
             if isSignedOut { QuietWatchKeep().forget() }
         }
+        .onChange(of: link.phoneContext?.activeDashboardID, initial: true) { _, dashboard in
+            if let dashboard { QuietWatchKeep().forget(allBut: dashboard) }
+        }
         #if DEBUG
         .onAppear {
             if ProcessInfo.processInfo.arguments.contains("-quietWatchChat") { open(shown) }
@@ -113,8 +116,7 @@ struct QuietWatchHome: View {
         #if DEBUG
         if QuietWatchSample.agents != nil { return false }
         #endif
-        guard let context = link.phoneContext else { return true }
-        return context.activeDashboardID == nil && context.agents?.isEmpty != false
+        return link.needsPhone
     }
 
     private var shown: WatchPhoneContext.WatchAgent { agents.first { $0.profile == selected } ?? agents[0] }

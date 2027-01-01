@@ -890,6 +890,17 @@ final class QuietWatchKeepTests: XCTestCase {
         keep.forget()
         XCTAssertEqual(keep.messages(of: "work", on: "a"), [])
     }
+
+    func testAnotherDashboardsChatsGoWhenTheIPhoneIsOnThisOne() {
+        let keep = QuietWatchKeep(folder: FileManager.default.temporaryDirectory.appending(path: "keep-\(UUID().uuidString)"))
+        defer { keep.forget() }
+        let words: [QuietWatchWire.Message] = [.init(id: "1", isMine: true, text: "Hello")]
+        for dashboard in ["a", "ab"] { for bot in ["work", "home"] { keep.keep(words, of: bot, on: dashboard) } }
+        keep.forget(allBut: "a")
+        XCTAssertEqual(keep.messages(of: "work", on: "a"), words)
+        XCTAssertEqual(keep.messages(of: "home", on: "a"), words)
+        XCTAssertEqual(keep.messages(of: "work", on: "ab"), [])
+    }
 }
 
 /// Which taps on a row put the keyboard away (`QuietRowTap`).
