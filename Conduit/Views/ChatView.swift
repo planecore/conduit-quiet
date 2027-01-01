@@ -2848,8 +2848,11 @@ struct UserImageAttachmentPreview: View {
 
     /// Which picture the row loads.
     private var loadIdentity: String {
-        "\(attachment.uri)|\(inlineImageIdentity)|\(gatewayResolver?.imageCacheKey(for: attachment) ?? "")"
+        "\(attachment.uri)|\(inlineImageIdentity)|\(gatewayResolver?.imageCacheKey(for: attachment) ?? "")|\(quietTries)" // QUIET: and each try
     }
+
+    /// QUIET: a tap on "Image unavailable" asks Hermes for the picture again.
+    @State private var quietTries = 0
 
     /// The photo's own path when it is on this device, else where a picture
     /// from Hermes is kept on the phone.
@@ -2943,6 +2946,11 @@ struct UserImageAttachmentPreview: View {
                 .background(chipFill, in: Capsule())
                 .modifier(PictureMenu(description: attachment.imageDescription))
                 .modifier(OptionalAccessibilityHint(hint: attachment.imageDescription))
+                // QUIET: it said so until the chat was opened again, with no way to ask again
+                .modifier(QuietPictureRetry(isOn: gatewayLoadFailed && loadsFromHermes) {
+                    gatewayFailedKey = nil
+                    quietTries += 1
+                })
             }
         }
         .task(id: loadIdentity) {
