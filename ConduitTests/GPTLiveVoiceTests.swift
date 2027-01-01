@@ -5239,6 +5239,37 @@ extension AppStateVoiceCapabilityTests {
         appState.closeGPTLiveConversation()
     }
 
+    // QUIET: another bot's button, tapped while the first one's screen waits, is the one meant.
+    func testASecondTapOnAnotherBotIsThatBotsCallInQuiet() async {
+        UserDefaults.standard.set(true, forKey: QuietPreference.key)
+        defer { UserDefaults.standard.removeObject(forKey: QuietPreference.key) }
+        let appState = makeGPTLiveAppState()
+        _ = appState.handleScenePhase(.active)
+        appState.showLogin = false
+        appState.setGPTLiveEnabled(true)
+        let (_, session) = installFakeGPTLive(in: appState)
+        appState.notifierPlugin.state = .reported(version: "9.0.0", capabilities: [CallSideChat.capability])
+        appState.activeSessionId = "rt-home"
+        appState.openChatUsageForTesting = {
+            try? await Task.sleep(for: .milliseconds(150))
+            return .loaded(SessionUsage())
+        }
+        let intent = PendingVoiceIntent(profile: nil, startsFreshConversation: false, source: .composer)
+        async let first = appState.openVoiceConversation(intent)
+        try? await Task.sleep(for: .milliseconds(40))
+        // The switch to the other bot, which its own tap makes first.
+        appState.activeProfile = "other"
+        appState.setGPTLiveEnabled(true)
+        async let second = appState.openVoiceConversation(intent)
+        try? await Task.sleep(for: .milliseconds(40))
+        XCTAssertEqual(appState.waitingCall?.profile, "other", "the last one tapped is the one meant")
+        _ = await (first, second)
+        await settle(until: { session.started == 1 })
+        XCTAssertEqual(session.started, 1, "and the only one that starts")
+        XCTAssertNil(appState.waitingCall)
+        appState.closeGPTLiveConversation()
+    }
+
     /// Hanging up on Siri's waiting screen drops Siri's request. A request
     /// that ends without its call takes the screen with it, and a sign-out
     /// closes the screen but leaves the request to end as it would have.

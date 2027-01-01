@@ -1404,6 +1404,7 @@ extension AppState {
         enum Owner: Equatable { case widget, siri, tap } // QUIET: tap, a call button's
         let engine: VoiceCallEngine
         let owner: Owner
+        var profile = "" // QUIET: whose call it is
         /// The launch opened the call, which starts on the next turn: the
         /// screen stays connecting until the call's own state takes over.
         var opened = false
@@ -1441,7 +1442,7 @@ extension AppState {
         // As the call's own open does: nothing else on screen or playing.
         revealChatForWidgetLaunch()
         messageReadAloudController.stop()
-        waitingCall = WaitingCall(engine: engine, owner: owner)
+        waitingCall = WaitingCall(engine: engine, owner: owner, profile: profile)
         switch engine {
         case .geminiLive: showGeminiLiveSheet = true
         case .qwenLive: showQwenLiveSheet = true

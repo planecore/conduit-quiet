@@ -1206,16 +1206,22 @@ extension AppState {
             if QuietPreference.isOn, widgetLease == nil, intent.source == .composer || intent.source == .newCall {
                 // A second tap while the first one's screen waits: that call
                 // is the one meant, and asking Hermes about it again is not.
-                if waitingCall?.owner == .tap { return true }
+                if let waitingCall, waitingCall.owner == .tap {
+                    if Self.profilesMatch(waitingCall.profile, targetProfile) { return true }
+                    // Another bot's: the last one tapped is the one meant.
+                    endWaitingCall(owner: .tap)
+                }
                 presentWaitingCall(owner: .tap, profile: targetProfile)
             }
             let isTapped = waitingCall?.owner == .tap
-            defer { if isTapped { endWaitingCall(owner: .tap) } }
+            // Its screen is this call's for as long as it is this bot's.
+            func isStillThisCall() -> Bool { waitingCall.map { Self.profilesMatch($0.profile, targetProfile) } ?? false }
+            defer { if isTapped, isStillThisCall() { endWaitingCall(owner: .tap) } }
             // Opening the audio holds the main thread: not while it slides in.
             async let slidIn: ()? = isTapped ? try? await Task.sleep(for: .milliseconds(400)) : nil
             let attached = await liveCallAttachment(from: thread, source: intent.source)
             await slidIn
-            if isTapped, waitingCall == nil { return true }
+            if isTapped, !isStillThisCall() { return true }
             // The open attaches it at once, or never: a running call that
             // was only surfaced mustn't hand it to a later call.
             defer { voiceBackgroundJobSupervisor.pendingSideChat = nil }
