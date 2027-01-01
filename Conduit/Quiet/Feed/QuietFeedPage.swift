@@ -210,7 +210,7 @@ private struct QuietFeedRow: View {
         switch item.origin {
         case .digest(let written):
             if let card = item.card {
-                RichCardView(card: card).environment(\.quietCardFill, QuietTheme.warmCard).padding(.top, 6)
+                RichCardView(card: card).environment(\.quietCardFill, QuietTheme.warmCard).environment(\.quietGuardsPictures, true).padding(.top, 6)
             } else if let card = written.card {
                 QuietWarmCard(card: card).padding(.top, 6)
             }

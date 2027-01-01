@@ -34,6 +34,7 @@ struct RichCardImage<Content: View>: View {
     @Environment(\.gatewayMediaFiles) private var gatewayMediaFiles
     @Environment(\.richCardActions) private var cardActions
     @Environment(\.pictureLoads) private var pictureLoads
+    @Environment(\.quietGuardsPictures) private var quietGuardsPictures // QUIET
     @State private var phase: AsyncImagePhase = .empty
     @State private var loadedIdentity: String?
 
@@ -129,7 +130,9 @@ struct RichCardImage<Content: View>: View {
                 return
             }
             phase = .empty
-            let outcome = await BoundedRemoteImage.load(url, maxPixelSize: maxPixelSize)
+            // QUIET: the Feed's own connection there
+            let outcome = quietGuardsPictures ? await QuietPictures.card(url, maxPixelSize: maxPixelSize)
+                : await BoundedRemoteImage.load(url, maxPixelSize: maxPixelSize)
             guard !Task.isCancelled else { return }
             switch outcome {
             case .image(let image):

@@ -565,11 +565,7 @@ struct RichListCard: View {
                     .frame(minWidth: 22, alignment: .trailing)
             }
             if let photo = item.photo {
-                AsyncImage(url: photo.url) { image in
-                    image.resizable().scaledToFill()
-                } placeholder: {
-                    Color.primary.opacity(0.06)
-                }
+                QuietCardPicture(url: photo.url) // QUIET: AsyncImage, but in the Feed
                 .frame(width: 44, height: 44)
                 .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                 .accessibilityLabel(Text("Source: \(photo.source)"))

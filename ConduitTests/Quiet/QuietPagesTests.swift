@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 @testable import Conduit
 
@@ -322,6 +323,57 @@ final class QuietPagesTests: XCTestCase {
     }
 
     // MARK: Pictures
+
+    /// A card's pictures in the Feed, both kinds: from the web, and never from
+    /// where the web sends the phone in its own network.
+    @MainActor
+    func testACardsPictureInTheFeedStaysOnTheOpenWeb() async throws {
+        QuietFakeWeb.start()
+        defer { QuietFakeWeb.stop() }
+        func drawn(_ url: URL) async throws -> (row: Bool, header: Bool) {
+            var seen = (row: false, header: false)
+            let row = QuietCardPicture(url: url).frame(width: 100, height: 100)
+            let header = RichCardImage(url: url, maxPixelSize: 200) { phase in
+                if case .success(let image) = phase { image.resizable() } else { Color.clear }
+            }
+            .frame(width: 100, height: 100)
+            let host = UIHostingController(rootView: VStack(spacing: 0) { row; header }.environment(\.quietGuardsPictures, true).ignoresSafeArea())
+            let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+            let window = scene.map(UIWindow.init(windowScene:)) ?? UIWindow()
+            window.frame = CGRect(x: 0, y: 0, width: 100, height: 200)
+            window.rootViewController = host
+            window.isHidden = false
+            defer { window.isHidden = true }
+            let space = try XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB))
+            for _ in 0..<60 {
+                try await Task.sleep(for: .milliseconds(50))
+                let format = UIGraphicsImageRendererFormat()
+                format.scale = 1
+                let shot = UIGraphicsImageRenderer(size: window.bounds.size, format: format).image { _ in
+                    window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+                }
+                func isBlue(_ y: Int) -> Bool {
+                    var pixel = [UInt8](repeating: 0, count: 4)
+                    guard let point = shot.cgImage?.cropping(to: CGRect(x: 50, y: y, width: 1, height: 1)),
+                          let context = CGContext(data: &pixel, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: space,
+                                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+                    context.draw(point, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+                    return pixel[2] > 200 && pixel[0] < 90
+                }
+                seen = (isBlue(50), isBlue(150))
+                if seen == (true, true) { break }
+            }
+            return seen
+        }
+        let open = try await drawn(QuietFakeWeb.picture)
+        XCTAssertTrue(open.row && open.header, "\(open)")
+        let moved = try await drawn(QuietFakeWeb.moved)
+        XCTAssertTrue(moved.row && moved.header, "on the open web it is followed: \(moved)")
+        let inside = try await drawn(QuietFakeWeb.inward)
+        XCTAssertFalse(inside.row || inside.header)
+        XCTAssertTrue(QuietFakeWeb.asked.contains(QuietFakeWeb.inward))
+        XCTAssertFalse(QuietFakeWeb.asked.contains(QuietFakeWeb.router), "the phone never calls its own network")
+    }
 
     func testAnItemsPictureIsOnTheOpenWeb() throws {
         XCTAssertNotNil(QuietPictures.address("https://news.example.com/a.jpg"))
@@ -1267,5 +1319,56 @@ final class QuietPagesTests: XCTestCase {
         XCTAssertEqual(QuietFeedWordsOfAFeed.detail(group: "Home", muted: false), "Home")
         XCTAssertEqual(QuietFeedWordsOfAFeed.detail(group: "", muted: true), "Muted")
         XCTAssertEqual(QuietFeedWordsOfAFeed.detail(group: "Home ", muted: true), "Home · Muted")
+    }
+}
+
+/// The web as the tests have it: one picture, one page that sends the phone to
+/// it, and one that sends the phone into its own network.
+private final class QuietFakeWeb: URLProtocol, @unchecked Sendable {
+    static let picture = URL(string: "https://pictures.example.com/kiln.png")!
+    static let moved = URL(string: "https://pictures.example.com/moved.png")!
+    static let inward = URL(string: "https://pictures.example.com/inward.png")!
+    static let router = URL(string: "https://192.168.1.1/kiln.png")!
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var heard: [URL] = []
+    static var asked: [URL] { lock.withLock { heard } }
+    private static let png = UIGraphicsImageRenderer(size: CGSize(width: 300, height: 300)).pngData { context in
+        UIColor(red: 0, green: 0, blue: 1, alpha: 1).setFill()
+        context.fill(CGRect(x: 0, y: 0, width: 300, height: 300))
+    }
+
+    /// For the Feed's own connection and the system's shared one.
+    @MainActor
+    static func start() {
+        lock.withLock { heard = [] }
+        URLProtocol.registerClass(QuietFakeWeb.self)
+        QuietPictures.testSession = QuietPictures.connection([QuietFakeWeb.self])
+    }
+
+    @MainActor
+    static func stop() {
+        URLProtocol.unregisterClass(QuietFakeWeb.self)
+        QuietPictures.testSession = nil
+    }
+
+    override class func canInit(with request: URLRequest) -> Bool {
+        [picture, moved, inward, router].contains { $0.host() == request.url?.host() }
+    }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {}
+
+    override func startLoading() {
+        guard let url = request.url, let client else { return }
+        Self.lock.withLock { Self.heard.append(url) }
+        if let next = [Self.moved: Self.picture, Self.inward: Self.router][url] {
+            let answer = HTTPURLResponse(url: url, statusCode: 302, httpVersion: "HTTP/1.1", headerFields: ["Location": next.absoluteString])!
+            client.urlProtocol(self, wasRedirectedTo: URLRequest(url: next), redirectResponse: answer)
+            client.urlProtocol(self, didReceive: answer, cacheStoragePolicy: .notAllowed)
+            return client.urlProtocolDidFinishLoading(self)
+        }
+        let answer = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "image/png"])!
+        client.urlProtocol(self, didReceive: answer, cacheStoragePolicy: .notAllowed)
+        client.urlProtocol(self, didLoad: Self.png)
+        client.urlProtocolDidFinishLoading(self)
     }
 }

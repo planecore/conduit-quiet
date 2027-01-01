@@ -36,13 +36,20 @@ enum QuietPictures {
     private static var kept: [URL: UIImage] = [:]
 
     /// Its own cookies and nothing of the dashboard's.
-    private static let session: URLSession = {
+    private static let session = connection()
+    #if DEBUG
+    /// The tests answer for the web themselves.
+    nonisolated(unsafe) static var testSession: URLSession?
+    #endif
+
+    static func connection(_ protocols: [AnyClass]? = nil) -> URLSession {
         let configuration = URLSessionConfiguration.ephemeral
+        if let protocols { configuration.protocolClasses = protocols }
         configuration.httpShouldSetCookies = false
         configuration.timeoutIntervalForRequest = 15
         configuration.timeoutIntervalForResource = 40
         return URLSession(configuration: configuration, delegate: QuietPictureRedirects(), delegateQueue: nil)
-    }()
+    }
 
     static func known(image: URL?, page: URL?) -> Known {
         var isSure = true
@@ -79,6 +86,15 @@ enum QuietPictures {
         return page
     }
 
+    /// A picture on a card, for where nobody asked for it: by the same
+    /// connection as the rest here, which a page can't send into the
+    /// phone's own network.
+    static func card(_ url: URL, maxPixelSize: CGFloat) async -> BoundedRemoteImage.Outcome {
+        await BoundedRemoteImage.load(url, maxPixelSize: maxPixelSize) { url in
+            if case .read(let data, _) = await fetch(url, limit: pictureLimit, isPage: false) { .downloaded(data, URLResponse()) } else { .failed }
+        }
+    }
+
     private static func load(_ url: URL) async -> UIImage? {
         if let picture = kept[url] { return picture }
         guard !refused.contains(url) else { return nil }
@@ -105,6 +121,10 @@ enum QuietPictures {
     private nonisolated static func fetch(_ url: URL, limit: Int, isPage: Bool) async -> Answer {
         var request = URLRequest(url: url)
         request.setValue(isPage ? "text/html" : "image/*", forHTTPHeaderField: "Accept")
+        var session = session
+        #if DEBUG
+        session = testSession ?? session
+        #endif
         guard let (bytes, response) = try? await session.bytes(for: request) else { return .unanswered }
         defer { bytes.task.cancel() }
         guard (response as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) == true,
@@ -177,6 +197,33 @@ private final class QuietPictureRedirects: NSObject, URLSessionTaskDelegate {
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                     newRequest request: URLRequest) async -> URLRequest? {
         request.url.flatMap { QuietPictures.address($0.absoluteString) } == nil ? nil : request
+    }
+}
+
+extension EnvironmentValues {
+    /// Cards load their pictures by `QuietPictures.card`: the Feed's, which
+    /// do it as they are scrolled to.
+    @Entry var quietGuardsPictures = false
+}
+
+/// A small picture on a card, where upstream has an `AsyncImage`.
+struct QuietCardPicture: View {
+    let url: URL
+
+    @Environment(\.quietGuardsPictures) private var isGuarded
+    @State private var picture: UIImage?
+
+    var body: some View {
+        if isGuarded {
+            Group {
+                if let picture { Image(uiImage: picture).resizable().scaledToFill() } else { Color.primary.opacity(0.06) }
+            }
+            .task(id: url) {
+                if case .image(let loaded) = await QuietPictures.card(url, maxPixelSize: 300) { picture = loaded }
+            }
+        } else {
+            AsyncImage(url: url) { $0.resizable().scaledToFill() } placeholder: { Color.primary.opacity(0.06) }
+        }
     }
 }
 
