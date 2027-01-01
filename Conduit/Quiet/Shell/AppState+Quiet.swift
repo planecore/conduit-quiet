@@ -91,11 +91,22 @@ extension AppState {
     var quietSidebarContent: QuietSidebarContent {
         let listed = chatListRows.sessions
         let picked = offlineChatPresentation?.picked
-        let listedIDs = Set(listed.flatMap(\.nestingIDs))
+        // What a row is (its kind, whether it sits under another) changes
+        // when the list does, not three times a second: those lookups were
+        // most of this read (136 ms of a measured 22 s with 250 chats).
+        let kinds = QuietListKinds.shared.kinds(of: listed) {
+            let listedIDs = Set(listed.flatMap(\.nestingIDs))
+            return Dictionary(listed.map { session in
+                (session.id, QuietListKinds.Kind(
+                    source: self.sessionCategory(for: session),
+                    isChild: self.sessionNestingParentKey(for: session).map(listedIDs.contains) ?? false
+                ))
+            }, uniquingKeysWith: { first, _ in first })
+        }
         let rows = QuietSidebarContent.split(
             listed,
-            category: { self.sessionCategory(for: $0) },
-            isChild: { self.sessionNestingParentKey(for: $0).map(listedIDs.contains) ?? false },
+            category: { kinds[$0.id]?.source ?? self.sessionCategory(for: $0) },
+            isChild: { kinds[$0.id]?.isChild ?? false },
             isPinned: { self.isSessionPinned($0) },
             isUnread: { self.isSessionUnread($0) },
             isOpen: { session in
@@ -136,5 +147,44 @@ extension AppState {
 
     func quietListedSession(_ id: String) -> SessionSummary? {
         chatListRows.sessions.first { $0.id == id }
+    }
+}
+
+/// What each listed chat is, kept while the list stays the same.
+@MainActor
+final class QuietListKinds {
+    static let shared = QuietListKinds()
+
+    struct Kind {
+        let source: SessionSource
+        let isChild: Bool
+    }
+
+    private var shape = 0
+    private var kept: [String: Kind] = [:]
+    private var readAt = Date.distantPast
+    /// A row's kind can change with nothing in the list to show it (a
+    /// voice tag): read again this often at the latest.
+    static let longestKept: TimeInterval = 5
+
+    func kinds(of rows: [SessionSummary], now: Date = .now, read: () -> [String: Kind]) -> [String: Kind] {
+        let shape = Self.shape(of: rows)
+        if shape != self.shape || now.timeIntervalSince(readAt) > Self.longestKept || now < readAt {
+            kept = read()
+            self.shape = shape
+            readAt = now
+        }
+        return kept
+    }
+
+    /// The rows by id and title, in order.
+    nonisolated static func shape(of rows: [SessionSummary]) -> Int {
+        var hasher = Hasher()
+        hasher.combine(rows.count)
+        for row in rows {
+            hasher.combine(row.id)
+            hasher.combine(row.title)
+        }
+        return hasher.finalize()
     }
 }

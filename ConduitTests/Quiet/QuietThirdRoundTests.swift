@@ -361,3 +361,57 @@ final class QuietCutTurnTests: XCTestCase {
         XCTAssertFalse(cut.isWaiting(chat: "a", turn: .reconnecting, isConnected: false), "coming back doesn't bring the wait back")
     }
 }
+
+/// What each listed chat is, read when the list changes (`QuietListKinds`).
+@MainActor
+final class QuietListKindsTests: XCTestCase {
+    private func row(_ id: String, _ title: String) -> SessionSummary {
+        SessionSummary(id: id, storedSessionId: id, alternateIds: [], title: title, model: "", updatedLabel: "",
+                       profile: nil, source: .chat, isActive: false, isArchived: false, lineageRootId: nil)
+    }
+
+    func testTheKindsAreReadOnceForTheSameList() {
+        let kinds = QuietListKinds()
+        let rows = [row("1", "One"), row("2", "Two")]
+        var reads = 0
+        let read: () -> [String: QuietListKinds.Kind] = {
+            reads += 1
+            return ["1": .init(source: .chat, isChild: false)]
+        }
+        let start = Date(timeIntervalSince1970: 1_000)
+        _ = kinds.kinds(of: rows, now: start, read: read)
+        _ = kinds.kinds(of: rows, now: start.addingTimeInterval(0.3), read: read)
+        _ = kinds.kinds(of: rows, now: start.addingTimeInterval(0.6), read: read)
+        XCTAssertEqual(reads, 1)
+        // A renamed chat, a new one or another order is another list.
+        _ = kinds.kinds(of: [row("1", "One"), row("2", "Renamed")], now: start.addingTimeInterval(0.9), read: read)
+        _ = kinds.kinds(of: [row("2", "Renamed"), row("1", "One")], now: start.addingTimeInterval(1.2), read: read)
+        XCTAssertEqual(reads, 3)
+    }
+
+    func testTheyAreReadAgainAfterAWhile() {
+        let kinds = QuietListKinds()
+        let rows = [row("1", "One")]
+        var reads = 0
+        let start = Date(timeIntervalSince1970: 1_000)
+        for step in 0..<3 {
+            _ = kinds.kinds(of: rows, now: start.addingTimeInterval(Double(step) * (QuietListKinds.longestKept + 0.1))) {
+                reads += 1
+                return [:]
+            }
+        }
+        XCTAssertEqual(reads, 3)
+    }
+
+    func testThePreferenceFollowsTheDefaults() {
+        let before = UserDefaults.standard.object(forKey: QuietPreference.key)
+        defer { UserDefaults.standard.set(before, forKey: QuietPreference.key) }
+        UserDefaults.standard.set(true, forKey: QuietPreference.key)
+        XCTAssertTrue(QuietPreference.isOn)
+        XCTAssertTrue(QuietPreference.isOn)
+        UserDefaults.standard.set(false, forKey: QuietPreference.key)
+        XCTAssertFalse(QuietPreference.isOn)
+        UserDefaults.standard.removeObject(forKey: QuietPreference.key)
+        XCTAssertEqual(QuietPreference.isOn, QuietPreference.defaultValue)
+    }
+}
