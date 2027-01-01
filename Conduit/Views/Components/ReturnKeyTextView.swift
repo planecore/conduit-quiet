@@ -513,6 +513,12 @@ class ReturnKeyTextView: UITextView {
         super.paste(sender)
     }
 
+    // QUIET: see canPerformAction
+    override func copy(_ sender: Any?) {
+        if QuietMacKeys.fieldCopiesTheChat(self), MarkdownSelectionCoordinator.quietCopyVisibleSelection() { return }
+        super.copy(sender)
+    }
+
     override func pasteAndMatchStyle(_ sender: Any?) {
         if takesLongTextPaste() { return }
         super.pasteAndMatchStyle(sender)
@@ -641,6 +647,8 @@ class ReturnKeyTextView: UITextView {
         if action == #selector(pasteFromTranscript(_:)) {
             return isEditable
         }
+        // QUIET: with nothing selected in the field, a Mac's ⌘C is for the words selected in the chat
+        if action == #selector(copy(_:)), QuietMacKeys.fieldCopiesTheChat(self) { return true }
         if action == #selector(suggestionUpPressed) || action == #selector(suggestionDownPressed)
             || action == #selector(suggestionTabPressed) || action == #selector(suggestionEscapePressed) {
             // Declining keeps the key's own job: the cursor moves, Tab

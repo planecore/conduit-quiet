@@ -31,6 +31,13 @@ final class QuietMacMain: ObservableObject {
     @Published var pending: ((QuietMacActions) -> Void)?
     weak var scene: UIWindowScene?
 
+    /// The main window is there to act in.
+    var isOpen: Bool {
+        guard let scene, UIApplication.shared.connectedScenes.contains(scene) else { return false }
+        return scene.activationState != .background && scene.activationState != .unattached
+            && scene.windows.contains { !$0.isHidden }
+    }
+
     func bring(_ openWindow: OpenWindowAction, then act: @escaping (QuietMacActions) -> Void) {
         pending = act
         if let scene, UIApplication.shared.connectedScenes.contains(scene) {
@@ -97,7 +104,9 @@ struct QuietMacCommands: Commands {
     }
 
     private func act(_ action: @escaping (QuietMacActions) -> Void) {
-        if let actions { action(actions) } else { QuietMacMain.shared.bring(openWindow, then: action) }
+        // A window that was closed leaves its actions behind for a while:
+        // run on those, Go > Feed and ⌘1 did nothing, with no window to show it.
+        if let actions, QuietMacMain.shared.isOpen { action(actions) } else { QuietMacMain.shared.bring(openWindow, then: action) }
     }
 
     private static let places: [(title: LocalizedStringKey, place: QuietDestination)] =

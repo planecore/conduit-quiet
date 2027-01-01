@@ -1244,6 +1244,18 @@ final class MarkdownSelectionCoordinator: ObservableObject {
         MarkdownSelectionChromeLocator.shared.selectionOwnerDidChange()
     }
 
+    // QUIET: a Mac's ⌘C copies a selection that spans blocks, which no one text view holds (QuietMacKeys)
+    static var quietHasVisibleSelection: Bool { activeVisibleSelectionCoordinator?.hasActiveSelection == true }
+
+    @discardableResult
+    static func quietCopyVisibleSelection() -> Bool {
+        guard let coordinator = activeVisibleSelectionCoordinator, coordinator.hasActiveSelection else { return false }
+        let text = coordinator.copiedAttributedTextForActiveSelection().string
+        guard !text.isEmpty else { return false }
+        UIPasteboard.general.string = text
+        return true
+    }
+
     #if DEBUG
     /// Selection-fixture affordance: copies the app's active cross-block
     /// selection to the pasteboard and returns it, so UI tests and manual
