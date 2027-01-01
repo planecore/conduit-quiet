@@ -53,9 +53,9 @@ extension AppState {
 
     /// Moves all of Quiet to another agent, on its main chat. As upstream's
     /// own switches do, it waits for a call to end.
-    func quietSwitchAgent(to name: String, greets: Bool = false) {
+    func quietSwitchAgent(to name: String, greets: Bool = false, after delay: Duration = .zero) {
         Task {
-            if let refusal = await quietMove(to: name, greets: greets), isCallEndingProfileSwitch {
+            if let refusal = await quietMove(to: name, greets: greets, after: delay), isCallEndingProfileSwitch {
                 showSessionMutationNotice(refusal)
             }
         }
@@ -63,8 +63,13 @@ extension AppState {
 
     /// Why it couldn't, or nil once the agent is in use. The bot's main chat
     /// opens under the page the person went to meanwhile (`QuietUncoverRule`).
-    func quietMove(to name: String, greets: Bool = false) async -> String? {
-        await quietOpening { await quietMoveNow(to: name, greets: greets) }
+    func quietMove(to name: String, greets: Bool = false, after delay: Duration = .zero) async -> String? {
+        await quietOpening {
+            // The menu slides away first: the other bot's chat is laid out
+            // in one pass, a third of a second in which the menu stood still.
+            if delay > .zero { try? await Task.sleep(for: delay) }
+            return await quietMoveNow(to: name, greets: greets)
+        }
     }
 
     private func quietMoveNow(to name: String, greets: Bool) async -> String? {

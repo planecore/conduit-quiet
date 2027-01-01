@@ -958,9 +958,13 @@ struct QuietRootView: View {
 
     private func switchAgent(to agent: String, greets: Bool = false) {
         trail.clear()
+        let slides = drawer.isOut
         open(.chat)
-        appState.quietSwitchAgent(to: agent, greets: greets)
+        appState.quietSwitchAgent(to: agent, greets: greets, after: slides ? Self.slideTime : .zero)
     }
+
+    /// As long as the menu takes to slide away.
+    private static let slideTime: Duration = .milliseconds(320)
 }
 
 /// What upstream's chat reads about the shell around it.
