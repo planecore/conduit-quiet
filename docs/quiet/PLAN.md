@@ -506,3 +506,11 @@ Six testers used the iPhone, the Duo, the Mac and the Watch against the real Her
   result note, written after the person read the result ("The user read the full result in its chat. Outcome: …"), is one
   line with the outcome behind it, and draws no second card. A run is known as the Feed's or the ideas' by its job's id,
   kept on the device, before Hermes' list of jobs is read.
+- **The header and the composer hide what scrolls under them.** This replaces §19's "what shows above it is behind the
+  header": the face, the name, the button to the latest message and the composer stood on readable words, a picture and
+  table cells. The chat now goes behind the page's own color there and fades out at the edge (`QuietVeil`). A sent message
+  stops 26 pt under the name, clear of the name's second line and the fade.
+- **A sent message that fits the screen stops by its head**, however tall, with 88 pt kept for the reply's first lines.
+  Only one that doesn't fit stops by its foot, at half the screen on a phone and a third on a Mac as before. A picture or
+  a dozen lines had stopped by the foot with the start under the bot's face.
+

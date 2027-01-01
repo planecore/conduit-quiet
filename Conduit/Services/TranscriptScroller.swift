@@ -231,7 +231,8 @@ final class TranscriptScroller: ObservableObject {
         // in the gap, and the one sent looked left in the middle.
         return QuietMac.isMac ? ChatStepStyle.transcriptRowSpacing : quietPhoneTopGap
     }
-    static let quietPhoneTopGap: CGFloat = 16
+    /// Clear of the name's second line and of the fade under it (`QuietHeaderVeil`).
+    static let quietPhoneTopGap: CGFloat = 26
     /// QUIET: told as a sent message goes to the top (QuietSendLanding).
     var quietSentMessageLands: @MainActor () -> Void = {}
     /// QUIET: the content height that keeps the chat where it is while the
@@ -1535,7 +1536,23 @@ final class TranscriptScroller: ObservableObject {
         // seven lines lost their first under the bot's name.
         let tall: CGFloat = QuietPreference.isOn && !QuietMac.isMac ? 2 : 3
         let messageTail = frame.maxY - surface.insetTop - visibleHeight / tall
+        // QUIET: one that fits the screen whole stops by its head, however
+        // tall: a picture, or a dozen lines, lost its start under the header.
+        if QuietPreference.isOn,
+           Self.quietStopsByItsHead(messageHeight: frame.maxY - frame.minY, visibleHeight: visibleHeight, topGap: Self.replyStartTopGap) {
+            return max(surface.minOffsetY, messageTop)
+        }
         return max(surface.minOffsetY, messageTop, messageTail)
+    }
+
+    /// QUIET: the room left under a sent message for the reply's first
+    /// lines, for the message to count as fitting the screen.
+    nonisolated static let quietReplyRoom: CGFloat = 88
+
+    /// QUIET: whether a sent message stops with its first line under the
+    /// header, whole, and not by its foot.
+    nonisolated static func quietStopsByItsHead(messageHeight: CGFloat, visibleHeight: CGFloat, topGap: CGFloat) -> Bool {
+        messageHeight + topGap + quietReplyRoom <= visibleHeight
     }
 
     /// The content height that makes the stop reachable while the reply

@@ -481,6 +481,8 @@ struct ChatView: View {
             // shows, not for every redraw of this view.
             ComposerBarGate(appState: appState).equatable()
         }
+        // QUIET: the chat goes behind the page's color under the composer, not through its glass
+        .background { if QuietPreference.isOn { QuietVeil(side: .bottom) } }
         .chatFoldDeck(foldDeck)
         .animation(ConduitMotion.ease(reduceMotion: composerReduceMotion), value: cardInDeckID)
         .background { DeckCardErrors(cardInDeck: cardInDeckID) }
@@ -1513,6 +1515,10 @@ private struct ChatJumpControls: View {
         ZStack(alignment: .bottom) {
             // Keeps the onChange below in place while no button shows.
             Color.clear.frame(width: 0, height: 0)
+            // QUIET: the button stands on the page's color, not on the words under it
+            if QuietPreference.isOn, inputs.showsJumpToLatest || hasPendingClarify {
+                QuietJumpVeil().transition(.opacity)
+            }
             // Both actions share this overlay slot; the offscreen pending
             // question takes priority, and latest reappears when it is visible.
             if inputs.showsJumpToLatest || hasPendingClarify {
