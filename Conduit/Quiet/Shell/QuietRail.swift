@@ -37,7 +37,9 @@ struct QuietSidebarButton: View {
                         if isUnread { QuietUnreadDot().offset(QuietUnreadDot.offset(diameter: diameter)) }
                     }
             } else {
-                lines
+                // Named, for the menu a short strip folds its buttons into:
+                // a picture alone is left out of it.
+                Label { isShown() ? Text("Hide sidebar") : Text("Show sidebar") } icon: { lines }
             }
         }
         .modifier(QuietOwnGlassPress(isOn: diameter != nil))

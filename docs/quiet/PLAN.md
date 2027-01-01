@@ -513,4 +513,11 @@ Six testers used the iPhone, the Duo, the Mac and the Watch against the real Her
 - **A sent message that fits the screen stops by its head**, however tall, with 88 pt kept for the reply's first lines.
   Only one that doesn't fit stops by its foot, at half the screen on a phone and a third on a Mac as before. A picture or
   a dozen lines had stopped by the foot with the start under the bot's face.
+- **A Duo's short strip keeps every control.** Over a keyboard with a Live Activity in it, iOS folds the strip's buttons
+  into its own "More" menu, and leaves out a button that is a picture with no name: only New chat was left. The sidebar
+  and the call button carry their names now, so the menu lists all three. Asking iOS to keep the sidebar button in the
+  strip (`visibilityPriority`) changed nothing there: it folds all of them or none.
+- **The face moves aside for the bar's buttons.** On an open Duo held upright each Live Activity pushes the bar's trailing
+  buttons further in, onto the face in the middle. The system builds those buttons itself and nothing put inside one
+  reports where it is, so the bar is asked (`QuietBarButtons`), as the app comes forward and as the page is laid out.
 

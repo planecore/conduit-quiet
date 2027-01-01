@@ -144,6 +144,12 @@ struct QuietRootView: View {
             .onChange(of: layout.isOpen) { _, isOpen in
                 if isOpen { drawer.close() }
             }
+            // Out of the strip there is no button for the dot to stand on.
+            // Cleared here, not as the button goes: the button that takes
+            // its place can report first, and the old one wiped its place.
+            .onChange(of: layout.isInStrip) { _, isInStrip in
+                if !isInStrip { stripButton = nil }
+            }
         }
         .onChange(of: destination) { _, next in
             if let tab = next.tab { lastTab = tab }
@@ -647,7 +653,9 @@ struct QuietRootView: View {
             if #available(iOS 26, *) { ToolbarSpacer(.fixed, placement: .topBarTrailing) }
             if destination == .chat {
                 if layout.isOpen, !trail.stops.isEmpty {
-                    ToolbarItem(placement: .topBarTrailing) { backButton }
+                    ToolbarItem(placement: .topBarTrailing) {
+                        backButton
+                    }
                     if #available(iOS 26, *) { ToolbarSpacer(.fixed, placement: .topBarTrailing) }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
@@ -703,8 +711,9 @@ struct QuietRootView: View {
                         let frame = $0.frame(in: .global)
                         return CGPoint(x: frame.midX, y: frame.midY)
                     } action: { stripButton = $0 }
-                    .onDisappear { stripButton = nil }
             }
+            // The way to everything else: the last to leave a short strip.
+            .quietStaysInBar()
         } else if #available(iOS 26, *) {
             ToolbarItem(placement: placement) { sidebarButton(layout, diameter: diameter) }
                 .sharedBackgroundVisibility(.hidden)

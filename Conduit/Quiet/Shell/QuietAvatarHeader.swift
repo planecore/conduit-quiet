@@ -43,6 +43,7 @@ struct QuietAvatarHeader: View {
                     .accessibilityHint(Text("Shows what is going on and the model. Touch and hold to switch bots."))
             }
             .frame(maxWidth: 260)
+            .modifier(QuietClearsBarItems())
             .dynamicTypeSize(...DynamicTypeSize.accessibility2)
             .animation(QuietTheme.motion(reduceMotion: reduceMotion), value: line)
             .task(id: (seenBot ?? BotName(appState)).name) {

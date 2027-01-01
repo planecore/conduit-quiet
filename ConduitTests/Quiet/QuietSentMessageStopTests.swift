@@ -29,3 +29,21 @@ final class QuietSentMessageStopTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(TranscriptScroller.quietPhoneTopGap, 18 - QuietHeaderVeil.foot + QuietHeaderVeil.fade)
     }
 }
+
+/// The bot's face beside a navigation bar's buttons (`QuietClearsBarItems`).
+final class QuietFaceBesideBarButtonsTests: XCTestCase {
+    func testTheFaceStaysInTheMiddleWhileTheButtonsAreClearOfIt() {
+        // An open Duo held upright, no Live Activity: the call button at 440.
+        XCTAssertEqual(QuietClearsBarItems.shift(middle: 335, buttonsStart: 440), 0)
+    }
+
+    func testAButtonPushedOntoItMovesItAside() {
+        // One Live Activity moved the call button to 359: the face's edge was at 369.
+        XCTAssertEqual(QuietClearsBarItems.shift(middle: 335, buttonsStart: 359), -20)
+    }
+
+    func testItNeverLeavesTheScreen() {
+        XCTAssertEqual(QuietClearsBarItems.shift(middle: 100, buttonsStart: 20), -56)
+        XCTAssertEqual(QuietClearsBarItems.shift(middle: 30, buttonsStart: 20), 0)
+    }
+}

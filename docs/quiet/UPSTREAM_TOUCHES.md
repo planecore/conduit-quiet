@@ -29,7 +29,7 @@ List them again after a merge:
 | `Conduit/Views/LiveVoiceCallSheet.swift` | Live calls draw `QuietCallScreen`; the transcript leaves out its own status row |
 | `Conduit/Views/VoiceConversationSheet.swift` | Classic voice draws `QuietCallScreen` too |
 | `Conduit/Views/HealthSettingsViews.swift` | "Allow all" above the kinds of data |
-| `Conduit/Views/V2/V2VoiceButton.swift` | A plain button in toolbars, so the Duo's strip stacks it; never disabled in a Mac's toolbar, which would keep it dimmed (`QuietMacToolbar`) |
+| `Conduit/Views/V2/V2VoiceButton.swift` | A plain button in toolbars, so the Duo's strip stacks it, with its name, so the menu a short strip folds into lists it; never disabled in a Mac's toolbar, which would keep it dimmed (`QuietMacToolbar`) |
 
 ## Chat
 
