@@ -2,6 +2,10 @@ import Foundation
 
 /// Quiet's reads and actions over upstream's AppState.
 extension AppState {
+    /// Upstream's separate chat windows. The Mac's panels hold their chats the
+    /// same way, and are none.
+    var quietChatWindowCount: Int { windowChatIDs.count { ids in !ids.contains { $0.hasPrefix("quiet/") } } }
+
     /// The bot behind the main chat: the profile in use's own.
     var quietMainBot: BotProfile? {
         Self.linkedBot(named: activeProfile, in: shownBotRoster)

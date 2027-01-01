@@ -155,7 +155,7 @@ extension AppState {
         // Its dashboard didn't connect on its bot in time (a host down at
         // launch, another bot on screen), or every window is taken: it
         // stays kept for the next launch, and the notice says so.
-        guard let runtime = found, windowChatIDs.count < Self.chatWindowLimit else {
+        guard let runtime = found, quietChatWindowCount < Self.chatWindowLimit else { // QUIET
             noteChatWindowNotReopened(saved)
             return false
         }
@@ -181,7 +181,7 @@ extension AppState {
         guard reopeningChatWindowKeys.contains(key) else { return false }
         // Its dashboard switched bots or went away, or another window took
         // the last place, while it resumed: it stays kept, and says so.
-        guard runtimeToReopen(saved) === runtime, windowChatIDs.count < Self.chatWindowLimit else {
+        guard runtimeToReopen(saved) === runtime, quietChatWindowCount < Self.chatWindowLimit else { // QUIET
             noteChatWindowNotReopened(saved)
             return false
         }

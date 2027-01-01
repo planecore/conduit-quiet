@@ -96,7 +96,7 @@ extension AppState {
 
     /// Whether the pane's chat can move to a window of its own.
     var canMoveBesideChatToWindow: Bool {
-        besideChat != nil && windowChatIDs.count < Self.chatWindowLimit
+        besideChat != nil && quietChatWindowCount < Self.chatWindowLimit // QUIET: the Mac's panels are no chat windows
     }
 
     /// Hands the pane's chat to a window: the pane closes, and the chat
