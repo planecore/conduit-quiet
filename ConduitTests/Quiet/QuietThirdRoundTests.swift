@@ -644,3 +644,21 @@ final class QuietTableWordsTests: XCTestCase {
         XCTAssertGreaterThan(plain[0], 64)
     }
 }
+
+/// The sidebar at large text, and its apps' icons.
+final class QuietSidebarIconTests: XCTestCase {
+    func testAnIconGrowsWithTheTextToAPoint() {
+        XCTAssertEqual(QuietSidebarIcon.size(scaled: 20), 20)
+        XCTAssertEqual(QuietSidebarIcon.width(scaled: 20), 26)
+        XCTAssertEqual(QuietSidebarIcon.size(scaled: 50), 30)
+    }
+
+    func testPinnedAppsIconsAreTakenFirst() {
+        func app(_ name: String) -> QuietSiteApp {
+            QuietSiteApp(name: name, title: name, detail: "", isPublic: false, url: URL(string: "https://apps.example.com/\(name)")!, updated: nil)
+        }
+        let apps = ["a", "b", "c", "d"].map(app)
+        XCTAssertEqual(QuietAppCovers.order(apps, pinned: [apps[3].url, apps[1].url]).map(\.name), ["b", "d", "a", "c"])
+        XCTAssertEqual(QuietAppCovers.order(apps, pinned: []).map(\.name), ["a", "b", "c", "d"])
+    }
+}

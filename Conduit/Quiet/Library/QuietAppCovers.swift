@@ -67,6 +67,21 @@ final class QuietAppCovers: ObservableObject {
         }
     }
 
+    /// The icon of an app the person opened, where none is kept yet. Until
+    /// Library had been looked at for a while, a pinned app showed a globe
+    /// however often it was opened.
+    func keepIcon(from page: WKWebView, of app: URL) async {
+        let file = icon(app)
+        guard !FileManager.default.fileExists(atPath: file.path), let mark = await QuietAppIcon.read(from: page) else { return }
+        await save(mark, to: file)
+        revisions[app.absoluteString, default: 0] += 1
+    }
+
+    /// Those pinned in the sidebar come first: their icons show on every page.
+    nonisolated static func order(_ apps: [QuietSiteApp], pinned: [URL]) -> [QuietSiteApp] {
+        apps.filter { pinned.contains($0.url) } + apps.filter { !pinned.contains($0.url) }
+    }
+
     private func save(_ data: Data?, to file: URL) async {
         guard let data else { return }
         let folder = folder
@@ -82,6 +97,30 @@ final class QuietAppCovers: ObservableObject {
             .map(\.lastPathComponent))
         let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
         for file in files where !kept.contains(file.lastPathComponent) { try? FileManager.default.removeItem(at: file) }
+    }
+}
+
+/// An app's icon, asked of its own page.
+@MainActor
+enum QuietAppIcon {
+    /// The page's own icon, drawn at one size whatever it is made of.
+    static func read(from view: WKWebView) async -> Data? {
+        let script = """
+        const pick = s => [...document.querySelectorAll(s)].pop()?.href;
+        const href = pick('link[rel~="apple-touch-icon"]') || pick('link[rel~="icon"]');
+        if (!href) return null;
+        const image = new Image();
+        image.src = href;
+        await Promise.race([image.decode(), new Promise((_, no) => setTimeout(no, 3000))]);
+        const canvas = document.createElement('canvas');
+        canvas.width = canvas.height = 144;
+        const w = image.naturalWidth || 144, h = image.naturalHeight || 144, k = 144 / Math.max(w, h);
+        canvas.getContext('2d').drawImage(image, (144 - w * k) / 2, (144 - h * k) / 2, w * k, h * k);
+        return canvas.toDataURL('image/png');
+        """
+        let answer = try? await view.callAsyncJavaScript(script, contentWorld: .defaultClient) as? String
+        guard let text = answer, let comma = text.firstIndex(of: ","), text.hasPrefix("data:image/png;base64") else { return nil }
+        return Data(base64Encoded: String(text[text.index(after: comma)...]))
     }
 }
 
@@ -123,7 +162,7 @@ final class QuietCoverPainter: NSObject, WKNavigationDelegate {
         let configuration = WKSnapshotConfiguration()
         configuration.snapshotWidth = 320
         guard let image = try? await view.takeSnapshot(configuration: configuration) else { return .failed }
-        return .painted(image, icon: await icon())
+        return .painted(image, icon: await QuietAppIcon.read(from: view))
     }
 
     private func load(_ url: URL) async -> Load {
@@ -158,26 +197,6 @@ final class QuietCoverPainter: NSObject, WKNavigationDelegate {
     private func finish(_ result: Load) {
         waiting?.resume(returning: result)
         waiting = nil
-    }
-
-    /// The page's own icon, drawn at one size whatever it is made of.
-    private func icon() async -> Data? {
-        let script = """
-        const pick = s => [...document.querySelectorAll(s)].pop()?.href;
-        const href = pick('link[rel~="apple-touch-icon"]') || pick('link[rel~="icon"]');
-        if (!href) return null;
-        const image = new Image();
-        image.src = href;
-        await Promise.race([image.decode(), new Promise((_, no) => setTimeout(no, 3000))]);
-        const canvas = document.createElement('canvas');
-        canvas.width = canvas.height = 144;
-        const w = image.naturalWidth || 144, h = image.naturalHeight || 144, k = 144 / Math.max(w, h);
-        canvas.getContext('2d').drawImage(image, (144 - w * k) / 2, (144 - h * k) / 2, w * k, h * k);
-        return canvas.toDataURL('image/png');
-        """
-        let answer = try? await view.callAsyncJavaScript(script, contentWorld: .defaultClient) as? String
-        guard let text = answer, let comma = text.firstIndex(of: ","), text.hasPrefix("data:image/png;base64") else { return nil }
-        return Data(base64Encoded: String(text[text.index(after: comma)...]))
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {

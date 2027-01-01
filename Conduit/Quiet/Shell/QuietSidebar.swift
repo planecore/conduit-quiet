@@ -141,6 +141,9 @@ struct QuietSidebar: View {
         .tint(.red)
     }
 
+    /// Grows with the text beside it.
+    @ScaledMetric(relativeTo: .body) private var iconSize = QuietSidebarIcon.usual
+
     private func row(
         isSelected: Bool,
         action: @escaping () -> Void,
@@ -166,10 +169,12 @@ struct QuietSidebar: View {
         HStack(spacing: 14) {
             Image(systemName: symbol)
                 .symbolVariant(.none)
-                .font(.system(size: 20, weight: .medium))
-                .frame(width: 26)
+                .font(.system(size: QuietSidebarIcon.size(scaled: iconSize), weight: .medium))
+                .frame(width: QuietSidebarIcon.width(scaled: iconSize))
                 .accessibilityHidden(true)
-            title.font(.body.weight(.medium))
+            // One line, a little smaller where large text needs it: a name
+            // of one word was cut in two ("Connec-tors").
+            title.font(.body.weight(.medium)).lineLimit(1).minimumScaleFactor(0.7)
             Spacer(minLength: 0)
             if isUnread { unreadDot }
         }
@@ -313,4 +318,12 @@ extension QuietSidebar: @MainActor Equatable {
         old.content == new.content && old.destination == new.destination && old.isShown == new.isShown
             && old.lift == new.lift && old.spaces === new.spaces
     }
+}
+
+/// A sidebar icon beside large text: it grows with the words, to a point
+/// that leaves them room.
+enum QuietSidebarIcon {
+    static let usual: CGFloat = 20
+    static func size(scaled: CGFloat) -> CGFloat { min(max(scaled, 16), 30) }
+    static func width(scaled: CGFloat) -> CGFloat { size(scaled: scaled) * 1.3 }
 }

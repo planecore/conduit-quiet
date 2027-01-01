@@ -105,6 +105,9 @@ struct QuietSiteWebView: UIViewRepresentable {
             webView.scrollView.refreshControl?.endRefreshing()
             showPageColor(webView)
             parent.onFailed(false)
+            if !parent.isSignIn, webView.url?.host == parent.url.host {
+                Task { [app = parent.url] in await QuietAppCovers.shared.keepIcon(from: webView, of: app) }
+            }
             guard parent.isSignIn, !isDone, let host = parent.url.host, webView.url?.host == host,
                   // The site's own form, with an old sign-in still kept.
                   webView.url?.path() != "/_login" else { return }

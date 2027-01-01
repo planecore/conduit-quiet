@@ -118,7 +118,7 @@ struct QuietLibraryPage: View {
             await apps.load()
             spaces.refresh(with: apps.apps.map(QuietSpace.init))
         }
-        .quietPaintsCovers(of: apps.apps, isReady: apps.phase == .ready)
+        .quietPaintsCovers(of: QuietAppCovers.order(apps.apps, pinned: spaces.pinned.compactMap(\.url)), isReady: apps.phase == .ready)
     }
 
     // MARK: Pages

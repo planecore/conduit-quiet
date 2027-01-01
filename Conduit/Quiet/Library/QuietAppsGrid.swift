@@ -215,22 +215,24 @@ struct QuietSpaceIcon: View {
 
     @ObservedObject private var covers = QuietAppCovers.shared
     @State private var icon: UIImage?
+    @ScaledMetric(relativeTo: .body) private var iconSize = QuietSidebarIcon.usual
+    private var width: CGFloat { QuietSidebarIcon.width(scaled: iconSize) }
 
     private var revision: Int { space.url.flatMap { covers.revisions[$0.absoluteString] } ?? 0 }
 
     var body: some View {
         Group {
             if let emoji = space.emoji {
-                Text(verbatim: emoji).font(.system(size: 20))
+                Text(verbatim: emoji).font(.system(size: QuietSidebarIcon.size(scaled: iconSize)))
             } else if let icon {
                 Image(uiImage: icon).resizable().scaledToFit()
-                    .frame(width: 26, height: 26)
+                    .frame(width: width, height: width)
                     .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
             } else {
-                Image(systemName: space.symbol).font(.system(size: 20, weight: .medium))
+                Image(systemName: space.symbol).font(.system(size: QuietSidebarIcon.size(scaled: iconSize), weight: .medium))
             }
         }
-        .frame(width: 26)
+        .frame(width: width)
         .accessibilityHidden(true)
         .task(id: revision) {
             guard space.kind == .app, space.emoji == nil, let url = space.url else { return }
