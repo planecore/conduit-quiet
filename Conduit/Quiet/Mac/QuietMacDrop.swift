@@ -1,13 +1,39 @@
-#if targetEnvironment(macCatalyst)
 import SwiftUI
 import UIKit
+import WebKit
 
+/// Which drags over the window are the chat's to take (`QuietMacDropShield`).
+@MainActor
+enum QuietMacDropRule {
+    /// `under` is the view a click there would reach.
+    static func chatTakes(over under: UIView?, isOwnDrag: Bool) -> Bool {
+        // A row of the sidebar on its way to another place, a picture on its
+        // way out of a message: whoever began it takes it back.
+        if isOwnDrag { return false }
+        var view = under
+        var isOnAPage = false
+        while let here = view {
+            // The field takes words as words, and files too.
+            if let field = here as? UITextView, field.isEditable { return false }
+            if here is UITextField { return false }
+            if here is WKWebView { isOnAPage = true }
+            // A page in a message is a part of the chat.
+            if here is TranscriptCollectionView { return true }
+            view = here.superview
+        }
+        // A Library app has places of its own for a file.
+        return !isOnAPage
+    }
+}
+
+#if targetEnvironment(macCatalyst)
 /// Files dropped anywhere in the window go to the chat. Whether a drop
 /// reached a target depended on what lay under the pointer: SwiftUI looks
 /// for a drag's view in its own way, and over a table, a bubble or the
 /// sidebar no target of the chat's was ever given the file, though each was
 /// asked and said yes. A clear view over the page takes them all
-/// (`QuietMacDropShield`); only an editable field keeps its own.
+/// (`QuietMacDropShield`) but what belongs to a field, to a page or to the
+/// app itself (`QuietMacDropRule`).
 struct QuietMacDropTarget: ViewModifier {
     let isEnabled: Bool
     let onDrop: ([NSItemProvider]) -> Void
@@ -98,14 +124,8 @@ final class QuietMacDropShield: UIView {
 
     override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
         guard let event, Self.isDrag(event), let page = superview else { return false }
-        // The field takes words as words, and files too.
-        var under = page.hitTest(convert(point, to: page), with: nil)
-        while let view = under {
-            if let field = view as? UITextView, field.isEditable { return false }
-            if view is UITextField { return false }
-            under = view.superview
-        }
-        return true
+        return QuietMacDropRule.chatTakes(over: page.hitTest(convert(point, to: page), with: nil),
+                                          isOwnDrag: QuietMacDrops.shared.ownDrag != nil)
     }
 }
 
@@ -118,8 +138,17 @@ final class QuietMacDrops: NSObject, UIDropInteractionDelegate {
     var onDrop: ([NSItemProvider]) -> Void = { _ in }
     var onTarget: (Bool) -> Void = { _ in }
 
+    /// The app's own drag, for as long as it goes on. The shield is asked
+    /// where a drag is before it is told whose: the first one it is told
+    /// of it turns down, and from then on it lets that drag through.
+    private(set) weak var ownDrag: (any UIDragSession)?
+
     func dropInteraction(_ interaction: UIDropInteraction, canHandle session: any UIDropSession) -> Bool {
-        isEnabled && session.items.contains { AttachmentDrop.takes($0.itemProvider) }
+        if let own = session.localDragSession {
+            ownDrag = own
+            return false
+        }
+        return isEnabled && session.items.contains { AttachmentDrop.takes($0.itemProvider) }
     }
 
     func dropInteraction(_ interaction: UIDropInteraction, sessionDidUpdate session: any UIDropSession) -> UIDropProposal {

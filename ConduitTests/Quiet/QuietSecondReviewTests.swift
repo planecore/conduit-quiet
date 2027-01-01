@@ -1,4 +1,5 @@
 import UIKit
+import WebKit
 import XCTest
 @testable import Conduit
 
@@ -23,5 +24,40 @@ final class QuietChatSettleTests: XCTestCase {
         XCTAssertTrue(settle.isSettling)
         settle.set(false, by: second)
         XCTAssertFalse(settle.isSettling)
+    }
+}
+
+/// Which drags over a Mac's window are the chat's (`QuietMacDropRule`).
+@MainActor
+final class QuietMacDropRuleTests: XCTestCase {
+    private func inside(_ outer: UIView) -> UIView {
+        let view = UIView()
+        outer.addSubview(view)
+        return view
+    }
+
+    func testAFileOverThePageIsTheChats() {
+        XCTAssertTrue(QuietMacDropRule.chatTakes(over: UIView(), isOwnDrag: false))
+        XCTAssertTrue(QuietMacDropRule.chatTakes(over: nil, isOwnDrag: false))
+    }
+
+    func testTheAppsOwnDragIsNot() {
+        XCTAssertFalse(QuietMacDropRule.chatTakes(over: UIView(), isOwnDrag: true), "a pinned app on its way to another place")
+    }
+
+    func testAFieldAndAPagesOwnPlacesAreNot() {
+        let field = UITextView(), page = WKWebView()
+        XCTAssertFalse(QuietMacDropRule.chatTakes(over: inside(field), isOwnDrag: false))
+        XCTAssertFalse(QuietMacDropRule.chatTakes(over: UITextField(), isOwnDrag: false))
+        XCTAssertFalse(QuietMacDropRule.chatTakes(over: inside(page), isOwnDrag: false))
+        field.isEditable = false
+        XCTAssertTrue(QuietMacDropRule.chatTakes(over: inside(field), isOwnDrag: false), "words to read take nothing")
+    }
+
+    func testAPageInAMessageIsPartOfTheChat() {
+        let list = TranscriptCollectionView(frame: .zero, collectionViewLayout: UICollectionViewFlowLayout())
+        let page = WKWebView()
+        list.addSubview(page)
+        XCTAssertTrue(QuietMacDropRule.chatTakes(over: inside(page), isOwnDrag: false))
     }
 }
