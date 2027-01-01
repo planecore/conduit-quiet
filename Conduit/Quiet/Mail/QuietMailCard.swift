@@ -437,16 +437,26 @@ struct QuietMailPaper: View {
                 Image(systemName: "paperclip").foregroundStyle(QuietTheme.textSecondary).opacity(isLoading ? 0 : 1)
                     .overlay { if isLoading { ProgressView().controlSize(.small) } }
                     .accessibilityHidden(true)
-                Text(verbatim: file.name).multilineTextAlignment(.leading)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: file.name).quietNaturalSide(of: file.name)
+                    Text(verbatim: "\(file.kind) · \(Int64(file.size).formatted(.byteCount(style: .file)))")
+                        .font(.footnote).foregroundStyle(QuietTheme.textSecondary)
+                    if let data, file.isOtherThanNamed(data) {
+                        QuietMailNote(text: Text("There is something else in it than its name says. Open it first."), isSerious: true)
+                    }
+                }
+                .multilineTextAlignment(.leading)
                 Spacer(minLength: 8)
-                Text(verbatim: Int64(file.size).formatted(.byteCount(style: .file))).foregroundStyle(QuietTheme.textSecondary)
+                if data != nil {
+                    Text("Open").fontWeight(.medium).foregroundStyle(QuietTheme.accent)
+                }
             }
             .font(.subheadline)
-            .frame(minHeight: 36)
+            .frame(minHeight: 44)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityHint(Text("Opens it"))
+        .disabled(data == nil)
     }
 }
 

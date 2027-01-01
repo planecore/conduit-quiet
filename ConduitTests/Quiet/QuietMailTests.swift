@@ -95,6 +95,20 @@ final class QuietMailDraftTests: XCTestCase {
         XCTAssertEqual(draft.content.attachments.first?.name, "rfdp.exe")
     }
 
+    func testAFileSaysWhatItIs() {
+        func file(_ name: String) -> QuietMailAttachment { .init(index: 0, name: name, size: 1, sha256: "") }
+        XCTAssertEqual(file("kiln.pdf").kind, "PDF document")
+        XCTAssertNotEqual(file("kiln.png").kind, file("kiln.pdf").kind)
+        XCTAssertEqual(file("kiln").kind, file("kiln.qqzzy").kind, "nothing is claimed of an ending nobody knows")
+        let picture = UIGraphicsImageRenderer(size: CGSize(width: 4, height: 4)).pngData { $0.fill(CGRect(x: 0, y: 0, width: 4, height: 4)) }
+        let words = Data("API_KEY=1".utf8)
+        XCTAssertFalse(file("kiln.png").isOtherThanNamed(picture))
+        XCTAssertTrue(file("kiln.png").isOtherThanNamed(words))
+        XCTAssertTrue(file("kiln.pdf").isOtherThanNamed(words))
+        XCTAssertFalse(file("kiln.pdf").isOtherThanNamed(Data("%PDF-1.7".utf8)))
+        XCTAssertFalse(file("kiln.txt").isOtherThanNamed(words))
+    }
+
     func testAnAnswerToSomeoneWhoWasntAskedStandsOut() throws {
         func draft(to: String) throws -> QuietMailDraft {
             try XCTUnwrap(QuietMailDraft([

@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import ImageIO
 import UniformTypeIdentifiers
 
 /// A file that goes with an email. The name is as it will arrive, and the
@@ -17,6 +18,21 @@ struct QuietMailAttachment: Codable, Equatable, Identifiable {
     var type: String {
         let type = UTType(filenameExtension: (name as NSString).pathExtension)?.preferredMIMEType ?? "application/octet-stream"
         return type.hasPrefix("multipart/") || type.hasPrefix("message/") ? "application/octet-stream" : type
+    }
+
+    /// What kind of file the person's Mail would open it as, in words.
+    var kind: String {
+        let type = UTType(filenameExtension: (name as NSString).pathExtension)
+        guard let type, !type.isDynamic, let words = type.localizedDescription else { return String(localized: "Unknown kind of file") }
+        return words.prefix(1).uppercased() + words.dropFirst()
+    }
+
+    /// A picture or a PDF by its name, with something else in it.
+    func isOtherThanNamed(_ data: Data) -> Bool {
+        guard let type = UTType(filenameExtension: (name as NSString).pathExtension) else { return false }
+        if type.conforms(to: .pdf) { return data.prefix(1024).range(of: Data("%PDF".utf8)) == nil }
+        guard type.conforms(to: .image), !type.conforms(to: .svg) else { return false }
+        return CGImageSourceCreateWithData(data as CFData, nil).flatMap(CGImageSourceGetType) == nil
     }
 
     static func safeName(_ text: String) -> String {
