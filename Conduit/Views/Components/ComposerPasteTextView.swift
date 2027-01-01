@@ -467,8 +467,6 @@ struct ComposerPasteTextView: UIViewRepresentable {
 }
 
 final class ImagePasteTextView: ReturnKeyTextView {
-    // QUIET: the name of the picture being taken in (`PastedImage.name`)
-    var quietPastedName: String?
     var onPastedImage: ((PastedImage) -> Void)?
     var onPastedImageError: ((String) -> Void)?
     var onDroppedFiles: (([NSItemProvider]) -> Void)?
@@ -641,7 +639,6 @@ final class ImagePasteTextView: ReturnKeyTextView {
     /// kept when `UIImage` can decode it: data that decodes is a picture
     /// whatever its identifier says. The image object is the last resort.
     func loadPastedImage(from provider: NSItemProvider, editorIdentity pasteEditorIdentity: UUID?) {
-        quietPastedName = provider.suggestedName // QUIET
         let imageTypes = imageTypeIdentifiers(for: provider)
         if !imageTypes.isEmpty {
             loadImageData(from: provider, types: imageTypes, editorIdentity: pasteEditorIdentity)
@@ -713,7 +710,8 @@ final class ImagePasteTextView: ReturnKeyTextView {
             self?.deliverImageData(
                 data,
                 typeIdentifier: decodesData ? UTType.image.identifier : imageType,
-                editorIdentity: pasteEditorIdentity
+                editorIdentity: pasteEditorIdentity,
+                quietName: provider.suggestedName // QUIET
             )
         }
     }
@@ -742,7 +740,8 @@ final class ImagePasteTextView: ReturnKeyTextView {
             self?.deliverImageData(
                 data,
                 typeIdentifier: UTType.png.identifier,
-                editorIdentity: pasteEditorIdentity
+                editorIdentity: pasteEditorIdentity,
+                quietName: provider.suggestedName // QUIET
             )
         }
     }
@@ -750,7 +749,8 @@ final class ImagePasteTextView: ReturnKeyTextView {
     private func deliverImageData(
         _ data: Data,
         typeIdentifier: String,
-        editorIdentity pasteEditorIdentity: UUID? = nil
+        editorIdentity pasteEditorIdentity: UUID? = nil,
+        quietName: String? = nil // QUIET: each picture's own, where several come at once
     ) {
         let pasteEditorIdentity = pasteEditorIdentity ?? editorIdentity
         let pastedImage: PastedImage
@@ -773,8 +773,7 @@ final class ImagePasteTextView: ReturnKeyTextView {
             guard let self, self.editorIdentity == pasteEditorIdentity else { return }
             // QUIET: with the name its file came with
             var pastedImage = pastedImage
-            pastedImage.name = self.quietPastedName
-            self.quietPastedName = nil
+            pastedImage.name = quietName
             self.onPastedImage?(pastedImage)
         }
     }

@@ -28,9 +28,18 @@ final class QuietWidgetPublisher {
         let before = kept ?? QuietWidgetData.read(from: folder) ?? QuietWidgetData()
         var data = before.scope == scope ? before : QuietWidgetData(scope: scope)
         change(&data)
+        guard data != before else {
+            kept = before
+            return
+        }
+        // Kept once it is written: one that failed is tried again, not
+        // taken for what the file holds.
+        guard (try? data.write(to: folder)) == true else {
+            kept = nil
+            return
+        }
         kept = data
-        guard data != before else { return }
-        if (try? data.write(to: folder)) == true { reloadSoon() }
+        reloadSoon()
     }
 
     /// A list gathered for a dashboard that isn't the one in use any more:
