@@ -27,7 +27,9 @@ struct HandsFreeProfileSettingsSection: View {
                     Text("Profile").foregroundStyle(.secondary)
                 }
                 .accessibilityIdentifier("voice.handsFreeProfile")
-                Text(caption + " " + AppLocalization.string("The Watch lists your bots with this one first: tap another to call it.", table: .voice))
+                // QUIET: its Watch shows faces to swipe between
+                Text(caption + " " + (QuietPreference.isOn ? QuietWatchWords.order
+                    : AppLocalization.string("The Watch lists your bots with this one first: tap another to call it.", table: .voice)))
                     .scaledFont(.caption)
                     .foregroundStyle(.secondary)
             }

@@ -28,9 +28,16 @@ struct WatchSettingsSection: View {
             }
             .scaledFont(.caption)
             .foregroundStyle(.secondary)
+            // QUIET: its Watch app opens on the bots' faces and their chats, not on a call
+            if QuietPreference.isOn {
+                Text(verbatim: QuietWatchWords.about)
+                    .scaledFont(.caption)
+                    .foregroundStyle(.secondary)
+            } else {
             Text("Open Conduit on your Watch to talk to Hermes: the call starts right away, or with a tap if you turn off Call on open in the Watch's settings. A tapped notification starts no call, unless it's a call from Hermes. Pick the voice on the Watch's home screen: Gemini Live and Qwen Live run on the Watch; GPT-Live, Grok and Local Live, your own speech server, run on your Hermes host. Calls keep going with your wrist down and your iPhone locked, and are saved to voice history.")
                 .scaledFont(.caption)
                 .foregroundStyle(.secondary)
+            }
 
             Stepper(value: $jobsPerCall, in: 0...WatchJobSettings.maximumJobsPerCall) {
                 Text(jobsPerCall == 0

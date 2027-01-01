@@ -75,10 +75,19 @@ final class QuietWatchChatModel: ObservableObject {
     /// Said here and not in the chat as Hermes has it yet.
     @Published private(set) var pending: QuietWatchWire.Message?
     @Published private(set) var isSending = false
+    /// What was said and didn't go, until the next try.
+    @Published private(set) var unsent: QuietWatchWire.Message?
+    /// The iPhone has taken a while to answer: the wait says what it is for.
+    @Published private(set) var isSlow = false
     private var sending: String?
     private var lastSeen: String?
     /// The chat's newest of the person's own when something was sent.
     private var lastMine: String?
+    /// Counts the reads asked, so an answer that comes after a later one's
+    /// isn't shown over it: the poll and the read after a send can both be out.
+    private var asks = 0
+    private var shown = 0
+    private var slowNote: Task<Void, Never>?
 
     init(agent: String) { self.agent = agent }
 
@@ -91,23 +100,46 @@ final class QuietWatchChatModel: ObservableObject {
         }
     }
 
+    /// Says so after a few seconds of a wait, and no longer once it is over.
+    private func waiting<Result>(_ work: () async -> Result) async -> Result {
+        slowNote?.cancel()
+        slowNote = Task { [weak self] in
+            guard (try? await Task.sleep(for: .seconds(4))) != nil else { return }
+            self?.isSlow = true
+        }
+        defer {
+            slowNote?.cancel()
+            if isSlow { isSlow = false }
+        }
+        return await work()
+    }
+
     private func read() async {
         let asked = sending
-        guard let answer = await WatchLink.shared.ask(.chat(agent: agent, sending: asked)) else {
-            if !Task.isCancelled { problem = String(localized: "Can't reach your iPhone.") }
+        asks += 1
+        let ask = asks
+        let reply = hasLoaded ? await WatchLink.shared.ask(.chat(agent: agent, sending: asked))
+            : await waiting { await WatchLink.shared.ask(.chat(agent: agent, sending: asked)) }
+        guard let answer = reply else {
+            if !Task.isCancelled, ask > shown { problem = String(localized: "Can't reach your iPhone.") }
             return
         }
-        guard !Task.isCancelled else { return }
+        // One asked before a newer one that has already answered: old news.
+        guard !Task.isCancelled, ask > shown else { return }
+        shown = ask
         if let state = answer.sending, asked == sending { settle(state) }
         if let messages = answer.messages {
             if self.messages != messages { self.messages = messages }
             if pending != nil, sending == nil, messages.last(where: \.isMine)?.id != lastMine { pending = nil }
             let last = messages.last
-            if hasLoaded, let last, !last.isMine, !answer.isWorking, last.id != lastSeen { WKInterfaceDevice.current().play(.notification) }
-            if !answer.isWorking { lastSeen = last?.id }
+            // As the reply shows, not when Hermes counts the turn as over,
+            // which came ten to twenty seconds after the words.
+            if hasLoaded, let last, !last.isMine, last.id != lastSeen { WKInterfaceDevice.current().play(.notification) }
+            if let last, !last.isMine { lastSeen = last.id }
             hasLoaded = true
             if sending == nil, !failed { problem = nil }
-        } else if let problem = answer.problem {
+        } else if let problem = answer.problem, !failed {
+            // A send's own words for why it failed stay over a poll's.
             self.problem = problem
         }
         isWorking = answer.isWorking
@@ -131,6 +163,8 @@ final class QuietWatchChatModel: ObservableObject {
     private func fail(_ words: String) {
         failed = true
         problem = words
+        // It stays in sight as not sent: gone, it read as sent.
+        unsent = pending
         pending = nil
         sending = nil
         WKInterfaceDevice.current().play(.failure)
@@ -140,6 +174,7 @@ final class QuietWatchChatModel: ObservableObject {
         let id = UUID().uuidString
         failed = false
         problem = nil
+        unsent = nil
         lastMine = messages.last(where: \.isMine)?.id
         pending = .init(id: id, isMine: true, text: shown)
         return id
@@ -159,18 +194,26 @@ final class QuietWatchChatModel: ObservableObject {
     }
 
     private func deliver(_ id: String, _ requests: (String) -> [QuietWatchWire.Request]) async {
+        // One at a time: there is one place for a message on its way, and a
+        // second would take the first one's.
+        guard !isSending, sending == nil else { return }
         isSending = true
         defer { isSending = false }
-        for request in requests(id) {
-            // Once more: the iPhone takes the same one twice as once.
-            if await WatchLink.shared.ask(request) != nil { continue }
-            guard await WatchLink.shared.ask(request) != nil else {
-                return fail(String(localized: "Can't reach your iPhone. Nothing was sent."))
+        let sent = await waiting {
+            for request in requests(id) {
+                // Once more: the iPhone takes the same one twice as once.
+                if await WatchLink.shared.ask(request) != nil { continue }
+                guard await WatchLink.shared.ask(request) != nil else { return false }
             }
+            return true
         }
+        guard sent else { return fail(String(localized: "Can't reach your iPhone. Nothing was sent.")) }
         sending = id
         await read()
     }
+
+    /// A message is on its way, or its answer is: Type and Talk wait.
+    var isBusySending: Bool { isSending || sending != nil }
 
     #if DEBUG
     func show(_ messages: [QuietWatchWire.Message]) {

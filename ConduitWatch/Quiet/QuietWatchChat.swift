@@ -87,6 +87,8 @@ struct QuietWatchChat: View {
                 VStack(spacing: 6) {
                     if !model.hasLoaded, model.problem == nil, !recorder.isRecording {
                         ProgressView().padding(.top, 30)
+                        // The iPhone may have to open Conduit and connect.
+                        if model.isSlow { Text("Waiting for your iPhone…").quietWatchNote() }
                     } else if model.messages.isEmpty, model.pending == nil, model.problem == nil, !recorder.isRecording {
                         Text("Say something to \(agent.name).")
                             .font(.footnote)
@@ -95,6 +97,12 @@ struct QuietWatchChat: View {
                     }
                     ForEach(model.messages) { bubble($0) }
                     if let pending = model.pending { bubble(pending).opacity(0.75) }
+                    // What didn't go stays, so it isn't taken for sent.
+                    if let unsent = model.unsent {
+                        bubble(unsent).opacity(0.45)
+                        Label("Not sent", systemImage: "exclamationmark.circle").quietWatchNote()
+                    }
+                    if model.isSending, model.isSlow, model.hasLoaded { Text("Waiting for your iPhone…").quietWatchNote() }
                     if recorder.isRecording { waves }
                     if model.isWorking, !recorder.isRecording {
                         Text("Working on it…").quietWatchNote()
@@ -110,18 +118,36 @@ struct QuietWatchChat: View {
                 .padding(.horizontal, 4)
             }
             .ignoresSafeArea(.container, edges: .bottom)
-            .onChange(of: EndKey(last: model.messages.last?.id, pending: model.pending, isRecording: recorder.isRecording,
-                                 isWorking: model.isWorking), initial: true) {
-                withAnimation(motion) { proxy.scrollTo("end", anchor: .bottom) }
+            .onChange(of: endKey, initial: true) {
+                // Once what was added has its height: asked in the same
+                // update, the scroll went to where the end had been, and
+                // left the newest line behind the buttons.
+                Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(60))
+                    withAnimation(motion) { proxy.scrollTo("end", anchor: .bottom) }
+                }
             }
         }
     }
 
+    /// Everything that adds a line at the chat's end. An error, "Needs you
+    /// on your iPhone" and a reply that grew weren't in it, so they came up
+    /// behind the buttons and stayed there.
+    private var endKey: EndKey {
+        EndKey(last: model.messages.last, pending: model.pending, unsent: model.unsent, isRecording: recorder.isRecording,
+               isWorking: model.isWorking, needsPhone: model.needsPhone, problem: recordingProblem ?? model.problem,
+               isSlow: model.isSlow)
+    }
+
     private struct EndKey: Equatable {
-        let last: String?
+        let last: QuietWatchWire.Message?
         let pending: QuietWatchWire.Message?
+        let unsent: QuietWatchWire.Message?
         let isRecording: Bool
         let isWorking: Bool
+        let needsPhone: Bool
+        let problem: String?
+        let isSlow: Bool
     }
 
     private func bubble(_ message: QuietWatchWire.Message) -> some View {
@@ -183,7 +209,7 @@ struct QuietWatchChat: View {
                     } onSubmit: { text in
                         Task { await model.say(text) }
                     }
-                    .disabled(model.isSending)
+                    .disabled(model.isBusySending)
                 }
                 Spacer(minLength: 0)
                 if recorder.isRecording {
@@ -193,13 +219,21 @@ struct QuietWatchChat: View {
                     }
                 } else {
                     Button("Talk", systemImage: "mic") { Task { await record() } }
-                        .disabled(model.isSending)
+                        .disabled(model.isBusySending)
                 }
             }
             .buttonStyle(QuietWatchCircle())
         }
         .padding(.horizontal, 10)
         .padding(.bottom, 8)
+        // The words end above the buttons: they showed between and behind them.
+        .background(alignment: .bottom) {
+            LinearGradient(stops: [.init(color: .black.opacity(0), location: 0), .init(color: .black, location: 0.4)],
+                           startPoint: .top, endPoint: .bottom)
+                .frame(height: Self.barHeight + 26)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
         .ignoresSafeArea(.container, edges: .bottom)
     }
 

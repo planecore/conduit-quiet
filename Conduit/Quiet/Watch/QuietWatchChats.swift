@@ -35,7 +35,7 @@ final class QuietWatchChats {
         case .callChat(let sessions): QuietWatchCallHold.shared.add(sessions, in: appState)
         case .chat(let agent, let sending):
             var answer = await chat(with: profile(agent))
-            answer.sending = sending.map { state(of: $0) ?? .failed(Self.lost) }
+            answer.sending = sending.map { state(of: $0) ?? .failed(Self.wasTaken($0) ? Self.cutShort : Self.lost) }
             return answer
         case .say(let agent, let id, let text):
             begin(id) { try await self.send(text, to: self.profile(agent)) }
@@ -54,6 +54,23 @@ final class QuietWatchChats {
 
     private static var lost: String { String(localized: "That didn't reach your iPhone. Try again.") }
 
+    /// Conduit was closed on the iPhone between taking a message and the
+    /// Watch asking how it went: Hermes may have it. "Try again" sent it twice.
+    private static var cutShort: String {
+        String(localized: "Conduit closed on your iPhone as this went out. Check the chat before you send it again.")
+    }
+
+    private static let takenKey = "quiet.watch.taken"
+
+    /// The ids taken for sending, kept past the app's own life.
+    nonisolated static func noteTaken(_ id: String, in defaults: UserDefaults = .standard) {
+        defaults.set(Array(([id] + (defaults.stringArray(forKey: takenKey) ?? [])).prefix(20)), forKey: takenKey)
+    }
+
+    nonisolated static func wasTaken(_ id: String, in defaults: UserDefaults = .standard) -> Bool {
+        defaults.stringArray(forKey: takenKey)?.contains(id) == true
+    }
+
     private func profile(_ agent: String) -> String { agent.isEmpty ? appState.activeProfile : agent }
 
     // MARK: Sending
@@ -64,6 +81,9 @@ final class QuietWatchChats {
     /// it went with the chat: writing out a recording can outlast its wait.
     private func begin(_ id: String, _ work: @escaping () async throws -> String?) {
         guard state(of: id) == nil else { return }
+        // One the app took in an earlier life isn't sent a second time.
+        guard !Self.wasTaken(id) else { return }
+        Self.noteTaken(id)
         sendings = [(id, .working)] + sendings.prefix(9)
         let endBackground = BackgroundTaskHold.begin("conduit.quiet.watchSend")
         Task {
@@ -135,6 +155,9 @@ final class QuietWatchChats {
     }
 
     private func read(_ profile: String) async -> QuietWatchWire.Answer {
+        // Signed out says so, as a send does: "check the connection" sent
+        // the person looking for a network fault.
+        if appState.isSignedOutForBackgroundRun { return .init(problem: ShortcutSendError.signInRequired.message) }
         guard await appState.connectForBackgroundRun(deadline: Date().addingTimeInterval(20)) else {
             return .init(problem: ShortcutSendError.notConnected.message)
         }
@@ -181,7 +204,10 @@ final class QuietWatchChats {
             guard isMine || row.isAssistantReply else { continue }
             var text = VoiceReadBack.plainSpeech(row.content).trimmingCharacters(in: .whitespacesAndNewlines)
             guard !text.isEmpty else { continue }
-            if text.count > QuietWatchWire.longestMessage { text = text.prefix(QuietWatchWire.longestMessage) + "…" }
+            if text.count > QuietWatchWire.longestMessage {
+                // Says where the rest is: cut with three dots alone, a reply read as ending there.
+                text = text.prefix(QuietWatchWire.longestMessage) + "…\n\n" + String(localized: "The rest is in Conduit on your iPhone.")
+            }
             if !isMine, messages.last?.isMine == false { messages.removeLast() }
             messages.append(.init(id: row.id, isMine: isMine, text: text))
         }

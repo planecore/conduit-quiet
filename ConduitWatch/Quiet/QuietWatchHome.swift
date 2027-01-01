@@ -5,8 +5,16 @@ import WatchKit
 /// its face down into the bar under its chat.
 struct QuietWatchHome: View {
     @EnvironmentObject private var link: WatchLink
-    @State private var selected = ""
-    @State private var opened: WatchPhoneContext.WatchAgent?
+    /// Kept for the next launch: the Watch opened on the first bot each time.
+    @AppStorage("quiet.watch.bot") private var selected = ""
+    /// Kept outside the view: a call's screen takes this one's place, and
+    /// when the call ended the Watch was on the first bot's face, where the
+    /// next tap on Talk recorded for a bot nobody chose (`QuietWatchPlace`).
+    @ObservedObject private var place = QuietWatchPlace.shared
+    private var opened: WatchPhoneContext.WatchAgent? {
+        get { place.opened }
+        nonmutating set { place.opened = newValue }
+    }
     @State private var startsRecording = false
     @State private var showsSettings = false
     @ObservedObject private var router = QuietWatchRouter.shared
@@ -49,6 +57,8 @@ struct QuietWatchHome: View {
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
             .ignoresSafeArea()
+            // Under an open chat the faces aren't there to touch or to hear.
+            .accessibilityHidden(opened != nil)
             if opened == nil {
                 buttons
             }
@@ -70,7 +80,11 @@ struct QuietWatchHome: View {
         }
         .sheet(isPresented: $showsSettings) { NavigationStack { WatchSettingsView() } }
         .onChange(of: agents.map(\.profile), initial: true) { _, profiles in
+            // Not before the iPhone has said who the bots are: the one kept
+            // from the last launch isn't in the list that stands in for it.
+            guard link.phoneContext?.agents?.isEmpty == false || profiles.count > 1 else { return }
             if !profiles.contains(selected) { selected = profiles.first ?? "" }
+            if let opened, !profiles.contains(opened.profile) { self.opened = nil }
         }
         .onChange(of: router.asks, initial: true) { take() }
         #if DEBUG
@@ -126,14 +140,33 @@ struct QuietWatchCircle: ButtonStyle {
     var fill = Color(white: 0.13)
 
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .labelStyle(.iconOnly)
-            .font(.system(size: 17, weight: .medium))
-            .foregroundStyle(.white)
-            .frame(width: 44, height: 44)
-            .background(fill, in: Circle())
-            .opacity(configuration.isPressed ? 0.6 : 1)
+        Face(configuration: configuration, fill: fill)
     }
+
+    /// Dimmed while it can't be used: Type and Talk looked ready while a
+    /// message was going out, and a tap did nothing.
+    private struct Face: View {
+        let configuration: Configuration
+        let fill: Color
+        @Environment(\.isEnabled) private var isEnabled
+
+        var body: some View {
+            configuration.label
+                .labelStyle(.iconOnly)
+                .font(.system(size: 17, weight: .medium))
+                .foregroundStyle(.white)
+                .frame(width: 44, height: 44)
+                .background(fill, in: Circle())
+                .opacity(!isEnabled ? 0.35 : configuration.isPressed ? 0.6 : 1)
+        }
+    }
+}
+
+/// Which chat is open, for as long as the app runs.
+@MainActor
+final class QuietWatchPlace: ObservableObject {
+    static let shared = QuietWatchPlace()
+    @Published var opened: WatchPhoneContext.WatchAgent?
 }
 
 /// An agent's picture in a circle, or its letter on grey.
