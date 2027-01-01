@@ -86,7 +86,9 @@ Ways to close that, best first. None of them was tried with this plugin:
    computer. It doesn't stop the password from being read and used from
    somewhere else, so it goes with 1 or 2 rather than in their place.
 4. **The hook in this plugin**, and Himalaya's own configuration without
-   `message.send`. Free, and only against mistakes.
+   `message.send`. Free, and only against mistakes. The hook reads the command
+   as it is written: a script in a file, or a command put together on the way,
+   gets past it.
 
 Whichever it is, make the app its own app-specific password at
 account.apple.com, not the one Himalaya uses. Either can then be revoked

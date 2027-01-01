@@ -153,11 +153,17 @@ class Mail(unittest.TestCase):
             "FOO=1 /opt/homebrew/bin/himalaya -a work message forward 4", "cd /tmp && himalaya template reply 42 | sed s/a/b/ | himalaya template send",
             "himalaya send < a", "himalaya message compose --to a@example.com --send", "echo $(himalaya message send < x)", "sudo himalaya write",
             'subprocess.run(["himalaya", "message", "send"], input=mail)', "if true; then himalaya message send; fi",
+            "himalaya \\\n  message send < a", "bash -c 'himalaya message send < a'", 'bash -lc "cd /tmp && himalaya message send"', "himalaya message new",
+            "himalaya message fwd 3", "himalaya -a list message send", "sudo -u me himalaya message send", "h=himalaya; $h message send",
+            "subprocess.run('himalaya message send', shell=True)", "bash <<'X'\nhimalaya message send < a\nX", 'echo "$(himalaya message send < x)"',
         ]
         reads = [
             "himalaya envelope list", "himalaya envelope list subject send", "himalaya message read 42", "himalaya message export 42 --full",
             "himalaya template reply 42", "himalaya template write", "himalaya folder list", "himalaya attachment download 42", "himalaya --version",
             "grep 'himalaya message send' notes.md", "echo send | cat", 'subprocess.run(["himalaya", "envelope", "list", "send"])',
+            "cat > notes.md <<'X'\nhimalaya message send is for the person\nX", "himalaya -a write envelope list", "himalaya -f send envelope list",
+            "echo 'a; himalaya message send'", "# himalaya message send", "himalaya message send --help", "himalaya message copy 3 send",
+            "himalaya message read --preview 4 && echo reply", "himalaya message save < draft.eml", "man himalaya", "himalaya\nsend",
         ]
         call = lambda command: plugin.himalaya.before_tool(tool_name="terminal", args={"command": command}, task_id="t")
         for command in sends:
@@ -166,6 +172,9 @@ class Mail(unittest.TestCase):
         for command in reads:
             self.assertIsNone(call(command), command)
         self.assertIsNone(plugin.himalaya.before_tool(tool_name="x", args=None))
+        code = lambda text: plugin.himalaya.before_tool(tool_name="execute_code", args={"code": text})
+        self.assertEqual(code('import os\nos.system("himalaya message send < a")')["action"], "block")
+        self.assertIsNone(code('notes = """\nhimalaya message send\n"""'))
 
     # Files
 
