@@ -845,3 +845,33 @@ final class QuietWatchKeepTests: XCTestCase {
         XCTAssertEqual(keep.messages(of: "work", on: "a"), [])
     }
 }
+
+/// Which taps on a row put the keyboard away (`QuietRowTap`).
+final class QuietRowTapTests: XCTestCase {
+    @MainActor
+    func testOnlyATapOnWordsDoes() {
+        let row = UIView()
+        let words = UITextView()
+        words.isEditable = false
+        words.text = "Take the train"
+        let inside = UIView()
+        words.addSubview(inside)
+        row.addSubview(words)
+        XCTAssertTrue(QuietRowTap.isOnWords(words))
+        XCTAssertTrue(QuietRowTap.isOnWords(inside))
+        XCTAssertFalse(QuietRowTap.isOnWords(row), "a SwiftUI button, menu or link: the row's own tap tells")
+        XCTAssertFalse(QuietRowTap.isOnWords(nil))
+    }
+
+    @MainActor
+    func testAFieldOrAButtonKeepsTheKeyboard() {
+        let field = UITextField(), secret = UITextField(), long = UITextView(), button = UIButton()
+        secret.isSecureTextEntry = true
+        let insideTheField = UIView(), label = UIView()
+        field.addSubview(insideTheField)
+        button.addSubview(label)
+        for view in [field, secret, long, button, insideTheField, label] {
+            XCTAssertFalse(QuietRowTap.isOnWords(view))
+        }
+    }
+}

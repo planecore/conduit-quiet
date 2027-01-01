@@ -933,10 +933,8 @@ final class TranscriptViewController: UIViewController, UICollectionViewDelegate
     /// them all.
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
         if let pasteTap, gestureRecognizer === pasteTap { return true }
-        // QUIET: a tap on a row's words puts the keyboard away too. Where a
-        // row's words can be selected (an open Duo) they took the tap, and
-        // the keyboard stayed.
-        if quietTapsPutKeyboardAway, gestureRecognizer === quietBackgroundTap { return true }
+        // QUIET: a tap on a row's words puts the keyboard away too.
+        if quietTapsPutKeyboardAway, gestureRecognizer === quietBackgroundTap, QuietRowTap.isOnWords(touch.view) { return true }
         return touch.view === collectionView
     }
 
