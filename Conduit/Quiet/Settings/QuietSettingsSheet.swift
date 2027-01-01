@@ -3,7 +3,7 @@ import SwiftUI
 /// Quiet's settings: the few things that matter day to day, and the way into
 /// every upstream setting.
 struct QuietSettingsSheet: View {
-    private enum Page: Hashable { case agent, agents, connections, notifications, channels, channel(SessionSource) }
+    private enum Page: Hashable { case agent, agents, voice, connections, notifications, channels, channel(SessionSource) }
 
     /// WhatsApp, Telegram and the like, once Hermes has chats from them.
     let channels: [QuietSidebarContent.Channel]
@@ -13,11 +13,10 @@ struct QuietSettingsSheet: View {
     /// Another agent is in use, and Settings stays open over it.
     let changedAgent: () -> Void
 
-    /// Where upstream's Settings opens: its Voice page, or its first one.
+    /// Upstream's Settings, from its first page.
     private enum Upstream: Identifiable {
-        case voice, everything
+        case everything
         var id: Self { self }
-        var link: ConduitAppLink.SettingsLink? { self == .voice ? .voice : nil }
     }
 
     @EnvironmentObject private var appState: AppState
@@ -51,7 +50,7 @@ struct QuietSettingsSheet: View {
                     }
                 }
                 Section {
-                    row { upstream = .voice } label: { label("Voice", symbol: "waveform") } value: { voice }
+                    row { path.append(Page.voice) } label: { label("Voice", symbol: "waveform") } value: { voice }
                     row { path.append(Page.connections) } label: { label("Connections", symbol: "powerplug.portrait") }
                     row { path.append(Page.notifications) } label: { label("Notifications", symbol: "bell") } value: {
                         notifications.isEnabled ? String(localized: "On") : String(localized: "Off")
@@ -99,6 +98,13 @@ struct QuietSettingsSheet: View {
                 case .agents:
                     QuietAgentPicker(changed: changedAgent)
                 case .notifications: QuietNotificationsForm(notifications: .shared)
+                // Upstream's Voice page alone, in this stack: opened as a
+                // sheet it stood over all of upstream's settings, and its
+                // Back went to that list and not here.
+                case .voice:
+                    QuietUpstreamSettings(page: .voice)
+                        .navigationTitle("Voice")
+                        .navigationBarTitleDisplayMode(.inline)
                 case .channels: channelList
                 case .channel(let source):
                     QuietChannelPage(source: source) { chat in
@@ -118,7 +124,7 @@ struct QuietSettingsSheet: View {
             }
         }
         .tint(QuietTheme.accent)
-        .sheet(item: $upstream) { QuietUpstreamSettings(link: $0.link) }
+        .sheet(item: $upstream) { _ in QuietUpstreamSettings() }
         .sheet(isPresented: $makesAgent) {
             QuietNewAgent { name, greets in
                 dismiss()
