@@ -198,6 +198,13 @@ enum QuietBotNotes {
     /// The plugin's sentences under a handed-over message, to the end of it.
     private static let handoff = "One-way handoff for the user:"
 
+    /// "Conduit handoff from Garden", without the "one-way, no reply asked
+    /// for" that tells the bot what to do with it.
+    static func handoffTitle(_ title: String) -> String {
+        let rule = " · one-way, no reply asked for"
+        return title.hasSuffix(rule) ? String(title.dropLast(rule.count)) : title
+    }
+
     static func without(_ text: String) -> String {
         var words = BotMentions.strippingAnnotation(text)
         if let note = words.range(of: handoff, options: .backwards),

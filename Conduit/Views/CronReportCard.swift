@@ -325,7 +325,11 @@ struct ConduitHandoffNote: Equatable {
 
     /// The body as the transcript draws it: reference lines become media tags
     /// (CronBotChatReport's conversion, which leaves fenced code and math alone).
-    var shown: String { CronBotChatReport(job: "", report: body).shown }
+    var shown: String {
+        // QUIET: without the rule written under it for the bot
+        let body = QuietPreference.isOn ? QuietBotNotes.without(body) : body
+        return CronBotChatReport(job: "", report: body).shown
+    }
 }
 
 /// A handoff note in a chat, as a card under the system rows: its first line
@@ -342,7 +346,7 @@ struct ConduitHandoffCard: View {
                     .scaledFont(.caption.weight(.bold))
                     .foregroundStyle(Color.secondary)
                     .accessibilityHidden(true)
-                Text(note.title)
+                Text(QuietPreference.isOn ? QuietBotNotes.handoffTitle(note.title) : note.title) // QUIET
                     .scaledFont(.caption.weight(.bold))
                     .foregroundStyle(Color.secondary)
                     .lineLimit(2)
