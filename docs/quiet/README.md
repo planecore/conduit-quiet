@@ -101,14 +101,17 @@ Pushes arrive this way on a physical iPhone Duo with a build Xcode installed. Th
 
 ## Email: the bot writes, you send
 
-1. Install the plugin on the Hermes host. Hermes takes plugins from a git repository only, so the folder
-   `host/hermes-plugin-conduit-quiet-mail` needs a copy in one of its own, as the browser's has. Then:
+1. Put the plugin on the Hermes host. Copy this repository's `host/hermes-plugin-conduit-quiet-mail` there, and beside it:
 
        hermes plugins install planecore/hermes-plugin-conduit-quiet-mail --enable
        hermes gateway restart
 
-   Restart the dashboard as well: it takes new plugins' routes in at its start. To try it from this folder: copy it to `~/.hermes/plugins/hermes-plugin-conduit-quiet-mail`, then
-   `hermes plugins enable hermes-plugin-conduit-quiet-mail` and restart.
+   Restart the dashboard as well (`hermes dashboard`, or its service): it takes new plugins' routes in only at its start.
+   A profile with plugins of its own needs the copy in `~/.hermes/profiles/<name>/plugins/`.
+
+   Hermes installs in one line only from a git repository, and this folder has none yet, so Settings > Mail shows these
+   steps too. Once `planecore/hermes-plugin-conduit-quiet-mail` exists, set `mailIsPublished` to `true` in
+   `Conduit/Quiet/Settings/QuietHostPlugin.swift`. Settings then offers to install it.
 2. At account.apple.com, under Sign-In and Security, make an app-specific password for the app alone. It needs two-factor
    authentication. Don't reuse the one a mail client on the host has.
 3. In the app: Settings > Mail. Enter your name, address and that password, and tap Check connection. It signs in and sends

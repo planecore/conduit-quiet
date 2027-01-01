@@ -915,6 +915,39 @@ final class QuietPagesTests: XCTestCase {
         } catch { XCTAssertEqual(error.localizedDescription, "No git") }
     }
 
+    /// Nobody is offered an install that can only fail: until the plugin has
+    /// its public copy, Settings shows how to put it there by hand.
+    @MainActor
+    func testAPluginWithoutAPublicCopyIsPutThereByHand() async throws {
+        var asked: [String] = []
+        var rows: [[String: Any]] = []
+        let manage: QuietHostPlugin.Manage = { action, _ in
+            asked.append(action)
+            return action == "list" ? ["plugins": rows] : ["ok": true]
+        }
+        var plugin = QuietHostPlugin.mail
+        plugin.isPublished = false
+        do {
+            try await plugin.install(manage)
+            XCTFail("there is nothing to install from")
+        } catch {}
+        XCTAssertEqual(asked, ["list"])
+        XCTAssertEqual(QuietMailPluginSection.commands(.missing, plugin).first, "cp -R \(plugin.name) ~/.hermes/plugins/")
+        XCTAssertFalse(QuietMailPluginSection.commands(.missing, plugin).contains { $0.contains("install") })
+        // There, and only off.
+        rows = [["name": plugin.name]]
+        try await plugin.install(manage)
+        XCTAssertEqual(asked.last, "toggle")
+        plugin.isPublished = true
+        XCTAssertEqual(QuietMailPluginSection.commands(.missing, plugin).first, "hermes plugins install \(plugin.source) --enable")
+        rows = []
+        try await plugin.install(manage)
+        XCTAssertEqual(asked.last, "install")
+        for state in [QuietHostPlugin.State.missing, .off] {
+            XCTAssertEqual(QuietMailPluginSection.commands(state, plugin).last, "hermes gateway restart")
+        }
+    }
+
     func testWhatIsTypedGoesKeyByKey() {
         XCTAssertEqual(QuietBrowserKeys.keys("aA\tש\n"), ["a", "A", "Tab", "ש", "Enter"])
     }

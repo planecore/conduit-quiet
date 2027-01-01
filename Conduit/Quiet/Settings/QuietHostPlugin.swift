@@ -12,6 +12,9 @@ struct QuietHostPlugin {
     /// Where Hermes clones it from, as `owner/repository`: it installs from a
     /// git repository only.
     let source: String
+    /// Whether that repository is there. Until it is, nothing offers to
+    /// install from it.
+    var isPublished = true
 
     /// `plugins.manage` for a profile.
     typealias Manage = @MainActor (_ action: String, _ params: [String: Any]) async throws -> [String: Any]
@@ -29,7 +32,9 @@ struct QuietHostPlugin {
     static let artifacts = QuietHostPlugin(name: "artifacts", source: "planecore/hermes-plugin-artifacts")
 
     /// Lets the agent write emails only the person can send. A copy of the folder in host/.
-    static let mail = QuietHostPlugin(name: QuietMailPlugin.name, source: "planecore/\(QuietMailPlugin.name)")
+    static let mail = QuietHostPlugin(name: QuietMailPlugin.name, source: "planecore/\(QuietMailPlugin.name)", isPublished: mailIsPublished)
+    /// Turn on once the folder has its public copy at `mail.source`.
+    private static let mailIsPublished = false
 
     @MainActor
     func state(_ manage: Manage) async throws -> State {
@@ -41,7 +46,9 @@ struct QuietHostPlugin {
     /// Installs it and turns it on, or only turns it on when it is there.
     @MainActor
     func install(_ manage: Manage) async throws {
-        let answer = try await state(manage) == .missing
+        let isMissing = try await state(manage) == .missing
+        guard !isMissing || isPublished else { throw Refused(message: nil) }
+        let answer = try await isMissing
             ? manage("install", ["identifier": source, "enable": true])
             : manage("toggle", ["name": name, "enable": true])
         if answer["ok"] as? Bool == false { throw Refused(message: answer["error"] as? String) }

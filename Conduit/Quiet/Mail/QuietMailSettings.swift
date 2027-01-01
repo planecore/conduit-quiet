@@ -183,7 +183,7 @@ enum QuietMailCheck {
 }
 
 /// What the bot needs to write an email: the plugin on the host.
-private struct QuietMailPluginSection: View {
+struct QuietMailPluginSection: View {
     let state: QuietHostPlugin.State?
     /// Nil while there is no Hermes to ask.
     let manage: QuietHostPlugin.Manage?
@@ -195,24 +195,44 @@ private struct QuietMailPluginSection: View {
     var body: some View {
         if let state, state != .on {
             Section {
-                Button { install() } label: {
-                    HStack {
-                        state == .off ? Text("Turn on the mail plugin") : Text("Add the mail plugin to your Hermes")
-                        Spacer()
-                        if isInstalling { ProgressView() }
+                if state == .missing, !QuietHostPlugin.mail.isPublished {
+                    QuietSettingLabel(title: "Your Hermes needs the mail plugin", symbol: "puzzlepiece.extension")
+                } else {
+                    Button { install() } label: {
+                        HStack {
+                            state == .off ? Text("Turn on the mail plugin") : Text("Add the mail plugin to your Hermes")
+                            Spacer()
+                            if isInstalling { ProgressView() }
+                        }
                     }
+                    .disabled(isInstalling || manage == nil)
                 }
-                .disabled(isInstalling || manage == nil)
             } footer: {
                 VStack(alignment: .leading, spacing: 8) {
                     if let failure { Text(verbatim: failure).foregroundStyle(QuietTheme.negative) }
-                    Text("With it your bot can write drafts, and not send them. Hermes needs a restart after. You can also run this where your Hermes is:")
-                    Text(verbatim: state == .off
-                        ? "hermes plugins enable \(QuietHostPlugin.mail.name)" : "hermes plugins install \(QuietHostPlugin.mail.source) --enable")
+                    if state == .missing, !QuietHostPlugin.mail.isPublished {
+                        Text("With it your bot can write drafts, and not send them. Copy the folder host/\(QuietHostPlugin.mail.name) of this app's source to where your Hermes is, run this beside it, and then restart the dashboard:")
+                    } else {
+                        Text("With it your bot can write drafts, and not send them. Hermes and its dashboard need a restart after. You can also run this where your Hermes is:")
+                    }
+                    Text(verbatim: Self.commands(state).joined(separator: "\n"))
                         .font(.footnote.monospaced())
                         .textSelection(.enabled)
                 }
             }
+        }
+    }
+
+    /// What does the same on the host.
+    static func commands(_ state: QuietHostPlugin.State, _ plugin: QuietHostPlugin = .mail) -> [String] {
+        let enable = "hermes plugins enable \(plugin.name)", restart = "hermes gateway restart"
+        switch state {
+        case .on: return []
+        case .off: return [enable, restart]
+        case .missing:
+            return plugin.isPublished
+                ? ["hermes plugins install \(plugin.source) --enable", restart]
+                : ["cp -R \(plugin.name) ~/.hermes/plugins/", enable, restart]
         }
     }
 
