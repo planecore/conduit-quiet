@@ -119,6 +119,16 @@ final class QuietMailDraftTests: XCTestCase {
         XCTAssertEqual(draft.content.attachments.map(\.name), ["דו\"ח 12-30.pdf", "דו״ח.pdf"])
     }
 
+    /// Who was hidden stays hidden while the person puts the address right.
+    func testAnUnreadableAddressStaysInItsField() throws {
+        let draft = try XCTUnwrap(QuietMailDraft([
+            "id": id, "revision": 1, "to": ["mei@example.com"], "cc": ["Sam"], "bcc": ["a..b@example.com", "c@example.com"], "body": "x",
+        ]))
+        XCTAssertEqual(draft.typed(.to), "mei@example.com")
+        XCTAssertEqual(draft.typed(.cc), "Sam")
+        XCTAssertEqual(draft.typed(.bcc), "c@example.com, a..b@example.com")
+    }
+
     func testAFileSaysWhatItIs() {
         func file(_ name: String) -> QuietMailAttachment { .init(index: 0, name: name, size: 1, sha256: "") }
         XCTAssertEqual(file("kiln.pdf").kind, "PDF document")

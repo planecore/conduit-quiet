@@ -123,6 +123,11 @@ struct QuietMailAnswered: Equatable {
 /// recipient that can't be read stops Send until the person has put it right.
 struct QuietMailDraft: Equatable, Identifiable {
     enum State: String { case draft, sending, sent, declined, uncertain }
+    enum Field: String { case to, cc, bcc }
+    struct Unreadable: Equatable {
+        var field: Field
+        var text: String
+    }
 
     let id: String
     var revision: Int
@@ -135,8 +140,8 @@ struct QuietMailDraft: Equatable, Identifiable {
     var isEdited = false
     var content = QuietMailContent()
     var answered: QuietMailAnswered?
-    /// Recipients as written, that aren't addresses.
-    var unreadable: [String] = []
+    /// Recipients as written, that aren't addresses, and where they were.
+    var unreadable: [Unreadable] = []
     /// Characters that don't show, taken out of what the agent wrote.
     var hidden = 0
 
@@ -166,21 +171,21 @@ struct QuietMailDraft: Equatable, Identifiable {
             hidden += seen.hidden
             return seen.text
         }
-        var unreadable: [String] = []
-        func people(_ key: String) -> [QuietMailAddress] {
-            (json[key] as? [Any] ?? []).reduce(into: []) { found, next in
+        var unreadable: [Unreadable] = []
+        func people(_ field: Field) -> [QuietMailAddress] {
+            (json[field.rawValue] as? [Any] ?? []).reduce(into: []) { found, next in
                 let text = next as? String ?? ""
                 let shown = clean(text)
                 if let person = QuietMailAddress(text) ?? (shown.contains("\n") ? nil : QuietMailAddress(shown)) {
                     if !found.contains(where: { $0.isSame(person) }) { found.append(person) }
                 } else {
-                    unreadable.append(shown.replacingOccurrences(of: "\n", with: "⏎"))
+                    unreadable.append(.init(field: field, text: shown.replacingOccurrences(of: "\n", with: "⏎")))
                 }
             }
         }
-        content.to = people("to")
-        content.cc = people("cc")
-        content.bcc = people("bcc")
+        content.to = people(.to)
+        content.cc = people(.cc)
+        content.bcc = people(.bcc)
         content.subject = clean(json["subject"] as? String ?? "")
             .components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.joined(separator: " ")
         content.body = clean(json["body"] as? String ?? "")
@@ -196,6 +201,17 @@ struct QuietMailDraft: Equatable, Identifiable {
         }
         self.unreadable = unreadable
         self.hidden = hidden
+    }
+
+    /// A field as Edit begins with it. What couldn't be read stays where it
+    /// was, to be put right there: nobody hidden comes to stand under To.
+    func typed(_ field: Field) -> String {
+        let people = switch field {
+        case .to: content.to
+        case .cc: content.cc
+        case .bcc: content.bcc
+        }
+        return (people.map(\.typed) + unreadable.filter { $0.field == field }.map(\.text)).joined(separator: ", ")
     }
 
     /// For the host: the person's own version of it.

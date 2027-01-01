@@ -25,10 +25,9 @@ struct QuietMailEditor: View {
         self.host = host
         self.saved = saved
         let content = draft.content
-        // What couldn't be read is put where it can be put right.
-        _to = State(initialValue: (content.to.map(\.typed) + draft.unreadable).joined(separator: ", "))
-        _cc = State(initialValue: content.cc.map(\.typed).joined(separator: ", "))
-        _bcc = State(initialValue: content.bcc.map(\.typed).joined(separator: ", "))
+        _to = State(initialValue: draft.typed(.to))
+        _cc = State(initialValue: draft.typed(.cc))
+        _bcc = State(initialValue: draft.typed(.bcc))
         _subject = State(initialValue: content.subject)
         _text = State(initialValue: content.body)
         _files = State(initialValue: content.attachments)

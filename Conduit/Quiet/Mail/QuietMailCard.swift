@@ -138,7 +138,7 @@ struct QuietMailCard: View {
     @ViewBuilder
     private func notes(_ draft: QuietMailDraft) -> some View {
         if !draft.unreadable.isEmpty {
-            note("This can't be sent until you put right who it goes to: \(draft.unreadable.joined(separator: ", "))", isSerious: true)
+            note("This can't be sent until you put right who it goes to: \(draft.unreadable.map(\.text).joined(separator: ", "))", isSerious: true)
         }
         if draft.hidden > 0 {
             note("There were \(draft.hidden) characters in it that don't show. They were taken out.")
