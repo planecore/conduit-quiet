@@ -198,12 +198,18 @@ struct QuietMacRootView: View {
             appState.dropIntoComposer(files)
         }
         .sheet(item: $sheet) { sheet in
-            switch sheet {
-            case .feedPrompt: QuietFeedPromptEditor(model: feed.digest)
-            case .feeds: QuietFeedsSheet { self.sheet = nil }
-            case .newAgent: QuietNewAgent { switchAgent($0, greets: $1) }
-            case .upstreamSettings(let link): QuietUpstreamSettings(link: link)
+            Group {
+                switch sheet {
+                case .feedPrompt: QuietFeedPromptEditor(model: feed.digest)
+                case .feeds: QuietFeedsSheet { self.sheet = nil }
+                case .newAgent: QuietNewAgent { switchAgent($0, greets: $1) }
+                case .upstreamSettings(let link): QuietUpstreamSettings(link: link)
+                }
             }
+            // Handed over here: a sheet over a Mac's main window came up
+            // without AppState in its environment, and Bot > New Bot…
+            // closed the app as it opened.
+            .environmentObject(appState)
         }
         .alert(
             "Delete this chat?",
