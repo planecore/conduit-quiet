@@ -316,6 +316,8 @@ final class QuietBrowserViewer: NSObject, ObservableObject, WKNavigationDelegate
         isSettling = false
     }
 
+    private let asksForSize = QuietLatestOnly()
+
     /// Asks for a page that makes the window the shape of `room`. Not under a
     /// finger; and it comes back here when the window it sees has changed.
     func fit(_ room: CGSize) async {
@@ -331,7 +333,10 @@ final class QuietBrowserViewer: NSObject, ObservableObject, WKNavigationDelegate
         guard let page = sizing.page(for: room, window: window) else { return settle() }
         if hasResized { startSettling() }
         let before = window
-        switch await sizer.send(page) {
+        // Two sizes asked close together could reach the host the other way
+        // round, and the page then kept the older shape.
+        guard let answer = await asksForSize.run({ await sizer.send(page) }) else { return }
+        switch answer {
         case .changed:
             hasResized = true
             expectsChange = .now.addingTimeInterval(3)

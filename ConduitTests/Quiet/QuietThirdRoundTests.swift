@@ -718,3 +718,64 @@ final class QuietWordsInAReportTests: XCTestCase {
         XCTAssertNil(QuietHostNotes.pieces(of: "Hello {not a list}"))
     }
 }
+
+/// One size at a time, and the last one asked for (`QuietLatestOnly`).
+final class QuietLatestOnlyTests: XCTestCase {
+    @MainActor
+    func testWorkRunsInOrderAndOnlyTheLastOfThoseWaiting() async {
+        let only = QuietLatestOnly()
+        var (log, results): ([String], [String?]) = ([], [])
+        func ask(_ name: String) -> Task<Void, Never> {
+            Task {
+                let result: String? = await only.run {
+                    log.append("start \(name)")
+                    try? await Task.sleep(for: .milliseconds(60))
+                    log.append("end \(name)")
+                    return name
+                }
+                results.append(result)
+            }
+        }
+        let first = ask("a")
+        try? await Task.sleep(for: .milliseconds(20))
+        let second = ask("b"), third = ask("c")
+        for task in [first, second, third] { await task.value }
+        XCTAssertEqual(log, ["start a", "end a", "start c", "end c"])
+        XCTAssertEqual(Set(results.compactMap { $0 }), ["a", "c"])
+        XCTAssertEqual(results.count, 3)
+    }
+}
+
+/// A quick look at the app keeps the Lock Screen's card (`QuietLongTurns`).
+@MainActor
+final class QuietShortReturnTests: XCTestCase {
+    func testACardGoesUpAgainAfterAShortReturnAndIsAskedAbout() {
+        let turns = QuietLongTurns(), back = Date()
+        var started = 0
+        func take(_ state: HermesTurnAttributes.ContentState = .init(phase: .tool, tools: 9)) {
+            turns.takeBack(["t"], profile: "work", dashboardID: nil, startedAt: back.addingTimeInterval(-300), state: state, now: back) { _, _ in started += 1 }
+        }
+        take()
+        XCTAssertTrue(turns.leaving(now: back.addingTimeInterval(3)), "Hermes has to be asked")
+        XCTAssertEqual(started, 1)
+        take()
+        XCTAssertFalse(turns.leaving(now: back.addingTimeInterval(90)), "long enough for Hermes to have said")
+        XCTAssertEqual(started, 1)
+    }
+
+    func testOneHermesHasConfirmedNeedsNoAsking() {
+        let turns = QuietLongTurns()
+        var started = 0
+        turns.takeBack(["t"], profile: "work", dashboardID: nil, startedAt: Date().addingTimeInterval(-300), state: .init(phase: .tool, tools: 9)) { _, _ in started += 1 }
+        _ = turns.reconcile(liveSessionIDs: ["t"], profile: "work", dashboardID: nil)
+        XCTAssertFalse(turns.leaving())
+        XCTAssertEqual(started, 1)
+    }
+
+    func testOneWhoseChatIsSeenIdleStaysDown() {
+        let turns = QuietLongTurns()
+        turns.hasEnded = { $0.contains("t") }
+        turns.takeBack(["t"], profile: "work", dashboardID: nil, startedAt: Date().addingTimeInterval(-300), state: .init(phase: .tool, tools: 9)) { _, _ in XCTFail("ended") }
+        XCTAssertFalse(turns.leaving())
+    }
+}
