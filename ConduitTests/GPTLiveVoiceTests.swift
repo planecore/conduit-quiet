@@ -5208,6 +5208,37 @@ extension AppStateVoiceCapabilityTests {
         }
     }
 
+    // QUIET: two taps close together start one call and ask Hermes about the chat once.
+    func testASecondTapLeavesTheFirstCallsScreenInQuiet() async {
+        UserDefaults.standard.set(true, forKey: QuietPreference.key)
+        defer { UserDefaults.standard.removeObject(forKey: QuietPreference.key) }
+        let appState = makeGPTLiveAppState()
+        _ = appState.handleScenePhase(.active)
+        appState.showLogin = false
+        appState.setGPTLiveEnabled(true)
+        let (_, session) = installFakeGPTLive(in: appState)
+        appState.notifierPlugin.state = .reported(version: "9.0.0", capabilities: [CallSideChat.capability])
+        appState.activeSessionId = "rt-home"
+        var asked = 0
+        appState.openChatUsageForTesting = {
+            asked += 1
+            try? await Task.sleep(for: .milliseconds(150))
+            return .loaded(SessionUsage())
+        }
+        let intent = PendingVoiceIntent(profile: nil, startsFreshConversation: false, source: .composer)
+        async let first = appState.openVoiceConversation(intent)
+        try? await Task.sleep(for: .milliseconds(40))
+        let second = await appState.openVoiceConversation(intent)
+        XCTAssertTrue(second)
+        XCTAssertTrue(appState.showGPTLiveSheet, "the first tap's screen stays")
+        _ = await first
+        await settle(until: { session.started == 1 })
+        XCTAssertEqual(session.started, 1)
+        XCTAssertEqual(asked, 1)
+        XCTAssertTrue(appState.showGPTLiveSheet)
+        appState.closeGPTLiveConversation()
+    }
+
     /// Hanging up on Siri's waiting screen drops Siri's request. A request
     /// that ends without its call takes the screen with it, and a sign-out
     /// closes the screen but leaves the request to end as it would have.

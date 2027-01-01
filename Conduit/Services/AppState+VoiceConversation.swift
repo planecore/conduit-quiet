@@ -1204,6 +1204,9 @@ extension AppState {
             // QUIET: a tapped call's screen comes up now, not once Hermes has
             // said how long the chat is. Hung up on it meanwhile: no call.
             if QuietPreference.isOn, widgetLease == nil, intent.source == .composer || intent.source == .newCall {
+                // A second tap while the first one's screen waits: that call
+                // is the one meant, and asking Hermes about it again is not.
+                if waitingCall?.owner == .tap { return true }
                 presentWaitingCall(owner: .tap, profile: targetProfile)
             }
             let isTapped = waitingCall?.owner == .tap
