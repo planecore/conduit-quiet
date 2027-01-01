@@ -44,16 +44,18 @@ final class QuietMacPanelsTests: XCTestCase {
     }
 
     func testWhatCrossesToTheBundleComesBackTheSame() throws {
-        var state = QuietKitQuick(bots: [.init(id: "a", name: "א", isUnread: true)], bot: "a", draft: "שלום, hello")
+        let owner = QuietKitOwner(dashboard: here, account: 2, bot: "a")
+        var state = QuietKitQuick(bots: [.init(id: "a", name: "א", isUnread: true)], owner: owner, draft: "שלום, hello")
         state.files = [.init(id: "f", name: "a.png", picture: Data([1, 2]))]
         guard case .quick(let back)? = QuietKitWire.decode(QuietKitOrder.self, from: QuietKitWire.encode(QuietKitOrder.quick(state))) else {
             return XCTFail("the order was lost")
         }
         XCTAssertEqual(back, state)
-        guard case .send(let words, let bot)? = QuietKitWire.decode(
-            QuietKitEvent.self, from: QuietKitWire.encode(QuietKitEvent.send("hi", to: "a"))
+        guard case .quick(let act, let whose)? = QuietKitWire.decode(
+            QuietKitEvent.self, from: QuietKitWire.encode(QuietKitEvent.quick(.send("hi"), of: owner))
         ) else { return XCTFail("the event was lost") }
-        XCTAssertEqual([words, bot], ["hi", "a"])
+        XCTAssertEqual(act, .send("hi"))
+        XCTAssertEqual(whose, owner)
     }
 
     // MARK: Where the panels stand
@@ -136,28 +138,20 @@ final class QuietMacPanelsTests: XCTestCase {
         XCTAssertNil(QuietPanelBot.stored("quick", in: defaults))
     }
 
-    // MARK: Unsent words
+    // MARK: Whose words
 
-    func testUnsentWordsStayWithTheirBotAcrossLaunches() {
-        let defaults = makeScratchDefaults("QuietDrafts")
-        var drafts = QuietQuickDrafts.stored(in: defaults)
-        let one = QuietQuickDrafts.key(here, "default"), two = QuietQuickDrafts.key(here, "Research")
-        drafts.keep("for the first", for: one)
-        drafts.keep("for the second", for: two)
-        drafts.store(in: defaults)
-        let back = QuietQuickDrafts.stored(in: defaults)
-        XCTAssertEqual(back.text(one), "for the first")
-        XCTAssertEqual(back.text(QuietQuickDrafts.key(here, "research")), "for the second")
-        XCTAssertEqual(back.text(QuietQuickDrafts.key(elsewhere, "default")), "")
-    }
-
-    func testAMessageThatDidntGoComesBackOverWhatWasTypedSince() {
-        var drafts = QuietQuickDrafts()
-        drafts.giveBack("first", to: "k")
-        XCTAssertEqual(drafts.text("k"), "first")
-        drafts.keep("second", for: "k")
-        drafts.giveBack("first", to: "k")
-        XCTAssertEqual(drafts.text("k"), "first\nsecond")
+    func testTheFieldIsTheTypistsUntilItIsAnothers() {
+        var words = QuietQuickWords()
+        let one = QuietKitOwner(dashboard: here, bot: "default")
+        XCTAssertEqual(words.take(.init(owner: one, draft: "kept")), "kept")
+        XCTAssertNil(words.take(.init(owner: one, draft: "an echo of what is typed")))
+        XCTAssertEqual(words.take(.init(owner: one, draft: "given back", draftRevision: 1)), "given back")
+        for other in [QuietKitOwner(dashboard: elsewhere, bot: "default"), .init(dashboard: here, account: 1, bot: "default"),
+                      .init(dashboard: here, bot: "research")] {
+            var words = words
+            XCTAssertEqual(words.take(.init(owner: other, draft: "", draftRevision: 1)), "")
+            XCTAssertEqual(words.owner, other)
+        }
     }
 
     // MARK: The answer
@@ -172,12 +166,33 @@ final class QuietMacPanelsTests: XCTestCase {
             row("3", .user, "Mine"), row("4", .assistant, "My answer"),
             row("5", .user, "From the phone"), row("6", .assistant, "Another answer"),
         ]
-        let mine = QuietQuickAnswer.read(rows: rows, question: "Mine", streaming: "still writing", isRunning: true)
-        XCTAssertEqual(mine, .init(text: "My answer"), "a later turn is no part of it")
-        let last = QuietQuickAnswer.read(rows: Array(rows.prefix(3)), question: "Mine", streaming: "My ans", isRunning: true)
-        XCTAssertEqual(last, .init(text: "My ans", isWorking: true))
-        let waiting = QuietQuickAnswer.read(rows: Array(rows.prefix(2)), question: "Mine", streaming: "An old", isRunning: true)
-        XCTAssertEqual(waiting, .init(isWorking: true), "not another turn's reply, while it waits behind one")
+        func read(_ rows: [ChatMessage], _ streaming: String, isRunning: Bool, waits: Bool = false) -> QuietQuickAnswer {
+            .read(rows: rows, ask: QuietQuickAsk("Mine", in: Array(rows.prefix(2)), waits: waits), streaming: streaming, isRunning: isRunning)
+        }
+        XCTAssertEqual(read(rows, "still writing", isRunning: true), .init(text: "My answer"), "a later turn is no part of it")
+        XCTAssertEqual(read(Array(rows.prefix(3)), "My ans", isRunning: true), .init(text: "My ans", isWorking: true))
+        XCTAssertEqual(read(Array(rows.prefix(2)), "An old", isRunning: true), .init(isWorking: true),
+                       "not another turn's reply, while it waits behind one")
+        XCTAssertEqual(read(Array(rows.prefix(3)), "An old", isRunning: true, waits: true), .init(isWorking: true))
+        XCTAssertEqual(read(Array(rows.prefix(2)), "", isRunning: false), .init(isMissing: true))
+    }
+
+    /// Read again from Hermes, every row has another id, and its number.
+    func testTheSameWordsAreToldApartWhenTheChatIsReadAgain() {
+        func stored(_ number: Int, _ role: MessageRole, _ text: String) -> ChatMessage {
+            ChatMessage(id: "stored-\(number)", role: role, content: text, timestamp: "0", rowId: number)
+        }
+        let old = [stored(1, .user, "ok"), stored(2, .assistant, "Old")]
+        let ask = QuietQuickAsk("ok", in: old)
+        XCTAssertNil(ask.row(in: old))
+        let after = old + [stored(3, .user, "ok, but later"), stored(4, .assistant, "Another"), stored(5, .user, "ok"), stored(6, .assistant, "New")]
+        XCTAssertEqual(ask.row(in: after), 4)
+        XCTAssertEqual(QuietQuickAnswer.read(rows: after, ask: ask, streaming: "", isRunning: false).text, "New")
+        // One sent here a moment ago, which has no number until then.
+        let live = old + [row("user-1", .user, "ok"), row("a-1", .assistant, "First")]
+        let second = QuietQuickAsk("ok", in: live)
+        let again = old + [stored(3, .user, "ok"), stored(4, .assistant, "First"), stored(5, .user, "ok"), stored(6, .assistant, "Second")]
+        XCTAssertEqual(QuietQuickAnswer.read(rows: again, ask: second, streaming: "", isRunning: false).text, "Second")
     }
 
     func testWhatOnlyTheChatDrawsIsLeftToTheChat() {

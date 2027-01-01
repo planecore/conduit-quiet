@@ -312,6 +312,9 @@ extension AppState {
                     || (replyWasSettled && !chat.state.streamingBuffer.isEmpty) {
                     return true
                 }
+                #if targetEnvironment(macCatalyst) || DEBUG
+                QuietLostSends.shared.note(chat, error) // QUIET: false alone doesn't say it may have gone
+                #endif
                 discardTurnSurface(runtimeSessionID: target, text: prompt, after: error, reportedOn: reportedOn)
                 await detachKeptChatImages(staged.stagedImagePaths, client: sender, target: target)
                 chat.state.messages.removeAll { $0.id == rowID }
@@ -502,6 +505,9 @@ extension AppState {
                 }
                 return true
             }
+            #if targetEnvironment(macCatalyst) || DEBUG
+            QuietLostSends.shared.note(chat, error) // QUIET: as above
+            #endif
             if let reportedOn = surfaceReportedOn {
                 discardTurnSurface(runtimeSessionID: target, text: prompt, after: error, reportedOn: reportedOn)
             }

@@ -33,6 +33,9 @@ struct ComposerDraftKey: Hashable, Codable {
     var isNewConversation: Bool {
         sessionID == Self.newConversationSessionID
     }
+
+    /// QUIET: the words in one of the Mac's panels (QuietPanelDraft), which are no chat's.
+    var isQuietPanel: Bool { sessionID.hasPrefix("quiet/") }
 }
 
 struct ComposerDraftSubmissionBucket: Equatable {
@@ -409,7 +412,7 @@ final class ComposerDraftStore {
     }
 
     private func recordTombstone(for key: ComposerDraftKey, chatID: String) {
-        guard !key.isNewConversation, !chatID.isEmpty else { return }
+        guard !key.isNewConversation, !key.isQuietPanel, !chatID.isEmpty else { return } // QUIET: nobody else has it
         for (existingID, existing) in Array(tombstones) where existing.chatID == chatID
             && existing.key.dashboard == key.dashboard
             && AppState.profilesMatch(existing.key.profile, key.profile) {
@@ -444,7 +447,7 @@ final class ComposerDraftStore {
     /// Whether a draft key takes part in the shared chat sync for a
     /// dashboard and profile.
     private func isSharedChatKey(_ key: ComposerDraftKey, dashboardID: UUID, profile: String) -> Bool {
-        key.dashboard == dashboardID && !key.isNewConversation
+        key.dashboard == dashboardID && !key.isNewConversation && !key.isQuietPanel // QUIET: a Mac panel's stays here
             && AppState.profilesMatch(key.profile, profile)
     }
 

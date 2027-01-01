@@ -6,18 +6,31 @@ import AppKit
 /// the panel goes.
 @MainActor
 final class QuickPanel: NSObject, NSWindowDelegate, NSTextViewDelegate {
+    /// What the panel stands on: the Mac, or a test's stand-in for it, where
+    /// it is never seen and takes no keys.
+    struct Stage {
+        /// Each display's frame, and the part of it that is free.
+        var displays: () -> [(frame: CGRect, visible: CGRect)] = { NSScreen.screens.map { ($0.frame, $0.visibleFrame) } }
+        var pointer: () -> CGPoint = { NSEvent.mouseLocation }
+        var isSeen = true
+    }
+
     private let tell: (QuietKitEvent) -> Void
+    private let stage: Stage
     private var state = QuietKitQuick()
-    private var draftRevision = 0
+    /// What is on screen, which for a hidden panel may be an older state.
+    private var drawn: QuietKitQuick?
+    /// Whose the words in the field are.
+    private var words = QuietQuickWords()
     private var visible = CGRect.zero
     private var followsEnd = true
     private var isLayingOut = false
 
     var faces: [String: NSImage] = [:] { didSet { if window != nil { showBot() } } }
 
-    private var window: Window?
+    private(set) var window: NSPanel?
     private let content = Content()
-    private let field = QuickField.make()
+    let field = QuickField.make()
     private let fieldScroll = NSScrollView()
     private let bot = NSButton()
     private let send = NSButton()
@@ -29,7 +42,7 @@ final class QuickPanel: NSObject, NSWindowDelegate, NSTextViewDelegate {
     private let problem = NSTextField(wrappingLabelWithString: "")
     private let line = NSBox()
     private let question = NSTextField(wrappingLabelWithString: "")
-    private let answer = NSTextView(frame: .zero)
+    let answer = NSTextView(frame: .zero)
     private let answerScroll = NSScrollView()
     private let working = NSProgressIndicator()
     private let status = NSTextField(wrappingLabelWithString: "")
@@ -55,9 +68,22 @@ final class QuickPanel: NSObject, NSWindowDelegate, NSTextViewDelegate {
     private static let tallestField: CGFloat = 190
     private static let tallestAnswer: CGFloat = 420
 
-    init(tell: @escaping (QuietKitEvent) -> Void) {
+    init(stage: Stage = Stage(), tell: @escaping (QuietKitEvent) -> Void) {
+        self.stage = stage
         self.tell = tell
         super.init()
+        NotificationCenter.default.addObserver(self, selector: #selector(displaysChanged),
+                                               name: NSApplication.didChangeScreenParametersNotification, object: nil)
+    }
+
+    /// Said with whose things the panel holds right now.
+    private func act(_ act: QuietKitQuickAct) { tell(.quick(act, of: words.owner)) }
+
+    /// For what ends later: a file chosen or dropped now is for the one the
+    /// panel is with now.
+    private func actLater() -> (QuietKitQuickAct) -> Void {
+        let owner = words.owner
+        return { [tell] in tell(.quick($0, of: owner)) }
     }
 
     var isOpen: Bool { window?.isVisible == true }
@@ -77,15 +103,33 @@ final class QuickPanel: NSObject, NSWindowDelegate, NSTextViewDelegate {
         // Called off, which brings the panel back.
         if case .picture = choosing { return picture.cancel() }
         let window = window ?? build()
-        let screens = NSScreen.screens
-        guard let index = QuietPanelPlacement.display(at: NSEvent.mouseLocation, in: screens.map(\.frame)) else { return }
-        visible = screens[index].visibleFrame
-        apply()
+        guard readDisplay(at: stage.pointer()) else { return }
+        // First of all whose panel it is now: the words of another never
+        // show, not for a moment.
+        tell(.quickOpened)
+        draw()
+        bringUp(window)
+    }
+
+    private func bringUp(_ window: NSPanel) {
         window.orderFrontRegardless()
+        guard stage.isSeen else { return }
         window.makeKey()
         window.makeFirstResponder(field)
         clicks.start()
-        tell(.quickOpened)
+    }
+
+    private func readDisplay(at point: CGPoint) -> Bool {
+        let displays = stage.displays()
+        guard let index = QuietPanelPlacement.display(at: point, in: displays.map(\.frame)) else { return false }
+        visible = displays[index].visible
+        return true
+    }
+
+    /// One was taken away or changed its size, or the Dock moved.
+    @objc private func displaysChanged() {
+        guard isOpen, let window, readDisplay(at: CGPoint(x: window.frame.midX, y: window.frame.midY)) else { return }
+        layOut()
     }
 
     func close() {
@@ -101,29 +145,39 @@ final class QuickPanel: NSObject, NSWindowDelegate, NSTextViewDelegate {
     }
 
     func show(_ next: QuietKitQuick) {
-        let old = state
-        guard next != old else { return }
+        guard next != state else { return }
+        if next.question != state.question { followsEnd = true }
         state = next
-        if next.question != old.question { followsEnd = true }
-        if next.draftRevision != draftRevision {
-            draftRevision = next.draftRevision
-            if field.string != next.draft {
-                field.string = next.draft
-                field.setSelectedRange(NSRange(location: (next.draft as NSString).length, length: 0))
-                field.turnParagraphs()
-                field.undoManager?.removeAllActions()
-            }
-        }
+        if let text = words.take(next) { fill(text) }
         // Drawn as it opens; nothing is worked out for a closed panel.
-        guard isOpen else { return }
-        apply(since: old)
-        if old.isWorking, !next.isWorking, !next.answer.isEmpty { say(answer.string) }
-        if let waiting = next.waiting, old.waiting != waiting { say(waiting) }
-        if let problem = next.problem, old.problem != problem { say(problem) }
+        if isOpen { drawAndSay() }
+    }
+
+    private func fill(_ text: String) {
+        // What an input method has half written belongs to the words before.
+        if field.hasMarkedText() {
+            field.inputContext?.discardMarkedText()
+            field.unmarkText()
+        }
+        if field.string != text {
+            field.string = text
+            field.setSelectedRange(NSRange(location: (text as NSString).length, length: 0))
+            field.turnParagraphs()
+        }
+        field.undoManager?.removeAllActions()
+    }
+
+    private func drawAndSay() {
+        let old = drawn
+        draw()
+        guard let old else { return }
+        if old.isWorking, !state.isWorking, !state.answer.isEmpty { say(answer.string) }
+        if let waiting = state.waiting, old.waiting != waiting { say(waiting) }
+        if let problem = state.problem, old.problem != problem { say(problem) }
     }
 
     private func say(_ words: String) {
-        guard let window else { return }
+        guard let window, stage.isSeen else { return }
         NSAccessibility.post(element: window, notification: .announcementRequested, userInfo: [
             .announcement: words, .priority: NSAccessibilityPriorityLevel.medium.rawValue,
         ])
@@ -164,8 +218,8 @@ final class QuickPanel: NSObject, NSWindowDelegate, NSTextViewDelegate {
             let board = sender.draggingPasteboard
             guard let quick else { return false }
             if let files = PastedFiles.read(board) {
-                quick.tell(.attach(files))
-            } else if !PastedFiles.promised(board, { [weak quick] in quick?.tell(.attach($0)) }) {
+                quick.act(.attach(files))
+            } else if !PastedFiles.promised(board, quick.actLater()) {
                 return false
             }
             quick.window?.makeKey()
@@ -178,6 +232,10 @@ final class QuickPanel: NSObject, NSWindowDelegate, NSTextViewDelegate {
                             styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         window.quick = self
         window.delegate = self
+        if !stage.isSeen {
+            window.alphaValue = 0
+            window.ignoresMouseEvents = true
+        }
         window.level = .popUpMenu
         window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
         window.hidesOnDeactivate = false
@@ -222,7 +280,7 @@ final class QuickPanel: NSObject, NSWindowDelegate, NSTextViewDelegate {
         window.contentView = cut
 
         field.delegate = self
-        field.tookFiles = { [weak self] in self?.tell(.attach($0)) }
+        field.tookFiles = { [weak self] in self?.act(.attach($0)) }
         Self.plain(fieldScroll, around: field)
         answer.isEditable = false
         answer.isSelectable = true
@@ -315,8 +373,11 @@ final class QuickPanel: NSObject, NSWindowDelegate, NSTextViewDelegate {
 
     private func size(_ points: CGFloat) -> CGFloat { (points * state.textScale).rounded() }
 
-    private func apply(since old: QuietKitQuick? = nil) {
+    /// What differs from what was drawn last.
+    private func draw() {
         guard let window else { return }
+        let old = drawn
+        drawn = state
         if old == nil || old?.look != state.look {
             window.appearance = state.look.flatMap { NSAppearance(named: $0 == "dark" ? .darkAqua : .aqua) }
         }
@@ -528,7 +589,7 @@ final class QuickPanel: NSObject, NSWindowDelegate, NSTextViewDelegate {
     // MARK: What is done
 
     func textDidChange(_ notification: Notification) {
-        tell(.draft(field.string))
+        act(.draft(field.string))
         field.needsDisplay = true
         field.turnParagraphs()
         showSend()
@@ -555,20 +616,20 @@ final class QuickPanel: NSObject, NSWindowDelegate, NSTextViewDelegate {
 
     private func sendWords() {
         guard canSend else { return }
-        tell(.send(field.string, to: state.bot))
+        act(.send(field.string))
     }
 
-    @objc private func sendOrStop() { if state.isWorking, !canSend { tell(.stop) } else { sendWords() } }
-    @objc private func openInApp() { tell(.openQuick) }
-    @objc private func removeFile(_ chip: NSButton) { (chip as? Chip).map { tell(.detach($0.file)) } }
+    @objc private func sendOrStop() { if state.isWorking, !canSend { act(.stop) } else { sendWords() } }
+    @objc private func openInApp() { act(.open) }
+    @objc private func removeFile(_ chip: NSButton) { (chip as? Chip).map { act(.detach($0.file)) } }
 
     // MARK: Choosing
 
-    private func item(_ title: String, checked: Bool, key: String = "", _ event: QuietKitEvent?) -> NSMenuItem {
-        let item = NSMenuItem(title: title, action: event == nil ? nil : #selector(chose(_:)), keyEquivalent: key)
+    private func item(_ title: String, checked: Bool, key: String = "", _ act: QuietKitQuickAct?) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: act == nil ? nil : #selector(chose(_:)), keyEquivalent: key)
         item.target = self
         item.state = checked ? .on : .off
-        item.representedObject = event.map { QuietKitWire.encode($0) }
+        item.representedObject = act.map { QuietKitWire.encode(QuietKitEvent.quick($0, of: words.owner)) }
         return item
     }
 
@@ -609,6 +670,7 @@ final class QuickPanel: NSObject, NSWindowDelegate, NSTextViewDelegate {
         files.collectionBehavior = window.collectionBehavior
         files.appearance = window.appearance
         choosing = .files(files)
+        let chosen = actLater()
         clicks.stop()
         // Its keys come only to an app in front: typed there, they went on
         // to the app behind. In front before it opens, and not made key by
@@ -621,7 +683,7 @@ final class QuickPanel: NSObject, NSWindowDelegate, NSTextViewDelegate {
                 self.front.giveBack()
                 guard self.choosing != nil else { return }
                 self.choosing = nil
-                if answer == .OK { self.tell(.attach(files.urls.map { QuietKitFile(path: $0.path, name: $0.lastPathComponent) })) }
+                if answer == .OK { chosen(.attach(files.urls.map { QuietKitFile(path: $0.path, name: $0.lastPathComponent) })) }
                 self.comeBack()
             }
         }
@@ -630,14 +692,15 @@ final class QuickPanel: NSObject, NSWindowDelegate, NSTextViewDelegate {
     @objc private func takePicture() {
         guard choosing == nil, let window else { return }
         choosing = .picture
+        let chosen = actLater()
         clicks.stop()
         window.orderOut(nil)
         picture.take { [weak self] outcome in
             guard let self else { return }
             self.choosing = nil
             switch outcome {
-            case .taken(let file): self.tell(.attach([file]))
-            case .failed: self.tell(.noPicture)
+            case .taken(let file): chosen(.attach([file]))
+            case .failed: chosen(.noPicture)
             case .canceled: break
             }
             self.comeBack()
@@ -645,12 +708,11 @@ final class QuickPanel: NSObject, NSWindowDelegate, NSTextViewDelegate {
     }
 
     /// To the words, with what was chosen.
-    private func comeBack() {
+    func comeBack() {
         guard let window else { return }
-        window.orderFrontRegardless()
-        window.makeKey()
-        window.makeFirstResponder(field)
-        clicks.start()
+        // The answer went on while it was away.
+        drawAndSay()
+        bringUp(window)
         cameBack = Date()
     }
 
@@ -660,7 +722,7 @@ final class QuickPanel: NSObject, NSWindowDelegate, NSTextViewDelegate {
     }
 
     /// By the key's place, so they work while Hebrew is typed.
-    fileprivate func took(_ event: NSEvent) -> Bool {
+    func took(_ event: NSEvent) -> Bool {
         let held = event.modifierFlags.intersection([.command, .option, .control, .shift])
         guard held == .command || held == [.command, .shift], let key = KeyNames.name(Int(event.keyCode))?.lowercased() else { return false }
         if held.contains(.shift) {
@@ -677,12 +739,12 @@ final class QuickPanel: NSObject, NSWindowDelegate, NSTextViewDelegate {
         case "z": field.undoManager?.undo()
         case "w": close()
         case "o": if state.showsExchange { openInApp() }
-        case "n": tell(.pickSide(!state.isSide))
-        case ".": if state.isWorking { tell(.stop) }
+        case "n": act(.pickSide(true))
+        case ".": if state.isWorking { act(.stop) }
         case ",": return true
         default:
             guard let number = Int(key), (1...9).contains(number), state.bots.indices.contains(number - 1), state.bots.count > 1 else { return false }
-            tell(.pickBot(state.bots[number - 1].id))
+            act(.pickBot(state.bots[number - 1].id))
         }
         return true
     }

@@ -106,17 +106,54 @@ enum PastedFiles {
     }
 
     /// Files an app makes only once they are dropped, as Photos and Mail do.
-    static func promised(_ board: NSPasteboard, _ done: @escaping @MainActor ([QuietKitFile]) -> Void) -> Bool {
+    @MainActor static func promised(_ board: NSPasteboard, _ tell: @escaping @MainActor (QuietKitQuickAct) -> Void) -> Bool {
         let promises = board.readObjects(forClasses: [NSFilePromiseReceiver.self]) as? [NSFilePromiseReceiver] ?? []
         guard !promises.isEmpty else { return false }
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         guard (try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)) != nil else { return false }
+        let arrivals = Arrivals(tell)
         for promise in promises {
             promise.receivePromisedFiles(atDestination: folder, operationQueue: .main) { url, error in
-                guard error == nil else { return }
-                MainActor.assumeIsolated { done([QuietKitFile(path: url.path, name: url.lastPathComponent, isCopy: true)]) }
+                MainActor.assumeIsolated { arrivals.came(error == nil ? url : nil) }
             }
+            // Their names are known once they are asked for.
+            arrivals.expect(max(1, promise.fileNames.count))
         }
+        DispatchQueue.main.asyncAfter(deadline: .now() + Arrivals.patience) { arrivals.giveUp() }
         return true
+    }
+
+    /// Files on their way: the app is told how many, so that a Return pressed
+    /// meanwhile doesn't send the words without them.
+    @MainActor
+    final class Arrivals {
+        /// A large video from a library in the cloud can take this long.
+        static let patience: TimeInterval = 120
+        private let tell: (QuietKitQuickAct) -> Void
+        private var left = 0
+
+        init(_ tell: @escaping (QuietKitQuickAct) -> Void) { self.tell = tell }
+
+        func expect(_ count: Int) {
+            left += count
+            tell(.reading(count))
+        }
+
+        /// `url`: nil for one that couldn't be made.
+        func came(_ url: URL?) {
+            if let url {
+                tell(.attach([QuietKitFile(path: url.path, name: url.lastPathComponent, isCopy: true)]))
+            } else { tell(.unreadable) }
+            guard left > 0 else { return }
+            left -= 1
+            tell(.reading(-1))
+        }
+
+        func giveUp() {
+            guard left > 0 else { return }
+            tell(.unreadable)
+            tell(.reading(-left))
+            left = 0
+        }
     }
 }

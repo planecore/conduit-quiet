@@ -164,6 +164,25 @@ targets:
         ENABLE_HARDENED_RUNTIME: YES
         ENABLE_USER_SCRIPT_SANDBOXING: NO
         PROVISIONING_PROFILE_SPECIFIER: ""
+  # Quick Chat's panel itself, tested without an app around it and without
+  # showing it: xcodebuild test -scheme QuietMacKitTests
+  QuietMacKitTests:
+    type: bundle.unit-test
+    platform: macOS
+    deploymentTarget: "15.0"
+    sources:
+      - path: QuietMacKitTests
+      - path: QuietMacKit
+      - path: Conduit/Quiet/Mac/Kit
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(QUIET_BUNDLE_ID).MacKitTests
+        GENERATE_INFOPLIST_FILE: YES
+        ARCHS: arm64
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: "-"
+        DEVELOPMENT_TEAM: ""
+        PROVISIONING_PROFILE_SPECIFIER: ""
   # The phone's own extensions, from the same files.
   ConduitMacNotifications:
     type: app-extension
@@ -238,3 +257,10 @@ targets:
         INFOPLIST_FILE: ConduitWidgets/Info.plist
         CODE_SIGN_ENTITLEMENTS: $(QUIET_MAC_ENTITLEMENTS)/Widgets.entitlements
         <<: *mac-extension
+schemes:
+  QuietMacKitTests:
+    build:
+      targets:
+        QuietMacKitTests: [test]
+    test:
+      targets: [QuietMacKitTests]

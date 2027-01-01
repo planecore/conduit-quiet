@@ -54,14 +54,15 @@ struct QuietMenuChatView: View {
         VStack(spacing: 0) {
             header(shown, name: name)
             if let notice = shown.notice { line(QuietQuickChat.words(for: notice, main: name), symbol: "info.circle") }
-            if let chat = model.chat {
+            if let chat = model.chat, let place = model.place {
                 QuietMenuTranscript(live: appState.besideChatLive.notice(for: chat), chat: chat,
                                     gatewayResolver: appState.keptChatMediaResolver(chat), openChat: openChat)
                     .id(ObjectIdentifier(chat.state))
                 if let wait = appState.quietPanelWait(chat, name: name) { waiting(wait) }
                 if !appState.isConnected { line(String(localized: "Connecting…"), symbol: "wifi.slash") }
-                ComposerBar(appState: appState, chat: KeptComposerChat(chat, appState: appState))
-                    .id(KeptChatComposerIdentity(dashboardID: chat.dashboardID, profile: chat.profile, sessionIDs: chat.sessionIDs))
+                if model.mayHaveGone { line(QuietLostSend.words, symbol: "questionmark.circle") }
+                ComposerBar(appState: appState, chat: model.composer(for: chat, at: place))
+                    .id([AnyHashable(place), AnyHashable(chat.sessionIDs)])
             } else {
                 standIn(name)
             }
@@ -148,6 +149,10 @@ struct QuietMenuChatView: View {
                 ContentUnavailableView {
                     Label("Can't reach Hermes", systemImage: "wifi.slash")
                 } actions: { Button("Try again") { model.retry() } }
+            case .noChat?:
+                ContentUnavailableView {
+                    Label("No chat yet", systemImage: "bubble.left")
+                } description: { Text("Open \(name) in Conduit once, and its chat is here too.") } actions: { Button("Open Conduit", action: openChat) }
             case .unavailable?:
                 ContentUnavailableView {
                     Label("Couldn't open this chat", systemImage: "bubble.left")

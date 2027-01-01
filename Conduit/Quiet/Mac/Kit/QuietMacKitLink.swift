@@ -60,23 +60,26 @@ enum QuietKitOrder: Codable {
     case quit
 }
 
+/// Whose something is: one bot, on one Hermes, for one sign-in there. What a
+/// panel holds (words, files, a question and its answer, a side chat) belongs
+/// to one of these and crosses with it, both ways. Two Hermes can have a bot
+/// by the same name, and a bot's place can be taken by another while someone
+/// types.
+struct QuietKitOwner: Codable, Hashable {
+    var dashboard: UUID?
+    /// Moves on with each sign-out.
+    var account: UInt64 = 0
+    var bot = ""
+}
+
 /// From the bundle.
 enum QuietKitEvent: Codable {
     case recorded(QuietHotKey?)
     // Quick Chat
     case quickOpened
     case quickClosed
-    case draft(String)
-    /// With the bot it stood under, so it goes to no other.
-    case send(String, to: String)
-    case attach([QuietKitFile])
-    /// The picture asked for couldn't be taken.
-    case noPicture
-    case detach(String)
-    case pickBot(String)
-    case pickSide(Bool)
-    case stop
-    case openQuick
+    /// Always with whose words and files the panel held as it was done.
+    case quick(QuietKitQuickAct, of: QuietKitOwner)
     // The menu bar
     /// The icon was clicked: the app opens its window, if there is none yet.
     case menuOpened(needsWindow: Bool)
@@ -88,6 +91,25 @@ enum QuietKitEvent: Codable {
     case screenshot(QuietKitFile?)
     /// The Dock's icon was clicked with no window to show.
     case reopened
+}
+
+/// What is done in Quick Chat.
+enum QuietKitQuickAct: Codable, Equatable {
+    case draft(String)
+    case send(String)
+    /// So many files are on their way here, which their app writes only once
+    /// they are dropped; or, with a minus, no longer are.
+    case reading(Int)
+    case attach([QuietKitFile])
+    /// One on its way never came.
+    case unreadable
+    /// The picture asked for couldn't be taken.
+    case noPicture
+    case detach(String)
+    case pickBot(String)
+    case pickSide(Bool)
+    case stop
+    case open
 }
 
 enum QuietKitMenuChoice: Codable, Equatable {
@@ -139,14 +161,15 @@ struct QuietKitQuick: Codable, Equatable {
     }
 
     var bots: [QuietKitBot] = []
-    var bot = ""
+    /// Whose all of this is.
+    var owner = QuietKitOwner()
+    var bot: String { owner.bot }
     /// Not the bot's main chat: a new one, or one made here already.
     var isSide = false
     var isSideMade = false
     /// What the empty field says, which names whom it goes to.
     var placeholder = ""
-    /// What is typed. The bundle owns it while someone types; a new revision
-    /// puts the app's in its place.
+    /// What is typed. The bundle has it while someone types (`QuietQuickWords`).
     var draft = ""
     var draftRevision = 0
     var files: [File] = []
@@ -167,5 +190,21 @@ struct QuietKitQuick: Codable, Equatable {
     var words: Words?
 
     var showsExchange: Bool { question != nil }
+}
+
+/// Whose words stand in Quick Chat's field. The field is the typist's until
+/// the app says otherwise with a new revision, or until the panel is with
+/// another owner: then the words there are that one's, whatever was typed.
+struct QuietQuickWords {
+    private(set) var owner = QuietKitOwner()
+    private var revision = 0
+
+    /// What the field says from now on; nil leaves it as it is.
+    mutating func take(_ next: QuietKitQuick) -> String? {
+        guard next.owner != owner || next.draftRevision != revision else { return nil }
+        owner = next.owner
+        revision = next.draftRevision
+        return next.draft
+    }
 }
 #endif

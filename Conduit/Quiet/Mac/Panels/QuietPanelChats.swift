@@ -16,19 +16,32 @@ final class QuietPanelChats: ObservableObject {
     enum Holder: Hashable { case quick, menu }
 
     struct Place: Hashable {
+        let owner: QuietKitOwner
         let dashboard: UUID
-        let bot: String
         /// A side chat; nil for the bot's main chat, whichever that is now.
-        var session: String?
+        let session: String?
 
+        init?(_ owner: QuietKitOwner, session: String? = nil) {
+            guard let dashboard = owner.dashboard else { return nil }
+            self.owner = owner
+            self.dashboard = dashboard
+            self.session = session
+        }
+
+        var bot: String { owner.bot }
         /// What the copy is held under, as a chat window's is under its key.
-        var key: String { "quiet/\(dashboard.uuidString)/\(bot.lowercased())/\(session ?? "main")" }
+        /// Another sign-in's is another.
+        var key: String {
+            "quiet/\(dashboard.uuidString)/\(owner.account)/\(bot.lowercased())/\(session ?? "main")"
+        }
     }
 
     enum Problem: Error, Equatable {
         case signedOut, offline
         /// Hermes has no such bot or chat.
         case unavailable
+        /// The bot has no main chat yet. Its first message makes one.
+        case noChat
     }
 
     private struct Attachment {
@@ -45,7 +58,7 @@ final class QuietPanelChats: ObservableObject {
     private var attached: [Place: Attachment] = [:]
     private var opening: [Place: Task<BackgroundChat, any Error>] = [:]
     /// Connections so far: a copy's events stop with the one it was made on.
-    private var epoch = 0
+    private(set) var epoch = 0
     private var connection: AnyCancellable?
     /// A chat is let go this long after its panel closed, so opening it
     /// again shows it at once.
@@ -55,9 +68,10 @@ final class QuietPanelChats: ObservableObject {
 
     private func watch() {
         guard connection == nil else { return }
-        connection = appState.isConnectedValues.removeDuplicates().dropFirst().sink { [weak self] _ in
+        connection = appState.isConnectedValues.removeDuplicates().dropFirst().sink { [weak self] isConnected in
             guard let self else { return }
             self.epoch += 1
+            if !isConnected { QuietChatWaits.shared.forgetAll() }
             self.objectWillChange.send()
         }
     }
@@ -67,10 +81,13 @@ final class QuietPanelChats: ObservableObject {
     /// The place's chat as it is followed now. Never another bot's: a copy
     /// that turns out to be one is no copy of this place.
     func chat(_ place: Place) -> BackgroundChat? {
-        guard appState.activeDashboardID == place.dashboard, let chat = appState.windowChat(place.key),
+        guard isHere(place), let chat = appState.windowChat(place.key),
               AppState.profilesMatch(appState.keptChatRunsIn(chat), place.bot) else { return nil }
         return chat
     }
+
+    /// On the Hermes the app is on, signed in as it was.
+    func isHere(_ place: Place) -> Bool { appState.quietPanelOwner(place.bot) == place.owner }
 
     /// Whether its copy still gets the chat's events.
     func isLive(_ place: Place) -> Bool {
@@ -126,31 +143,34 @@ final class QuietPanelChats: ObservableObject {
     // MARK: Following it
 
     /// The place's chat, followed and live. `checkedWithin`: a main chat is
-    /// asked for again once that old, as a bot's moves on with a /new, here
-    /// or on another device.
-    func open(_ place: Place, checkedWithin limit: TimeInterval = 15) async throws -> BackgroundChat {
+    /// asked for again once that old, as a bot's moves on with a /new on
+    /// another device. `makes`: a bot with no main chat gets one, as the main
+    /// window gives it one.
+    func open(_ place: Place, checkedWithin limit: TimeInterval = 15, makes: Bool = false) async throws -> BackgroundChat {
         watch()
         if isLive(place), let chat = chat(place), place.session != nil || fresh(place, limit) { return chat }
-        if let under = opening[place] { return try await under.value }
+        while let under = opening[place] {
+            do { return try await under.value } catch Problem.noChat where makes {
+                // Asked by one that makes none.
+                if opening[place] == under { opening[place] = nil }
+            }
+        }
         // Its own task: a view that goes away mid-open doesn't cut it off.
-        let task = Task { try await self.follow(place) }
+        let task = Task { try await self.follow(place, makes: makes) }
         opening[place] = task
-        defer { opening[place] = nil }
+        defer { if opening[place] == task { opening[place] = nil } }
         let chat = try await task.value
         objectWillChange.send()
         return chat
     }
 
-    /// A command sent there may have moved the bot to a new chat.
-    func askAgain(_ place: Place) { attached[place]?.checkedAt = .distantPast }
-
     private func fresh(_ place: Place, _ limit: TimeInterval) -> Bool {
         attached[place].map { Date().timeIntervalSince($0.checkedAt) < limit } ?? false
     }
 
-    private func follow(_ place: Place) async throws -> BackgroundChat {
+    private func follow(_ place: Place, makes: Bool) async throws -> BackgroundChat {
         let app = appState
-        guard app.activeDashboardID == place.dashboard else { throw Problem.unavailable }
+        guard isHere(place) else { throw Problem.unavailable }
         guard !app.isSignedOutForBackgroundRun else { throw Problem.signedOut }
         return try await QuietWatchChats.whileConnecting(app) {
             guard await app.connectForBackgroundRun(deadline: Date().addingTimeInterval(20)) else {
@@ -158,9 +178,9 @@ final class QuietPanelChats: ObservableObject {
             }
             // Locked, or its sign-in ran out.
             guard !app.showLogin else { throw Problem.signedOut }
-            guard app.activeDashboardID == place.dashboard else { throw Problem.unavailable }
+            guard isHere(place) else { throw Problem.unavailable }
             let now = epoch
-            let (target, title) = try await target(of: place)
+            let (target, title) = try await target(of: place, makes: makes)
             try stillThere(place, now)
             if let chat = chat(place), chat.answers(to: target), attached[place]?.epoch == now {
                 attached[place]?.checkedAt = Date()
@@ -178,13 +198,13 @@ final class QuietPanelChats: ObservableObject {
     }
 
     private func stillThere(_ place: Place, _ epoch: Int) throws {
-        guard appState.activeDashboardID == place.dashboard else { throw Problem.unavailable }
+        guard isHere(place) else { throw Problem.unavailable }
         guard self.epoch == epoch, appState.isConnected else { throw Problem.offline }
     }
 
     /// The chat's stored id. A main chat's is found by its bot, as the
     /// bot's row in the app finds it.
-    private func target(of place: Place) async throws -> (id: String, title: String) {
+    private func target(of place: Place, makes: Bool) async throws -> (id: String, title: String) {
         if let session = place.session { return (session, chat(place)?.title ?? "") }
         let reference = WidgetConversationReference(
             kind: .bot, scopeProfile: place.bot, botName: place.bot, botLabel: nil, sessionID: place.bot, isUnverified: true
@@ -198,8 +218,59 @@ final class QuietPanelChats: ObservableObject {
         } catch let problem as Problem {
             throw problem
         } catch {
-            throw error as? ShortcutSendError == .chatUnavailable ? Problem.unavailable : Problem.offline
+            guard error as? ShortcutSendError == .chatUnavailable || HermesClient.isSessionNotFoundError(error) else { throw Problem.offline }
+            return try await firstChat(of: place, makes: makes)
         }
+    }
+
+    /// The lookup found no main chat. A bot that has none yet gets one the
+    /// way the main window makes it (`createAndOpenBotChat`), which opens it
+    /// there as well: the hidden chat, then its title, which is what tells it
+    /// from any other, and whoever took the title first has the chat.
+    private func firstChat(of place: Place, makes: Bool) async throws -> (id: String, title: String) {
+        let app = appState
+        let now = epoch
+        guard let client = app.client else { throw Problem.offline }
+        // A Hermes with no list of bots says nothing of this one.
+        guard !app.quietPanelBots.isEmpty else { throw Problem.noChat }
+        guard let bot = app.quietPanelBots.first(where: { AppState.profilesMatch($0.name, place.bot) }) else { throw Problem.unavailable }
+        func found() async throws -> String? {
+            var rows: [BotChatLookupRow] = []
+            var isMissing = false
+            do { rows = try await app.botChatLookupRows(client, profile: bot.name) } catch {
+                guard HermesClient.isSessionNotFoundError(error) else { throw Problem.offline }
+                isMissing = true
+            }
+            try stillThere(place, now)
+            switch BotChatResolver.resolve(rows: rows, rosterCanonicalID: bot.canonicalSessionID, lookupConfirmedMissing: isMissing) {
+            case .success(.openExisting(_, let id)): return id
+            case .success(.create): return nil
+            // It had one a moment ago: not to be known now.
+            case .failure: throw Problem.offline
+            }
+        }
+        if let id = try await found() { return (id, bot.displayLabel) }
+        guard makes else { throw Problem.noChat }
+        let work = app.chatResumeLifecycleOperations
+        var stored: String?
+        do {
+            let made = if let create = work.createBotChat { try await create(client, bot.name) } else {
+                try await client.createBotChatSession(profile: bot.name)
+            }
+            try stillThere(place, now)
+            if let title = work.titleBotChat {
+                try await title(client, made.sessionId, BotMode.canonicalChatTitle, bot.name)
+            } else {
+                try await client.setSessionTitle(made.sessionId, title: BotMode.canonicalChatTitle, profile: bot.name)
+            }
+            stored = made.storedSessionId
+        } catch where BotChatTitleCollision.isError(error) {
+            // Made on another device in the same moment.
+        } catch let problem as Problem { throw problem } catch { throw Problem.offline }
+        try stillThere(place, now)
+        if let stored { return (stored, bot.displayLabel) }
+        guard let id = try await found() else { throw Problem.offline }
+        return (id, bot.displayLabel)
     }
 
     /// The main window has this very chat open: its rows and its turn as
@@ -247,7 +318,9 @@ final class QuietPanelChats: ObservableObject {
             runtimeID: resumed.sessionId, durableID: stored, profile: place.bot, source: .resume
         )
         let state = app.followedChatState(from: resumed)
-        // What it was waiting on already.
+        // What it was waiting on may have been answered meanwhile; what it
+        // waits on now it says.
+        QuietChatWaits.shared.forget([target, resumed.sessionId, stored].reduce(into: chat(place)?.sessionIDs ?? []) { $0.insert($1) })
         if state.turnState.isRunning, let last = resumed.messages.last(where: { $0.role != .reasoning }) {
             if let approval = last.approval { QuietChatWaits.shared.note(.approval(sessionId: resumed.sessionId, activity: approval)) }
             if let question = last.clarify { QuietChatWaits.shared.note(.clarify(sessionId: resumed.sessionId, activity: question)) }
@@ -288,19 +361,51 @@ final class QuietPanelChats: ObservableObject {
         app.windowChatOwners[place.key] = FarChatOwner(dashboardID: place.dashboard, profile: app.activeProfile)
     }
 
+    // MARK: What became of it
+
+    /// Whether a message whose answer never came is in the chat after all.
+    /// Hermes stores a message before it starts on it, so a chat read again
+    /// over a new connection, with nothing running or waiting there, has it
+    /// or never got it.
+    func verdict(on lost: QuietLostSend, at place: Place) -> QuietLostSend.Verdict {
+        guard let chat = chat(place) else { return .unknown }
+        if lost.ask.row(in: chat.state.messages) != nil { return .there }
+        guard isLive(place), let read = attached[place]?.epoch, read > lost.line, !chat.isRunning, !isQueued(chat),
+              // A bot's main chat may be another by now.
+              !chat.sessionIDs.isDisjoint(with: lost.chat), appState.reconciliation == nil else { return .unknown }
+        return .absent
+    }
+
+    func isQueued(_ chat: BackgroundChat) -> Bool {
+        chat.state.authorityQueue.rows.contains { $0.status == .queued || $0.status == .started }
+    }
+
+    /// Read here: no longer news in the app's own lists.
+    func noteSeen(_ place: Place) {
+        let app = appState
+        guard let chat = chat(place) else { return }
+        if place.session == nil {
+            guard let bot = AppState.linkedBot(named: place.bot, in: app.shownBotRoster) else { return }
+            app.noteBotChatSeen(sessionIDs: chat.sessionIDs.union(app.botChatReadIDs(bot, dashboardID: nil)), bot: bot.name)
+        } else if let row = app.sessions.first(where: { !chat.sessionIDs.isDisjoint(with: $0.nestingIDs) }) {
+            app.markSessionRead(row)
+        }
+    }
+
     // MARK: A side chat
 
     /// A new side chat with the bot, for the message about to go there.
-    func makeSideChat(with bot: String, on dashboard: UUID) async throws -> Place {
+    func makeSideChat(of owner: QuietKitOwner) async throws -> Place {
         watch()
         let app = appState
+        let bot = owner.bot
         guard !app.isSignedOutForBackgroundRun else { throw Problem.signedOut }
         return try await QuietWatchChats.whileConnecting(app) {
             guard await app.connectForBackgroundRun(deadline: Date().addingTimeInterval(20)), let client = app.client else {
                 throw app.isSignedOutForBackgroundRun ? Problem.signedOut : Problem.offline
             }
             guard !app.showLogin else { throw Problem.signedOut }
-            guard app.activeDashboardID == dashboard else { throw Problem.unavailable }
+            guard app.quietPanelOwner(bot) == owner else { throw Problem.unavailable }
             let now = epoch
             let isInUse = AppState.profilesMatch(bot, app.activeProfile)
             let made: ChatResumeLifecycleOperations.BranchResult
@@ -313,7 +418,7 @@ final class QuietPanelChats: ObservableObject {
             } catch { throw Problem.offline }
             // An older Hermes makes it in its own profile, whatever was asked.
             if let owner = made.profile, !AppState.profilesMatch(owner, bot) { throw Problem.unavailable }
-            let place = Place(dashboard: dashboard, bot: bot, session: made.storedSessionId ?? made.sessionId)
+            guard let place = Place(owner, session: made.storedSessionId ?? made.sessionId) else { throw Problem.unavailable }
             try stillThere(place, now)
             _ = adopt([made.sessionId, place.session ?? made.sessionId], runtime: made.sessionId, stored: made.storedSessionId,
                       title: "", state: ChatState(), for: place)

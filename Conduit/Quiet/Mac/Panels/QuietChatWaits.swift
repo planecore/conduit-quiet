@@ -32,11 +32,18 @@ final class QuietChatWaits: ObservableObject {
         case .approvalWithdrawn(let id, _, _), .clarifyExpire(let id, _, _), .inputPromptExpire(let id, _, _),
              .messageStart(let id), .messageDelta(let id, _), .reasoningDelta(let id, _), .messageInterim(let id, _, _),
              .messageComplete(let id, _, _, _, _), .messageError(let id, _), .messageInterrupted(let id),
-             .toolComplete(let id, _, _, _), .sessionBusy(let id, false):
+             .sessionBusy(let id, false):
+            forget(id)
+        case .toolComplete(let id, _, _, _):
+            // One that ran beside the tool still waiting for its OK.
+            if case .approval = waits[id] { break }
             forget(id)
         default: break
         }
     }
+
+    /// Before its chat is read again, which says what it waits on now.
+    func forget(_ ids: Set<String>) { ids.forEach(forget) }
 
     private func forget(_ id: String) {
         // Asked for each word of every reply.
@@ -44,6 +51,8 @@ final class QuietChatWaits: ObservableObject {
         waits[id] = nil
     }
 
+    /// The connection went: what was answered meanwhile, here or on another
+    /// device, is told nobody.
     func forgetAll() { if !waits.isEmpty { waits = [:] } }
 }
 #endif

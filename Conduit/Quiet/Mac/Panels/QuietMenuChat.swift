@@ -21,6 +21,9 @@ final class QuietMenuChat: ObservableObject {
     private weak var turnState: ChatState?
     private var triedAt = Date.distantPast
     private var loads = 0
+    private var trying: Task<Void, Never>?
+    /// Messages from here that may have gone, by where they went.
+    private var lost: [QuietPanelChats.Place: QuietLostSend] = [:]
     /// The cursor goes in the field once its chat is there.
     private var wantsField = false
     private static let line = "Menu bar chat"
@@ -38,8 +41,7 @@ final class QuietMenuChat: ObservableObject {
     /// bot picked changes the three at once, and until its chat is here there
     /// is no field to send from.
     var place: QuietPanelChats.Place? {
-        guard let dashboard = appState.activeDashboardID else { return nil }
-        return .init(dashboard: dashboard, bot: bot.bot)
+        .init(appState.quietPanelOwner(bot.bot))
     }
     var chat: BackgroundChat? {
         guard !appState.showLogin, let place else { return nil }
@@ -82,10 +84,39 @@ final class QuietMenuChat: ObservableObject {
 
     /// Files dropped anywhere on the window, for its composer to stage.
     func dropped(_ files: [NSItemProvider]) {
-        guard let chat, !files.isEmpty else { return }
-        let owner = KeptComposerChat(chat, appState: appState).composerDraftKeyOnScreen
+        guard let chat, let place, !files.isEmpty else { return }
+        let owner = composer(for: chat, at: place).composerDraftKeyOnScreen
         let pending = chat.state.composerDropRequest?.owner == AnyHashable(owner) ? chat.state.composerDropRequest?.providers ?? [] : []
         chat.state.composerDropRequest = AttachmentDropRequest(owner: owner, providers: pending + files)
+    }
+
+    // MARK: Its field
+
+    /// What the field writes to. The words in it are kept for the place on
+    /// screen, not for the main window's bot.
+    func composer(for chat: BackgroundChat, at place: QuietPanelChats.Place) -> QuietPanelComposer {
+        QuietPanelComposer(chat, owner: place.owner, appState: appState, line: { [chats] in chats.epoch }, lost: { [weak self] send in
+            self?.lost[place] = send
+            self?.settle()
+        })
+    }
+
+    /// A message from here whose answer never came.
+    var mayHaveGone: Bool { place.map { lost[$0] != nil } ?? false }
+
+    private func lookForLost(in chat: BackgroundChat, at place: QuietPanelChats.Place) {
+        lost = lost.filter { appState.isSignedInStill($0.key.owner) }
+        guard let send = lost[place] else { return }
+        switch chats.verdict(on: send, at: place) {
+        case .unknown: return
+        case .there: break
+        case .absent:
+            chat.state.composerRestoreRequests.append(ComposerRestoreRequest(
+                dashboardID: place.dashboard, key: QuietPanelDraft.menu.key(place.owner), draft: send.draft, focuses: false, pending: nil
+            ))
+            chat.state.composerNotice = QuietLostSend.backWords
+        }
+        lost[place] = nil
     }
 
     private func load() {
@@ -101,7 +132,7 @@ final class QuietMenuChat: ObservableObject {
         let this = loads
         Task {
             var failure: QuietPanelChats.Problem?
-            do { _ = try await chats.open(place) } catch { failure = error as? QuietPanelChats.Problem ?? .offline }
+            do { _ = try await chats.open(place, makes: true) } catch { failure = error as? QuietPanelChats.Problem ?? .offline }
             // Asked again since: that one says how it went.
             guard this == loads else { return }
             isOpening = false
@@ -117,19 +148,32 @@ final class QuietMenuChat: ObservableObject {
         }
     }
 
+    /// Not over and over, and not given up on either: nothing else may happen
+    /// that would ask again.
+    private func loadAgain() {
+        guard !isOpening, trying == nil else { return }
+        let wait = 2 - Date().timeIntervalSince(triedAt)
+        guard wait > 0 else { return load() }
+        trying = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(wait))
+            self?.trying = nil
+            self?.settle()
+        }
+    }
+
     /// The chat is there and live, and read: it is on screen.
     private func settle() {
         objectWillChange.send()
         guard isOpen, let place else { return }
         guard let chat else {
-            if problem == nil, !isOpening, Date().timeIntervalSince(triedAt) > 2 { load() }
+            if problem == nil { loadAgain() }
             return
         }
-        if !chats.isLive(place), appState.isConnected, !isOpening, Date().timeIntervalSince(triedAt) > 2 { load() }
+        if !chats.isLive(place), appState.isConnected { loadAgain() }
+        lookForLost(in: chat, at: place)
         if wantsField, !isOpening {
             wantsField = false
-            let composer = KeptComposerChat(chat, appState: appState)
-            if let id = composer.activeSessionId { chat.state.composerFocusRequest = ComposerFocusRequest(sessionID: id) }
+            if let id = composer(for: chat, at: place).activeSessionId { chat.state.composerFocusRequest = ComposerFocusRequest(sessionID: id) }
         }
         guard turnState !== chat.state else { return }
         turnState = chat.state
@@ -140,14 +184,15 @@ final class QuietMenuChat: ObservableObject {
     }
 
     private func noteSeen() {
-        guard isOpen, let chat, let bot = AppState.linkedBot(named: self.bot.bot, in: appState.shownBotRoster) else { return }
-        appState.noteBotChatSeen(sessionIDs: chat.sessionIDs.union(appState.botChatReadIDs(bot, dashboardID: nil)), bot: bot.name)
+        if isOpen, let place { chats.noteSeen(place) }
     }
 
     func look(for chat: BackgroundChat?) -> QuietKitStatus.Look {
         let app = appState
         let name = bot.bot
         let live = app.botLiveChats(name)
+        // A copy that no longer hears its chat stands where it stood then.
+        let chat = place.flatMap { chats.isLive($0) ? chat : nil }
         if let chat, app.quietPanelWait(chat, name: "") != nil { return .waiting }
         if (live?.waiting ?? 0) > 0 { return .waiting }
         if chat?.isRunning == true || (live?.working ?? 0) > 0 { return .working }

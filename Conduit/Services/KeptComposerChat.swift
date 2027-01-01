@@ -12,7 +12,7 @@ import Foundation
 /// dictation and @ mentions since stage 4a, predictive guesses since 4c
 /// (`ComposerBar.writesToChatOnScreen`).
 @MainActor
-final class KeptComposerChat: ComposerChat {
+class KeptComposerChat: ComposerChat { // QUIET: not final, for the menu bar window's (QuietPanelComposer)
     /// Held weakly: the pane's composer is AppState's, never the reverse.
     private weak var appState: AppState?
     let chat: BackgroundChat

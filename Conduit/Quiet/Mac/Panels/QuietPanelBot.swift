@@ -77,7 +77,9 @@ final class QuietPanelBotPick: ObservableObject {
     }
 
     func pick(_ bot: String, in appState: AppState) {
-        guard let dashboard = appState.activeDashboardID else { return }
+        // One of this Hermes' own, whatever list it was picked from.
+        guard let dashboard = appState.activeDashboardID,
+              appState.quietPanelBots.contains(where: { AppState.profilesMatch($0.name, bot) }) else { return }
         failed = []
         let name = appState.quietPanelName(bot)
         choice = .init(dashboard: dashboard, bot: bot, name: name)
@@ -94,6 +96,16 @@ extension AppState {
 
     var quietPanelMainBot: String {
         QuietPanelBot.main(defaultBot: quietPanelBots.first(where: \.isDefault)?.name, inUse: quietMainBot?.name ?? activeProfile)
+    }
+
+    /// Whose a panel's words and chats with `bot` are now.
+    func quietPanelOwner(_ bot: String) -> QuietKitOwner {
+        .init(dashboard: activeDashboardID, account: composerDraftStore.clearCount(for: activeDashboardID), bot: bot)
+    }
+
+    /// Nobody signed out of its Hermes since.
+    func isSignedInStill(_ owner: QuietKitOwner) -> Bool {
+        owner.account == composerDraftStore.clearCount(for: owner.dashboard)
     }
 
     func quietPanelName(_ bot: String) -> String {

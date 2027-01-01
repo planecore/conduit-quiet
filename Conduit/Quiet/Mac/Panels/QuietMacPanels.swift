@@ -116,7 +116,7 @@ final class QuietMacPanels: NSObject, ObservableObject, QuietMacKitHost {
             ask(.showQuick)
             guard let words = defaults.string(forKey: "QUIET_UI_TEST_PANEL_ASK") else { return }
             try? await Task.sleep(for: .seconds(1))
-            quick.send(words, to: quick.state().bot)
+            quick.did(.send(words), of: quick.state().owner)
         }
     }
     #endif
@@ -249,7 +249,7 @@ final class QuietMacPanels: NSObject, ObservableObject, QuietMacKitHost {
             guard let self else { return }
             actions.open(.chat)
             let app = self.appState
-            guard app.activeDashboardID == place.dashboard else { return }
+            guard QuietPanelChats.shared.isHere(place) else { return }
             if let session = place.session {
                 app.openAppLink(.session(id: session, profile: place.bot))
             } else if AppState.profilesMatch(place.bot, app.activeProfile) {
@@ -276,15 +276,7 @@ final class QuietMacPanels: NSObject, ObservableObject, QuietMacKitHost {
             if let key { set(key) }
         case .quickOpened: quick.opened()
         case .quickClosed: quick.closed()
-        case .draft(let text): quick.typed(text)
-        case .send(let text, let bot): quick.send(text, to: bot)
-        case .attach(let files): quick.attach(files)
-        case .noPicture: quick.noPicture()
-        case .detach(let id): quick.detach(id)
-        case .pickBot(let bot): quick.picked(bot: bot)
-        case .pickSide(let side): quick.picked(side: side)
-        case .stop: quick.stop()
-        case .openQuick: quick.openChat()
+        case .quick(let act, let owner): quick.did(act, of: owner)
         case .menuOpened(let needsWindow):
             menu.opened()
             if needsWindow { openWindow?(id: QuietMenuChatScene.sceneID, value: 1) }
