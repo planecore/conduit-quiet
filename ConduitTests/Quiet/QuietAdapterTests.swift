@@ -251,7 +251,7 @@ final class QuietAdapterTests: XCTestCase {
         var started: [String] = []
         for id in ["over", "going"] {
             turns.takeBack([id], profile: "work", dashboardID: nil, startedAt: Date().addingTimeInterval(-300),
-                           state: .init(phase: .tool, tools: 9)) { _, _ in started.append(id) }
+                           state: .init(phase: .tool, tools: 9), now: Date().addingTimeInterval(-60)) { _, _ in started.append(id) }
         }
         XCTAssertEqual(turns.unconfirmedProfiles, ["work"])
         turns.leaving()

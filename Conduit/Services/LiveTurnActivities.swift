@@ -316,7 +316,9 @@ final class LiveTurnActivities {
         // QUIET: long turns get their activity as the person leaves.
         NotificationCenter.default.addObserver(forName: UIApplication.willResignActiveNotification, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated {
-                QuietLongTurns.shared.leaving()
+                if QuietLongTurns.shared.leaving() {
+                    Task { await AppStateRuntimeRegistry.shared.appState.quietCheckCards() }
+                }
                 LiveTurnActivities.shared?.holdUntilRegistered()
             }
         }
@@ -945,6 +947,14 @@ final class LiveTurnActivities {
     }
 
     // MARK: - QUIET
+
+    /// The bots whose turns have a card up.
+    var quietProfiles: Set<String> {
+        Set(running.values.compactMap { entry in
+            guard case .session(_, let profile, _)? = ConduitAppLink(url: entry.activity.attributes.link) else { return nil }
+            return profile
+        })
+    }
 
     /// A card made as the person leaves gets its push token a moment later,
     /// and until the relay has that, nothing can end it. iOS would suspend

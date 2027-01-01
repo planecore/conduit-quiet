@@ -22,6 +22,8 @@ final class QuietLongTurns {
         /// Known to be going on. One whose card came back from the Lock Screen
         /// may have ended meanwhile, until Hermes says otherwise.
         var isConfirmed = true
+        /// When its card came back from the Lock Screen.
+        var takenBackAt: Date?
         /// Starts its activity as if it had been there from the beginning.
         let start: (Date, State) -> Void
     }
@@ -30,6 +32,11 @@ final class QuietLongTurns {
     /// Whether the chat on screen is one of these and has nothing running: a
     /// reply that ended while the app was away sent no event to say so.
     var hasEnded: (Set<String>) -> Bool = { _ in false }
+
+    /// A return shorter than this can be over before Hermes has said which
+    /// turns still run: a look at the app, Control Center, an alert. The
+    /// card that was up goes up again, and Hermes is asked with it up.
+    nonisolated static let shortReturn: TimeInterval = 30
 
     nonisolated static func isWorthShowing(_ state: State, age: TimeInterval) -> Bool {
         guard !state.turnPhase.isFinished else { return false }
@@ -68,21 +75,31 @@ final class QuietLongTurns {
 
     /// The person is leaving the app. Turns not worth a place stay held, in
     /// case they come back and leave again.
-    func leaving() {
+    ///
+    /// True when one went up again that Hermes hasn't spoken of since it came
+    /// back: it may have ended, and has to be asked about now.
+    @discardableResult
+    func leaving(now: Date = Date()) -> Bool {
         turns.removeAll { hasEnded($0.sessionIDs) }
-        let shown = turns.filter { $0.isConfirmed && Self.isWorthShowing($0.state, age: Date().timeIntervalSince($0.startedAt)) }
+        func wasJustBack(_ turn: Turn) -> Bool {
+            !turn.isConfirmed && turn.takenBackAt.map { now.timeIntervalSince($0) < Self.shortReturn } == true
+        }
+        let shown = turns.filter {
+            ($0.isConfirmed || wasJustBack($0)) && Self.isWorthShowing($0.state, age: now.timeIntervalSince($0.startedAt))
+        }
         turns.removeAll { turn in shown.contains { $0.sessionIDs == turn.sessionIDs } }
         for turn in shown { turn.start(turn.startedAt, turn.state) }
+        return shown.contains { !$0.isConfirmed }
     }
 
     /// The person is back: the card leaves the Lock Screen, and the turn is
     /// held again in case they go before it ends.
     func takeBack(_ sessionIDs: Set<String>, profile: String?, dashboardID: String?, startedAt: Date, state: State,
-                  start: @escaping (Date, State) -> Void) {
+                  now: Date = Date(), start: @escaping (Date, State) -> Void) {
         guard !state.turnPhase.isFinished else { return }
         turns.removeAll { !$0.sessionIDs.isDisjoint(with: sessionIDs) }
         turns.append(Turn(sessionIDs: sessionIDs, profile: profile, dashboardID: dashboardID, startedAt: startedAt,
-                          state: state, isConfirmed: false, start: start))
+                          state: state, isConfirmed: false, takenBackAt: now, start: start))
     }
 
     /// The agents whose turns still have to be asked about.
@@ -92,6 +109,25 @@ final class QuietLongTurns {
 }
 
 extension AppState {
+    /// A card went up again that Hermes hadn't spoken of: asked now, twice
+    /// for one missing from its list, so one whose turn had ended goes.
+    func quietCheckCards() async {
+        let endBackground = BackgroundTaskHold.begin("conduit.liveActivity.quietCheck")
+        defer { endBackground() }
+        for _ in 0..<3 {
+            for _ in 0..<20 where !isConnected { try? await Task.sleep(for: .milliseconds(500)) }
+            guard isConnected, let client, let activities = LiveTurnActivities.shared else { return }
+            var asksAgain = false
+            for profile in activities.quietProfiles {
+                guard let rows = try? await client.activeSessions(inProfile: profile), client === self.client else { continue }
+                if activities.reconcile(liveSessionIDs: Self.liveTurnSessionIDs(rows), profile: profile,
+                                        dashboardID: activeDashboardID?.uuidString) { asksAgain = true }
+            }
+            guard asksAgain else { return }
+            try? await Task.sleep(for: .seconds(LiveTurnActivities.registryAbsenceSpan + 1))
+        }
+    }
+
     /// Asks Hermes which of the turns that were on the Lock Screen still
     /// run, whichever agent they are of.
     func quietSettleTurns() async {
