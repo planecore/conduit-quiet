@@ -5,34 +5,48 @@ import Foundation
 /// list of those read as the bot's insides (`{"tools": {"mcp__…`, literal
 /// `\n`, "Subagent: CONTEXT: #3"). What a person or the bot said stays, as
 /// plain words.
+///
+/// Hermes answers with one message for each chat, the one that matches
+/// best, and not with the others. So a match in a tool's output says nothing
+/// about what was said in that chat: the chat is listed by its title alone.
 enum QuietSearchTidy {
     struct Row: Identifiable, Equatable {
         let id: String
         let openID: String
         let title: String
-        let snippet: SessionSearchSnippet
+        /// Nil where the match is the bot's insides.
+        let snippet: SessionSearchSnippet?
     }
 
-    static func rows(_ rows: [SessionContentSearchRow]) -> [Row] {
+    /// `prompts` are the jobs' own, by the job's id.
+    static func rows(_ rows: [SessionContentSearchRow], prompts: [String: String] = [:]) -> [Row] {
         rows.compactMap { row in
-            guard let found = self.row(title: row.title, snippet: row.hit.snippet, role: row.hit.role, chatID: row.hit.sessionID)
+            guard let found = self.row(title: row.title, snippet: row.hit.snippet, role: row.hit.role,
+                                       chatID: row.hit.lineageRootID ?? row.hit.sessionID, prompts: prompts)
             else { return nil }
             return Row(id: row.id, openID: row.openID, title: found.title, snippet: found.snippet)
         }
     }
 
-    static func row(title: String, snippet: SessionSearchSnippet, role: String?, chatID: String)
-        -> (title: String, snippet: SessionSearchSnippet)? {
-        if let role = role?.lowercased(), !role.isEmpty {
-            // A tool's output and Hermes' own instructions.
-            guard role == "user" || role == "assistant" else { return nil }
-            // A scheduled job's run opens with the job's prompt, which nobody said.
-            if role == "user", chatID.hasPrefix("cron_") { return nil }
+    static func row(title: String, snippet: SessionSearchSnippet, role: String?, chatID: String, prompts: [String: String] = [:])
+        -> (title: String, snippet: SessionSearchSnippet?)? {
+        guard let title = self.title(title) else { return nil }
+        let role = role?.lowercased() ?? ""
+        // A tool's output and Hermes' own instructions.
+        guard ["", "user", "assistant"].contains(role), !isMachineText(snippet.plainText) else { return (title, nil) }
+        if role == "user", let job = QuietJobAnswer.jobID(run: chatID) {
+            // A scheduled job's run opens with the job's prompt, which nobody
+            // said there. What else is under the person's name is a reply, or
+            // what Hermes put round the prompt: the title alone.
+            return prompts[job].map { isPart(snippet, of: $0) } == true ? nil : (title, nil)
         }
-        guard let title = self.title(title), !isMachineText(snippet.plainText) else { return nil }
         let tidy = words(snippet)
-        guard tidy.plainText.contains(where: \.isLetter) else { return nil }
-        return (title, tidy)
+        return (title, tidy.plainText.contains(where: \.isLetter) ? tidy : nil)
+    }
+
+    private static func isPart(_ snippet: SessionSearchSnippet, of prompt: String) -> Bool {
+        let found = snippet.plainText.trimmingCharacters(in: CharacterSet(charactersIn: "…").union(.whitespaces))
+        return !found.isEmpty && SessionSearchSnippet.oneLine(prompt).contains(found)
     }
 
     /// Nil for a chat nobody opens; the main chat by its name here.

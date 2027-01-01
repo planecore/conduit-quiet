@@ -63,7 +63,9 @@ struct QuietSearchResults: View {
             hits: appState.withoutGuestPrivateHits(messages.hits),
             listed: [],
             known: appState.activeProfileSessions + appState.activeProfileCronSessions
-        ).filter { !shown.contains($0.openID) })
+        ).filter { !shown.contains($0.openID) }, prompts: Dictionary(
+            appState.cronJobs.compactMap { job in job.prompt.map { (job.id, $0) } }, uniquingKeysWith: { first, _ in first }
+        ))
     }
 
     var body: some View {
@@ -83,10 +85,12 @@ struct QuietSearchResults: View {
                         Button { open(row.openID) } label: {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(verbatim: row.title).lineLimit(1)
-                                Text(row.snippet.attributed(matchColor: QuietTheme.accent))
-                                    .font(.subheadline)
-                                    .foregroundStyle(QuietTheme.textSecondary)
-                                    .lineLimit(2)
+                                if let snippet = row.snippet {
+                                    Text(snippet.attributed(matchColor: QuietTheme.accent))
+                                        .font(.subheadline)
+                                        .foregroundStyle(QuietTheme.textSecondary)
+                                        .lineLimit(2)
+                                }
                             }
                             // A Mac's list sets one result right against the next.
                             .padding(.vertical, QuietMac.isMac ? 4 : 0)

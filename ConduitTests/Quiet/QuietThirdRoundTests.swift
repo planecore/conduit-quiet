@@ -468,26 +468,44 @@ final class QuietTableCopyTests: XCTestCase {
 final class QuietSearchTidyTests: XCTestCase {
     private func snippet(_ text: String) -> SessionSearchSnippet { SessionSearchSnippet.parse(text, query: "train") }
 
-    private func row(_ text: String, title: String = "Trip", role: String? = "assistant", chat: String = "abc") -> (title: String, snippet: SessionSearchSnippet)? {
-        QuietSearchTidy.row(title: title, snippet: snippet(text), role: role, chatID: chat)
+    private func row(_ text: String, title: String = "Trip", role: String? = "assistant", chat: String = "abc",
+                     prompts: [String: String] = [:]) -> (title: String, snippet: SessionSearchSnippet?)? {
+        QuietSearchTidy.row(title: title, snippet: snippet(text), role: role, chatID: chat, prompts: prompts)
     }
 
-    func testWhatAToolReturnedIsLeftOut() {
-        XCTAssertNil(row("the >>>train<<< leaves at nine", role: "tool"))
-        XCTAssertNil(row("…true, \"data\": { \"web\": [ { \"title\": \">>>Train<<< times\""))
-        XCTAssertNil(row("{\"tools\": {\"mcp__notes__list\": \">>>train<<<\"}}", role: nil))
+    /// Hermes names one message of a chat: the word may have been said in it too.
+    func testAChatWhoseBestHitIsAToolsStaysByItsTitle() throws {
+        for (text, role) in [("the >>>train<<< leaves at nine", "tool"),
+                             ("…true, \"data\": { \"web\": [ { \"title\": \">>>Train<<< times\"", "assistant"),
+                             ("{\"tools\": {\"mcp__notes__list\": \">>>train<<<\"}}", nil),
+                             (">>><<<", "user")] as [(String, String?)] {
+            let found = try XCTUnwrap(row(text, role: role), text)
+            XCTAssertEqual(found.title, "Trip")
+            XCTAssertNil(found.snippet, text)
+        }
     }
 
-    func testASubagentsChatAndAJobsPromptAreLeftOut() {
+    func testASubagentsChatIsLeftOut() {
         XCTAssertNil(row("the >>>train<<< leaves at nine", title: "Subagent: CONTEXT: #3"))
-        XCTAssertNil(row("Every morning, check the >>>train<<< times", role: "user", chat: "cron_abc_20261231_0700"))
-        XCTAssertNotNil(row("The >>>train<<< is on time", role: "assistant", chat: "cron_abc_20261231_0700"))
+        XCTAssertNil(row("the >>>train<<< leaves at nine", title: "Subagent: CONTEXT: #3", role: "tool"))
+    }
+
+    func testAJobsPromptIsLeftOutAndAReplyInItsChatIsNot() throws {
+        let chat = "cron_abc_20270101_070000"
+        let prompts = ["abc": "You watch the trains.\nEvery morning, check the train times\nand say what changed."]
+        XCTAssertNil(row("...Every morning, check the >>>train<<< times and say...", role: "user", chat: chat, prompts: prompts))
+        let reply = try XCTUnwrap(row("Is the >>>train<<< late today?", role: "user", chat: chat, prompts: prompts))
+        XCTAssertEqual(reply.title, "Trip")
+        // Not every job's prompt is known here: then it may be either.
+        let unknown = try XCTUnwrap(row("Every morning, check the >>>train<<< times", role: "user", chat: chat))
+        XCTAssertNil(unknown.snippet)
+        XCTAssertNotNil(row("The >>>train<<< is on time", role: "assistant", chat: chat, prompts: prompts)?.snippet)
     }
 
     func testWhatWasSaidStaysAsPlainWords() throws {
         let found = try XCTUnwrap(row("## Plan\\nTake the **>>>train<<<** from [Vienna](https://example.com) at `9:00`"))
-        XCTAssertEqual(found.snippet.plainText, "Plan Take the train from Vienna at 9:00")
-        XCTAssertTrue(found.snippet.hasMatch)
+        XCTAssertEqual(found.snippet?.plainText, "Plan Take the train from Vienna at 9:00")
+        XCTAssertEqual(found.snippet?.hasMatch, true)
     }
 
     func testTheMainChatGoesByItsNameHere() {
@@ -496,7 +514,7 @@ final class QuietSearchTidyTests: XCTestCase {
     }
 
     func testAHostWithoutRolesStillShowsWhatReadsAsWords() {
-        XCTAssertNotNil(row("the >>>train<<< leaves at nine", role: nil))
+        XCTAssertNotNil(row("the >>>train<<< leaves at nine", role: nil)?.snippet)
     }
 
     func testAQuoteInASentenceIsNotMachineText() {
