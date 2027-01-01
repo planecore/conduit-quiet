@@ -21,4 +21,12 @@ enum QuietRowTap {
         }
         return false
     }
+
+    /// Whether a row may be pressed at `y` of the list's `height`: not under
+    /// the bars, nor in the gaps round the message field and the tabs. The
+    /// rows show there, but blurred: Allow under the tabs took a press
+    /// nobody could have meant.
+    static func isInTheOpen(y: CGFloat, height: CGFloat, top: CGFloat, bottom: CGFloat) -> Bool {
+        y >= top && y <= height - bottom
+    }
 }

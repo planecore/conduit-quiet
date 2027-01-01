@@ -985,6 +985,15 @@ final class TranscriptCollectionView: UICollectionView, TranscriptScrollSurface 
         didLayout?()
     }
 
+    // QUIET: no row is pressed where the bars cover it; the list scrolls there.
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        let hit = super.hitTest(point, with: event)
+        guard hit != nil, QuietPreference.isOn, !QuietRowTap.isInTheOpen(
+            y: point.y - bounds.minY, height: bounds.height, top: contentInset.top, bottom: contentInset.bottom
+        ) else { return hit }
+        return self
+    }
+
     override var contentSize: CGSize {
         get { super.contentSize }
         set {

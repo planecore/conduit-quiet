@@ -931,4 +931,14 @@ final class QuietRowTapTests: XCTestCase {
             XCTAssertFalse(QuietRowTap.isOnWords(view))
         }
     }
+
+    @MainActor
+    func testARowIsPressedOnlyWhereTheBarsLeaveItInSight() {
+        func open(_ y: CGFloat) -> Bool { QuietRowTap.isInTheOpen(y: y, height: 874, top: 116, bottom: 145) }
+        XCTAssertFalse(open(100), "under the clock and the bot's face")
+        XCTAssertTrue(open(116))
+        XCTAssertTrue(open(700))
+        XCTAssertFalse(open(782), "between the message field and the tabs")
+        XCTAssertFalse(open(862), "under the tabs")
+    }
 }
