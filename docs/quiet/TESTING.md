@@ -42,6 +42,8 @@ On an iPhone simulator signed in to a Hermes, then the Mac. Run the unit tests f
 | SM15 | Watch: build it; with a pair, open a chat and send one message | The reply comes, with one tap on the wrist |
 | SM16 | Ask the bot to compare three things on a card, and choose one | The sheet closes, one message of yours says which, and the card is one line that opens again |
 | SM17 | Ask for an email to an address of your own, read the card, and tap Send | It arrives once, as it was on the card; the card says Sent and when, and the bot knows. Ask the bot to send one itself: it can't |
+| SM16 | Mac: in another app press ⌥⇧Space, type, Return; Esc as it answers; ⌥⇧Space again | The panel is there at once and that app stays in front; the reply grows upward, over a field that stays still; it went on, and is in the bot's main chat |
+| SM17 | Mac: click the menu bar's icon, type, pick another bot at the picture, pick the first again; Esc | That bot's main chat and its own empty field, then the first with the words still there; the main window's chat never changed; the app before is in front |
 
 ## What to test for which change
 
@@ -56,6 +58,8 @@ Regressions are in *italics*.
 | `Views/Components/MarkdownText.swift`, `SelectableText*.swift`, `MarkdownSelectionCoordinator.swift`, `MarkdownProseRun.swift` | SM4, RE1–RE8, MA8, *F9 J5 P19 P27 T2 M4* |
 | `Views/ChatActivityRows.swift`, `ChatRowState.swift`, `CronReportCard.swift` | RE9–RE13, CA3, CA4, EM1, *F2 F3 F4 P10 P22 P23 O3 Y1 Y11* |
 | `Views/Components/ComposerBar.swift`, `ComposerPasteTextView.swift`, `ReturnKeyTextView.swift`, `ComposerLayout.swift` | SM2, SM7, RE1, KB1–KB9, MA6–MA10, *F6 P18 P27 M1 M3 M13 O1 V1 Y2* |
+| `Views/ChatActivityRows.swift`, `ChatRowState.swift`, `CronReportCard.swift` | RE9–RE13, *F2 F3 F4 P10 P22 P23 O3 Y1 Y11* |
+| `Views/Components/ComposerBar.swift`, `ComposerPasteTextView.swift`, `ReturnKeyTextView.swift`, `ComposerLayout.swift` | SM2, SM7, SM17, RE1, KB1–KB9, MA6–MA10, MA25, *F6 P18 P27 M1 M3 M13 O1 V1 Y2* |
 | `Views/Components/ComposerVoiceMessageButton.swift`, `VoiceMessageBar.swift`, `Voice/*`, `V2VoiceButton.swift`, `LiveVoice*.swift`, `VoiceConversationSheet.swift`, `AppState+Voice*.swift` | VO1–VO6, DU1, DU2, *F7 V5 R10g R17d Y12* |
 | `Views/OfflineChatBanner.swift`, `AppState+Connection.swift`, `AppState+BotMode.swift`, `DashboardTicketBridge.swift` | SM9, NE1–NE8, *O1 O2 O3 O4 O5 O6 O7 O8 L3 N2 V4 V6 X5 P9 Z4* |
 | `AppState+Reconciliation.swift`, `ChatResumeCoordinator.swift`, `AppState+OpenChat.swift`, `AppState+Session*.swift`, `AppState.swift` | SM1, SM5, SM6, LA1–LA6, CO1–CO8, *C2 F1 L1 L2 L3 L4 S2 S3 S4 S5 N1 V2 V7 X4 Y9* |
@@ -76,7 +80,8 @@ Regressions are in *italics*.
 | `Conduit/Quiet/Library/`, `Servers/` | PG6, PG7, *P16 P28 R9 R17a* |
 | `Conduit/Quiet/Browser/` | PG9, *R16 R17b R17c* |
 | `Conduit/Quiet/Settings/`, `Agent/` | PG10, ST1–ST6, *P17 P20 P27 R10a Y10* |
-| `Conduit/Quiet/Mac/`, `Config/Mac/` | SM12–SM14, all MA, *M1 M2 M3 M4 M5 M6 M7 M8 M9 M10 M11 M13 M14 M15 M20 M21 M22 P27 V1 V3 V5 V11 Y4 Y14* |
+| `AppState+StreamEvents.swift`, `BackgroundChat*.swift`, `KeptComposerChat.swift` | SM16, SM17, MA19, MA20 |
+| `Conduit/Quiet/Mac/`, `QuietMacKit/`, `Config/Mac/` | SM12–SM14, SM16, SM17, all MA, *M1 M2 M3 M4 M5 M6 M7 M8 M9 M10 M11 M13 M14 M15 M20 M21 M22 P27 V1 V3 V5 V11 Y4 Y14* |
 | `Conduit/Quiet/Voice/` | VO1–VO6 |
 | `Conduit/Quiet/Watch/`, `ConduitWatch/Quiet/` | SM15, WA1–WA12, *W2 W3 W4 W5 W6 W7 W8 W9 W12 W13 W14 W15 W16 W17 W18 W19 Y15 Z1 Z2 Z3 Z4* |
 | `Conduit/Quiet/Widgets/` | LI1–LI5, *C1 R10d* |
@@ -286,6 +291,17 @@ own for the rest.
 | MA14 | ⌘, and All settings | Its title is its own, its rows fade under the bar |
 | MA15 | Drag a pinned app to another place in the sidebar; drag something inside a Library app; drop a file on an app's own place for files | The pinned app stays where it was put; the page gets its own drag and its own file, and the chat attaches neither |
 | MA16 | Send a file that takes some seconds to go up, and ⌘Q at once | The window goes at once, the process once the file is up, and after half a minute at most |
+| MA17 | Quick Chat over a full-screen app, on a second display and on another Space | On the display with the pointer, at its bottom center; the Space doesn't change |
+| MA18 | In Quick Chat: a paperclip's file, a picture pasted, a file dropped, the camera's picture; Esc and open again | Each is attached by name and still there, with the words. No permission is asked for |
+| MA19 | In Quick Chat: pick a bot at the picture, then Main chat, Side chat and New chat under the field | The name and the choice say where Return sends, and it went there. The next time it is opened, after ten minutes, it is on Main chat |
+| MA20 | A turn from Quick Chat that asks for an approval | It says so, and the button leads to that chat |
+| MA21 | Settings > General: record another hot key, one another app has, and turn it off | It works at once; the clash is said; nothing listens |
+| MA22 | The menu bar's window with the main window closed; then a click on the Dock | It works alone; the main window comes back, and the app was in the Dock all along |
+| MA23 | Resize the menu bar's window, close and open it, quit and open the app | The size it was left at |
+| MA24 | Right-click the icon, item by item | Each does what it says; Quit ends the process, icon and all |
+| MA25 | Drop a picture on the words of the menu bar's window while the main window is open | Attached there, not in the main window |
+| MA26 | Remove the bot picked in a panel, or make its chat fail | The main bot, and a line that says why |
+| MA27 | Move `QuietMacKit.bundle` out of the app's `PlugIns` and open it | The app as it was before the panels, and Settings leaves both out |
 
 ### Apple Watch
 
@@ -662,6 +678,9 @@ A new one is fine when it is Quiet's; an upstream one isn't. The other three che
 - Widgets on a Home Screen (LI5), and the controls on the Lock Screen and in Control Center. What they open was run by
   a launch argument (VO6).
 - A Mac with Retina off, a second display, an external one unplugged, and sleep.
+- Quick Chat and the menu bar's window with a real host, with ⌥⇧Space itself (a test build takes another key), opened at
+  login, heard with VoiceOver, after sleep or a change of user, and with a picture pasted. They were run on sample chats
+  in a debug build, which the timings are from: Quick Chat was on the screen 95 to 200 ms after its key.
 - Long use: a day in the background, a chat left open for hours, a full disk.
 - VoiceOver by ear. Names were read from the accessibility tree.
 - A light-appearance pass over every page on the Duo and the Mac.

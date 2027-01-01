@@ -737,3 +737,48 @@ owner sends. HQ gave the ideas; its design, names and text were not used.
   tapped on remembers the tap, as a hash and nothing of the chat, and shows the right card answered over a relaunch too. On
   another device both stay open.
 - **A card sends one answer at a time**, whichever button it is. One that didn't arrive can be tapped again at once.
+## 24. Quick Chat and the menu bar (2027-01-01)
+
+Asked for by the owner: a small input over any app, opened by a hot key, and the main bot's chat under an icon in the
+menu bar.
+
+- **AppKit is in a bundle of its own, `QuietMacKit`.** A Catalyst app can't name a status item, a panel or a hot key. The
+  bundle is copied into the app's PlugIns, signed with it and loaded as the app starts; what crosses is JSON both sides
+  compile (`Conduit/Quiet/Mac/Kit/`). Without it the app runs as it did, and Settings leaves both out. Nothing
+  private is used.
+- **The panels never open a chat.** AppState has one open chat, and it is the main window's. A panel follows its chat as
+  upstream's pane and chat windows do: a copy with its own rows and turn (`BackgroundChat`, held in `windowChatIDs`), and a
+  send that names the chat by its id (`KeptComposerChat`). So neither changes what the main window shows, nor the reverse,
+  and the same chat can be in both. Taking the open chat over while the main window is closed was turned down: the
+  window would come back on another chat.
+- **Each panel has its own bot**, Hermes' main one until another is picked from the bot's picture. It is kept per panel and per
+  Hermes, and never changes the main window's bot. Only "Open in Conduit" goes there. A bot that is gone gives way to the
+  main one and says so; one out of reach does for that opening alone.
+- **A message goes to the bot that was on the panel as Return was pressed, or nowhere.** The bundle sends the bot's name
+  with the words, and the app refuses a pair that no longer fits. In the menu bar's window the name, the rows and the field
+  come from one value: while a switch is under way there is no field. Unsent words stay with their bot.
+- **Quick Chat is AppKit's alone, the menu bar's window is the app's own.** A panel that doesn't activate its app takes the
+  keys and leaves the app in front there, over a full screen too. SwiftUI can't be loaded in the bundle, and a scene's
+  window gets no keys without its app in front, so Quick Chat draws its answer with the system's text. The
+  menu bar's window needs the real transcript and composer: it is a scene, carried by such a panel, and its app comes to
+  the front for it. The main window stays where it was, and the app before is in front again after Esc or the icon.
+- **An app that was never in front may not put itself there** (the system's log: "activation count being 0"). Opened at login
+  it is one, so the first click on the icon opens the app once more, as the Dock does.
+- **Quick Chat stands at the bottom center** (the owner's choice, after the upper part of the screen was tried). The answer
+  is over the field and grows upward, so what is typed never moves.
+- **The hot key is ⌥⇧Space.** ⌥Space is another assistant's, ⌃Space and ⌃⌥Space change the input source, ⌘Space is Spotlight and
+  ⇧⌘Space a password manager's. It is a key's place, not a letter, so it works in any layout, and needs no permission
+  (`RegisterEventHotKey`). A clash with the system's own keys is found, and so is a key another app holds for itself
+  alone. Two apps that share a key can't tell: Settings says so.
+- **A screenshot is picked in the system's own picker**, so Conduit asks for no leave to record the screen and sees that one
+  window or display alone. The picture is a stream's first frame: `SCScreenshotManager` asks for that leave all the same.
+  The composer's + has it too, in every window of the Mac app.
+- **Closed windows don't stop it.** The app stays for its icon and its key. It isn't said to be in front for them, which would
+  mark the main window's chat read: a panel holds the line as a shortcut's run does, and with every window closed the
+  bots are read again each three minutes or so, for the icon alone. Quit takes the icon and the key away at once.
+- **A click in a file chooser isn't a click elsewhere.** In a sandboxed app the system draws the chooser from a process of
+  its own, so the click looks like another app's, and it took the menu bar's window away with the file.
+- **With the menu bar's window made and hidden, UIKit counts it as the app's window**, and a click in the Dock brought
+  none. The bundle hears that click itself. The window has no default size either: SwiftUI set it again over the kit's.
+- **A file goes to the chat of the window it is dropped on.** There was one drop target for the app, and the window drawn last
+  would have had it.

@@ -55,6 +55,20 @@ A build signed that way can't use the Keychain, so it can't keep a sign-in. For 
 `-allowProvisioningUpdates -allowProvisioningDeviceRegistration` in place of the last two lines of settings, and
 `-configuration Release`. That registers the Mac with the team.
 
+### Quick Chat and the menu bar
+
+- **Quick Chat**: ⌥⇧Space in any app. Type and press Return: it goes to the bot's main chat, and the answer comes over the
+  field. Shift-Return is a new line; Esc, a click elsewhere or the keys again close it and keep the words. The bot's
+  picture changes the bot (⌘1 to ⌘9), and so does its name by the camera; the choice after it is the main chat or a new
+  one (⌘N). Files come by the clip, by paste or by drop; the camera takes a window or a display. ⌘O opens the chat in
+  Conduit, ⌘. stops the reply.
+- **The menu bar**: a click on the icon opens the bot's main chat under it, and a click on the bot's picture there changes the
+  bot. Drag an edge to resize it. A right click has the rest. The bubble is full for news, has dots while the bot works,
+  and a mark when it waits for you. macOS folds icons it has no room for behind a « of its own.
+- **Settings > General**: the hot key, the icon, and opening at login.
+
+What needs AppKit is in `QuietMacKit/`, a bundle the app loads as it starts.
+
 A Mac has no Lock Screen cards, alarms, Apple Health, Focus or motion to share, no CarPlay or Watch, and no camera
 scanner for a sign-in code. The app leaves those out. Notifications go through the same relay as the phone's.
 
@@ -177,6 +191,9 @@ Debug builds can open on sample chats:
       xcrun simctl launch booted com.matan.quiet -QUIET_UI_TEST_CHATS \
       -CONDUIT_UI_TEST_CONNECTED_DASHBOARD https://quiet-ui-test.invalid
 
+A second Mac app beside an installed one: build it with `QUIET_BUNDLE_ID=<another>`, and give it another hot key with
+`-quiet.mac.quickChat.hotKey 80:15` (a key's number, then ⌃ 1, ⌥ 2, ⇧ 4 and ⌘ 8 added up).
+
 More arguments choose what it shows:
 
 | Argument | Shows |
@@ -203,6 +220,9 @@ More arguments choose what it shows:
 | `-QUIET_UI_TEST_WIDTH 1500` | The Mac's window that wide |
 | `-QUIET_UI_TEST_SETTINGS general` | The Mac app with its Settings window open on that page |
 | `-QUIET_UI_TEST_SETTINGS walk` | Switches Mac Settings pages, including Voice to General and leaving MCP servers. Look for `QUIET-SETTINGS done` |
+| `-QUIET_UI_TEST_PANEL quick` | The Mac's Quick Chat, `quick`, or the menu bar's window, `menu`, two seconds in, or `-QUIET_UI_TEST_PANEL_AFTER` that many |
+| `-QUIET_UI_TEST_PANEL_ASK "Hello"` | Sends that from Quick Chat; `-QUIET_UI_TEST_PANEL_BOT research` picks that bot first |
+| `-QUIET_UI_TEST_ANSWERS` | Every message gets a reply, word by word. One with "allow" in it waits for an approval |
 | `-QUIET_UI_TEST_HEAVY` | With `-QUIET_UI_TEST_PAGES`: the same pages with far more to draw |
 | `-QUIET_UI_TEST_PICTURE` | The bot with a see-through picture |
 | `-QUIET_UI_TEST_EMPTY` | The pages before there is anything in them |

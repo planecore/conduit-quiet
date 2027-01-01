@@ -50,6 +50,7 @@ on in a few plain pages. The connection to Hermes, live voice, notifications and
 - Hold the microphone to record a voice message, and let go to send it. One begun from the Lock Screen has Send
   beside Stop.
 - Live voice calls on a simple call screen.
+- On a Mac, ⌥⇧Space asks your bot something from any app, and its chat is a click away in the menu bar.
 - Long jobs run in a chat of their own, and Back returns to where you were.
 
 **Pages**
