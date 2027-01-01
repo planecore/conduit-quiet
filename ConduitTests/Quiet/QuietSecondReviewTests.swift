@@ -27,6 +27,19 @@ final class QuietChatSettleTests: XCTestCase {
     }
 }
 
+/// The chat a launch comes back to (`ChatResumeCoordinator`).
+@MainActor
+final class QuietForgottenChatTests: XCTestCase {
+    func testAMainChatThatIsGoneFromTheHostIsNotComeBackTo() {
+        let store = ChatResumeStore(defaults: makeScratchDefaults("QuietForgottenChatTests"))
+        let coordinator = ChatResumeCoordinator(store: store)
+        coordinator.rememberSession(.dashboard(profile: "work", sessionID: "main"), for: "work")
+        XCTAssertNotNil(store.lastSession(for: "work"))
+        coordinator.forgetSession(for: "work")
+        XCTAssertNil(store.lastSession(for: "work"))
+    }
+}
+
 /// Which drags over a Mac's window are the chat's (`QuietMacDropRule`).
 @MainActor
 final class QuietMacDropRuleTests: XCTestCase {

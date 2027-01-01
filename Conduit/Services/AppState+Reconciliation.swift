@@ -778,7 +778,7 @@ extension AppState {
                     // Clears whatever kind the reference recorded for this
                     // workspace: the conversation's authoritative absence is
                     // not evidence about which surface it belonged to.
-                    chatResumeCoordinator.rememberSession(nil, for: profile)
+                    chatResumeCoordinator.forgetSession(for: profile) // QUIET: the main chat too
                     // Gone for the rest of this run, as a listed row that
                     // answers 4007: a message waiting for it doesn't go back
                     // into its draft (#996).
@@ -1060,7 +1060,7 @@ extension AppState {
             // Clears whatever kind the reference recorded: the
             // conversation's authoritative absence is not evidence about
             // which surface it belonged to.
-            chatResumeCoordinator.rememberSession(nil, for: profile)
+            chatResumeCoordinator.forgetSession(for: profile) // QUIET: the main chat too
             // Its agents go with it, whichever conversation (or new chat) is
             // opened instead.
             keepDelegateAgents(of: [])
@@ -1761,7 +1761,7 @@ extension AppState {
             return ids
         }
         guard !names(saved).isDisjoint(with: names(home)) else { return }
-        chatResumeCoordinator.rememberSession(nil, for: profile)
+        chatResumeCoordinator.forgetSession(for: profile) // QUIET: the main chat too
     }
 
     /// The same by a chat's id alone (a call's chat search hit), in `profile`.

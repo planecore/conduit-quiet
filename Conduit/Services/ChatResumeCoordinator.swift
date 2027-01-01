@@ -137,6 +137,10 @@ final class ChatResumeCoordinator {
         if reference != nil { noteChatOpen() }
     }
 
+    /// QUIET: the kept chat is gone from the host, or isn't one to come back
+    /// to. `rememberSession(nil)` says only that the chat on screen has no row yet.
+    func forgetSession(for profile: String) { store.setLastSession(nil, for: profile) }
+
     /// The saved chat under a new label (its bot was renamed). Opens
     /// nothing, so a New chat launch still starts its own.
     func relabelSession(_ reference: SessionReference, for profile: String) {
