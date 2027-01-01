@@ -70,7 +70,7 @@ struct QuietMailCard: View {
         }
         .sheet(isPresented: $edits) {
             if let draft = model.shown, let host {
-                QuietMailEditor(draft: draft, host: host) { model.take($0, isNewRow: true) }
+                QuietMailEditor(draft: draft, host: host) { saved in Task { await model.edited(saved, from: host) } }
             }
         }
         .sheet(isPresented: $setsUp) { QuietMailSettingsSheet() }

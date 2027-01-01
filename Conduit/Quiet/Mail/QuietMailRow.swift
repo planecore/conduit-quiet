@@ -80,12 +80,22 @@ final class QuietMailCardModel: ObservableObject {
     static let glance: TimeInterval = 0.7
     /// The row it was last drawn in: a new row has shown nothing yet.
     private var row = ""
-    private var isLoading = false
+    private var loading: Task<Void, Never>?
 
+    /// One at a time, each to its end: a card drawn anew (a turn that ended,
+    /// say) lets go of the load it began, and the next would find it half done.
     func load(_ which: QuietMailRow, row: String, from host: QuietMailHost) async {
-        guard !isLoading else { return }
-        isLoading = true
-        defer { isLoading = false }
+        while let loading { await loading.value }
+        guard !Task.isCancelled else { return }
+        let load = Task {
+            await read(which, row: row, from: host)
+            loading = nil
+        }
+        loading = load
+        await load.value
+    }
+
+    private func read(_ which: QuietMailRow, row: String, from host: QuietMailHost) async {
         do {
             let found: QuietMailDraft
             switch which {
@@ -108,7 +118,11 @@ final class QuietMailCardModel: ObservableObject {
     /// the person asks for them, so nothing changes under their finger.
     func take(_ draft: QuietMailDraft, isNewRow: Bool = false) {
         guard let shown, !isNewRow, shown.content != draft.content || shown.unreadable != draft.unreadable else {
-            if shown?.content.attachments != draft.content.attachments { files = [:] }
+            // Those still on it are here already, if under another number.
+            let had = shown?.content.attachments.filter { files[$0.index] != nil } ?? []
+            files = draft.content.attachments.reduce(into: [:]) { kept, file in
+                if let same = had.first(where: { $0.sha256 == file.sha256 && $0.size == file.size }) { kept[file.index] = files[same.index] }
+            }
             if let shown, shown.content != draft.content { changed = Date() }
             shown = draft
             newer = nil
@@ -125,14 +139,20 @@ final class QuietMailCardModel: ObservableObject {
         await fetchFiles(from: host)
     }
 
+    /// The person's own version, from Edit, shown whole again.
+    func edited(_ draft: QuietMailDraft, from host: QuietMailHost) async {
+        take(draft, isNewRow: true)
+        await fetchFiles(from: host)
+    }
+
     func fetchFiles(from host: QuietMailHost) async {
         guard let draft = shown, [.draft, .declined, .uncertain].contains(draft.state) else { return }
         filesFailed = false
         for file in draft.content.attachments where files[file.index] == nil {
-            guard let data = try? await host.file(file, of: draft), shown?.revision == draft.revision else {
-                filesFailed = true
-                return
-            }
+            let data = try? await host.file(file, of: draft)
+            // Another version by now, which has its own fetched.
+            guard shown?.revision == draft.revision else { return }
+            guard let data else { return filesFailed = true }
             files[file.index] = data
         }
     }

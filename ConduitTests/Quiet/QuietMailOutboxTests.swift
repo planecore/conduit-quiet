@@ -413,6 +413,78 @@ final class QuietMailOutboxTests: XCTestCase {
         XCTAssertEqual(model.letter(from: from)?.revision, 3)
     }
 
+    /// Two files, and the draft that lists them.
+    private func withFiles() throws -> (QuietMailDraft, [Int: Data]) {
+        let files = [Data("one".utf8), Data("two".utf8)]
+        let draft = try XCTUnwrap(QuietMailDraft([
+            "id": id, "revision": 1, "state": "draft", "to": ["mei@example.com"], "subject": "Kiln", "body": "x",
+            "attachments": zip(["a.txt", "b.txt"], files).map { ["name": $0, "size": $1.count, "sha256": QuietMailAttachment.hash($1)] as [String: Any] },
+        ]))
+        return (draft, [0: files[0], 1: files[1]])
+    }
+
+    /// The row is drawn anew as its turn ends, and lets go of the load it
+    /// began. The next one still gets everything.
+    func testALoadLetGoOfIsFinishedByTheNext() async throws {
+        for pause in [10, 60] {
+            let (draft, files) = try withFiles()
+            host = FakeHost(draft)
+            host.files = files
+            (host.readTime, host.fileTime) = (.milliseconds(40), .milliseconds(40))
+            let model = model, host = host!, id = id
+            let first = Task { await model.load(.draft(id), row: "r", from: host) }
+            try await Task.sleep(for: .milliseconds(pause))
+            first.cancel()
+            await model.load(.draft(id), row: "r", from: host)
+            await first.value
+            XCTAssertNil(model.failure)
+            XCTAssertFalse(model.filesFailed)
+            XCTAssertEqual(model.letter(from: from)?.isWhole, true, "\(pause)")
+        }
+    }
+
+    /// Edit answers with one file less, under new numbers.
+    func testAnEditWithoutOneOfItsFilesCanBeSent() async throws {
+        for gone in 0...1 {
+            let (draft, files) = try withFiles()
+            host = FakeHost(draft)
+            host.files = files
+            let model = model
+            await model.load(.draft(id), row: "r", from: host)
+            XCTAssertEqual(model.letter(from: from)?.isWhole, true)
+            var less = draft
+            less.revision = 2
+            less.content.attachments.remove(at: gone)
+            less.content.attachments[0].index = 0
+            host.draft = less
+            host.files = [0: try XCTUnwrap(files[1 - gone])]
+            await model.edited(less, from: host)
+            XCTAssertEqual(model.letter(from: from)?.isWhole, true, "the other one is still there")
+            XCTAssertEqual(model.letter(from: from)?.files, [files[1 - gone]!])
+        }
+    }
+
+    /// A file that comes late is of the version it was asked for.
+    func testAFileOfAnOlderVersionIsNotTakenForTheNewOnes() async throws {
+        let (draft, files) = try withFiles()
+        host = FakeHost(draft)
+        host.files = files
+        host.fileTime = .milliseconds(60)
+        let model = model, host = host!, id = id
+        let loading = Task { await model.load(.draft(id), row: "r", from: host) }
+        while model.shown == nil { try await Task.sleep(for: .milliseconds(5)) }
+        var next = draft
+        next.revision = 2
+        next.content.attachments.reverse()
+        next.content.attachments[0].index = 0
+        next.content.attachments[1].index = 1
+        host.files = [0: files[1]!, 1: files[0]!]
+        await model.edited(next, from: host)
+        await loading.value
+        XCTAssertFalse(model.filesFailed)
+        XCTAssertEqual(model.letter(from: from)?.isWhole, true)
+    }
+
     func testNoLetterWhileSomethingIsMissing() async throws {
         let model = model
         model.take(draft())
