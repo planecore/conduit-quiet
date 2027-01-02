@@ -103,7 +103,8 @@ Pushes arrive this way on a physical iPhone Duo with a build Xcode installed. Th
 
 1. Put the plugin on the Hermes host. Copy this repository's `host/hermes-plugin-conduit-quiet-mail` there, and beside it:
 
-       hermes plugins install planecore/hermes-plugin-conduit-quiet-mail --enable
+       cp -R hermes-plugin-conduit-quiet-mail ~/.hermes/plugins/
+       hermes plugins enable hermes-plugin-conduit-quiet-mail
        hermes gateway restart
 
    Restart the dashboard as well (`hermes dashboard`, or its service): it takes new plugins' routes in only at its start.
@@ -173,7 +174,7 @@ More arguments choose what it shows:
 | `-QUIET_UI_TEST_CARDS` | A job's report with a file, a login and a question to type into, and an approval |
 | `-QUIET_UI_TEST_FEED <file>` | The Feed's first run from a file, as an agent would answer it |
 | `-QUIET_UI_TEST_BOARDS ask` | Cards: an order and a check-in; `compare`, or `answered` for their receipts. A path to a JSON file of cards, such as `ConduitTests/Fixtures/card-vectors.json`, shows those, with `-QUIET_UI_TEST_BOARDS_KIND stats` only that type. "Order it" fails, since it needs a host; the other buttons send |
-| `-QUIET_UI_TEST_MAIL draft` | An email draft, and nothing that could send it. Also `reply`, `hebrew`, `long`, `odd`, `sent`, `declined`, `failed`, `uncertain`, and `nosetup`, without an account |
+| `-QUIET_UI_TEST_MAIL draft` | An email draft, and nothing that could send it. Also `reply`, `hebrew`, `long`, `people`, `odd`, `sent`, `declined`, `failed`, `uncertain`, `slow`, which takes nine seconds to send, and `nosetup`, without an account |
 | `-QUIET_UI_TEST_WORKING -QUIET_UI_TEST_ENDS` | That reply, over after 25 seconds |
 | `-QUIET_UI_TEST_BROWSER`, `-QUIET_UI_TEST_BRIDGES` | The browser card; a host that serves every bridge |
 | `-QUIET_UI_TEST_DRAWER 1` | Opens and closes the sidebar by itself and logs how late its frames were |

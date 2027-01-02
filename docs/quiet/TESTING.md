@@ -2,7 +2,7 @@
 
 For after a merge of upstream, and for a change of Quiet's own. It holds what four rounds of testing and fixing
 (to 1 January 2027) went through on an iPhone, an iPhone Duo, a Mac and a Watch, and every bug they found.
-Cards and email (SM16, SM17, CA, EM) came after them.
+Cards and email (SM16, SM17, CA, EM) came after them, and `QuietMailUITests` runs two of their checks on the screen.
 
 1. [Smoke list](#smoke-list): about 15 minutes, after any merge or change.
 2. [What to test for which change](#what-to-test-for-which-change)
@@ -70,9 +70,9 @@ Regressions are in *italics*.
 | `CarPlay/`, `Intents/`, `Phone/`, `HealthSettingsViews.swift` | Unit tests only: nothing here was tried by hand |
 | `Conduit/Quiet/Shell/` | SM1, SM5, SM8, SM11, LA, CO, DU, PG8, *C2 C5 F1 F6 F7 F8 L4 M23 N1 V2 V7 V10 V12 S4 V11 P1 P3 P4 P5 P8 P15 R10f R11 R12 Y3 Y7* |
 | `Conduit/Quiet/Chat/` | SM2–SM7, CO, SE, RE, *"Sending and reading" and "Opening chats"; J6 M11 P26 Y1 Y2 Y5 Y6 Y8 Y11 Y13* |
-| `Conduit/Cards/`, `Conduit/Quiet/Cards/` | SM16, CA1–CA9 |
-| `Conduit/Quiet/Mail/`, `host/hermes-plugin-conduit-quiet-mail/` | SM17, EM1–EM14, the plugin's own tests |
-| `Conduit/Quiet/Feed/`, `Ideas/`, `Goals/` | PG1–PG5, PG11, *F2 F3 O5 P2 P20 R8 R10b R10c R10f R17e R17f V9 Y10* |
+| `Conduit/Cards/`, `Conduit/Quiet/Cards/` | SM16, CA1–CA10 |
+| `Conduit/Quiet/Mail/`, `host/hermes-plugin-conduit-quiet-mail/` | SM17, EM1–EM19, `QuietMailUITests`, the plugin's own tests |
+| `Conduit/Quiet/Feed/`, `Ideas/`, `Goals/` | PG1–PG5, PG11, PG12, *F2 F3 O5 P2 P20 R8 R10b R10c R10f R17e R17f V9 Y10* |
 | `Conduit/Quiet/Library/`, `Servers/` | PG6, PG7, *P16 P28 R9 R17a* |
 | `Conduit/Quiet/Browser/` | PG9, *R16 R17b R17c* |
 | `Conduit/Quiet/Settings/`, `Agent/` | PG10, ST1–ST6, *P17 P20 P27 R10a Y10* |
@@ -158,6 +158,7 @@ P is an iPhone, C a Duo's cover, D a Duo open, M a Mac, W a Watch.
 | CA7 | P M | A question of Hermes' with a recommended choice; Something else… | The tag and not "(Recommended)" in the words; a field, and what was typed is the answer |
 | CA8 | P M | An approval: read the command, Allow once; open the line after | The whole command, in both. Don't allow beside it |
 | CA9 | P | The same at the largest text size, in Hebrew, and with VoiceOver | Buttons stack and nothing is cut; a Hebrew card from the right, its table too; each button says its name and whether it was sent |
+| CA10 | P M | Leave a card with Yes and No, talk of something else, then say "Yes" to another question | The card stays a card |
 
 ### Email
 
@@ -180,6 +181,11 @@ own for the rest.
 | EM12 | P | A name that looks like another address; an address with a Cyrillic letter; a reply to a stranger | Each has its own line under the person |
 | EM13 | P M | After a send, look in Sent | It is there once, with Bcc in it. The one who gets it can't see Bcc |
 | EM14 | P W | A notification of a turn with a draft; the same chat on the Watch; a call | No Send anywhere but on the card |
+| EM15 | P M | Tap Send and open another chat at once; then quit the app before going back | Nothing in the other chat. Back in the first one, the bot hears it, once |
+| EM16 | P | A PDF of some MB in a draft; then a draft with two files, one removed in Edit | Each has its kind, size and Open. Send is there once the files are, with no "Try again" |
+| EM17 | P M | Lose the network at the very end of a send, find the email in Sent, tap It did arrive | One line that says Sent, the bot hears it, and no device offers Send |
+| EM18 | P M | A draft to 12 people; double-click Show all | "and 8 more", and Show all where Send would be. The second click doesn't send |
+| EM19 | P M | Open the app from a notification while the phone is locked, then unlock; sign out of Hermes and in again | Never "Set up Mail" once it is set up |
 
 ### Keyboard and field
 
@@ -225,6 +231,8 @@ own for the rest.
 | PG9 | P M | A bot with a browser at work: watch, touch, type, fold | The page follows; the keyboard comes only when asked for |
 | PG10 | P C D M | The bot's page from its face: model, effort, answers, memory | The whole face is the button; jobs by name, in words |
 | PG11 | P C D M | Feed after the next morning's run (or Generate): scroll past each kind of card, over a chart and along a row of places; tap an option, a link and the page button; Discuss one | Items show more than they say. Scrolling over a chart scrolls. Nothing in a card asks for an answer. Discuss has the card's facts in the field |
+
+| PG12 | P M | On the host, add a line to the Feed job's prompt; open the Feed. Then change one of the app's own sentences there; open it again | The line is still there, with the app's newest words around it. The second time nothing changes, and the prompt's sheet offers the app's |
 
 ### Settings
 
@@ -538,7 +546,8 @@ passed in the last whole run.
 After cards and email the whole suite ran twice, about 13,860 tests each. Every name that failed in both is below. In the
 second, on a busy Mac, `AppStateVoiceCapabilityTests` failed `testASecondTapLeavesTheFirstCallsScreenInQuiet` and
 `testASecondTapOnAnotherBotIsThatBotsCallInQuiet` as well: the sample call didn't start within ten seconds. Both passed in
-the first, and in two runs of that class alone afterwards.
+the first, in two runs of that class alone afterwards, and in the whole run after the review of cards and email: 13,891 tests,
+43 names, all of them below.
 
     AppStateChatResumeTests (34): testANotificationOpenTheUserNavigatedAwayFromStandsDown,
         testAPopOrARoomChatTheUserOpenedStandsARouteRetryDown, testAPushCardAfterTheLiveCardIsSupersededToo,
@@ -613,7 +622,7 @@ run tests before had 14 more, and every one of them passed on the new one or is 
     test_check_l10n_coverage: test_repo_catalog_covers_every_call_site
     test_check_hand_written_equality: test_the_repository_passes
 
-**`check-l10n-coverage.py`** fails on 404 keys: Quiet's own words are in English alone. It was 310 before cards and email, and 301 before these rounds.
+**`check-l10n-coverage.py`** fails on 415 keys: Quiet's own words are in English alone. It was 404 before the review of cards and email, 310 before cards and email, and 301 before these rounds.
 A new one is fine when it is Quiet's; an upstream one isn't. The other three checks pass.
 
 ## What was never tested
@@ -639,6 +648,15 @@ A new one is fine when it is Quiet's; an upstream one isn't. The other three che
 
 **Of cards and email (§24 of `PLAN.md`), which came after these rounds:**
 
+- **What to try first on the real host,** in order of risk. Nothing of it was run:
+  1. Does Himalaya's configuration hold the password, or a command that prints it? Settle that first (`HOST_CONTRACT.md`).
+  2. One email to yourself from the iPhone, Hebrew in the subject, text and name. It arrives once and is in Sent once (SM17, EM10, EM13).
+  3. Send, then switch chats at once (EM15).
+  4. A PDF of some MB, then a draft with two files and one removed in Edit (EM16).
+  5. Airplane mode during Send, then killing the app during Send. Look for a second email (EM6, EM7).
+  6. The same draft on the iPhone and the Mac. Send on both (EM4).
+  7. An approval with a long command: scroll all of it, Allow once, and see that the next one asks again (CA8).
+  8. Copy the Feed job's prompt on the host, open the Feed, and compare the two (PG12).
 - **No email was ever sent to a real server.** Signing in, sending and keeping a copy were run against a mail server with
   TLS made for the tests, on this Mac. Apple's may answer otherwise. SM17 is the first real one: to yourself.
 - Whether iCloud puts what is sent over SMTP in Sent by itself. Apple doesn't say. The app looks for the email there first, and
@@ -650,6 +668,9 @@ A new one is fine when it is Quiet's; an upstream one isn't. The other three che
   known only after a morning's run (PG11). The shapes it is given were each read and drawn from samples.
 - Cards on an iPad, and two chats side by side: the one beside shows an answered card whole.
 - Face ID before Send. VoiceOver by ear over either.
+- The password's own Keychain group on a Mac with a signed build. A test moves one between two groups on the simulator, and
+  the builds here have no team. In `codesign -d --entitlements -` of the signed app, and not of its extensions, look for `….mail`.
+- A device that locks as a card is drawn (EM19): a test stands in for the locked Keychain.
 - None of the ways in `HOST_CONTRACT.md` to keep an agent from Himalaya's password.
 
 **Needs a real device:**

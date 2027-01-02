@@ -703,3 +703,22 @@ owner sends. HQ gave the ideas; its design, names and text were not used.
   the left.
 - **Replies fit Himalaya**, which the owner reads mail with. It stays the reader, and the app has no mailbox.
 - **iCloud only on the screen.** The sending part takes any server with TLS.
+
+**After the review (2027-01-02)**
+
+- **An outcome belongs to the chat Send was tapped in.** It is kept on the device with that chat's dashboard, profile and id,
+  and said once, when that chat is open and its composer is empty. Until then nobody hears it: another chat's agent never
+  learns who was written to.
+- **A file is what it really is.** The plugin follows a link first, names the copy by what it ends at, and refuses what
+  Hermes' own file tools refuse. The card shows each file's kind, opens it, and warns when a picture or a PDF has something
+  else in it.
+- **A quote is a letter.** ד"ר, בע"מ and דו"ח are everyday Hebrew, so names, subjects and file names keep it. In the message to
+  the agent a subject still can't close its own quotes: only one between two Hebrew letters stays.
+- **It did arrive** is the second way out of "This may have been sent". It is the owner's word, so any of their devices can say it.
+- **More than six people in a field fold**, and Show all stands in Send's place until they were shown, as for a long text.
+- **The password stays until Remove**, also after signing out of Hermes, and Settings says so. On a Mac it is in a Keychain
+  group of the app's alone, apart from the one the widgets and notifications share for the sign-in.
+- **The plugin isn't offered until it is published.** `mailIsPublished` is the one switch. Before that, Settings shows how to
+  put it there by hand.
+- **A prompt edited by hand is the owner's.** `HOST_CONTRACT.md` says what is kept and when the app's is only offered.
+- **A card answered in words that don't name it**, such as "Yes", counts only as the next thing said.
