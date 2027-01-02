@@ -793,8 +793,9 @@ A new one is fine when it is Quiet's; an upstream one isn't. The other three che
   known only after a morning's run (PG11). The shapes it is given were each read and drawn from samples.
 - Cards on an iPad, and two chats side by side: the one beside shows an answered card whole.
 - Face ID before Send. VoiceOver by ear over either.
-- The password's own Keychain group on a Mac with a signed build. A test moves one between two groups on the simulator, and
-  the builds here have no team. In `codesign -d --entitlements -` of the signed app, and not of its extensions, look for `….mail`.
+- The password in its own Keychain group on a Mac with a signed build. A test moves one between two groups on the simulator. Of the
+  signed Release, `codesign -d --entitlements -` names `….mail` for the app and for neither extension, and
+  `QuietMacKit.bundle` has none of its own; no password was kept with it.
 - A device that locks as a card is drawn (EM19): a test stands in for the locked Keychain.
 - None of the ways in `HOST_CONTRACT.md` to keep an agent from Himalaya's password.
 
