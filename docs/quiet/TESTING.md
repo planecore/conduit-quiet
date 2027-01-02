@@ -663,6 +663,13 @@ second, on a busy Mac, `AppStateVoiceCapabilityTests` failed `testASecondTapLeav
 the first, in two runs of that class alone afterwards, and in the whole runs after the two reviews of cards and email: 13,891
 and 13,903 tests, 43 names each, all of them below.
 
+With the cards, the email and the panels together: 14,040 tests, 47 of these names, and 38 more once the simulator couldn't start
+its microphone: the Mac was locked by then. "RPC timeout. Apparently deadlocked" in the log is that. It ended the app twice, and the
+tests after it had no window. On a simulator made anew 35 of the 38 passed. The three that wait for a microphone did not, still
+on the locked Mac: `testEnablingMemoryThroughSettingsMidTurnExcludesEarlierWords`,
+`testGPTLiveReconnectFailsFastOnTerminalHostRefusals` and `testSessionReadyAndReconnectReconcileCommittedLocalLiveMode`. They
+passed in the run before, on the same voice code.
+
     AppStateChatResumeTests (34): testANotificationOpenTheUserNavigatedAwayFromStandsDown,
         testAPopOrARoomChatTheUserOpenedStandsARouteRetryDown, testAPushCardAfterTheLiveCardIsSupersededToo,
         testAReconnectResumesTheOpenChatWhileItsBotsAndListAreStillOut,
