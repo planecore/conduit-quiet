@@ -249,7 +249,9 @@ final class QuietMailOutbox: ObservableObject {
         let delivery = Task {
             try await transport.deliver(account, letter, date) { [weak self] in
                 renewing?.cancel()
-                try await self?.askForTheLastLine(id, of: host)
+                // Without somebody to ask there is no yes.
+                guard let self else { throw Problem.closed }
+                try await askForTheLastLine(id, of: host)
             }
         }
         renewing = Task {

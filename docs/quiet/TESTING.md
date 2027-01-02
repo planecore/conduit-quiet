@@ -566,8 +566,8 @@ passed in the last whole run.
 After cards and email the whole suite ran twice, about 13,860 tests each. Every name that failed in both is below. In the
 second, on a busy Mac, `AppStateVoiceCapabilityTests` failed `testASecondTapLeavesTheFirstCallsScreenInQuiet` and
 `testASecondTapOnAnotherBotIsThatBotsCallInQuiet` as well: the sample call didn't start within ten seconds. Both passed in
-the first, in two runs of that class alone afterwards, and in the whole run after the review of cards and email: 13,891 tests,
-43 names, all of them below.
+the first, in two runs of that class alone afterwards, and in the whole runs after the two reviews of cards and email: 13,891
+and 13,903 tests, 43 names each, all of them below.
 
     AppStateChatResumeTests (34): testANotificationOpenTheUserNavigatedAwayFromStandsDown,
         testAPopOrARoomChatTheUserOpenedStandsARouteRetryDown, testAPushCardAfterTheLiveCardIsSupersededToo,
@@ -642,7 +642,7 @@ run tests before had 14 more, and every one of them passed on the new one or is 
     test_check_l10n_coverage: test_repo_catalog_covers_every_call_site
     test_check_hand_written_equality: test_the_repository_passes
 
-**`check-l10n-coverage.py`** fails on 415 keys: Quiet's own words are in English alone. It was 404 before the review of cards and email, 310 before cards and email, and 301 before these rounds.
+**`check-l10n-coverage.py`** fails on 423 keys: Quiet's own words are in English alone. It was 415 before the second review of cards and email, 404 before the first review of cards and email, 310 before cards and email, and 301 before these rounds.
 A new one is fine when it is Quiet's; an upstream one isn't. The other three checks pass.
 
 ## What was never tested
@@ -674,7 +674,7 @@ A new one is fine when it is Quiet's; an upstream one isn't. The other three che
   3. Send, then switch chats at once (EM15).
   4. A PDF of some MB, then a draft with two files and one removed in Edit (EM16).
   5. Airplane mode during Send, then killing the app during Send. Look for a second email (EM6, EM7).
-  6. The same draft on the iPhone and the Mac. Send on both (EM4).
+  6. The same draft on the iPhone and the Mac. Send on both (EM4), then with the iPhone asleep in the middle of it (EM21).
   7. An approval with a long command: scroll all of it, Allow once, and see that the next one asks again (CA8).
   8. Copy the Feed job's prompt on the host, open the Feed, and compare the two (PG12).
 - The plugin in a real Hermes: with a profile of its own, a compacted chat, a side task (EM22, EM23). Its rules for chats ran
