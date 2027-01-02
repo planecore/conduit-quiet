@@ -260,6 +260,34 @@ final class QuietLaunchOutlookTests: XCTestCase {
     }
 }
 
+/// The bots were never saved here, Hermes comes back, and they arrive.
+@MainActor
+final class QuietLateBotsTests: XCTestCase {
+    func testTheBotsComingLaterMoveNobody() {
+        let coming = QuietComingChat()
+        coming.launched { _ in .outOfReach }
+        XCTAssertFalse(coming.endedBeforeTheBotsCame(), "a launch still under way goes to the main chat")
+        coming.endedOutOfReach(on: "side", knowsBots: false)
+        XCTAssertEqual(coming.standsIn, "side")
+        XCTAssertFalse(coming.isLanding)
+        XCTAssertTrue(coming.endedBeforeTheBotsCame())
+        XCTAssertFalse(coming.endedBeforeTheBotsCame(), "once: a window opened later starts on the main chat")
+    }
+
+    func testAnEmptyPageOrAKnownBotIsAnotherMatter() {
+        let empty = QuietComingChat()
+        empty.endedOutOfReach(on: nil, knowsBots: false)
+        XCTAssertFalse(empty.endedBeforeTheBotsCame(), "nothing is on the screen to keep")
+        let known = QuietComingChat()
+        known.endedOutOfReach(on: "side", knowsBots: true)
+        XCTAssertFalse(known.endedBeforeTheBotsCame(), "the shell has landed already")
+        let signedIn = QuietComingChat()
+        signedIn.endedOutOfReach(on: "side", knowsBots: false)
+        signedIn.launched { _ in .over }
+        XCTAssertFalse(signedIn.endedBeforeTheBotsCame(), "a new shell")
+    }
+}
+
 /// The iPhone's app and the Watch's are updated together, but the Watch's can
 /// come hours later. The other one is the build before sign-outs were told
 /// (4698797aa), as it read and wrote these.

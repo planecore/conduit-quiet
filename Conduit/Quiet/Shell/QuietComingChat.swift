@@ -27,6 +27,8 @@ final class QuietComingChat {
     /// The saved chat a launch without Hermes ended on, with no copy of the
     /// main chat to show (`quietMissesMainChat`).
     private(set) var standsIn: String?
+    /// That launch didn't know the bots either.
+    private var knewNobody = false
     private var cover = QuietLaunchCover()
     private var opens: @MainActor () -> Bool = { AppState.quiet.quietOpenIsUnderWay }
     /// The launch is being looked at, so it has an end.
@@ -142,6 +144,7 @@ final class QuietComingChat {
 
     /// `outlook` is told whether the main chat is being opened.
     func launched(outlook: @escaping @MainActor (Bool) -> QuietLaunchCover.Outlook) {
+        knewNobody = false
         guard isLanding, landing == nil else { return }
         landing = Task { [weak self] in
             while let self, self.isLanding {
@@ -152,12 +155,25 @@ final class QuietComingChat {
                     AppState.quiet.openQuietMainChat()
                 case .ends: self.landed()
                 case .endsOutOfReach:
-                    self.standsIn = AppState.quiet.quietChatOnScreenID
-                    self.landed()
+                    self.endedOutOfReach(on: AppState.quiet.quietChatOnScreenID, knowsBots: AppState.quiet.quietMainBot != nil)
                 }
                 guard (try? await Task.sleep(for: QuietLaunchCover.look)) != nil else { return }
             }
         }
+    }
+
+    func endedOutOfReach(on chat: String?, knowsBots: Bool) {
+        standsIn = chat
+        knewNobody = chat != nil && !knowsBots
+        landed()
+    }
+
+    /// Whether the launch is over, asked once by the shell as the bots come:
+    /// with the saved copy of a side chat on the screen, minutes ago maybe,
+    /// the main chat would take its place under the person's eyes.
+    func endedBeforeTheBotsCame() -> Bool {
+        defer { knewNobody = false }
+        return knewNobody
     }
 
     /// The launch has its chat, or the person chose something. The main chat

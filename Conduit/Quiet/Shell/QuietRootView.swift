@@ -923,6 +923,8 @@ struct QuietRootView: View {
     private func landOnMainChat() {
         guard !hasLanded, appState.quietMainBot != nil || appState.botModePhase == .gatewayUnsupported else { return }
         hasLanded = true
+        // Hermes is back after the launch: the chat on screen stays.
+        if QuietComingChat.shared.endedBeforeTheBotsCame() { return }
         // A shortcut's or a widget's chat can be open by now.
         guard !appState.hasPendingExplicitNavigation, !appState.isOpeningNotificationSession, appState.settingsDismissRequest == 0,
               !appState.isVoiceCallScreenPresented else { return QuietComingChat.shared.landed() }
