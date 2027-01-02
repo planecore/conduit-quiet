@@ -465,6 +465,25 @@ final class QuietMacPanelAnswersTests: XCTestCase {
         XCTAssertTrue(QuietMailCardModel.of(draft, besideOpenChat: true) === QuietMailCardModel.of(draft, besideOpenChat: true))
     }
 
+    /// Changed on one, the other says so before anything can be sent there.
+    func testACardHearsOfTheOthersNewVersion() async {
+        let key = "draft-\(UUID().uuidString.replacing("-", with: "").lowercased().prefix(20))"
+        let main = QuietMailCardModel.of(key), panel = QuietMailCardModel.of(key, besideOpenChat: true)
+        let host = YesHost(content: QuietMailContent(to: [QuietMailAddress("mei@example.com")!], subject: "Kiln", body: "Friday at two."))
+        await main.load(.draft(key), row: "m", from: host)
+        await panel.load(.draft(key), row: "m", from: host)
+        XCTAssertEqual(panel.shown?.revision, 1)
+        var edited = QuietMailDraft(id: key, revision: 2, content: host.content)
+        edited.content.body = "Friday at three."
+        await main.edited(edited, from: host)
+        XCTAssertEqual(main.shown?.revision, 2)
+        XCTAssertEqual(panel.newer?.revision, 2, "shown there only once it is looked at")
+        await panel.showNewer(from: host)
+        edited.state = .sent
+        await main.edited(edited, from: host)
+        XCTAssertEqual(panel.shown?.state, .sent)
+    }
+
     private func sentOne(in chat: String, _ id: String? = nil) async -> QuietMailOutbox {
         let account = QuietMailAccount(address: QuietMailAddress("dana@example.com")!, password: "abcd-efgh-ijkl-mnop")
         let outbox = QuietMailOutbox(

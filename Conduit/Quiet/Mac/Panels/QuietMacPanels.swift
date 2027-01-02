@@ -254,6 +254,11 @@ final class QuietMacPanels: NSObject, ObservableObject, QuietMacKitHost {
             actions.open(.chat)
             let app = self.appState
             guard QuietPanelChats.shared.isHere(place) else { return }
+            // Open there already, and scrolled up maybe: what it waits for
+            // is at its end, as it was here.
+            if let open = app.activeSessionId, QuietPanelChats.shared.chat(place)?.sessionIDs.contains(open) == true {
+                app.requestChatScrollToLatest()
+            }
             if let session = place.session {
                 app.openAppLink(.session(id: session, profile: place.bot))
             } else if AppState.profilesMatch(place.bot, app.activeProfile) {

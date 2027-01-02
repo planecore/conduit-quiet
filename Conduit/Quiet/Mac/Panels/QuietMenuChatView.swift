@@ -59,12 +59,15 @@ struct QuietMenuChatView: View {
             if let chat = model.chat {
                 let ask = appState.quietPanelAsk(chat)?.wait
                 let card = ask.flatMap(AppState.quietCard)
-                QuietMenuTranscript(live: appState.besideChatLive.notice(for: chat), chat: chat, ask: card,
+                QuietMenuTranscript(live: appState.besideChatLive.notice(for: chat), chat: chat, ask: card, isWaiting: ask != nil,
                                     gatewayResolver: appState.keptChatMediaResolver(chat), openChat: openChat)
                     .id(ObjectIdentifier(chat.state))
                     .onChange(of: ask.map { AppState.quietWords(for: $0, name: name) }) { _, words in
                         if let words, model.isOpen { AccessibilityNotification.Announcement(words).post() }
                     }
+                    // Its own field went with it, and the next word typed is
+                    // for the chat.
+                    .onChange(of: card?.id) { _, id in if id == nil, model.isOpen { model.takeCursor() } }
                 if card == nil, let wait = appState.quietPanelWait(chat, name: name) { waiting(wait) }
                 if !appState.isConnected { line(String(localized: "Connecting…"), symbol: "wifi.slash") }
                 if model.mayHaveGone { line(QuietLostSend.words, symbol: "questionmark.circle") }
@@ -210,6 +213,8 @@ private struct QuietMenuTranscript: View {
     let chat: BackgroundChat
     /// What it waits on, to answer here.
     let ask: ChatMessage?
+    /// For that, or for something only the main window can take.
+    let isWaiting: Bool
     let gatewayResolver: GatewayMediaDataURLResolver
     let openChat: () -> Void
 
@@ -243,7 +248,7 @@ private struct QuietMenuTranscript: View {
                 }
                 if !state.streamingBuffer.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     StreamingBubble(text: state.streamingBuffer, active: isRunning).allowsHitTesting(false)
-                } else if isRunning, ask == nil {
+                } else if isRunning, !isWaiting {
                     ProgressView().controlSize(.small).padding(.leading, 16).accessibilityLabel(Text("Working"))
                 }
                 // Its own, one ask after another: what was typed for one is no
