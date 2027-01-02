@@ -9,6 +9,8 @@ struct QuietCardButtons: View {
         let button: RichButton
         /// Nil where there is no chat to answer.
         let key: String?
+        /// The whole card's.
+        let cardKey: String?
         let state: RichCardTapMemory.State?
         let isOff: Bool
     }
@@ -37,6 +39,9 @@ struct QuietCardButtons: View {
     private func view(_ item: Item) -> some View {
         let button = item.button
         let isHeld = item.key.map(taps.held.contains) ?? false
+        // While one answer is on its way the card's others wait.
+        let waits = (button.action == .tap || button.action == .send)
+            && (item.cardKey.map(taps.held.contains) ?? false || items.contains { $0.state == .sending })
         let isChosen = item.state == .sent || button.action != .open && row?.answers[card.normalizedJSON] == button.label
         let isSending = item.state == .sending || isHeld
         return Button { tap(item.id) } label: {
@@ -48,7 +53,7 @@ struct QuietCardButtons: View {
             }
         }
         .buttonStyle(QuietAnswerButtonStyle(kind: kind(button), isSending: isSending))
-        .disabled(item.isOff || isHeld)
+        .disabled(item.isOff || isHeld || waits)
         .accessibilityValue(isSending ? Text("Sending") : isChosen ? Text("Sent") : Text(verbatim: ""))
         .accessibilityAddTraits(isChosen ? .isSelected : [])
     }

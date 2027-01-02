@@ -135,14 +135,13 @@ private struct QuietOptionSheet: View {
 
     private func choose(_ message: String, isChosen: Bool, can: Bool) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            let key = "\(context?.chat ?? "") \(card.normalizedJSON)"
             Button {
                 // For the whole card: one option is chosen, not two.
-                QuietCardTaps.shared.once(key) {
-                    Haptics.selection()
-                    dismiss()
-                    context?.send(message)
-                }
+                let key = QuietCardTaps.key(card, chat: context?.chat ?? "")
+                guard QuietCardTaps.shared.begins(key, on: key, row?.tap(message, on: card)) else { return }
+                Haptics.selection()
+                dismiss()
+                context?.send(message)
             } label: {
                 isChosen ? Text("Chosen") : Text("Choose")
             }

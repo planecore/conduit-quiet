@@ -747,6 +747,7 @@ struct RichCardButtonRow: View {
 
     @Environment(\.richCardActions) private var context
     @Environment(\.openURL) private var openURL
+    @Environment(\.quietCardRow) private var quietCardRow // QUIET
     @ObservedObject private var taps = RichCardTapMemory.shared
     @State private var asking: RichButton?
     /// The chat the confirmation was asked in: answered in another (a switch
@@ -798,7 +799,7 @@ struct RichCardButtonRow: View {
             QuietCardButtons(card: card, items: shown.map { index in
                 let state = tapState(buttons[index])
                 return .init(id: index, button: buttons[index], key: context.map { QuietCardTaps.key(buttons[index], on: card, chat: $0.chat) },
-                             state: state, isOff: isDisabled(buttons[index], state: state, draftEmpty: draftEmpty))
+                             cardKey: context.map { QuietCardTaps.key(card, chat: $0.chat) }, state: state, isOff: isDisabled(buttons[index], state: state, draftEmpty: draftEmpty))
             }, tap: tapped)
         } else {
             ViewThatFits(in: .horizontal) {
@@ -924,8 +925,9 @@ struct RichCardButtonRow: View {
             UIAccessibility.post(notification: .announcement, argument: AppLocalization.string("Copied"))
         case .send:
             guard let context, context.canSend, let target = button.target else { return }
+            guard QuietCardTaps.shared.begins(QuietCardTaps.key(button, on: card, chat: context.chat), on: QuietCardTaps.key(card, chat: context.chat),
+                                              quietCardRow?.tap(target, on: card)) else { return } // QUIET: one tap, one message
             context.send(target)
-            QuietCardTaps.shared.sent(QuietCardTaps.key(button, on: card, chat: context.chat)) // QUIET
         case .run:
             // Its place is known only to the row (a confirmed run button goes through this).
             if let index = buttons.firstIndex(of: button) { run?(index) }
@@ -935,15 +937,16 @@ struct RichCardButtonRow: View {
             let body: [String: Any] = ["card": jsonObject(card.normalizedJSON) ?? [:], "action": id,
                                        "values": fieldValues]
             let message = RichCardActionContext.message(label: button.label, title: card.title)
+            let quietCard = QuietCardTaps.key(card, chat: context.chat), quietTap = quietCardRow?.tap(message, on: card) // QUIET
+            guard QuietCardTaps.shared.begins(key, on: quietCard, quietTap) else { return } // QUIET: one tap, one message
             taps.set(key, .sending)
-            QuietCardTaps.shared.began(key) // QUIET
             Task { @MainActor in
                 do {
                     try await tap(body, message)
                     RichCardTapMemory.shared.set(key, .sent)
                 } catch {
                     RichCardTapMemory.shared.set(key, nil)
-                    QuietCardTaps.shared.failed(key) // QUIET: says so, until the next try
+                    QuietCardTaps.shared.failed(key, on: quietCard, quietTap) // QUIET: says so, until the next try
                     Haptics.error()
                     UIAccessibility.post(notification: .announcement,
                                          argument: AppLocalization.string("Failed to send: \(error.localizedDescription)"))
