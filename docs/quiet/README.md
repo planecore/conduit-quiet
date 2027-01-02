@@ -65,7 +65,8 @@ A build signed that way can't use the Keychain, so it can't keep a sign-in. For 
   looks for it in the chat once it is back, rather than offer the words again.
 - **The menu bar**: a click on the icon opens the bot's main chat under it, and a click on the bot's picture there changes the
   bot. Drag an edge to resize it. A right click has the rest. The bubble is full for news, has dots while the bot works,
-  and a mark when it waits for you. macOS folds icons it has no room for behind a « of its own.
+  and a mark when it waits for you: an approval, a question or an email is answered in that window, a password in the
+  main one. macOS folds icons it has no room for behind a « of its own.
 - **Settings > General**: the hot key, the icon, and opening at login.
 
 What needs AppKit is in `QuietMacKit/`, a bundle the app loads as it starts.

@@ -301,6 +301,10 @@ own for the rest.
 | MA25 | Drop a picture on the words of the menu bar's window while the main window is open | Attached there, not in the main window |
 | MA26 | Remove the bot picked in a panel, or make its chat fail | The main bot, and a line that says why |
 | MA27 | Move `QuietMacKit.bundle` out of the app's `PlugIns` and open it | The app as it was before the panels, and Settings leaves both out |
+| MA28 | In the menu bar's window, with another chat open in the main one and then with the same: allow, refuse, pick an answer, type one | Once each, in that chat; sending and then what became of it on the card; the main window's other chat is as it was |
+| MA29 | The same with a password asked for | A line and "Open in Conduit", which leads to the card |
+| MA30 | A card's buttons and a suggested reply in that window | The answer is in its chat, and the card folds |
+| MA31 | An email card in that window: Edit, Open on a file, Send; look at the same card in the main window | The editor and the file are over the window and it stays; one email; the other card says it was changed, then sent |
 
 **The Mac's panels on a real host.** The sample chats can't show these, and the tests stand on a made-up Hermes. Do them on
 bots and chats made for it.
@@ -316,6 +320,8 @@ bots and chats made for it.
 | MP7 | The installed app's own ⌥⇧Space over a full-screen app and on a second display, Esc, and with Hebrew and an input method on | The panel is there ready to type, and the app before has the keys after |
 | MP8 | Drop a large file, and a picture from Photos, and press Return at once | "Still reading the file", and then it goes with the file |
 | MP9 | A signed Release opened at login, no window open, left for an hour, then sleep and wake; ⌘Q | The icon tells news all along; the process is gone after Quit |
+| MP10 | An approval under the icon: tap Allow as you allow it on the phone; pick another bot right after the tap | One of them counts, and the card says so; nothing reaches the other bot |
+| MP11 | An email to yourself, sent from the icon's window with another bot's chat open in the main one | It comes once; the bot of the window hears it, in its chat |
 
 ### Apple Watch
 
@@ -555,6 +561,19 @@ another class is named.
 | Q10 | A bot made a moment ago, never opened, in both panels | It answers; the main window stays where it was | `QuietPanelChats.firstChat` | testABotsFirstMessageMakesItsMainChatAndLeavesTheOpenOne, testABotWithNoChatYetGetsOneInTheMenuWindow | host |
 | Q11 | MP8; ⌘C as a hot key; an answer read in the panel; a `/new` on the phone just before Return; a display unplugged with the panel open; three chat windows | Return waits for the file; refused; no dot for it; the new chat; the panel whole on the display left; the panels take no window's place | `PastedFiles.Arrivals`, `QuietHotKey`, `noteSeen`, `QuietPanelChats.open`, `displaysChanged`, `quietChatWindowCount` | testReturnWaitsForAFileOnItsWay, `QuietMacPanelsTests`, testAnAnswerReadHereIsNoNews, testAMessageGoesToTheMainChatThereIsAsItIsSent, `QuickPanelTests`, testThePanelsAreNoChatWindows | host |
 
+### Found when the cards, the email and the panels came together
+
+The tests are in `QuietMacPanelAnswersTests`, on the made-up Hermes, unless another class is named.
+
+| Id | To bring it back | Expect | Code | Test | Seen |
+| --- | --- | --- | --- | --- | --- |
+| N1 | MA28, MP10 | The tap did nothing, or wrote the open chat's rows | `QuietPanelAnswers`, `QuietChatWaits`, `QuietApprovalRow` | the first seventeen, testAChatOpenedWhileItWaitsSaysSo | app Mac with `-QUIET_UI_TEST_ANSWERS`; host |
+| N2 | MA29 | It had a card whose button did nothing | `AppState.quietCard` | testWhatCantBeAnsweredHereIsNoCard | app Mac; test |
+| N3 | MA30 | The answer folded by the open chat's words | `QuietCardAnswers`, `ChatRowState` | testAnAnsweredCardFoldsByItsOwnChatsWords, testRowsWhoseButtonsAreTheOpenChatsTakeNoTaps | app Mac; host |
+| N4 | MA31, MP11 | The draft was asked for in the open chat, and the open chat's bot was told | `QuietMailHost`, `QuietMailRow`, `QuietMenuChat.tellAboutMail` | the six on emails | app Mac; host |
+| N5 | Open on an email's file in the menu bar's window | The preview stood behind it | `MenuBar.raisePreviews` | none | app Mac |
+| N6 | Delete the app, sign in, open a side chat, and launch in airplane mode before the bots were ever read; then turn it off | The side chat stays. It moved to the main chat | `QuietComingChat.endedBeforeTheBotsCame`, `landOnMainChat` in both shells | `QuietLateBotsTests` | app Mac with `-QUIET_UI_TEST_LAUNCH nobots`; test for the iPhone |
+
 ### Found by the fourth review
 
 | Id | To bring it back | Expect | Code | Test | Seen |
@@ -574,6 +593,8 @@ A launch's cover ends on what comes of the main chat. At most:
 | There is no main chat, or Hermes refused it | Ends, on the chat brought back | Half a second |
 | Hermes is out of reach and the main chat isn't saved here | Ends, and the banner says so | Half a second |
 | Nobody can say: the list of bots failed, or nothing connects | Ends | Six seconds of that |
+
+A launch that ended out of reach before the bots were known stays on its chat when they come.
 
 ## How to run it
 
@@ -715,7 +736,7 @@ run tests before had 14 more, and every one of them passed on the new one or is 
     test_check_l10n_coverage: test_repo_catalog_covers_every_call_site
     test_check_hand_written_equality: test_the_repository_passes
 
-**`check-l10n-coverage.py`** fails on 488 keys: Quiet's own words are in English alone. It was 301 before these rounds, 310 before cards, email
+**`check-l10n-coverage.py`** fails on 487 keys: Quiet's own words are in English alone. It was 301 before these rounds, 310 before cards, email
 and the Mac's panels.
 A new one is fine when it is Quiet's; an upstream one isn't. The other three checks pass.
 
@@ -741,6 +762,7 @@ A new one is fine when it is Quiet's; an upstream one isn't. The other three che
   in a debug build, which the timings are from: Quick Chat was on the screen 95 to 200 ms after its key. A lost
   confirmation, a message queued or steered, a second Hermes, a bot removed or without a chat, a reconnect in the middle of a
   turn and commands were run on a made-up Hermes in the tests alone. MP1 to MP9 are what to try first.
+- An approval, a question or an email in the menu bar's window on a real host (MP10, MP11), and Touch ID before Send there.
 - Typing with the cursor nowhere, with an input method that has a list of its own (Japanese, Chinese). Dead keys and Hebrew were.
 - Long use: a day in the background, a chat left open for hours, a full disk.
 - VoiceOver by ear. Names were read from the accessibility tree.

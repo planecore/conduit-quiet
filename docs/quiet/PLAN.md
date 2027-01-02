@@ -824,3 +824,27 @@ menu bar.
 - **The real panel has tests of its own** (`QuietMacKitTests`, a macOS target). It is built clear, off the keys, on displays the test
   makes up. Above it a stand-in host with two Hermes drops connections, loses confirmations and renames chats' ids
   (`QuietPanelHost`): the sample chats couldn't, and hid most of what the review found.
+
+## 27. Cards, email and answers in the menu bar's chat (2027-01-02)
+
+§24 and §25 were built apart. Put together, everything a row in the menu bar's window did went to the main window's chat: a
+tap did nothing with another chat open there, and an email's draft was asked for in that other chat.
+
+- **A row acts for the chat it is drawn in.** In a panel a row knows its chat (`chatRowsKeptChat`), and its buttons go by that one:
+  a card's answer, a quick reply, an approval, a question, an email. What is right only for the open chat takes no taps
+  there, and what opens something brings the main window first.
+- **An approval or a question is answered in the window** (`QuietPanelAnswers`), for the exact request that is drawn, once, and only
+  while the chat still waits for it. Sending, done, failed and "answered elsewhere" show on the card. With the same chat
+  open in the main window the answer goes through upstream's own code there, and both show what came of it: two
+  ways to answer one request could each have sent it. A card takes no tap in its first 0.7 s, since a new one can come under
+  a click meant for the last.
+- **A password and a login are not asked for there.** A line says what the chat waits for, and "Open in Conduit" goes to it, at the
+  card. Upstream's card for a secret is bound to the open chat, and a second way to send one isn't worth it.
+- **An email card is whole there, Send too.** The draft is asked for in the panel's chat, in that chat's bot; "I sent the email" is
+  said in that chat, once, and is held while the bot works, as in the main window. Each window has its own copy of a card, so
+  Send never sends a version that window hasn't shown, and a change or a send in one is told to the other. The one
+  outbox still lets a draft go once.
+- **Quick Chat draws text alone**, so an email or a question there is a line and the way to the chat.
+- **A file opened from that window** shows in the system's preview over it. It stood behind.
+- **A launch that ended without Hermes stays where it ended.** With the bots never saved on the device nobody knew the main chat
+  then, and the shell went there whenever they came, from under the person reading. On the iPhone and the Mac.
