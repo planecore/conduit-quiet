@@ -552,6 +552,9 @@ changed.
   connection that took as long, the side chat showed for half a second first. It ends when the main chat is open or
   nothing opens it any more. A launch that can't reach Hermes and has no main chat on its way shows its saved copy at
   once; one that has a main chat's copy coming waits for that, so offline too a launch is one chat.
+  One clock was left, for a launch that waits for the list of bots, and it ran out on a slow connection: it runs only
+  while nobody can say what comes, and a minute is the most for all of it (`QuietLaunchCover`, whose cases are in
+  TESTING.md). Without Hermes and without the main chat saved, the banner says that is why another chat is there.
 - **Asking after Hermes slows down.** The wait before the next look is kept for as long as Hermes stays out of reach:
   five seconds growing to thirty between looks at the address, and doubling from a minute to five after each try that
   something answered and Hermes wasn't behind (`QuietReconnectPace`). A gateway's 5xx is no answer. Quiet's own tries

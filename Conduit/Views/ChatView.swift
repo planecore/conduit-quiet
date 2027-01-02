@@ -641,7 +641,7 @@ struct ChatView: View {
             // QUIET: gone at once, and back in a short fade once it stands still
             .animation(QuietChatSettle.shared.isSettling ? nil : .easeOut(duration: 0.12), value: QuietChatSettle.shared.isSettling)
             .modifier(QuietLeftChatHold(
-                awaits: QuietPreference.isOn && awaitsAnotherChat && !appState.showsPendingNewChat,
+                awaits: QuietPreference.isOn && (awaitsAnotherChat || appState.quietLaunchHidesChat) && !appState.showsPendingNewChat,
                 skipsGrace: appState.isOpeningNotificationSession
             ))
             // Hidden, the chat left takes no touches either: a blind tap

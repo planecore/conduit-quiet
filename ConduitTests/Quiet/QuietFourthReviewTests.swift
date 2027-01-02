@@ -99,3 +99,163 @@ final class QuietWatchTakenTests: XCTestCase {
         XCTAssertNil(app.entry("sign-out"))
     }
 }
+
+/// What ends a launch's cover (`QuietLaunchCover`).
+final class QuietLaunchOutcomeTests: XCTestCase {
+    private typealias Cover = QuietLaunchCover
+
+    /// Looks at the app as often as `seconds` takes; the first verdict that
+    /// isn't to stay, and after how long.
+    private func look(_ cover: inout Cover, _ outlook: Cover.Outlook, seconds: Double) -> (Cover.Verdict, Double) {
+        let looks = Int(seconds * 4)
+        for look in 0..<looks {
+            let verdict = cover.looked(outlook)
+            if verdict != .stays { return (verdict, Double(look + 1) / 4) }
+        }
+        return (.stays, seconds)
+    }
+
+    func testASlowMainChatStaysCovered() {
+        var cover = Cover()
+        XCTAssertEqual(look(&cover, .waiting, seconds: 9).0, .stays, "connecting")
+        cover.asked()
+        XCTAssertEqual(look(&cover, .opening, seconds: 25).0, .stays, "six seconds ended it, on the side chat")
+        let (end, after) = look(&cover, .over, seconds: 5)
+        XCTAssertEqual(end, .ends)
+        XCTAssertEqual(after, 0.5)
+    }
+
+    func testTheClockRunsOnlyWhileNobodyCanSay() {
+        var cover = Cover()
+        XCTAssertEqual(look(&cover, .unsaid, seconds: 3).0, .stays)
+        XCTAssertEqual(look(&cover, .waiting, seconds: 20).0, .stays)
+        let (end, after) = look(&cover, .unsaid, seconds: 10)
+        XCTAssertEqual(end, .ends)
+        XCTAssertEqual(after, 3, "six seconds of it in all")
+    }
+
+    func testNothingStaysCoveredForGood() {
+        for outlook in [Cover.Outlook.opening, .waiting, .unsaid, .over, .outOfReach] {
+            var cover = Cover()
+            XCTAssertNotEqual(look(&cover, outlook, seconds: 60).0, .stays, "\(outlook)")
+        }
+        // Nor by going from one to the other, or by asking twice.
+        var cover = Cover()
+        var looks = 0
+        var verdict = Cover.Verdict.stays
+        while verdict == .stays, looks < 1_000 {
+            if looks == 100 { cover.asked() }
+            verdict = cover.looked([.opening, .waiting, .over][looks % 3])
+            looks += 1
+        }
+        XCTAssertEqual(looks, Cover.longest)
+    }
+
+    func testAnOpenThatGaveUpOnTheConnectionIsAskedForAgainOnce() {
+        var cover = Cover()
+        cover.asked()
+        _ = look(&cover, .opening, seconds: 15)
+        _ = look(&cover, .waiting, seconds: 5)
+        XCTAssertEqual(look(&cover, .over, seconds: 2).0, .asksAgain)
+        cover.asked()
+        _ = look(&cover, .opening, seconds: 2)
+        _ = look(&cover, .waiting, seconds: 2)
+        XCTAssertEqual(look(&cover, .over, seconds: 2).0, .ends)
+        // Refused by Hermes, it isn't.
+        var refused = Cover()
+        refused.asked()
+        _ = look(&refused, .opening, seconds: 1)
+        XCTAssertEqual(look(&refused, .over, seconds: 2).0, .ends)
+    }
+
+    func testHermesOutOfReachIsSaid() {
+        var cover = Cover()
+        _ = look(&cover, .waiting, seconds: 2)
+        let (end, after) = look(&cover, .outOfReach, seconds: 2)
+        XCTAssertEqual(end, .endsOutOfReach)
+        XCTAssertEqual(after, 0.5)
+    }
+}
+
+/// What a launch finds in the app (`quietLaunchOutlook`).
+@MainActor
+final class QuietLaunchOutlookTests: XCTestCase {
+    private func makeAppState() -> AppState {
+        KeychainHelper.useBackendForTesting(InMemoryKeychainBackend())
+        addTeardownBlock { KeychainHelper.useBackendForTesting(KeychainHelper.SystemKeychainBackend()) }
+        let dashboard = SavedDashboard(id: UUID(), label: "Studio", normalizedURL: "https://studio.example")
+        let defaults = makeScratchDefaults("quiet-launch")
+        let appState = AppState(defaults: defaults, loadSavedConnection: false,
+                                dashboardRegistry: .init(activeDashboardID: dashboard.id, dashboards: [dashboard]),
+                                clearSessionPresentationCache: {},
+                                sessionPresentationCache: SessionPresentationCache(defaults: defaults))
+        appState.showLogin = false
+        appState.activeProfile = "work"
+        return appState
+    }
+
+    func testALaunchWaitsWhileSomethingCanStillSay() {
+        let appState = makeAppState()
+        XCTAssertEqual(appState.quietLaunchOutlook(isOpening: false), .unsaid, "nothing has begun")
+        appState.isConnecting = true
+        XCTAssertEqual(appState.quietLaunchOutlook(isOpening: false), .waiting)
+        XCTAssertEqual(appState.quietLaunchOutlook(isOpening: true), .opening)
+        appState.isConnecting = false
+        appState.isConnected = true
+        appState.botModePhase = .loading
+        XCTAssertEqual(appState.quietLaunchOutlook(isOpening: false), .waiting)
+        appState.botModePhase = .failed(message: "No")
+        XCTAssertEqual(appState.quietLaunchOutlook(isOpening: false), .unsaid)
+        appState.botModePhase = .gatewayUnsupported
+        XCTAssertEqual(appState.quietLaunchOutlook(isOpening: false), .over, "there is no main chat to wait for")
+        appState.botModePhase = .available
+        XCTAssertEqual(appState.quietLaunchOutlook(isOpening: false), .over)
+    }
+
+    /// Launched with no way to Hermes, on the saved copy of a side chat.
+    private func makeOfflineAppState(keepsMainChat: Bool) throws -> AppState {
+        let appState = makeAppState()
+        let dashboard = try XCTUnwrap(appState.activeDashboardID)
+        appState.botRoster = [BotProfile(
+            name: "work", botTitle: nil, displayName: "Juniper", profileDescription: "", model: nil, provider: nil,
+            hasAvatar: false, isPinned: false, isHiddenByMeta: false, appearanceColor: nil, canonicalSession: nil, lastActive: nil
+        )]
+        appState.botModePhase = .available
+        appState.activeSessionId = "side"
+        if keepsMainChat {
+            appState.keptBotChatCopies[AppState.keptBotChatCopyKey(dashboardID: dashboard, bot: "work")] = .init(
+                sessionIDs: ["main"],
+                transcript: OfflineCachedTranscript(
+                    sessionID: "main", title: "Juniper", savedAt: Date(),
+                    messages: [OfflineCachedMessage(ChatMessage(id: "1", role: .assistant, content: "Hello", timestamp: "1"))].compactMap { $0 }
+                )
+            )
+        }
+        appState.offlineChatPresentation = OfflineChatPresentation(
+            dashboardID: dashboard, profile: "work",
+            snapshot: OfflineChatSnapshot(sessions: [], transcripts: []),
+            displayedTranscript: nil, picked: nil
+        )
+        XCTAssertTrue(appState.quietCantReachHermes)
+        return appState
+    }
+
+    func testWithoutHermesTheSavedMainChatTakesTheSideChatsPlace() async throws {
+        let appState = try makeOfflineAppState(keepsMainChat: true)
+        XCTAssertEqual(appState.quietLaunchOutlook(isOpening: true), .opening)
+        appState.openQuietMainChat()
+        for _ in 0..<40 where !appState.quietMainChatIsOpen { try await Task.sleep(for: .milliseconds(100)) }
+        XCTAssertTrue(appState.quietMainChatIsOpen)
+        XCTAssertEqual(appState.quietLaunchOutlook(isOpening: false), .over)
+        XCTAssertFalse(appState.quietMissesMainChat(showing: appState.quietChatOnScreenID))
+    }
+
+    func testWithoutHermesAndACopyOfTheMainChatItSaysSo() throws {
+        let appState = try makeOfflineAppState(keepsMainChat: false)
+        XCTAssertEqual(appState.quietLaunchOutlook(isOpening: false), .outOfReach)
+        XCTAssertEqual(appState.quietLaunchOutlook(isOpening: true), .outOfReach, "not once the open has waited out its time")
+        XCTAssertTrue(appState.quietMissesMainChat(showing: "side"), "under the side chat's saved copy")
+        XCTAssertFalse(appState.quietMissesMainChat(showing: nil), "not for a side chat the person opened")
+        XCTAssertFalse(appState.quietMissesMainChat(showing: "another"))
+    }
+}

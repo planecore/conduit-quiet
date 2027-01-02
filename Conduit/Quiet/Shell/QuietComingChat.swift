@@ -24,6 +24,13 @@ final class QuietComingChat {
     /// the moment before the main chat takes its place.
     private(set) var isLanding = QuietPreference.isOn
     private var landing: Task<Void, Never>?
+    /// The saved chat a launch without Hermes ended on, with no copy of the
+    /// main chat to show (`quietMissesMainChat`).
+    private(set) var standsIn: String?
+    private var cover = QuietLaunchCover()
+    private var opens: @MainActor () -> Bool = { AppState.quiet.quietOpenIsUnderWay }
+    /// The launch is being looked at, so it has an end.
+    var covers: Bool { isLanding && landing != nil }
 
     /// As long as a chat may take to come when nothing says it won't.
     private static var longestWait: Duration { look * looks }
@@ -129,12 +136,27 @@ final class QuietComingChat {
 
     // MARK: Launch
 
-    /// The shell is up: the wait for the bots has an end.
-    func launched() {
+    /// The shell is up: the cover ends on what comes of the main chat
+    /// (`QuietLaunchCover`).
+    func launched() { launched { AppState.quiet.quietLaunchOutlook(isOpening: $0) } }
+
+    /// `outlook` is told whether the main chat is being opened.
+    func launched(outlook: @escaping @MainActor (Bool) -> QuietLaunchCover.Outlook) {
         guard isLanding, landing == nil else { return }
         landing = Task { [weak self] in
-            guard (try? await Task.sleep(for: .seconds(6))) != nil else { return }
-            self?.landed()
+            while let self, self.isLanding {
+                switch self.cover.looked(outlook(self.opens())) {
+                case .stays: break
+                case .asksAgain:
+                    self.cover.asked()
+                    AppState.quiet.openQuietMainChat()
+                case .ends: self.landed()
+                case .endsOutOfReach:
+                    self.standsIn = AppState.quiet.quietChatOnScreenID
+                    self.landed()
+                }
+                guard (try? await Task.sleep(for: QuietLaunchCover.look)) != nil else { return }
+            }
         }
     }
 
@@ -142,27 +164,17 @@ final class QuietComingChat {
     /// shows as it opens, without waiting for this (`quietHidesChat`).
     func landed() {
         landing?.cancel()
-        if isLanding { isLanding = false }
+        guard isLanding else { return }
+        isLanding = false
+        // The composer reads AppState when that announces a change.
+        AppState.quiet.objectWillChange.send()
     }
 
-    /// The main chat is on its way in the place of the one brought back: the
-    /// cover stays until it is open, or until `isComing` says
-    /// twice in a row that nothing opens it any more. A clock ended this
-    /// after three seconds, whatever had happened: a connection that took
-    /// that long showed the chat brought back for a moment, and the main
-    /// chat took its place. The looks are counted, not the time, so a main
-    /// thread busy laying the chat out doesn't run them down.
+    /// The main chat is asked for now, in the place of the one brought back:
+    /// the cover stays while `isComing`, and for what may still bring it.
     func landsSoon(isComing: @escaping @MainActor () -> Bool) {
         guard isLanding else { return }
-        landing?.cancel()
-        landing = Task { [weak self] in
-            var idle = 0
-            for _ in 0..<24 {
-                guard (try? await Task.sleep(for: Self.look)) != nil else { return }
-                idle = isComing() ? 0 : idle + 1
-                if idle == 2 { break }
-            }
-            self?.landed()
-        }
+        opens = isComing
+        cover.asked()
     }
 }

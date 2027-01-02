@@ -56,6 +56,13 @@ struct OfflineChatBanner: View {
                 Text(title)
                     .scaledFont(.footnote.weight(.semibold))
                     .fixedSize(horizontal: false, vertical: true)
+                // QUIET: a launch meant to show the main chat
+                if appState.quietMissesMainChat {
+                    Text("Your main chat isn't saved here.")
+                        .scaledFont(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 if let savedAt {
                     Text(AppLocalization.string("Saved \(savedAt.formatted(.relative(presentation: .named).locale(AppLocalization.formattingLocale)))", table: .chat))
                         .scaledFont(.caption)

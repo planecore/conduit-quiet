@@ -63,13 +63,6 @@ struct QuietShellDuties: ViewModifier {
             .task(id: facts.pulse) { await appState.quietReadPulse() }
             .task { QuietWatchTaken().tidy() }
             .task(id: facts.waitsForHermes) { await appState.quietRetryWhenReachable() }
-            .onChange(of: facts.waitsForHermes, initial: true) { _, waits in
-                // A launch that can't reach Hermes, with no main chat on
-                // its way, has its chat: the saved copy. It was kept out of
-                // sight until the launch's clock ran out, as the side chat
-                // a main chat is about to replace.
-                if waits, !appState.quietOpenIsUnderWay { QuietComingChat.shared.landed() }
-            }
             .onChange(of: facts.isConnected) { _, isConnected in
                 if isConnected { QuietReconnect.shared.pace.connected() }
             }

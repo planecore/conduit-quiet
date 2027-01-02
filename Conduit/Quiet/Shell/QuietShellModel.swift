@@ -89,6 +89,8 @@ final class QuietShellModel {
         if !newSidebar.mainChatIsOpen, let title = newSidebar.sideChats.first(where: \.isOpen)?.title {
             newHeader.chatTitle = title
         }
+        // Not the name of a side chat the launch keeps out of sight.
+        if appState.quietLaunchHidesChat { newHeader.chatTitle = nil }
         if header != newHeader { header = newHeader }
         if identity != newHeader.identity { identity = newHeader.identity }
         if sidebar != newSidebar { sidebar = newSidebar }

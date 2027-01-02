@@ -25,7 +25,7 @@ On an iPhone simulator signed in to a Hermes, then the Mac. Run the unit tests f
 
 | Id | Do | Expect |
 | --- | --- | --- |
-| SM1 | Quit the app on a side chat, open it | One change: the launch screen, then the bot's main chat at its last message. Never the side chat first, never "What's on your mind?" on the way |
+| SM1 | Quit the app on a side chat, open it; again on a slow connection | One change: the launch screen, then the bot's main chat at its last message. On a slow connection "Opening conversation…" in between, for as long as it takes. Never the side chat first, never "What's on your mind?" on the way |
 | SM2 | Send "reply with only the word ok" | The message goes to the top in one move, under the bot's name; the reply comes under it and nothing jumps as it ends |
 | SM3 | Send a message of 14 lines, then one of 60 | The first is whole under the name. The second ends at about half the screen, with room for the reply under it |
 | SM4 | Ask for a table of four columns and a Hebrew code block | No `\| a \| b \|` while it is written; words whole; the table fades at the edge it runs past; the Hebrew wraps, from the right, in one color |
@@ -61,7 +61,7 @@ Regressions are in *italics*.
 | `Views/ChatActivityRows.swift`, `ChatRowState.swift`, `CronReportCard.swift` | RE9–RE13, *F2 F3 F4 P10 P22 P23 O3 Y1 Y11* |
 | `Views/Components/ComposerBar.swift`, `ComposerPasteTextView.swift`, `ReturnKeyTextView.swift`, `ComposerLayout.swift` | SM2, SM7, SM17, RE1, KB1–KB9, MA6–MA10, MA25, *F6 P18 P27 M1 M3 M13 O1 V1 Y2* |
 | `Views/Components/ComposerVoiceMessageButton.swift`, `VoiceMessageBar.swift`, `Voice/*`, `V2VoiceButton.swift`, `LiveVoice*.swift`, `VoiceConversationSheet.swift`, `AppState+Voice*.swift` | VO1–VO6, DU1, DU2, *F7 V5 R10g R17d Y12* |
-| `Views/OfflineChatBanner.swift`, `AppState+Connection.swift`, `AppState+BotMode.swift`, `DashboardTicketBridge.swift` | SM9, NE1–NE8, *O1 O2 O3 O4 O5 O6 O7 O8 L3 N2 V4 V6 X5 P9 Z4* |
+| `Views/OfflineChatBanner.swift`, `AppState+Connection.swift`, `AppState+BotMode.swift`, `DashboardTicketBridge.swift` | SM9, NE1–NE9, *O1 O2 O3 O4 O5 O6 O7 O8 L3 N2 V4 V6 X5 P9 Z4 Z8* |
 | `AppState+Reconciliation.swift`, `ChatResumeCoordinator.swift`, `AppState+OpenChat.swift`, `AppState+Session*.swift`, `AppState.swift` | SM1, SM5, SM6, LA1–LA6, CO1–CO8, *C2 F1 L1 L2 L3 L4 S2 S3 S4 S5 N1 V2 V7 X4 Y9* |
 | `AppState+SendMessage.swift`, `AppState+SlashCommands.swift`, `AppState+ResponseHaptics.swift`, `SentBubbleDrip.swift` | SM2, SM3, SE1–SE8, *F5 T1 J1 R5 R6 Y5 Y14* |
 | `SessionContentSearch.swift` | PG8, *P3 P8 Y3* |
@@ -72,7 +72,7 @@ Regressions are in *italics*.
 | `AuxiliaryViews.swift`, `WatchSettingsSection.swift`, `HandsFree…`, `Strings/*.xcstrings` | ST1–ST6, *M10 M22 P17 W14* |
 | `Views/Login/`, `ConnectionSetupView.swift` | ST7, NE7 |
 | `CarPlay/`, `Intents/`, `Phone/`, `HealthSettingsViews.swift` | Unit tests only: nothing here was tried by hand |
-| `Conduit/Quiet/Shell/` | SM1, SM5, SM8, SM11, LA, CO, DU, PG8, *C2 C5 F1 F6 F7 F8 L4 M23 N1 V2 V7 V10 V12 S4 V11 P1 P3 P4 P5 P8 P15 R10f R11 R12 Y3 Y7 Z5 Z6* |
+| `Conduit/Quiet/Shell/` | SM1, SM5, SM8, SM11, LA, CO, DU, PG8, *C2 C5 F1 F6 F7 F8 L4 M23 N1 V2 V7 V10 V12 S4 V11 P1 P3 P4 P5 P8 P15 R10f R11 R12 Y3 Y7 Z5 Z6 Z8* |
 | `Conduit/Quiet/Chat/` | SM2–SM7, CO, SE, RE, *"Sending and reading" and "Opening chats"; J6 M11 P26 Y1 Y2 Y5 Y6 Y8 Y11 Y13* |
 | `Conduit/Cards/`, `Conduit/Quiet/Cards/` | SM16, CA1–CA12 |
 | `Conduit/Quiet/Mail/`, `host/hermes-plugin-conduit-quiet-mail/` | SM17, EM1–EM23, `QuietMailUITests`, the plugin's own tests |
@@ -226,6 +226,7 @@ own for the rest.
 | NE6 | P | Bring it back after 10 s, and after 5 min | It reconnects by itself: tries come 5 s apart, then further apart, up to 5 min |
 | NE7 | P | Out of reach; then with a sign-in Hermes refuses | Retry alone; then Sign In too |
 | NE8 | P | New chat while it is cut | The chat you were in stays |
+| NE9 | P | Cut it, and launch: with the main chat saved, and with only a side chat saved | The saved main chat; the side chat, and "Your main chat isn't saved here." in the banner |
 
 ### Pages
 
@@ -560,6 +561,19 @@ another class is named.
 | Id | To bring it back | Expect | Code | Test | Seen |
 | --- | --- | --- | --- | --- | --- |
 | Z7 | WA16 | WA16. What was heard was in memory alone, so the Watch kept "Not sent" beside the message. The words stay on the iPhone for a day at most, ten of them, and go at a sign-out | `QuietWatchTaken`, `QuietWatchChats`, `QuietWatchOutbox` | `QuietWatchTakenTests` | test |
+| Z8 | SM1 with the bots or the main chat's open taking more than six seconds; NE9 | SM1, NE9. A clock of six seconds showed the side chat, and the main chat took its place. The title and Send were the side chat's meanwhile | `QuietLaunchCover`, `QuietComingChat` | `QuietLaunchOutcomeTests`, `QuietLaunchOutlookTests` | app P, with the sample chats held back 13 s, and without a connection |
+
+A launch's cover ends on what comes of the main chat. At most:
+
+| The launch | The cover | At most |
+| --- | --- | --- |
+| The main chat is open, also as its saved copy | Nothing is hidden | At once |
+| The person, a link, a notification or a call chose something | Ends | At once |
+| The main chat is being opened, Conduit connects, or the bots are read | Stays | One minute for the whole launch |
+| It connected after the open had given up waiting for that (15 s) | Asks for the main chat once more | The same minute |
+| There is no main chat, or Hermes refused it | Ends, on the chat brought back | Half a second |
+| Hermes is out of reach and the main chat isn't saved here | Ends, and the banner says so | Half a second |
+| Nobody can say: the list of bots failed, or nothing connects | Ends | Six seconds of that |
 
 ## How to run it
 

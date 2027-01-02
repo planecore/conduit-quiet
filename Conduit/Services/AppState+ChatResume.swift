@@ -340,7 +340,7 @@ extension AppState {
     /// (issue 4354). Not while that chat's own saved copy is drawn: the
     /// composer writes to the copy's chat then, and a send waits for it.
     var chatScreenHoldsSends: Bool {
-        chatScreenAwaitsAnotherChat && !chatOnItsWayShowsItsCopy
+        chatScreenAwaitsAnotherChat && !chatOnItsWayShowsItsCopy || quietLaunchHidesChat // QUIET: nor to the one a launch hides
     }
 
     /// The ids a far chat open in place goes by, from its own dashboard's

@@ -233,7 +233,7 @@ final class QuietLaunchCoverTests: XCTestCase {
 
     func testTheKeptChatArrivingDoesntEndTheLaunch() async {
         let coming = QuietComingChat()
-        coming.launched()
+        coming.launched { $0 ? .opening : .over }
         coming.arrived()
         XCTAssertTrue(coming.isLanding, "a side chat can be the one that came")
         // The main chat is opened in its place, and is there.
