@@ -674,6 +674,9 @@ on the locked Mac: `testEnablingMemoryThroughSettingsMidTurnExcludesEarlierWords
 `testGPTLiveReconnectFailsFastOnTerminalHostRefusals` and `testSessionReadyAndReconnectReconcileCommittedLocalLiveMode`. They
 passed in the run before, on the same voice code.
 
+After the plugin's own review: 14,042 tests, 45 names, all of them below. `QuietMailUITests` failed once right after it, in the same
+simulator: the sample's Send never came up in the first launch. It passed in the four runs that followed.
+
     AppStateChatResumeTests (34): testANotificationOpenTheUserNavigatedAwayFromStandsDown,
         testAPopOrARoomChatTheUserOpenedStandsARouteRetryDown, testAPushCardAfterTheLiveCardIsSupersededToo,
         testAReconnectResumesTheOpenChatWhileItsBotsAndListAreStillOut,
