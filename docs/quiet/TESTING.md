@@ -669,6 +669,10 @@ passed in the last whole run.
 `AppStateVoiceCapabilityTests.testASecondTapLeavesTheFirstCallsScreenInQuiet` failed now and then on a busy Mac: it counted on
 40 ms being short. Since 2 January it waits for the first call to ask, as the test after it does.
 
+With the published mail plugin the whole suite ran 14,051 tests and 45 names failed, 44 of them known. The other,
+`CarPlayTransportRecoveryTests.testAnUnchangedPathReportDoesNothing`, heard a change of the Mac's own network, and passed five
+times of five with its class alone.
+
 After cards and email the whole suite ran twice, about 13,860 tests each. Every name that failed in both is below. In the
 second, on a busy Mac, `AppStateVoiceCapabilityTests` failed `testASecondTapLeavesTheFirstCallsScreenInQuiet` and
 `testASecondTapOnAnotherBotIsThatBotsCallInQuiet` as well: the sample call didn't start within ten seconds. Both passed in
