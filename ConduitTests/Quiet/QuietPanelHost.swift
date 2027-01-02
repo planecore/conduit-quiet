@@ -38,6 +38,8 @@ final class QuietPanelHost {
     var stored: [String: [ChatMessage]] = [:]
     /// Chats with a turn running as they are read.
     var running: Set<String> = []
+    /// When the bots' main chats last had something new, by Hermes' clock.
+    var lastActive = 1_000.0
     /// What a command answers.
     var commands: [String: AnyCodable] = [:]
     /// Opening this chat waits until `release()`.
@@ -103,7 +105,7 @@ final class QuietPanelHost {
         operations.botRoster = { [unowned self] client in
             let rows = (bots[site(client)] ?? []).map { bot -> AnyCodable in
                 var row: [String: AnyCodable] = ["name": .string(bot.id), "display_name": .string(bot.name), "is_default": .bool(bot.id == "default")]
-                if let chat = bot.chat { row["canonical_session"] = .object(["id": .string(chat)]) }
+                if let chat = bot.chat { row["canonical_session"] = .object(["id": .string(chat), "last_active": .number(lastActive)]) }
                 return .object(row)
             }
             guard let roster = BotRosterDecoder.decode(.object(["profiles": .array(rows)])) else { throw CancellationError() }
@@ -183,9 +185,10 @@ final class QuietPanelHost {
 
     func drop() { app.isConnected = false }
 
-    /// Connected again: chats have other ids now.
-    func reconnect() {
-        line += 1
+    /// Connected again. A chat has another id now, unless Hermes still had
+    /// it open.
+    func reconnect(stillOpen: Bool = false) {
+        if !stillOpen { line += 1 }
         app.isConnected = true
     }
 

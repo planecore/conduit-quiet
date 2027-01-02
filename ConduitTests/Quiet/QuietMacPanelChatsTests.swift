@@ -443,13 +443,20 @@ final class QuietMacPanelChatsTests: XCTestCase {
     }
 
     func testAnAnswerReadHereIsNoNews() async {
+        var now = 1_000.0
+        app.chatReadStateNow = { Date(timeIntervalSince1970: now) }
+        func isNews(_ id: String) -> Bool? { AppState.linkedBot(named: id, in: app.shownBotRoster).map { app.isBotChatUnread($0) } }
+        await app.refreshBotRoster()
         let panel = openQuick()
         await panel.send("Good morning")
+        now = 2_000
+        host.lastActive = now
         host.begin("main-chat")
         host.end("main-chat", "Morning")
-        await eventually("no answer") { panel.shown.answer == "Morning" }
-        let bot = AppState.linkedBot(named: "default", in: app.shownBotRoster)
-        XCTAssertEqual(bot.map { app.isBotChatUnread($0) }, false)
+        await eventually("no answer") { panel.shown.answer == "Morning" && !panel.shown.isWorking }
+        await app.refreshBotRoster()
+        XCTAssertEqual(isNews("default"), false)
+        XCTAssertEqual(isNews("research"), true, "a chat nobody read here is news still")
     }
 
     // MARK: Commands
@@ -769,7 +776,7 @@ final class QuietMacPanelChatsTests: XCTestCase {
         XCTAssertTrue(menu.mayHaveGone)
         XCTAssertEqual(field()?.text, "")
         host.drop()
-        host.reconnect()
+        host.reconnect(stillOpen: true)
         await eventually("the words never came back") { field()?.text == "Pay the invoice" }
         XCTAssertFalse(menu.mayHaveGone)
     }
