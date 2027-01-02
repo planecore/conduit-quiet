@@ -155,11 +155,13 @@ struct QuietCardRow: Equatable {
     let id: String
     let answers: QuietCardAnswers.Answers
     var actions: ChatRowActions?
+    /// Its chat, when that isn't the open one.
+    var keptChat: BackgroundChat?
 
     /// What a tap is about to send, so the answer is known to be this card's.
     @MainActor
     func tap(_ message: String, on card: RichCard) -> QuietCardAnswers.Tap? {
-        (actions?.appState.chatRowsOnScreen).flatMap { QuietCardAnswers.Tap(message, on: card, row: id, in: $0) }
+        (keptChat?.state.messages ?? actions?.appState.chatRowsOnScreen).flatMap { QuietCardAnswers.Tap(message, on: card, row: id, in: $0) }
     }
 }
 
@@ -181,11 +183,12 @@ struct QuietBoardRow: ViewModifier {
 
     @Environment(\.quietInBubble) private var isInBubble
     @Environment(\.chatRowActions) private var actions
+    @Environment(\.chatRowsKeptChat) private var keptChat
 
     func body(content: Content) -> some View {
         let isOn = QuietPreference.isOn, isBubble = isOn && !isInBubble
         content
-            .environment(\.quietCardRow, isOn ? QuietCardRow(id: row, answers: answers[row] ?? [:], actions: actions) : nil)
+            .environment(\.quietCardRow, isOn ? QuietCardRow(id: row, answers: answers[row] ?? [:], actions: actions, keptChat: keptChat) : nil)
             .padding(.trailing, isBubble ? QuietBubbleMetrics.agentTrailingGap + QuietBubbleMetrics.rowInset : 0)
             .padding(.leading, isBubble ? QuietBubbleMetrics.rowInset : 0)
     }

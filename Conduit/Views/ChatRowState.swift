@@ -384,6 +384,7 @@ extension ChatRowState {
             state.cardsCanSend = appState.canSendInKeptChat(chat) && !chat.isRunning
             state.keptCardReports = appState.keptChatCardReports(chat)
             state.cardTaps = state.keptCardReports.contains(RichCardActionContext.capability)
+            state.quietCardAnswers = QuietCardAnswers.of(chat.state.messages) // QUIET: its answered cards fold too
         }
         return state
     }
