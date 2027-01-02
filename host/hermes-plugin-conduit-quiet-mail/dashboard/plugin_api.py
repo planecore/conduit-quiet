@@ -7,11 +7,12 @@ from __future__ import annotations
 
 import base64
 import importlib.util
+import logging
 import sys
 from pathlib import Path
 from typing import Annotated, Any, Callable, Literal
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Path as InPath, Query
 from pydantic import BaseModel, Field, StringConstraints
 
 
@@ -27,15 +28,18 @@ def _load_drafts():
 
 drafts = _load_drafts()
 router = APIRouter()
+logger = logging.getLogger(__name__)
 
 Device = Annotated[str, StringConstraints(pattern=r"^[0-9A-Za-z-]{8,64}$")]
-Person = Annotated[str, StringConstraints(max_length=400)]
+Person = Annotated[str, StringConstraints(max_length=drafts.MOST_PERSON)]
 # The chat the card is in, by the session ids the app knows it under.
-Chat = Annotated[list[str], Query(min_length=1, max_length=50, alias="session")]
+Chat = Annotated[list[Annotated[str, StringConstraints(max_length=200)]], Query(min_length=1, max_length=50, alias="session")]
+Draft = Annotated[str, InPath(max_length=100)]
+Revision = Annotated[int, Query(ge=1, le=1 << 31)]
 
 
 class Version(BaseModel):
-    revision: int = Field(ge=1)
+    revision: int = Field(ge=1, le=1 << 31)
 
 
 class Edit(Version):
@@ -71,9 +75,14 @@ def _answer(work: Callable[[], Any]) -> Any:
         raise HTTPException(403, str(error)) from error
     except drafts.Unsure as error:
         raise HTTPException(503, str(error)) from error
+    except drafts.Gone as error:
+        # Not 404, which is what Hermes says when the plugin isn't there.
+        raise HTTPException(410, str(error)) from error
     except drafts.Refused as error:
-        # 410, as 404 is what Hermes says when the plugin isn't there.
-        raise HTTPException(410 if "no draft" in str(error) else 422, str(error)) from error
+        raise HTTPException(422, str(error)) from error
+    except Exception as error:  # noqa: BLE001 - what went wrong is for Hermes' log
+        logger.exception("An email draft couldn't be read or changed.")
+        raise HTTPException(500, "That didn't work. Hermes' log has more.") from error
 
 
 @router.get("/drafts")
@@ -82,33 +91,34 @@ def list_drafts(chat: Chat) -> dict[str, Any]:
 
 
 @router.get("/drafts/{draft_id}")
-def read_draft(draft_id: str, chat: Chat) -> dict[str, Any]:
+def read_draft(draft_id: Draft, chat: Chat) -> dict[str, Any]:
     return _answer(lambda: {"draft": drafts.shown(drafts.get(draft_id, chat))})
 
 
 @router.get("/drafts/{draft_id}/attachments/{index}")
 def read_attachment(
-    draft_id: str, chat: Chat, index: int, revision: int, offset: Annotated[int, Query(ge=0)] = 0, length: Annotated[int, Query(ge=1, le=1 << 20)] = 1 << 20,
+    draft_id: Draft, chat: Chat, index: Annotated[int, InPath(ge=0, lt=drafts.MOST_FILES)], revision: Revision,
+    offset: Annotated[int, Query(ge=0, le=drafts.MOST_BYTES)] = 0, length: Annotated[int, Query(ge=1, le=1 << 20)] = 1 << 20,
 ) -> dict[str, Any]:
     return _answer(lambda: {"data": base64.b64encode(drafts.read_file(draft_id, chat, index, revision, offset, length)).decode()})
 
 
 @router.post("/drafts/{draft_id}/edit")
-def edit_draft(draft_id: str, chat: Chat, edit: Edit) -> dict[str, Any]:
+def edit_draft(draft_id: Draft, chat: Chat, edit: Edit) -> dict[str, Any]:
     given = edit.model_dump(include={"to", "cc", "bcc", "subject", "body"})
     return _answer(lambda: {"draft": drafts.shown(drafts.edit(draft_id, chat, edit.revision, given, edit.attachments))})
 
 
 @router.post("/drafts/{draft_id}/claim")
-def claim_draft(draft_id: str, chat: Chat, claim: Claim) -> dict[str, Any]:
+def claim_draft(draft_id: Draft, chat: Chat, claim: Claim) -> dict[str, Any]:
     return _answer(lambda: {"draft": drafts.shown(drafts.claim(draft_id, chat, claim.revision, claim.device, claim.again))})
 
 
 @router.post("/drafts/{draft_id}/renew")
-def renew_claim(draft_id: str, chat: Chat, renewal: Renewal) -> dict[str, Any]:
+def renew_claim(draft_id: Draft, chat: Chat, renewal: Renewal) -> dict[str, Any]:
     return _answer(lambda: {"draft": drafts.shown(drafts.renew(draft_id, chat, renewal.device, renewal.last))})
 
 
 @router.post("/drafts/{draft_id}/outcome")
-def settle_draft(draft_id: str, chat: Chat, outcome: Outcome) -> dict[str, Any]:
+def settle_draft(draft_id: Draft, chat: Chat, outcome: Outcome) -> dict[str, Any]:
     return _answer(lambda: {"draft": drafts.shown(drafts.settle(draft_id, chat, outcome.state, outcome.device))})

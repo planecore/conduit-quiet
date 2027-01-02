@@ -4,6 +4,8 @@ import base64
 import contextlib
 import importlib.util
 import json
+import os
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -18,23 +20,29 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 ROOT = Path(__file__).resolve().parents[1]
-HOME = [None]
-
-_constants = types.ModuleType("hermes_constants")
-_constants.get_hermes_home = lambda: Path(HOME[0])
-sys.modules["hermes_constants"] = _constants
+# Hermes' home, the person's, the chat's working folder, and its terminal.
+HOME, PERSON, WORK, TERMINAL = [None], [None], [None], ["local"]
 
 
-def _blocked(path):
-    """As Hermes' agent/file_safety.py: its own secrets and any .env."""
-    path = Path(path).resolve()
-    return "Access denied" if path.name in (".env", "auth.json") else None
+def _module(name, **has):
+    module = sys.modules[name] = types.ModuleType(name)
+    vars(module).update(has)
+    return module
 
 
-_agent, _safety = types.ModuleType("agent"), types.ModuleType("agent.file_safety")
-_agent.file_safety = _safety
-_safety.get_read_block_error = _blocked
-sys.modules.update({"agent": _agent, "agent.file_safety": _safety})
+_module("hermes_constants", get_hermes_home=lambda: Path(HOME[0]), get_default_hermes_root=lambda: Path(PERSON[0]) / ".hermes",
+        get_real_home=lambda: str(PERSON[0]), get_subprocess_home=lambda: None)
+_module("agent")
+# As Hermes' own, for the two names the tests have.
+_safety = _module("agent.file_safety", get_read_block_error=lambda path: "Access denied" if Path(path).name == "blocked.txt" else None,
+                  get_write_denied_error=lambda path: {"held.txt": "a protected file", "far.txt": "outside HERMES_WRITE_SAFE_ROOT"}.get(Path(path).name),
+                  is_write_approval_required=lambda path: Path(path).name == "asks.txt")
+_module("agent.runtime_cwd", resolve_agent_cwd=lambda: Path(WORK[0]))
+_module("tools")
+_module("tools.terminal_tool", resolve_task_overrides=lambda key: {})
+_module("tools.file_tools_paths", _terminal_env_type_for_task=lambda task: TERMINAL[0])
+_module("tools.credential_files", get_cache_directory_mounts=lambda container_base: [
+    {"host_path": str(Path(HOME[0]) / one), "container_path": f"{container_base}/{one}"} for one in ("cache/documents", "cache/web")])
 
 
 class _SessionDB:
@@ -78,7 +86,12 @@ class Mail(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
-        HOME[0] = folder.name
+        top = Path(os.path.realpath(folder.name))
+        PERSON[0], WORK[0] = self.home, self.work = top / "person", top / "work"
+        HOME[0] = self.hermes = self.home / ".hermes"
+        TERMINAL[0] = "local"
+        for one in (self.hermes, self.work):
+            one.mkdir(parents=True)
         _SessionDB.rows = {}
         self.client = TestClient(app)
 
@@ -127,7 +140,7 @@ class Mail(unittest.TestCase):
 
     def test_everyday_hebrew_has_quotes_in_it(self):
         people = ['שקד בע"מ <a@example.com>', 'ד"ר דנה לוי <b@example.com>', '"שקד בע\\"מ, תל אביב" <c@example.com>', '"Lin, Mei" <d@example.com>']
-        path = Path(HOME[0]) / 'דו"ח שנתי.pdf'
+        path = self.home / 'דו"ח שנתי.pdf'
         path.write_bytes(b"one")
         draft = self.draft(to=people, subject='דו"ח שנתי', attachments=[str(path)])
         kept = self.read(draft)
@@ -147,7 +160,7 @@ class Mail(unittest.TestCase):
             ({"to": ["mei"]}, "address"), ({"to": ["a@example.com\r\nBcc: b@example.com"]}, "address"), ({"to": ["a@example.com, b@example.com"]}, "address"),
             ({"subject": "a\nBcc: b@example.com"}, "one line"), ({}, "Give the email"),
             ({"draft_id": "draft-../../x"}, "no draft"), ({"draft_id": "draft-00000000000000000000", "body": "x"}, "no draft"),
-            ({"attachments": ["/nowhere/at/all"]}, "isn't a file"), ({"attachments": ["relative.txt"]}, "isn't a file"), ({"body": "x" * 200_001}, "characters"),
+            ({"attachments": ["~/nothing.txt"]}, "no file"), ({"attachments": ["relative.txt"]}, "whole path"), ({"body": "x" * 200_001}, "characters"),
         ]:
             answer = self.tool(**args)
             self.assertFalse(answer["ok"], args)
@@ -289,7 +302,7 @@ print(worst)
     # Files
 
     def test_a_file_is_a_copy_from_then_on(self):
-        path = Path(HOME[0]) / "plan.txt"
+        path = self.home / "plan.txt"
         path.write_bytes(b"one")
         draft = self.draft(attachments=[str(path)])
         path.write_bytes(b"two")
@@ -303,46 +316,187 @@ print(worst)
         self.assertEqual(self.client.get(f"/drafts/{draft}/attachments/1", params={"session": "chat-1", "revision": 1}).status_code, 422)
 
     def test_a_secret_is_no_attachment_whatever_it_is_called(self):
-        home = Path(HOME[0])
+        home = self.home
         (home / ".env").write_text("KEY=1")
         (home / "photo.jpg").symlink_to(home / ".env")
         (home / "album").symlink_to(home)
         for path in (home / ".env", home / "photo.jpg", home / "album" / ".env", home / "album" / "photo.jpg"):
-            answer = self.tool(body="x", attachments=[str(path)])
-            self.assertFalse(answer["ok"], path)
-            self.assertIn("can't be attached", answer["error"])
-        self.assertEqual([one for one in (home / "quiet-mail").rglob("*") if one.is_file() and one.name != "drafts.db"], [])
+            self.not_taken(path)
+
+    def not_taken(self, path, words="can't be attached"):
+        before = self.copies()
+        answer = self.tool(body="x", attachments=[str(path)])
+        self.assertFalse(answer["ok"], path)
+        self.assertIn(words, answer["error"], path)
+        self.assertEqual(self.copies(), before)
+        return answer["error"]
+
+    def copies(self):
+        return sorted((self.hermes / "quiet-mail" / "files").glob("draft-*/*"))
+
+    def file(self, path, data=b"one"):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+        return path
+
+    def taken(self, path):
+        return self.read(self.draft(attachments=[str(path)]))["attachments"][0]["name"]
+
+    def test_it_takes_files_from_where_the_chat_works_and_the_home(self):
+        for path in (self.home / "Documents" / "plan.pdf", self.work / "out" / "chart.png", self.work / ".hermes" / "attachments" / "sent.pdf",
+                     self.hermes / "cache" / "images" / "made.png", self.hermes / "document_cache" / "sent.docx", self.hermes / "attachments" / "a" / "b.txt",
+                     self.hermes / "workspace" / "report.pdf", self.home / "id_card.pdf", self.home / "token-ring.pdf", self.home / "far.txt",
+                     self.home / "Screenshot at 5.03\u202fPM.png"):
+            self.assertEqual(self.taken(self.file(path)), path.name)
+        self.file(self.home / "here.txt")
+        self.assertEqual(self.taken("~/here.txt"), "here.txt")
+
+    def test_it_takes_none_from_anywhere_else(self):
+        other = self.home.parent / "other"
+        outside = ["/etc/passwd", "/proc/self/environ", "/dev/zero", "/dev/stdin", "/", str(self.home), self.file(other / "a.txt")]
+        hidden = [self.home / ".ssh" / "config", self.home / ".config" / "himalaya" / "config.toml", self.home / "code" / ".git" / "config",
+                  self.work / ".cache" / "a.txt", self.home / "Library" / "Messages" / "chat", self.work / ".hermes" / "state.txt",
+                  self.hermes / "workspace" / ".secret" / "a.txt"]
+        hermes = [self.hermes / one for one in ("state.db", "config.yaml", "memories/MEMORY.md", "sessions/a.jsonl", "logs/agent.log", "cache/bws_cache.json",
+                  "cache/web/a.txt", "quiet-mail/notes.txt", "quiet-mail-notes.txt", "profiles/work/cache/images/a.png", "skills/a.md")]
+        keys = [self.home / one for one in ("id_rsa", "id_ed25519.pub", "id_rsa.bak", "ID_RSA", "server.pem", "server.key", "prod.env", ".env.local", "a.env.txt", "state.db",
+                "state.db-wal", "state.db.bak", "auth.json", "credentials.json", "credentials.json.old", "passwords.csv", "secrets.yaml", "known_hosts", "my.kdbx",
+                "putty.ppk", "cert.p12", "token.txt", "login.keychain-db", "env", "shadow~", "blocked.txt", "held.txt", "asks.txt")]
+        for path in hidden + hermes + keys:
+            self.file(path)
+        for path in outside + hidden + hermes + keys:
+            self.not_taken(path)
+        self.not_taken("~nobody/x", "whole path")
+        self.not_taken("~", "whole path")
+        self.not_taken("a\0b", "whole path")
+        self.not_taken(f"{self.home}/a\nb", "whole path")
+        self.not_taken(f"{self.home}/\ud800", "whole path")
+        self.not_taken("/" + "a" * 5000, "whole path")
+        self.not_taken(f"{self.home}/../other/a.txt")
+        self.not_taken(self.work, "isn't a file")
+
+    def test_what_is_not_taken_is_not_told_of(self):
+        """The same words for one that is there and one that isn't."""
+        there, gone = self.file(self.home / ".ssh" / "id_rsa"), self.home / ".ssh" / "id_dsa"
+        self.assertEqual(self.not_taken(there).replace("id_rsa", ""), self.not_taken(gone).replace("id_dsa", ""))
+        (self.home / "link").symlink_to(gone)
+        self.assertIn("can't be attached", self.not_taken(self.home / "link"))
+
+    def test_a_bot_of_its_own_takes_only_its_own(self):
+        HOME[0] = self.hermes = self.home / ".hermes" / "profiles" / "work"
+        self.assertEqual(self.taken(self.file(self.hermes / "cache" / "images" / "a.png")), "a.png")
+        self.not_taken(self.file(self.home / ".hermes" / "cache" / "images" / "a.png"))
+
+    def test_a_working_folder_that_is_too_much_is_none(self):
+        path = self.file(self.home.parent / "other" / "a.txt")
+        for work in (self.home.parent, "/", "/etc", self.home / ".ssh"):
+            WORK[0] = work
+            self.not_taken(path)
+            self.not_taken("/etc/hosts")
+            self.not_taken(self.file(self.home / ".ssh" / "config"))
+        WORK[0] = self.home
+        self.not_taken(path)
+        self.not_taken(self.file(self.home / ".ssh" / "config"))
+        # Hermes' own image has its home for a home.
+        PERSON[0], WORK[0] = self.hermes, self.hermes
+        self.not_taken(self.file(self.hermes / "notes.txt"))
+        self.assertEqual(self.taken(self.file(self.hermes / "workspace" / "a.txt")), "a.txt")
+
+    def test_a_file_with_a_second_name_is_not_taken(self):
+        secret = self.file(self.home / ".ssh" / "id_rsa")
+        os.link(secret, self.home / "notes.txt")
+        self.not_taken(self.home / "notes.txt", "second name")
+
+    def test_what_is_no_file_is_not_taken_and_not_waited_for(self):
+        os.mkfifo(self.home / "pipe")
+        (self.home / "folder").mkdir()
+        self.not_taken(self.home / "pipe", "isn't a file")
+        self.not_taken(self.home / "folder", "isn't a file")
+        locked = self.file(self.home / "locked.txt")
+        locked.chmod(0)
+        if os.geteuid():
+            self.not_taken(locked, "no file")
+
+    def test_one_that_was_swapped_after_the_look_is_not_taken(self):
+        """What was opened counts, not what had that name before."""
+        secret, path = self.file(self.home / ".ssh" / "id_rsa", b"secret"), self.file(self.home / "notes.txt")
+        opens = os.open
+
+        def swapped(name, *more, **named):
+            if str(name) == str(path):
+                path.unlink(missing_ok=True)
+                path.symlink_to(secret)
+            return opens(name, *more, **named)
+
+        with mock.patch.object(os, "open", swapped):
+            self.not_taken(path, "no file")
+        path.unlink()
+        folder = self.home / "folder"
+        self.file(folder / "id.txt")
+        self.file(self.home / ".ssh" / "id.txt", b"secret")
+
+        def moved(name, *more, **named):
+            if str(name) == str(folder / "id.txt") and not folder.is_symlink():
+                folder.rename(self.home / "before")
+                folder.symlink_to(self.home / ".ssh")
+            return opens(name, *more, **named)
+
+        with mock.patch.object(os, "open", moved):
+            self.not_taken(folder / "id.txt")
+
+    def test_a_private_key_is_not_taken_whatever_it_is_called(self):
+        for kind in ("", "RSA ", "OPENSSH ", "ENCRYPTED "):
+            self.not_taken(self.file(self.home / "notes.txt", f"x\n-----BEGIN {kind}PRIVATE KEY-----\n".encode()), "private key")
+
+    def test_from_a_sandbox_only_what_was_sent_is_taken(self):
+        """The same name is another file there, and never this computer's."""
+        sent = self.file(self.hermes / "cache" / "documents" / "sent.pdf")
+        here = [self.file(self.home / "a.txt"), self.file(self.work / "b.txt"), self.file(self.hermes / "workspace" / "c.txt"), self.file(self.hermes / "cache" / "web" / "d")]
+        for terminal in ("docker", "ssh", "modal"):
+            TERMINAL[0] = terminal
+            for path in (*here, "/root/.hermes/cache/web/d", "/root/.hermes/cache/documents/../../config.yaml", "/workspace/report.pdf", "~/a.txt"):
+                self.assertIn("sandbox", self.not_taken(path))
+            for path in (sent, "/root/.hermes/cache/documents/sent.pdf", "~/.hermes/cache/documents/sent.pdf"):
+                draft = self.draft(attachments=[str(path)])
+                self.assertEqual(self.read(draft)["attachments"][0]["name"], "sent.pdf")
+                self.tool(draft_id=draft, attachments=[])
+        TERMINAL[0] = "local"
+        with mock.patch.dict(sys.modules, {"tools.file_tools_paths": None}):
+            self.assertIn("sandbox", self.not_taken(here[0]))
+
+    def test_a_files_name_is_shown_as_it_is(self):
+        path = self.file(self.home / "invoice\u202efdp.exe")
+        self.assertEqual(self.taken(path), "invoicefdp.exe")
 
     def test_a_link_goes_by_its_files_own_name(self):
-        home = Path(HOME[0])
+        home = self.home
         (home / "payroll.xlsx").write_bytes(b"one")
         (home / "photo.jpg").symlink_to(home / "payroll.xlsx")
         self.assertEqual(self.read(self.draft(attachments=[str(home / "photo.jpg")]))["attachments"][0]["name"], "payroll.xlsx")
 
     def test_without_hermes_rule_no_file_is_taken(self):
-        path = Path(HOME[0]) / "a.txt"
-        path.write_bytes(b"one")
+        path = self.file(self.home / "a.txt")
         with mock.patch.dict(sys.modules, {"agent.file_safety": None}):
             self.assertIn("none can be attached", self.tool(body="x", attachments=[str(path)])["error"])
         with mock.patch.object(_safety, "get_read_block_error", side_effect=RuntimeError):
             self.assertFalse(self.tool(body="x", attachments=[str(path)])["ok"])
 
     def test_files_over_the_limit_leave_nothing(self):
-        path = Path(HOME[0]) / "large"
+        path = self.home / "large"
         path.write_bytes(b"123456")
         with mock.patch.object(plugin.drafts, "MOST_BYTES", 10):
             self.assertIn("MB", self.tool(body="x", attachments=[str(path), str(path)])["error"])
-        self.assertEqual([one for one in (Path(HOME[0]) / "quiet-mail" / "files").rglob("*") if one.is_file()], [])
+        self.assertEqual(self.copies(), [])
 
     def test_the_person_can_take_a_file_off(self):
         paths = []
         for name in ("a.txt", "b.txt"):
-            paths.append(str(Path(HOME[0]) / name))
+            paths.append(str(self.home / name))
             Path(paths[-1]).write_text(name)
         draft = self.draft(attachments=paths)
         self.post(draft, "edit", revision=1, to=[], cc=[], bcc=[], subject="", body="", attachments=[1])
         self.assertEqual([one["name"] for one in self.read(draft)["attachments"]], ["b.txt"])
-        self.assertEqual(len(list((Path(HOME[0]) / "quiet-mail" / "files" / draft).iterdir())), 1)
+        self.assertEqual(len(self.copies()), 1)
 
     # The turn to send
 
@@ -575,24 +729,262 @@ print(worst)
     def test_a_draft_that_is_gone_is_not_a_plugin_that_is_gone(self):
         self.assertEqual(self.client.get("/drafts/draft-00000000000000000000", params={"session": "chat-1"}).status_code, 410)
 
-    def test_old_drafts_go(self):
-        draft = self.draft()
-        with mock.patch.object(plugin.drafts, "KEPT", -1):
+    DAY = 24 * 60
+
+    def gone(self, draft, words):
+        answer = self.client.get(f"/drafts/{draft}", params={"session": "chat-1"})
+        self.assertEqual(answer.status_code, 410)
+        self.assertIn(words, answer.json()["detail"])
+
+    def test_a_settled_drafts_files_go_in_a_day_and_its_text_in_a_week(self):
+        path = str(self.file(self.home / "a.txt"))
+        sent, declined, waiting = (self.draft(attachments=[path], body="a secret") for _ in range(3))
+        self.post(sent, "claim", revision=1, device=PHONE)
+        self.post(sent, "outcome", device=PHONE, state="sent")
+        self.post(declined, "outcome", device=PHONE, state="declined")
+        self.assertEqual(len(self.copies()), 3)
+        with self.later(1.1 * self.DAY):
+            self.assertEqual(self.read(sent)["body"], "a secret")
+            self.assertEqual([one.parent.name for one in self.copies()], [waiting])
+            self.assertEqual(self.client.get(f"/drafts/{sent}/attachments/0", params={"session": "chat-1", "revision": 1}).status_code, 422)
+            self.post(declined, "claim", 422, revision=1, device=PHONE)
+            self.post(declined, "edit", revision=1, to=["mei@example.com"], cc=[], bcc=[], subject="", body="a secret", attachments=[])
+            self.assertEqual(self.post(declined, "claim", revision=2, device=PHONE)["state"], "sending")
+            self.post(declined, "outcome", device=PHONE, state="draft")
+            self.post(declined, "outcome", device=PHONE, state="declined")
+        with self.later(9 * self.DAY):
+            self.assertEqual(self.read(waiting)["state"], "draft")
+            self.gone(sent, "was sent")
+            self.gone(declined, "never sent")
+            answer = self.tool(draft_id=sent)
+            self.assertEqual((answer["ok"], answer["state"]), (False, "sent"), "how it ended is still known")
+            self.assertFalse(self.tool(draft_id=sent, body="x")["ok"])
+            self.post(sent, "claim", 410, revision=1, device=PHONE)
+            self.assertEqual([one["id"] for one in self.client.get("/drafts", params={"session": "chat-1"}).json()["drafts"]], [waiting])
+        self.assertEqual((self.hermes / "quiet-mail" / "drafts.db").read_bytes().count(b"a secret"), 1, "overwritten, not only forgotten")
+        with self.later(31 * self.DAY):
+            self.gone(waiting, "never sent")
+            self.assertEqual(self.copies(), [])
+        with self.later(100 * self.DAY):
+            self.gone(sent, "no draft with that id")
+
+    def test_one_that_may_have_gone_is_kept_with_its_files(self):
+        draft = self.draft(attachments=[str(self.file(self.home / "a.txt"))])
+        self.post(draft, "claim", revision=1, device=PHONE)
+        self.post(draft, "renew", device=PHONE, last=True)
+        with self.later(8 * self.DAY):
+            self.assertEqual(self.read(draft)["state"], "uncertain")
+            self.assertEqual(len(self.copies()), 1)
+        with self.later(31 * self.DAY):
+            self.gone(draft, "may have been sent")
+            self.assertEqual(self.tool(draft_id=draft)["state"], "uncertain")
+
+    def test_there_is_an_end_to_how_much_is_kept(self):
+        with mock.patch.object(plugin.drafts, "MOST_WAITING", 2):
+            first, _ = self.draft(), self.draft()
+            self.assertIn("2 drafts of this chat", self.tool(body="x")["error"])
+            self.assertTrue(self.tool(draft_id=first, body="x")["ok"], "one that is there can be changed")
+            self.assertTrue(self.tool("chat-2", body="x")["ok"])
+            self.post(first, "outcome", device=PHONE, state="declined")
             self.draft()
-        self.assertEqual(self.client.get(f"/drafts/{draft}", params={"session": "chat-1"}).status_code, 410)
+        with mock.patch.object(plugin.drafts, "MOST_DRAFTS", 4):
+            self.assertIn("most that are kept", self.tool("chat-3", body="x")["error"])
+        path = self.file(self.home / "a.bin", b"1" * 200_000)
+        with mock.patch.object(plugin.drafts, "MOST_KEPT", 300_000):
+            draft = self.draft(attachments=[str(path)])
+            self.assertIn("most that is kept", self.tool(body="x", attachments=[str(path)])["error"])
+            self.assertIn("most that is kept", self.tool(draft_id=draft, attachments=[str(path)])["error"])
+            self.assertEqual(len(self.copies()), 1)
+
+    def test_every_field_has_an_end(self):
+        long = "x" * 1_000_000
+        for args in ({"to": ["mei@example.com"] * 101}, {"to": [long + "@example.com"]}, {"subject": "x" * 501}, {"draft_id": long}, {"attachments": [long]},
+                     {"attachments": ["~/a"] * 11}, {"to": ["@" * 300 + "<"]},
+                     *({"body": "x", "reply": {**self.LETTER, **more}} for more in (
+                         {"message_id": f"<{long}@b>"}, {"message_id": "<" + "@" * 1_000_000}, {"references": [f"<{long}@b>"]}, {"references": ["<a@b>"] * 1001}))):
+            began = time.perf_counter()
+            self.assertFalse(self.tool(**args)["ok"], str(args)[:80])
+            self.assertLess(time.perf_counter() - began, 1)
+        kept = self.read(self.tool(body="x", to=["mei@example.com"], reply={**self.LETTER, "references": ["<a@b>"] * 1000, "from": long, "to": [long] * 1000, "cc": long,
+                                                                           "subject": long, "date": long, "quote": long})["draft_id"])
+        self.assertLess(len(json.dumps(kept)), 120_000)
+
+    def test_a_number_past_its_end_is_an_answer(self):
+        draft = self.draft(attachments=[str(self.file(self.home / "a.txt"))])
+        for query in ({"offset": 2 ** 70}, {"offset": 14_000_001}, {"revision": 2 ** 70}, {"length": 2 ** 70}):
+            answer = self.client.get(f"/drafts/{draft}/attachments/0", params={"session": "chat-1", "revision": 1, **query})
+            self.assertEqual(answer.status_code, 422, query)
+        for index in (2 ** 70, -1, 10):
+            self.assertEqual(self.client.get(f"/drafts/{draft}/attachments/{index}", params={"session": "chat-1", "revision": 1}).status_code, 422)
+        self.post(draft, "claim", 422, revision=2 ** 70, device=PHONE)
+        for chat in ("x" * 201, ["x"] * 51):
+            self.assertEqual(self.client.get(f"/drafts/{draft}", params={"session": chat}).status_code, 422)
 
     def test_nobody_else_on_the_computer_can_read_them(self):
-        self.draft()
-        folder = Path(HOME[0]) / "quiet-mail"
-        self.assertEqual(folder.stat().st_mode & 0o077, 0)
-        self.assertEqual((folder / "drafts.db").stat().st_mode & 0o077, 0)
+        folder = self.hermes / "quiet-mail"
+        for one in (folder, folder / "files"):
+            one.mkdir(mode=0o755)
+            one.chmod(0o755)
+        draft = self.draft(attachments=[str(self.file(self.home / "a.txt"))])
+        for one in (folder, *folder.rglob("*")):
+            self.assertEqual(one.stat().st_mode & 0o077, 0, one)
+        self.assertEqual(len(self.copies()), 1)
+        folder.chmod(0o777)
+        self.read(draft)
+        self.assertEqual(folder.stat().st_mode & 0o777, 0o700)
+
+    # A store that is in the way, damaged, or written to by another
+
+    def db(self, *ask):
+        with contextlib.closing(sqlite3.connect(self.hermes / "quiet-mail" / "drafts.db")) as db, db:
+            return db.execute(*ask).fetchall()
+
+    def test_a_store_in_use_is_said_so(self):
+        draft = self.draft()
+        connect = sqlite3.connect
+        with contextlib.closing(connect(self.hermes / "quiet-mail" / "drafts.db", isolation_level=None)) as other:
+            other.execute("BEGIN EXCLUSIVE")
+            with mock.patch.object(sqlite3, "connect", lambda path, **more: connect(path, **{**more, "timeout": 0.05})):
+                self.assertIn("in use", self.tool(draft_id=draft)["error"])
+                self.assertEqual(self.client.get(f"/drafts/{draft}", params={"session": "chat-1"}).status_code, 503)
+        self.assertEqual(self.read(draft)["state"], "draft", "nothing was set aside")
+
+    def test_a_damaged_store_is_set_aside_and_a_new_one_begun(self):
+        folder = self.hermes / "quiet-mail"
+        for damage in (lambda path: path.write_bytes(b"not a store" * 500), lambda path: (path.unlink(), self.db("CREATE TABLE drafts (other TEXT)"))):
+            draft = self.draft(attachments=[str(self.file(self.home / "a.txt"))])
+            damage(folder / "drafts.db")
+            with self.assertLogs(plugin.drafts.logger, "ERROR"):
+                later = self.draft()
+            self.assertEqual(self.read(later)["state"], "draft")
+            self.gone(draft, "set aside")
+            self.assertEqual(self.copies(), [])
+            aside = max(folder.glob("damaged-*"), key=lambda one: one.stat().st_mtime)
+            self.assertEqual(aside.stat().st_mode & 0o077, 0)
+            self.assertTrue((aside / "drafts.db").exists() and list(aside.glob("files/*/*")))
+        with self.later(200 * self.DAY):
+            self.draft()
+            self.assertEqual([*folder.glob("damaged-*")], [])
+
+    def test_damage_that_shows_later_is_said_and_then_over(self):
+        for _ in range(30):
+            self.draft(body="x" * 5000)
+        path = self.hermes / "quiet-mail" / "drafts.db"
+        data = bytearray(path.read_bytes())
+        data[8192:] = b"\xff" * (len(data) - 8192)
+        path.write_bytes(data)
+        answers = [self.tool(to=["mei@example.com"], body="x") for _ in range(2)]
+        self.assertTrue(answers[1]["ok"], answers)
+        self.assertTrue(answers[0]["ok"] or "set aside" in answers[0]["error"])
+
+    def test_what_another_program_wrote_into_a_draft_is_not_believed(self):
+        (self.hermes / "auth.json").write_text("secret")
+        draft = self.draft(attachments=[str(self.file(self.home / "a.txt"))])
+        whole = json.loads(self.db("SELECT draft FROM drafts")[0][0])
+        file = whole["attachments"][0]
+        route = f"/drafts/{draft}/attachments/0"
+        for change in ({"attachments": [{**file, "key": "../../../auth.json"}]}, {"attachments": [{**file, "key": 4}]}, {"attachments": [{}]}, {"state": "gone"},
+                       {"heard": []}, {"handed": None}, {"to": "x"}, {"id": "draft-00000000000000000000"}, {"revision": "1"}):
+            self.db("UPDATE drafts SET draft = ?", (json.dumps({**whole, **change}),))
+            answer = self.client.get(route, params={"session": "chat-1", "revision": 1})
+            self.assertEqual(answer.status_code, 410, change)
+            self.assertFalse(self.tool(draft_id=draft)["ok"])
+            self.assertEqual(self.client.get("/drafts", params={"session": "chat-1"}).json(), {"drafts": []})
+            self.post(draft, "outcome", 410, device=PHONE, state="declined")
+        for text in ("{", "[]", "null", "[" * 100_000, "4"):
+            self.db("UPDATE drafts SET draft = ?", (text,))
+            self.gone(draft, "damaged")
+        # And a link in the place of a copy.
+        self.db("UPDATE drafts SET draft = ?", (json.dumps(whole),))
+        copy = self.copies()[0]
+        copy.unlink()
+        copy.symlink_to(self.hermes / "auth.json")
+        answer = self.client.get(route, params={"session": "chat-1", "revision": 1})
+        self.assertEqual((answer.status_code, "c2Vj" in answer.text), (422, False))
+
+    def test_whatever_goes_wrong_is_an_answer(self):
+        draft = self.draft()
+        for error in (RuntimeError("x"), MemoryError(), PermissionError(13, "No"), RecursionError(), sqlite3.ProgrammingError("x")):
+            with mock.patch.object(plugin.drafts, "_open", side_effect=error), mock.patch.object(api.drafts, "_open", side_effect=error), self.assertLogs():
+                self.assertFalse(self.tool(draft_id=draft)["ok"])
+                self.assertIn(self.client.get(f"/drafts/{draft}", params={"session": "chat-1"}).status_code, (500, 503))
+        with self.assertLogs():
+            self.assertFalse(json.loads(plugin.handle("nothing"))["ok"])
+        for args in ({"to": [4]}, {"to": {}}, {"subject": []}, {"body": {}}, {"reply": "x"}, {"reply": [1]}, {"reply": {**self.LETTER, "message_id": 4}},
+                     {"reply": {**self.LETTER, "references": 4}}, {"attachments": {}}, {"attachments": [None]}, {"draft_id": 4}, {"draft_id": ["x"]}):
+            self.assertFalse(self.tool(**args)["ok"], args)
+        answer = self.tool(body="a\ud800b", to=["mei@example.com"])
+        self.assertEqual(self.read(answer["draft_id"])["body"], "ab")
+
+    # Names, and what doesn't show
+
+    def test_a_name_that_is_another_address_is_not_taken(self):
+        for one in ("mei@example.com <x@other.example>", '"mei@example.com" <x@other.example>', "paypal.com <x@other.example>", "ＰayPal.com support <x@other.example>"):
+            self.assertIn("another address", self.tool(to=[one], body="x")["error"], one)
+        fine = ["mei@example.com <mei@example.com>", "J. Smith <j@example.com>", "Mei Lin, Ph.D. <m@example.com>".replace(",", ""), "example.com <info@mail.example.com>",
+                "mei.lin <mei.lin@example.com>"]
+        self.assertEqual(self.read(self.draft(to=fine))["to"], fine)
+        # The person was warned of theirs, and an email's own writer goes by the address.
+        draft = self.draft()
+        odd = "mei@example.com <x@other.example>"
+        self.assertEqual(self.post(draft, "edit", revision=1, to=[odd], cc=[], bcc=[], subject="", body="", attachments=[])["to"], [odd])
+        kept = self.read(self.tool(body="x", reply={**self.LETTER, "from": odd})["draft_id"])
+        self.assertEqual((kept["to"], kept["reply"]["from"]), (["x@other.example"], odd))
+
+    def test_what_doesnt_show_isnt_kept(self):
+        for one in ("M\u202eei <mei@example.com>", "Mei\u200b <mei@example.com>", "me\u200bi@example.com", "mei\u200f@example.com", "Mei\u2028 <mei@example.com>",
+                    "Mei\x00 <mei@example.com>", "\u3164 <mei@example.com>", "Mei\ufeff <mei@example.com>"):
+            self.assertFalse(self.tool(to=[one], body="x")["ok"], ascii(one))
+        kept = self.read(self.draft(subject="a\u202eb\x00\u200bc", body="a\x00b\u202ec\r\nd\u2028e\U000e0041f\u2066"))
+        self.assertEqual((kept["subject"], kept["body"]), ("abc", "abc\nd\nef"))
+        self.assertIn("one line", self.tool(subject="a\u2028b", body="x")["error"])
+        kept = self.read(self.tool(body="x", to=["mei@example.com"], reply={**self.LETTER, "from": "M\u202eei\x00 <mei@example.com>", "quote": "a\u200bb"})["draft_id"])
+        self.assertEqual((kept["reply"]["from"], kept["reply"]["quote"]), ("Mei <mei@example.com>", "ab"))
+
+    def test_what_languages_and_emoji_need_stays(self):
+        text = "\u200fשלום\u200e 2\tمی\u200cخواهم 👩\u200d👩\u200d👧 \U0001f3f4\U000e0067\U000e0062\U000e0065\U000e006e\U000e0067\U000e007f ❤️ 🫩"
+        draft = self.draft(body=text, to=["\u200fדנה\u200f <d@example.com>"])
+        self.assertEqual((self.read(draft)["body"], self.read(draft)["to"]), (text, ["\u200fדנה\u200f <d@example.com>"]))
+
+    def test_only_who_had_the_turn_can_say_that_it_was_sent(self):
+        draft = self.draft()
+        self.post(draft, "outcome", 409, device=PHONE, state="sent")
+        self.post(draft, "outcome", device=PHONE, state="declined")
+        self.post(draft, "outcome", 409, device=PHONE, state="sent")
+        self.post(draft, "claim", revision=1, device=PHONE)
+        self.post(draft, "outcome", 409, device=MAC, state="sent")
+        self.post(draft, "outcome", device=PHONE, state="draft")
+        self.post(draft, "outcome", 409, device=PHONE, state="sent")
+        self.post(draft, "claim", revision=1, device=PHONE)
+        with self.later(11):
+            self.post(draft, "outcome", 409, device=PHONE, state="sent")
+            self.assertEqual(self.read(draft)["state"], "draft")
+        self.assertEqual(self.post(draft, "outcome", device=PHONE, state="sent")["state"], "sent")
+        self.assertEqual(self.post(draft, "outcome", device=PHONE, state="sent")["state"], "sent", "a report that is made again")
+
+    def test_hermes_is_asked_whose_a_draft_is_with_the_store_free(self):
+        self.session("chat-1")
+        self.session("chat-2")
+        draft = self.draft()
+        connect = sqlite3.connect
+
+        def is_free(session):
+            with contextlib.closing(connect(self.hermes / "quiet-mail" / "drafts.db", timeout=0, isolation_level=None)) as db:
+                db.execute("BEGIN EXCLUSIVE")
+            return _SessionDB.rows.get(session)
+
+        with mock.patch.object(_SessionDB, "get_session", side_effect=is_free) as asked:
+            self.assertEqual(self.client.get(f"/drafts/{draft}", params={"session": "chat-2"}).status_code, 403)
+            self.post(draft, "claim", 403, chat="chat-2", revision=1, device=MAC)
+            self.assertEqual(self.client.get("/drafts", params={"session": "chat-2"}).json(), {"drafts": []})
+            self.assertTrue(asked.called)
 
     def test_nothing_here_can_send(self):
         routes = {(method, route.path) for route in api.router.routes for method in route.methods}
         self.assertEqual({path for method, path in routes if method == "POST"},
                          {f"/drafts/{{draft_id}}/{what}" for what in ("edit", "claim", "renew", "outcome")})
-        for file in ("__init__.py", "drafts.py", "himalaya.py", "dashboard/plugin_api.py"):
-            text = (ROOT / file).read_text()
+        for file in ("__init__.py", "drafts.py", "files.py", "himalaya.py", "dashboard/plugin_api.py"):
+            text = (ROOT / file).read_text().replace("get_subprocess_home", "")
             for word in ("smtplib", "imaplib", "urllib", "socket", "subprocess", "requests"):
                 self.assertNotIn(word, text)
 
