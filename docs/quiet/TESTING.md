@@ -42,8 +42,8 @@ On an iPhone simulator signed in to a Hermes, then the Mac. Run the unit tests f
 | SM15 | Watch: build it; with a pair, open a chat and send one message | The reply comes, with one tap on the wrist |
 | SM16 | Ask the bot to compare three things on a card, and choose one | The sheet closes, one message of yours says which, and the card is one line that opens again |
 | SM17 | Ask for an email to an address of your own, read the card, and tap Send | It arrives once, as it was on the card; the card says Sent and when, and the bot knows. Ask the bot to send one itself: it can't |
-| SM16 | Mac: in another app press ⌥⇧Space, type, Return; Esc as it answers; ⌥⇧Space again | The panel is there at once and that app stays in front; the reply grows upward, over a field that stays still; it went on, and is in the bot's main chat |
-| SM17 | Mac: click the menu bar's icon, type, pick another bot at the picture, pick the first again; Esc | That bot's main chat and its own empty field, then the first with the words still there; the main window's chat never changed; the app before is in front |
+| SM18 | Mac: in another app press ⌥⇧Space, type, Return; Esc as it answers; ⌥⇧Space again | The panel is there at once and that app stays in front; the reply grows upward, over a field that stays still; it went on, and is in the bot's main chat |
+| SM19 | Mac: click the menu bar's icon, type, pick another bot at the picture, pick the first again; Esc | That bot's main chat and its own empty field, then the first with the words still there; the main window's chat never changed; the app before is in front |
 
 ## What to test for which change
 
@@ -57,9 +57,7 @@ Regressions are in *italics*.
 | `Services/TranscriptScroller.swift`, `Views/TranscriptView.swift`, `TranscriptModel.swift`, `TranscriptLayout.swift` | SM2, SM3, SM6, SM7, CO1–CO6, SE1–SE8, KB1–KB5, *F5 F6 T1 J1 J2 J4 J7 S3 S5 P11 P24 X4 R5 R6 R7 V1 V10 V12 M3 M14 Y2 Y5 Y6 Y8* |
 | `Views/Components/MarkdownText.swift`, `SelectableText*.swift`, `MarkdownSelectionCoordinator.swift`, `MarkdownProseRun.swift` | SM4, RE1–RE8, MA8, *F9 J5 P19 P27 T2 M4* |
 | `Views/ChatActivityRows.swift`, `ChatRowState.swift`, `CronReportCard.swift` | RE9–RE13, CA3, CA4, EM1, *F2 F3 F4 P10 P22 P23 O3 Y1 Y11* |
-| `Views/Components/ComposerBar.swift`, `ComposerPasteTextView.swift`, `ReturnKeyTextView.swift`, `ComposerLayout.swift` | SM2, SM7, RE1, KB1–KB9, MA6–MA10, *F6 P18 P27 M1 M3 M13 O1 V1 Y2* |
-| `Views/ChatActivityRows.swift`, `ChatRowState.swift`, `CronReportCard.swift` | RE9–RE13, *F2 F3 F4 P10 P22 P23 O3 Y1 Y11* |
-| `Views/Components/ComposerBar.swift`, `ComposerPasteTextView.swift`, `ReturnKeyTextView.swift`, `ComposerLayout.swift` | SM2, SM7, SM17, RE1, KB1–KB9, MA6–MA10, MA25, *F6 P18 P27 M1 M3 M13 O1 V1 Y2* |
+| `Views/Components/ComposerBar.swift`, `ComposerPasteTextView.swift`, `ReturnKeyTextView.swift`, `ComposerLayout.swift` | SM2, SM7, SM19, RE1, KB1–KB9, MA6–MA10, MA25, *F6 P18 P27 M1 M3 M13 O1 V1 Y2* |
 | `Views/Components/ComposerVoiceMessageButton.swift`, `VoiceMessageBar.swift`, `Voice/*`, `V2VoiceButton.swift`, `LiveVoice*.swift`, `VoiceConversationSheet.swift`, `AppState+Voice*.swift` | VO1–VO6, DU1, DU2, *F7 V5 R10g R17d Y12* |
 | `Views/OfflineChatBanner.swift`, `AppState+Connection.swift`, `AppState+BotMode.swift`, `DashboardTicketBridge.swift` | SM9, NE1–NE9, *O1 O2 O3 O4 O5 O6 O7 O8 L3 N2 V4 V6 X5 P9 Z4 Z8* |
 | `AppState+Reconciliation.swift`, `ChatResumeCoordinator.swift`, `AppState+OpenChat.swift`, `AppState+Session*.swift`, `AppState.swift` | SM1, SM5, SM6, LA1–LA6, CO1–CO8, *C2 F1 L1 L2 L3 L4 S2 S3 S4 S5 N1 V2 V7 X4 Y9* |
@@ -80,8 +78,8 @@ Regressions are in *italics*.
 | `Conduit/Quiet/Library/`, `Servers/` | PG6, PG7, *P16 P28 R9 R17a* |
 | `Conduit/Quiet/Browser/` | PG9, *R16 R17b R17c* |
 | `Conduit/Quiet/Settings/`, `Agent/` | PG10, ST1–ST6, *P17 P20 P27 R10a Y10* |
-| `AppState+StreamEvents.swift`, `BackgroundChat*.swift`, `KeptComposerChat.swift`, `AppState+KeptChatSend.swift`, `ComposerDraftStore.swift` | SM16, SM17, MA19, MA20, MP1–MP5, *Q1 Q4 Q8 Q9* |
-| `Conduit/Quiet/Mac/`, `QuietMacKit/`, `Config/Mac/` | SM12–SM14, SM16, SM17, all MA, *M1 M2 M3 M4 M5 M6 M7 M8 M9 M10 M11 M13 M14 M15 M20 M21 M22 P27 V1 V3 V5 V11 Y4 Y14 Q1 Q2 Q3 Q4 Q5 Q6 Q7 Q8 Q9 Q10 Q11*; for the panels MP1–MP9 |
+| `AppState+StreamEvents.swift`, `BackgroundChat*.swift`, `KeptComposerChat.swift`, `AppState+KeptChatSend.swift`, `ComposerDraftStore.swift` | SM18, SM19, MA19, MA20, MP1–MP5, *Q1 Q4 Q8 Q9* |
+| `Conduit/Quiet/Mac/`, `QuietMacKit/`, `Config/Mac/` | SM12–SM14, SM18, SM19, all MA, *M1 M2 M3 M4 M5 M6 M7 M8 M9 M10 M11 M13 M14 M15 M20 M21 M22 P27 V1 V3 V5 V11 Y4 Y14 Q1 Q2 Q3 Q4 Q5 Q6 Q7 Q8 Q9 Q10 Q11*; for the panels MP1–MP9 |
 | `Conduit/Quiet/Voice/` | VO1–VO6 |
 | `Conduit/Quiet/Watch/`, `ConduitWatch/Quiet/` | SM15, WA1–WA17, *W2 W3 W4 W5 W6 W7 W8 W9 W12 W13 W14 W15 W16 W17 W18 W19 Y15 Z1 Z2 Z3 Z4 Z7 Z9* |
 | `Conduit/Quiet/Widgets/` | LI1–LI5, *C1 R10d* |
@@ -717,9 +715,8 @@ run tests before had 14 more, and every one of them passed on the new one or is 
     test_check_l10n_coverage: test_repo_catalog_covers_every_call_site
     test_check_hand_written_equality: test_the_repository_passes
 
-**`check-l10n-coverage.py`** fails on 423 keys: Quiet's own words are in English alone. It was 415 before the second review of cards and email, 404 before the first review of cards and email, 310 before cards and email, and 301 before these rounds.
-**`check-l10n-coverage.py`** fails on 361 keys: Quiet's own words are in English alone. It was 310 before the Mac's panels.
-**`check-l10n-coverage.py`** fails on 372 keys: Quiet's own words are in English alone. It was 310 before the Mac's panels.
+**`check-l10n-coverage.py`** fails on 488 keys: Quiet's own words are in English alone. It was 301 before these rounds, 310 before cards, email
+and the Mac's panels.
 A new one is fine when it is Quiet's; an upstream one isn't. The other three checks pass.
 
 ## What was never tested

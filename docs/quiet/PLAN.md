@@ -740,7 +740,8 @@ owner sends. HQ gave the ideas; its design, names and text were not used.
   tapped on remembers the tap, as a hash and nothing of the chat, and shows the right card answered over a relaunch too. On
   another device both stay open.
 - **A card sends one answer at a time**, whichever button it is. One that didn't arrive can be tapped again at once.
-## 24. Quick Chat and the menu bar (2027-01-01)
+
+## 25. Quick Chat and the menu bar (2027-01-01)
 
 Asked for by the owner: a small input over any app, opened by a hot key, and the main bot's chat under an icon in the
 menu bar.
@@ -758,7 +759,7 @@ menu bar.
   Hermes, and never changes the main window's bot. Only "Open in Conduit" goes there. A bot that is gone gives way to the
   main one and says so; one out of reach does for that opening alone.
 - **A message goes to the bot that was on the panel as Return was pressed, or nowhere.** In the menu bar's window the name,
-  the rows and the field come from one value: while a switch is under way there is no field. Section 25 has the rule.
+  the rows and the field come from one value: while a switch is under way there is no field. §26 has the rule.
 - **Quick Chat is AppKit's alone, the menu bar's window is the app's own.** A panel that doesn't activate its app takes the
   keys and leaves the app in front there, over a full screen too. SwiftUI can't be loaded in the bundle, and a scene's
   window gets no keys without its app in front, so Quick Chat draws its answer with the system's text. The
@@ -785,7 +786,7 @@ menu bar.
 - **A file goes to the chat of the window it is dropped on.** There was one drop target for the app, and the window drawn last
   would have had it.
 
-## 25. After the review of the Mac's panels (2027-01-02)
+## 26. After the review of the Mac's panels (2027-01-02)
 
 - **All a panel holds has one owner: a bot, on one Hermes, for one sign-in there** (`QuietKitOwner`). The words in the field, the
   files, a question and its answer, a message that didn't go and a side chat each carry it, and it crosses to the bundle
