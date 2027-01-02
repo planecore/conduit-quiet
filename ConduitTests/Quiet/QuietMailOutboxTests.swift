@@ -570,6 +570,21 @@ final class QuietMailOutboxTests: XCTestCase {
         }
     }
 
+    /// Conduit was closed in the middle of Send. The draft is given back as
+    /// the card is read, which then has its files and can be sent.
+    func testADraftCutOffInTheMiddleOfSendCanBeSentAgain() async throws {
+        let (draft, files) = try withFiles()
+        host = FakeHost(draft)
+        host.files = files
+        host.draft.state = .sending
+        host.draft.claimedBy = QuietMailOutbox.shared.device
+        let model = model
+        await model.load(.draft(id), row: "r", from: host)
+        XCTAssertEqual(host.draft.state, .draft)
+        XCTAssertEqual(model.shown?.state, .draft)
+        XCTAssertEqual(model.letter(from: from)?.isWhole, true)
+    }
+
     /// Edit answers with one file less, under new numbers.
     func testAnEditWithoutOneOfItsFilesCanBeSent() async throws {
         for gone in 0...1 {

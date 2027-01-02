@@ -326,16 +326,22 @@ final class QuietMailOutbox: ObservableObject {
         }
     }
 
-    /// After a relaunch or a lost answer: the host hears what this device knows.
-    func reconcile(_ draft: QuietMailDraft, with host: QuietMailHost) async {
-        guard !busy.contains(draft.id) else { return }
+    /// After a relaunch or a lost answer: the host hears what this device
+    /// knows. True when it was told something: `draft` is from before that.
+    @discardableResult
+    func reconcile(_ draft: QuietMailDraft, with host: QuietMailHost) async -> Bool {
+        guard !busy.contains(draft.id) else { return false }
         if let record = records[draft.id] {
-            if !record.isReported || record.stage == .sent && draft.state != .sent { await report(draft.id, to: host) }
+            guard !record.isReported || record.stage == .sent && draft.state != .sent else { return false }
+            await report(draft.id, to: host)
+            return true
         } else if draft.claimedBy == device, draft.state == .sending || draft.state == .uncertain && problems[draft.id] != nil {
             // It ended here with nothing sent, and the host didn't hear. Of an
             // earlier try that may have gone, the host knows itself.
             try? await host.settle(draft.id, as: .draft, device: device)
+            return true
         }
+        return false
     }
 
     /// Written down with the next `save`.

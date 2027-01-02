@@ -101,7 +101,7 @@ final class QuietMailCardModel: ObservableObject {
 
     private func read(_ which: QuietMailRow, row: String, from host: QuietMailHost) async {
         do {
-            let found: QuietMailDraft
+            var found: QuietMailDraft
             switch which {
             case .draft(let id): found = try await host.read(id)
             case .newest:
@@ -109,7 +109,10 @@ final class QuietMailCardModel: ObservableObject {
                 found = draft
             }
             failure = nil
-            await QuietMailOutbox.shared.reconcile(found, with: host)
+            // Conduit closed in the middle of Send: the draft waits again once
+            // the host hears so. Shown as it was read, it was still being
+            // sent: its files stayed away, and Send off with them.
+            if await QuietMailOutbox.shared.reconcile(found, with: host), let now = try? await host.read(found.id) { found = now }
             take(found, isNewRow: self.row != row)
             self.row = row
             tellOthers(found)

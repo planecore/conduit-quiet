@@ -581,6 +581,7 @@ The tests are in `QuietMacPanelAnswersTests`, on the made-up Hermes, unless anot
 | Z7 | WA16 | WA16. What was heard was in memory alone, so the Watch kept "Not sent" beside the message. The words stay on the iPhone for a day at most, ten of them, and go at a sign-out | `QuietWatchTaken`, `QuietWatchChats`, `QuietWatchOutbox` | `QuietWatchTakenTests` | app for the Watch, as Z1; test for the iPhone |
 | Z8 | SM1 with the bots or the main chat's open taking more than six seconds; NE9 | SM1, NE9. A clock of six seconds showed the side chat, and the main chat took its place. The title and Send were the side chat's meanwhile | `QuietLaunchCover`, `QuietComingChat` | `QuietLaunchOutcomeTests`, `QuietLaunchOutlookTests` | app P, with the sample chats held back 13 s, and without a connection |
 | Z9 | WA17 | WA17. An older Watch app was told of the dashboard alone, which outlives a sign-out. A newer one sent "nobody" to an iPhone app that takes it for the bot open there | `QuietWatchKeep`, `QuietWatchRules.isNamed` | `QuietWatchOtherVersionTests` | app for the newer Watch, as Z1; test for the older |
+| Z10 | Close Conduit right after Send on a draft with a file, open it on the same chat, and stay there | The draft waits again with its file, and Send works. The card kept the draft as read before its turn was given back, so Send stayed off until the chat was left | `QuietMailCardModel.read`, `QuietMailOutbox.reconcile` | `testADraftCutOffInTheMiddleOfSendCanBeSentAgain` | test |
 
 A launch's cover ends on what comes of the main chat. At most:
 
