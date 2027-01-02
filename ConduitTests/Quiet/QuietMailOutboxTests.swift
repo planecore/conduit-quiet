@@ -13,6 +13,11 @@ private final class FakeHost: QuietMailHost {
     /// It does what it is asked, and its answer gets lost.
     var losesAnswers = false
     private(set) var claims = 0
+    private(set) var renewals: [Bool] = []
+    /// Devices let at the last line, as the plugin keeps them.
+    private var handed: Set<String> = []
+    /// What happens as a device asks for its last line, before the answer.
+    var atTheLastLine: (() async -> Void)?
     private(set) var outcomes: [QuietMailDraft.State] = []
 
     init(_ draft: QuietMailDraft) { self.draft = draft }
@@ -32,11 +37,22 @@ private final class FakeHost: QuietMailHost {
         draft.claimedBy = device
         if losesAnswers { throw QuietMailHostFailure.unreachable }
     }
+    /// Its sender said nothing for too long.
+    func lapse() { draft.state = handed.isEmpty ? .draft : .uncertain }
+    func renew(_ id: String, device: String, last: Bool) async throws {
+        renewals.append(last)
+        if last { await atTheLastLine?() }
+        if isDown { throw QuietMailHostFailure.unreachable }
+        guard draft.state == .sending, draft.claimedBy == device else { throw QuietMailHostFailure.conflict }
+        if last { handed.insert(device) }
+    }
     func settle(_ id: String, as state: QuietMailDraft.State, device: String) async throws {
         if isDown { throw QuietMailHostFailure.unreachable }
-        if draft.state == .sending, draft.claimedBy != device { throw QuietMailHostFailure.conflict }
+        if draft.state == .sending, draft.claimedBy != device, state != .sent || !handed.contains(device) { throw QuietMailHostFailure.conflict }
+        if draft.state == .sent, state != .sent { throw QuietMailHostFailure.conflict }
         outcomes.append(state)
-        draft.state = state
+        if state == .draft { handed.remove(device) }
+        draft.state = state == .draft && !handed.isEmpty ? .uncertain : state
     }
     func file(_ file: QuietMailAttachment, of draft: QuietMailDraft) async throws -> Data {
         if fileTime > .zero { try await Task.sleep(for: fileTime) }
@@ -102,8 +118,18 @@ final class QuietMailOutboxTests: XCTestCase {
     }
 
     /// What this device would be after a relaunch: only the file is left.
-    private func outbox() -> QuietMailOutbox {
-        QuietMailOutbox(file: file, transport: post.transport, account: { [weak self] in self?.account }, confirm: { [weak self] in self?.confirms ?? false })
+    private func outbox(renewal: Duration = .seconds(30), lasts: Duration = .seconds(60)) -> QuietMailOutbox {
+        QuietMailOutbox(
+            file: file, transport: post.transport, account: { [weak self] in self?.account }, confirm: { [weak self] in self?.confirms ?? false },
+            renewal: renewal, lasts: lasts
+        )
+    }
+
+    /// The same person's Mac.
+    private func otherDevice() -> QuietMailOutbox {
+        QuietMailOutbox(
+            file: file.deletingLastPathComponent().appending(path: "other.json"), transport: post.transport, account: { [account] in account }, confirm: { true }
+        )
     }
 
     private func standing(_ outbox: QuietMailOutbox) -> QuietMailStanding {
@@ -184,9 +210,7 @@ final class QuietMailOutboxTests: XCTestCase {
 
     func testTwoDevicesSendOne() async {
         let box = outbox()
-        let other = QuietMailOutbox(
-            file: file.deletingLastPathComponent().appending(path: "other.json"), transport: post.transport, account: { [account] in account }, confirm: { true }
-        )
+        let other = otherDevice()
         XCTAssertNotEqual(box.device, other.device)
         post.isHeld = true
         async let first: Void = box.send(letter(), in: chat, through: host)
@@ -200,6 +224,75 @@ final class QuietMailOutboxTests: XCTestCase {
         await other.send(letter(), in: chat, through: host)
         XCTAssertEqual(post.letters.count, 1)
         guard case .sent(_, here: false) = standing(other) else { return XCTFail("\(standing(other))") }
+    }
+
+    /// However long an upload takes, the host keeps hearing of it.
+    func testASendUnderWayKeepsItsTurn() async {
+        let box = outbox(renewal: .milliseconds(5))
+        post.isHeld = true
+        async let sending: Void = box.send(letter(), in: chat, through: host)
+        while host.renewals.count < 3 { try? await Task.sleep(for: .milliseconds(5)) }
+        XCTAssertEqual(Set(host.renewals), [false])
+        post.isHeld = false
+        await sending
+        XCTAssertEqual(host.renewals.last, true, "nothing more is said after the last line")
+        XCTAssertEqual(host.renewals.filter { $0 }.count, 1)
+        XCTAssertEqual(box.records[id]?.stage, .sent)
+    }
+
+    /// The iPhone slept in the middle of it, and the Mac has sent it since.
+    func testADeviceThatWakesTooLateSendsNothing() async {
+        let box = outbox(), other = otherDevice(), letter = letter(), host = host!, chat = chat
+        host.atTheLastLine = {
+            host.atTheLastLine = nil
+            host.lapse()
+            XCTAssertEqual(host.draft.state, .draft)
+            await other.send(letter, in: chat, through: host)
+        }
+        await box.send(letter, in: chat, through: host)
+        XCTAssertEqual(post.letters.count, 1)
+        XCTAssertEqual(other.records[id]?.stage, .sent)
+        XCTAssertNil(box.records[id])
+        XCTAssertEqual(box.problems[id], .host(.conflict))
+        XCTAssertEqual(host.draft.state, .sent)
+    }
+
+    /// It learns so while it uploads, and lets go of the server.
+    func testAnUploadWithoutItsTurnEnds() async {
+        let box = outbox(renewal: .milliseconds(5))
+        post.isHeld = true
+        async let sending: Void = box.send(letter(), in: chat, through: host)
+        while host.renewals.isEmpty { try? await Task.sleep(for: .milliseconds(5)) }
+        host.lapse()
+        await sending
+        XCTAssertEqual(post.letters, [])
+        XCTAssertEqual(box.problems[id], .host(.conflict))
+        XCTAssertEqual(standing(box), .waiting)
+    }
+
+    func testTheLastLineNeedsTheHostsYes() async {
+        let box = outbox()
+        host.atTheLastLine = { [host] in host?.isDown = true }
+        await box.send(letter(), in: chat, through: host)
+        XCTAssertEqual(post.letters, [])
+        XCTAssertEqual(box.problems[id], .host(.unreachable))
+        // It heard nothing since, and learns it when it is there again.
+        host.isDown = false
+        host.atTheLastLine = nil
+        host.draft.state = .uncertain
+        await box.reconcile(host.draft, with: host)
+        XCTAssertEqual(standing(box), .waiting)
+        await box.send(letter(), in: chat, through: host)
+        XCTAssertEqual(post.letters.count, 1)
+    }
+
+    /// A yes from before the device slept is none.
+    func testAnOldYesIsNoYes() async {
+        let box = outbox(lasts: .zero)
+        await box.send(letter(), in: chat, through: host)
+        XCTAssertEqual(post.letters, [])
+        XCTAssertEqual(host.renewals, [true, true, true])
+        XCTAssertEqual(host.draft.state, .draft)
     }
 
     func testADraftChangedSinceIsNotSent() async {
@@ -274,9 +367,7 @@ final class QuietMailOutboxTests: XCTestCase {
         await box.send(letter(), in: chat, through: host)
         await box.tell(in: chat) { XCTFail($0); return true }
         // Another device can say it too, and hears of it here.
-        let other = QuietMailOutbox(
-            file: file.deletingLastPathComponent().appending(path: "other.json"), transport: post.transport, account: { [account] in account }, confirm: { true }
-        )
+        let other = otherDevice()
         await other.arrived(host.draft, in: chat, through: host)
         XCTAssertEqual(host.draft.state, .sent)
         guard case .sent(_, here: true) = standing(other) else { return XCTFail("\(standing(other))") }

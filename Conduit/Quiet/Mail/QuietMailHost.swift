@@ -9,6 +9,9 @@ protocol QuietMailHost {
     func edit(_ draft: QuietMailDraft, to content: QuietMailContent) async throws -> QuietMailDraft
     /// The turn to send this version. Without it nothing is sent.
     func claim(_ id: String, revision: Int, device: String, again: Bool) async throws
+    /// Keeps the turn, or with `last` asks to send the last line. `conflict`
+    /// says that the turn is over, and nothing may be sent.
+    func renew(_ id: String, device: String, last: Bool) async throws
     /// How it ended; `draft` gives the turn back.
     func settle(_ id: String, as state: QuietMailDraft.State, device: String) async throws
     func file(_ file: QuietMailAttachment, of draft: QuietMailDraft) async throws -> Data
@@ -80,6 +83,10 @@ struct QuietMailPlugin: QuietMailHost {
 
     func claim(_ id: String, revision: Int, device: String, again: Bool) async throws {
         _ = try await ask("drafts/\(id)/claim", ["revision": revision, "device": device, "again": again])
+    }
+
+    func renew(_ id: String, device: String, last: Bool) async throws {
+        _ = try await ask("drafts/\(id)/renew", ["device": device, "last": last])
     }
 
     func settle(_ id: String, as state: QuietMailDraft.State, device: String) async throws {

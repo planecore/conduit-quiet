@@ -3,7 +3,8 @@ import Foundation
 
 /// An invented account and host for looking at the email card with no Hermes
 /// and no mail server: `-QUIET_UI_TEST_MAIL draft` (or `hebrew`, `reply`,
-/// `long`, `people`, `odd`, `sent`, `declined`, `slow`, `failed`, `uncertain`, `nosetup`).
+/// `long`, `people`, `odd`, `sent`, `declined`, `slow`, `failed`, `uncertain`,
+/// `elsewhere`, `nosetup`).
 /// Nothing is sent: the outbox's transport is a pause.
 @MainActor
 enum QuietSampleMail {
@@ -74,6 +75,7 @@ enum QuietSampleMail {
             draft["attachments"] = [["name": "Kiln.pdf", "size": plan.count, "sha256": QuietMailAttachment.hash(plan)] as [String: Any]]
         case "sent": draft["state"] = "sent"; draft["since"] = Date().timeIntervalSince1970 - 600
         case "declined": draft["state"] = "declined"
+        case "elsewhere": draft["state"] = "sending"; draft["claimed_by"] = "another-device"
         default: break
         }
         return draft
@@ -96,6 +98,7 @@ enum QuietSampleMail {
             return self.draft
         }
         func claim(_ id: String, revision: Int, device: String, again: Bool) async throws { set(.sending, device) }
+        func renew(_ id: String, device: String, last: Bool) async throws {}
         func settle(_ id: String, as state: QuietMailDraft.State, device: String) async throws { set(state, device) }
         func file(_ file: QuietMailAttachment, of draft: QuietMailDraft) async throws -> Data { QuietSampleMail.plan }
         private func set(_ state: QuietMailDraft.State, _ device: String) {

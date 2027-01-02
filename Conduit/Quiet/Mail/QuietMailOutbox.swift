@@ -55,6 +55,11 @@ struct QuietMailTransport {
 /// Sends a letter once, and remembers how far it got across a crash: what is
 /// written down before the last line goes out decides what a relaunch says.
 /// It never tries again by itself.
+///
+/// One device at a time has the host's turn to send, and keeps it by saying
+/// that it is still at it. Before the last line, without which the server has
+/// nothing, it asks once more: a device whose turn went to another meanwhile
+/// (it slept, or its line was down) stops there, however late it wakes.
 @MainActor
 final class QuietMailOutbox: ObservableObject {
     struct Record: Codable, Equatable {
@@ -81,7 +86,7 @@ final class QuietMailOutbox: ObservableObject {
     }
 
     /// Why nothing was sent.
-    enum Problem: Equatable {
+    enum Problem: Error, Equatable {
         case mail(QuietMailFailure)
         case host(QuietMailHostFailure)
         /// The app was closed while it was on its way.
@@ -139,6 +144,11 @@ final class QuietMailOutbox: ObservableObject {
     private let transport: QuietMailTransport
     private let account: () -> QuietMailAccount?
     private let confirm: () async -> Bool
+    /// How often a send says that it is under way.
+    private let renewal: Duration
+    /// How old the host's yes to the last line may be. Well within what the
+    /// host waits (`STALE` in the plugin), with the server's answer to come.
+    private let lasts: Duration
 
     var device: String { journal.device }
     var known: Set<String> { journal.known }
@@ -147,12 +157,16 @@ final class QuietMailOutbox: ObservableObject {
         file: URL = URL.applicationSupportDirectory.appending(path: "QuietMail/journal.json"),
         transport: QuietMailTransport = .servers,
         account: @escaping () -> QuietMailAccount? = { QuietMailKeychain().load() },
-        confirm: @escaping () async -> Bool = QuietMailOutbox.askWhoItIs
+        confirm: @escaping () async -> Bool = QuietMailOutbox.askWhoItIs,
+        renewal: Duration = .seconds(30),
+        lasts: Duration = .seconds(60)
     ) {
         self.file = file
         self.transport = transport
         self.account = account
         self.confirm = confirm
+        self.renewal = renewal
+        self.lasts = lasts
         journal = (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode(Journal.self, from: $0) } ?? Journal()
         for (id, record) in journal.records {
             switch record.stage {
@@ -207,16 +221,14 @@ final class QuietMailOutbox: ObservableObject {
             return
         }
         do {
-            try await transport.deliver(account, letter, date) { [weak self] in
-                guard let self, handOver(id) else { throw QuietMailNoRoom() }
-            }
+            try await deliver(letter, as: account, date: date, through: host)
         } catch is QuietMailUncertain {
             change(id) { $0.stage = .uncertain }
             await report(id, to: host)
             return
         } catch {
             note(id, before)
-            problems[id] = error is QuietMailNoRoom ? .noRoom : .mail(error as? QuietMailFailure ?? .dropped)
+            problems[id] = error as? Problem ?? .mail(error as? QuietMailFailure ?? .dropped)
             try? await host.settle(id, as: again ? .uncertain : .draft, device: device)
             return
         }
@@ -226,6 +238,56 @@ final class QuietMailOutbox: ObservableObject {
         await report(id, to: host)
         let kept: Void? = try? await transport.keep(account, letter, date)
         change(id) { $0.isKept = kept != nil }
+    }
+
+    /// Hands it to the server while the host keeps this device's turn. An
+    /// error other than `QuietMailUncertain` means that nothing was sent.
+    private func deliver(_ letter: QuietMailLetter, as account: QuietMailAccount, date: Date, through host: QuietMailHost) async throws {
+        let id = letter.draft
+        var isOver = false
+        var renewing: Task<Void, Never>?
+        let delivery = Task {
+            try await transport.deliver(account, letter, date) { [weak self] in
+                renewing?.cancel()
+                try await self?.askForTheLastLine(id, of: host)
+            }
+        }
+        renewing = Task {
+            while (try? await Task.sleep(for: renewal)) != nil {
+                do {
+                    try await host.renew(id, device: device, last: false)
+                } catch QuietMailHostFailure.conflict where !Task.isCancelled {
+                    isOver = true
+                    return delivery.cancel()
+                } catch {
+                    // Out of reach for now. The last line needs its yes.
+                }
+            }
+        }
+        defer { renewing?.cancel() }
+        do {
+            try await delivery.value
+        } catch where isOver && !(error is QuietMailUncertain) {
+            throw Problem.host(.conflict)
+        }
+    }
+
+    private func askForTheLastLine(_ id: String, of host: QuietMailHost) async throws {
+        for wait in [0.0, 2, 5] {
+            if wait > 0 { try await Task.sleep(for: .seconds(wait)) }
+            // It goes on while the device sleeps.
+            let asked = ContinuousClock.now
+            do {
+                try await host.renew(id, device: device, last: true)
+            } catch QuietMailHostFailure.unreachable {
+                continue
+            } catch {
+                throw Problem.host(error as? QuietMailHostFailure ?? .unreachable)
+            }
+            guard handOver(id) else { throw Problem.noRoom }
+            if ContinuousClock.now - asked < lasts { return }
+        }
+        throw Problem.host(.unreachable)
     }
 
     /// The person found one that may have been sent: it did arrive.
@@ -267,7 +329,9 @@ final class QuietMailOutbox: ObservableObject {
         guard !busy.contains(draft.id) else { return }
         if let record = records[draft.id] {
             if !record.isReported || record.stage == .sent && draft.state != .sent { await report(draft.id, to: host) }
-        } else if draft.state == .sending, draft.claimedBy == device {
+        } else if draft.claimedBy == device, draft.state == .sending || draft.state == .uncertain && problems[draft.id] != nil {
+            // It ended here with nothing sent, and the host didn't hear. Of an
+            // earlier try that may have gone, the host knows itself.
             try? await host.settle(draft.id, as: .draft, device: device)
         }
     }
@@ -382,8 +446,6 @@ final class QuietMailOutbox: ObservableObject {
         guard UserDefaults.standard.bool(forKey: QuietMailIdentity.asksKey) else { return true }
         return await BiometricAuth.authenticate(reason: String(localized: "Send the email"))
     }
-
-    private struct QuietMailNoRoom: Error {}
 
     /// Time to finish with the app put aside. When iOS wants it back the app
     /// is only stopped, not ended, and the connection says how it went.
