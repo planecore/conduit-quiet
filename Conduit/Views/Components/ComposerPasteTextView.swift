@@ -584,6 +584,7 @@ final class ImagePasteTextView: ReturnKeyTextView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
+        QuietFieldFade.lay(over: self) // QUIET: lines scrolled out of a full field fade at its edges
         // Empty, the field is one line: its content size can still hold
         // the words it had (or the frame it was given) for a pass.
         let contentHeight = hasText && bounds.width > 0 && contentSize.height.isFinite

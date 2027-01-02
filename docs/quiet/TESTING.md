@@ -58,7 +58,7 @@ Regressions are in *italics*.
 | `Views/Components/MarkdownText.swift`, `SelectableText*.swift`, `MarkdownSelectionCoordinator.swift`, `MarkdownProseRun.swift` | SM4, RE1–RE8, MA8, *F9 J5 P19 P27 T2 M4* |
 | `Views/ChatActivityRows.swift`, `ChatRowState.swift`, `CronReportCard.swift` | RE9–RE13, CA3, CA4, EM1, *F2 F3 F4 P10 P22 P23 O3 Y1 Y11* |
 | `Views/Components/ComposerBar.swift`, `ComposerPasteTextView.swift`, `ReturnKeyTextView.swift`, `ComposerLayout.swift` | SM2, SM7, SM19, RE1, KB1–KB9, MA6–MA10, MA25, *F6 P18 P27 M1 M3 M13 O1 V1 Y2* |
-| `Views/Components/ComposerVoiceMessageButton.swift`, `VoiceMessageBar.swift`, `Voice/*`, `V2VoiceButton.swift`, `LiveVoice*.swift`, `VoiceConversationSheet.swift`, `AppState+Voice*.swift` | VO1–VO6, DU1, DU2, *F7 V5 R10g R17d Y12* |
+| `Views/Components/ComposerVoiceMessageButton.swift`, `VoiceMessageBar.swift`, `Voice/*`, `V2VoiceButton.swift`, `LiveVoice*.swift`, `VoiceConversationSheet.swift`, `AppState+Voice*.swift` | VO1–VO7, DU1, DU2, *F7 V5 R10g R17d Y12* |
 | `Views/OfflineChatBanner.swift`, `AppState+Connection.swift`, `AppState+BotMode.swift`, `DashboardTicketBridge.swift` | SM9, NE1–NE9, *O1 O2 O3 O4 O5 O6 O7 O8 L3 N2 V4 V6 X5 P9 Z4 Z8* |
 | `AppState+Reconciliation.swift`, `ChatResumeCoordinator.swift`, `AppState+OpenChat.swift`, `AppState+Session*.swift`, `AppState.swift` | SM1, SM5, SM6, LA1–LA6, CO1–CO8, *C2 F1 L1 L2 L3 L4 S2 S3 S4 S5 N1 V2 V7 X4 Y9* |
 | `AppState+SendMessage.swift`, `AppState+SlashCommands.swift`, `AppState+ResponseHaptics.swift`, `SentBubbleDrip.swift` | SM2, SM3, SE1–SE8, *F5 T1 J1 R5 R6 Y5 Y14* |
@@ -80,7 +80,7 @@ Regressions are in *italics*.
 | `Conduit/Quiet/Settings/`, `Agent/` | PG10, ST1–ST6, *P17 P20 P27 R10a Y10* |
 | `AppState+StreamEvents.swift`, `BackgroundChat*.swift`, `KeptComposerChat.swift`, `AppState+KeptChatSend.swift`, `ComposerDraftStore.swift` | SM18, SM19, MA19, MA20, MP1–MP5, *Q1 Q4 Q8 Q9* |
 | `Conduit/Quiet/Mac/`, `QuietMacKit/`, `Config/Mac/` | SM12–SM14, SM18, SM19, all MA, *M1 M2 M3 M4 M5 M6 M7 M8 M9 M10 M11 M13 M14 M15 M20 M21 M22 P27 V1 V3 V5 V11 Y4 Y14 Q1 Q2 Q3 Q4 Q5 Q6 Q7 Q8 Q9 Q10 Q11*; for the panels MP1–MP9 |
-| `Conduit/Quiet/Voice/` | VO1–VO6 |
+| `Conduit/Quiet/Voice/` | VO1–VO7 |
 | `Conduit/Quiet/Watch/`, `ConduitWatch/Quiet/` | SM15, WA1–WA17, *W2 W3 W4 W5 W6 W7 W8 W9 W12 W13 W14 W15 W16 W17 W18 W19 Y15 Z1 Z2 Z3 Z4 Z7 Z9* |
 | `Conduit/Quiet/Widgets/` | LI1–LI5, *C1 R10d* |
 | A new iOS, macOS or Xcode | Everything. First DU1–DU9, MA4, MA9, MA15 and LA5: they lean on how the system behaves |
@@ -374,6 +374,7 @@ records silence.
 | VO4 | Hang up before it connects, and during it | The chat, and what was said in it |
 | VO5 | The voice widget's link while another chat is opening | It records in the chat it shows, or not at all |
 | VO6 | Begin a voice message from the Lock Screen, Control Center, the Action button or a complication. Tap Send; do it again with Stop, then Send. On P, C and D, at the usual and the largest text size | Send beside Stop: one tap ends the recording and sends it, once. Stop keeps it to hear first. Out of reach, it stays with its Send and says why |
+| VO7 | On P, C and D: tap the field, hold the mic, slide up to lock, Cancel; then hold and let go. With a draft of six lines in the field too | The keyboard stays the whole time and nothing moves; the mic is on one line with the trash and the time; the draft is there again, its lines fading at the field's edges |
 
 ## Regressions
 
@@ -588,6 +589,7 @@ The tests are in `QuietMacPanelAnswersTests`, on the made-up Hermes, unless anot
 | Z8 | SM1 with the bots or the main chat's open taking more than six seconds; NE9 | SM1, NE9. A clock of six seconds showed the side chat, and the main chat took its place. The title and Send were the side chat's meanwhile | `QuietLaunchCover`, `QuietComingChat` | `QuietLaunchOutcomeTests`, `QuietLaunchOutlookTests` | app P, with the sample chats held back 13 s, and without a connection |
 | Z9 | WA17 | WA17. An older Watch app was told of the dashboard alone, which outlives a sign-out. A newer one sent "nobody" to an iPhone app that takes it for the bot open there | `QuietWatchKeep`, `QuietWatchRules.isNamed` | `QuietWatchOtherVersionTests` | app for the newer Watch, as Z1; test for the older |
 | Z10 | Close Conduit right after Send on a draft with a file, open it on the same chat, and stay there | The draft waits again with its file, and Send works. The card kept the draft as read before its turn was given back, so Send stayed off until the chat was left | `QuietMailCardModel.read`, `QuietMailOutbox.reconcile` | `testADraftCutOffInTheMiddleOfSendCanBeSentAgain` | test |
+| Z11 | VO7 | The keyboard closed as the mic was held: a SwiftUI mask round the field had iOS move it to another view when anything else about it changed | `QuietFieldFade`, `ImagePasteTextView.layoutSubviews`, `VoiceMessageBar` | `QuietHoldToRecordUITests`, `QuietFieldFadeTests` | app P |
 
 A launch's cover ends on what comes of the main chat. At most:
 

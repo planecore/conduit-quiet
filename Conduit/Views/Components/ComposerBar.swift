@@ -1339,7 +1339,6 @@ struct ComposerBar: View {
             )
             .id(QuietPreference.isOn ? quietFieldIdentity : editorIdentity) // QUIET
             .transition(.identity) // QUIET: the field left behind takes the cursor back while it fades
-            .modifier(QuietFieldFade()) // QUIET: lines scrolled out of a full field fade at its edges
             .padding(.leading, 5)
             // Room for the expand icon, so the text wraps before it.
             .padding(.trailing, showsFullEditorButton ? 40 : 5)

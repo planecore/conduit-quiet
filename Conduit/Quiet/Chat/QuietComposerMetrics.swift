@@ -71,20 +71,29 @@ extension Color {
 /// A field full of lines scrolls them inside itself: the one leaving at the
 /// top touched the field's edge. They fade over its last few points instead.
 /// A line at rest starts further in than that, so nothing still is dimmed.
-struct QuietFieldFade: ViewModifier {
+///
+/// The field's own layer has the mask. As a SwiftUI mask round it, the first
+/// other change there (hidden under a recording) had iOS move the field to
+/// another view, which ends the typing: the keyboard closed as the mic was
+/// held.
+@MainActor
+enum QuietFieldFade {
     static let length: CGFloat = 7
 
-    func body(content: Content) -> some View {
-        if QuietPreference.isOn {
-            content.mask {
-                VStack(spacing: 0) {
-                    LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: Self.length)
-                    Color.black
-                    LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: Self.length)
-                }
-            }
-        } else {
-            content
-        }
+    /// From the field's `layoutSubviews`, which runs as it scrolls too.
+    static func lay(over field: UIView) {
+        guard QuietPreference.isOn, field.bounds.height > 2 * length else { return field.layer.mask = nil }
+        let mask = field.layer.mask as? CAGradientLayer ?? {
+            let mask = CAGradientLayer()
+            mask.colors = [UIColor.clear, .black, .black, .clear].map(\.cgColor)
+            return mask
+        }()
+        let edge = length / field.bounds.height
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        mask.frame = field.bounds
+        mask.locations = [0, edge, 1 - edge, 1].map { NSNumber(value: Double($0)) }
+        if field.layer.mask !== mask { field.layer.mask = mask }
+        CATransaction.commit()
     }
 }

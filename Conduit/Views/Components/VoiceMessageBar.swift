@@ -68,7 +68,9 @@ struct VoiceMessageBar: View {
             }
         }
         .padding(.horizontal, 8)
-        .padding(.vertical, 8)
+        // QUIET: as tall as the mic beside it, which stands at the row's foot
+        // and was lower than the rest; and as the field, so nothing moves.
+        .padding(.vertical, QuietPreference.isOn ? 4 : 8)
     }
 
     private var discardButton: some View {
