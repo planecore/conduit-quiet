@@ -101,6 +101,12 @@ final class QuietMenuChat: ObservableObject {
         })
     }
 
+    /// The field was made anew: the cursor goes back in.
+    func takeCursor() {
+        wantsField = true
+        settle()
+    }
+
     /// A message from here whose answer never came.
     var mayHaveGone: Bool { place.map { lost[$0] != nil } ?? false }
 

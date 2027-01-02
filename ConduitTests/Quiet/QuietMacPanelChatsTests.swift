@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 @testable import Conduit
 
@@ -717,6 +718,60 @@ final class QuietMacPanelChatsTests: XCTestCase {
         assertMainWindowUntouched()
         menu.closed()
         XCTAssertEqual(menu.bot.bot, "research", "kept for the next time")
+    }
+
+    /// The window's own field, as it is drawn.
+    private func field(of menu: QuietMenuChat) async throws -> () -> ReturnKeyTextView? {
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        let window = try XCTUnwrap(scene.map { UIWindow(windowScene: $0) })
+        window.frame = CGRect(x: 0, y: 0, width: 420, height: 300)
+        window.rootViewController = UIHostingController(rootView: QuietMenuField(model: menu, appState: app))
+        window.isHidden = false
+        addTeardownBlock { @MainActor in
+            window.isHidden = true
+            window.rootViewController = nil
+        }
+        func find(in view: UIView) -> ReturnKeyTextView? {
+            (view as? ReturnKeyTextView) ?? view.subviews.lazy.compactMap { find(in: $0) }.first
+        }
+        await eventually("no field that takes text") { find(in: window)?.isEditable == true }
+        return { find(in: window) }
+    }
+
+    func testWordsInTheMenuWindowsFieldStayThereThroughADrop() async throws {
+        let menu = await openMenu()
+        let field = try await field(of: menu)
+        field()?.insertText("Half a thought")
+        try await Task.sleep(for: .milliseconds(200))
+        let before = menu.chat?.state, old = field()
+        host.drop()
+        try await Task.sleep(for: .milliseconds(100))
+        host.reconnect()
+        await eventually("never read again") { menu.chat != nil && menu.chat?.state !== before }
+        // The field is made anew for the copy it listens to.
+        await eventually("the same field still") { field() != nil && field() !== old }
+        await eventually("the words went") { field()?.text == "Half a thought" && field()?.isEditable == true }
+        let new = try XCTUnwrap(field())
+        new.selectedRange = NSRange(location: new.text.utf16.count, length: 0)
+        new.insertText(", and the rest")
+        try await Task.sleep(for: .milliseconds(200))
+        menu.picked("research")
+        await eventually("Juniper's words under Atlas' name") { menu.chat != nil && field()?.text == "" }
+        menu.picked("default")
+        await eventually("they weren't kept") { field()?.text == "Half a thought, and the rest" }
+    }
+
+    func testAMenuMessageThatNeverCameIsBackInTheFieldItself() async throws {
+        let menu = await openMenu()
+        let field = try await field(of: menu)
+        host.fate = .lost(arrives: false)
+        _ = try await send("Pay the invoice", from: menu)
+        XCTAssertTrue(menu.mayHaveGone)
+        XCTAssertEqual(field()?.text, "")
+        host.drop()
+        host.reconnect()
+        await eventually("the words never came back") { field()?.text == "Pay the invoice" }
+        XCTAssertFalse(menu.mayHaveGone)
     }
 
     /// Its words are its own bot's, whichever bot the main window is on.

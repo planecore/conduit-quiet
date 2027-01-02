@@ -799,6 +799,9 @@ menu bar.
   line that says so. A side chat made for it is kept either way, so a second try never makes a second chat. It reads from
   Hermes, always: the main window can stand on the same chat with rows from before the line went, and by those a message
   that had arrived looked lost. So a panel takes its rows from the main window only until the first drop.
+- **The menu bar window's field is made anew for a chat read again** (`QuietMenuField`). A composer listens to the copy it was made with,
+  and after a drop that one is no longer the chat: words given back never came into the field. The next field comes only
+  once the last has gone, since each puts its words away as it goes.
 - **The answer is the one to this message.** It was the answer under the last message with the same words, which for "ok" is
   often an old one. The panel notes what the chat held as the message went, and reads only what came after. A message
   that waits behind a running reply shows nothing of that reply, and one that steers it shows what is said from there on.

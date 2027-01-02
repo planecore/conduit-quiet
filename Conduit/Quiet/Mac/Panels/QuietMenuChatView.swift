@@ -54,15 +54,14 @@ struct QuietMenuChatView: View {
         VStack(spacing: 0) {
             header(shown, name: name)
             if let notice = shown.notice { line(QuietQuickChat.words(for: notice, main: name), symbol: "info.circle") }
-            if let chat = model.chat, let place = model.place {
+            if let chat = model.chat {
                 QuietMenuTranscript(live: appState.besideChatLive.notice(for: chat), chat: chat,
                                     gatewayResolver: appState.keptChatMediaResolver(chat), openChat: openChat)
                     .id(ObjectIdentifier(chat.state))
                 if let wait = appState.quietPanelWait(chat, name: name) { waiting(wait) }
                 if !appState.isConnected { line(String(localized: "Connecting…"), symbol: "wifi.slash") }
                 if model.mayHaveGone { line(QuietLostSend.words, symbol: "questionmark.circle") }
-                ComposerBar(appState: appState, chat: model.composer(for: chat, at: place))
-                    .id([AnyHashable(place), AnyHashable(chat.sessionIDs)])
+                QuietMenuField(model: model, appState: appState)
             } else {
                 standIn(name)
             }
