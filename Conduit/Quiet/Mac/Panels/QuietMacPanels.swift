@@ -264,6 +264,13 @@ final class QuietMacPanels: NSObject, ObservableObject, QuietMacKitHost {
         }
     }
 
+    /// The panels close, and the main window does it.
+    func leave(then act: @escaping () -> Void) {
+        ask(.closeQuick)
+        ask(.closeMenuWindow)
+        bringMain { _ in act() }
+    }
+
     private func bringMain(then act: @escaping (QuietMacActions) -> Void = { _ in }) {
         ask(.activate)
         guard let openWindow else { return }

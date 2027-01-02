@@ -211,8 +211,12 @@ extension QuietDigestKind {
 struct QuietDigestReportRow: View {
     let kind: QuietDigestKind
 
+    @Environment(\.chatRowsKeptChat) private var keptChat
+
     var body: some View {
-        Button { QuietPlaceRequests.shared.show(kind.place) } label: {
+        Button {
+            QuietMainWindow.show(from: keptChat) { QuietPlaceRequests.shared.show(kind.place) }
+        } label: {
             switch kind {
             case .feed: QuietStepLine(symbol: "newspaper", title: String(localized: "New in your feed"))
             case .ideas: QuietStepLine(symbol: "lightbulb", title: String(localized: "New ideas"))

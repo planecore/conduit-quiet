@@ -133,6 +133,7 @@ private struct QuietToolDetail: View {
     let gatewayResolver: GatewayMediaDataURLResolver?
 
     @Environment(\.chatRowActions) private var rowActions
+    @Environment(\.chatRowsKeptChat) private var keptChat
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -144,7 +145,9 @@ private struct QuietToolDetail: View {
         if let appState = rowActions?.appState {
             if let work = BotWorkCall.parse(toolName: tool.name, input: tool.input, output: tool.output),
                let session = work.sessionID, let ref = work.ref {
-                Button(AppLocalization.string("Open \(ref)")) { open(session, profile: work.profile, in: appState) }
+                Button(AppLocalization.string("Open \(ref)")) {
+                    QuietMainWindow.show(from: keptChat) { open(session, profile: work.profile, in: appState) }
+                }
                     .buttonStyle(.bordered)
                     .buttonBorderShape(.capsule)
             }
@@ -378,6 +381,7 @@ private struct QuietReviewDetail: View {
 
     @Environment(\.chatRowActions) private var rowActions
     @Environment(\.chatRowState) private var rowState
+    @Environment(\.chatRowsKeptChat) private var keptChat
     @Environment(\.dismiss) private var dismiss
     /// What the host kept about this review; nil until read, or when it
     /// kept nothing.
@@ -398,7 +402,7 @@ private struct QuietReviewDetail: View {
         if let session = review.fullSessionId, !session.isEmpty, let appState = rowActions?.appState {
             Button("Open full review") {
                 dismiss()
-                appState.requestOpenSession(session)
+                QuietMainWindow.show(from: keptChat) { appState.requestOpenSession(session) }
             }
             .buttonStyle(.bordered)
             .buttonBorderShape(.capsule)

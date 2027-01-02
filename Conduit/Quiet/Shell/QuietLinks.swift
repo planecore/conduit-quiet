@@ -47,3 +47,16 @@ enum QuietLinks {
         "apps.apple.com", "itunes.apple.com", "testflight.apple.com", "maps.apple.com", "maps.apple", "facetime.apple.com"
     ]
 }
+
+/// For what a row in the chat opens in the main window. Tapped in a Mac
+/// panel, that window comes forward first: behind it, or closed, the tap
+/// seemed to do nothing.
+@MainActor
+enum QuietMainWindow {
+    static func show(from panel: BackgroundChat?, _ act: @escaping () -> Void) {
+        #if targetEnvironment(macCatalyst)
+        if panel != nil { return QuietMacPanels.shared.leave(then: act) }
+        #endif
+        act()
+    }
+}
