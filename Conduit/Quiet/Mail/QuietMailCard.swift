@@ -166,6 +166,10 @@ private struct QuietMailCardView: View {
         if draft.hidden > 0 {
             note("There were \(draft.hidden) characters in it that don't show. They were taken out.")
         }
+        if let id = draft.answered?.messageID, id.count > 150 {
+            // The bot says what it is, and it goes along.
+            note("The id of the email this answers goes along, and is unusually long. Open what it answers to see it.")
+        }
         if QuietMailText.hasLongGap(draft.content.body) {
             note("There is a long empty stretch in the text, with more under it.")
         }

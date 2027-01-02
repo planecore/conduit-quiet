@@ -49,7 +49,7 @@ struct QuietHostPlugin {
     /// The commit in `mail.source` this build goes with, all 40 characters of
     /// what `git rev-parse HEAD` says there, and a new one with each version
     /// of the plugin. Until it is filled in nothing offers to install it.
-    private static let mailCommit = ""
+    private static let mailCommit = "91541ca208725be07f38f97c43466f85292437df"
 
     @MainActor
     func state(_ manage: Manage) async throws -> State {
