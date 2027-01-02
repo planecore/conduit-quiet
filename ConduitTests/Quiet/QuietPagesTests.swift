@@ -1062,8 +1062,10 @@ final class QuietPagesTests: XCTestCase {
     func testAPluginWithoutAPublicCopyIsPutThereByHand() async throws {
         var asked: [String] = []
         var rows: [[String: Any]] = []
-        let manage: QuietHostPlugin.Manage = { action, _ in
+        var given: [String: Any] = [:]
+        let manage: QuietHostPlugin.Manage = { action, params in
             asked.append(action)
+            given = params
             return action == "list" ? ["plugins": rows] : ["ok": true]
         }
         var plugin = QuietHostPlugin.mail
@@ -1077,10 +1079,33 @@ final class QuietPagesTests: XCTestCase {
         rows = [["name": plugin.name]]
         try await plugin.install(manage)
         XCTAssertEqual(asked.last, "toggle")
+        // And never at a commit that isn't one.
         plugin.isPublished = true
         rows = []
+        let commit = "0123456789abcdef0123456789abcdef01234567"
+        for odd in ["", "main", "v0.2.1", String(commit.prefix(7)), commit + "0", commit.uppercased(), commit + "\n", "\(commit) --force", String(repeating: "0", count: 40)] {
+            plugin.commit = odd
+            XCTAssertFalse(plugin.isOffered, odd)
+            do {
+                try await plugin.install(manage)
+                XCTFail("not a commit: \(odd)")
+            } catch {}
+            XCTAssertEqual(asked.last, "list", odd)
+        }
+        plugin.commit = commit
         try await plugin.install(manage)
         XCTAssertEqual(asked.last, "install")
+        XCTAssertEqual(given["ref"] as? String, commit)
+        XCTAssertEqual(given["identifier"] as? String, "planecore/hermes-plugin-conduit-quiet-mail")
+    }
+
+    /// Red from when `mailIsPublished` is on until `mailCommit` is filled in.
+    func testTheMailPluginIsInstalledAtTheCommitThisBuildGoesWith() throws {
+        guard QuietHostPlugin.mail.isPublished else { return }
+        XCTAssertTrue(
+            QuietHostPlugin.isCommit(try XCTUnwrap(QuietHostPlugin.mail.commit)),
+            "Set mailCommit in QuietHostPlugin.swift to what `git rev-parse HEAD` says in the plugin's public copy."
+        )
     }
 
     /// A row as Hermes' `plugins.manage` gives it, which has no `runtime_status`.
@@ -1135,6 +1160,13 @@ final class QuietPagesTests: XCTestCase {
         XCTAssertEqual(steps(.missing, false, "work"), [
             "hermes -p default plugins install someone/mail --enable", "hermes -p work plugins install someone/mail --enable", "hermes -p work gateway restart",
         ])
+        XCTAssertEqual(steps(.on, false, "work"), ["hermes -p default plugins install someone/mail --enable"])
+        plugin.commit = "0123456789abcdef0123456789abcdef01234567"
+        XCTAssertEqual(steps(.missing, false), [
+            "hermes plugins install someone/mail --ref 0123456789abcdef0123456789abcdef01234567 --enable", "hermes gateway restart",
+        ])
+        plugin.commit = ""
+        XCTAssertEqual(steps(.missing, false), main, "by hand, rather than whatever is the newest there")
     }
 
     func testWhatIsTypedGoesKeyByKey() {

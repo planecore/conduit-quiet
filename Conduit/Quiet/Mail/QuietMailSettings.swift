@@ -202,7 +202,9 @@ struct QuietMailPlaces: Equatable {
     func commands(_ plugin: QuietHostPlugin = .mail) -> [String] {
         func put(in home: String, _ flag: String) -> [String] {
             let enable = "hermes \(flag)plugins enable \(plugin.name)"
-            guard !plugin.isPublished else { return ["hermes \(flag)plugins install \(plugin.source) --enable"] }
+            guard !plugin.isOffered else {
+                return ["hermes \(flag)plugins install \(plugin.source) \(plugin.commit.map { "--ref \($0) " } ?? "")--enable"]
+            }
             return ["mkdir -p \(home)/plugins", "cp -R \(plugin.name) \(home)/plugins/", enable]
         }
         let flag = isMain ? "" : "-p \(profile) "
@@ -230,7 +232,7 @@ struct QuietMailPluginSection: View {
 
     var body: some View {
         if let places, !places.isWhole {
-            let canInstall = places.agent == .off || places.agent == .missing && QuietHostPlugin.mail.isPublished
+            let canInstall = places.agent == .off || places.agent == .missing && QuietHostPlugin.mail.isOffered
             Section {
                 if canInstall {
                     Button { install() } label: {
@@ -268,11 +270,17 @@ struct QuietMailPluginSection: View {
         if places.onlyNeedsRestart {
             return Text("Your bot can write drafts, but this app can't read them yet. Restart your Hermes' dashboard: it takes new plugins in only as it starts.")
         }
+        if places.agent == .on, QuietHostPlugin.mail.isOffered {
+            return Text("Your bot can write drafts, but this app can't read them yet: the dashboard looks for plugins in Hermes' main folder, not in this bot's. Run this where your Hermes is:")
+        }
         if places.agent == .on {
             return Text("Your bot can write drafts, but this app can't read them yet: the dashboard looks for plugins in Hermes' main folder, not in this bot's. Copy the folder host/\(QuietHostPlugin.mail.name) of this app's source to where your Hermes is, and run this beside it:")
         }
         if canInstall {
-            return Text("With it your bot can write drafts, and not send them. Hermes and its dashboard need a restart after. You can also run this where your Hermes is:")
+            guard places.agent == .missing else {
+                return Text("With it your bot can write drafts, and not send them. Hermes and its dashboard need a restart after. You can also run this where your Hermes is:")
+            }
+            return Text("This installs \(QuietHostPlugin.mail.name) from github.com/\(QuietHostPlugin.mail.source), the version this app was made with, and it runs with all of your Hermes' rights. With it your bot can write drafts, and not send them. Hermes and its dashboard need a restart after. You can also run this where your Hermes is:")
         }
         return Text("With it your bot can write drafts, and not send them. Copy the folder host/\(QuietHostPlugin.mail.name) of this app's source to where your Hermes is, and run this beside it:")
     }
