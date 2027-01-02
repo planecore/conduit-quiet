@@ -680,6 +680,10 @@ passed in the run before, on the same voice code.
 After the plugin's own review: 14,042 tests, 45 names, all of them below. `QuietMailUITests` failed once right after it, in the same
 simulator: the sample's Send never came up in the first launch. It passed in the four runs that followed.
 
+After the two checks of that: 14,046 tests, 44 names. 43 are below. The other is
+`QuietPagesTests.testTheMailPluginIsInstalledAtTheCommitThisBuildGoesWith`, which is red on purpose from when `mailIsPublished` is on
+until `mailCommit` is filled in. With a commit there it passed.
+
     AppStateChatResumeTests (34): testANotificationOpenTheUserNavigatedAwayFromStandsDown,
         testAPopOrARoomChatTheUserOpenedStandsARouteRetryDown, testAPushCardAfterTheLiveCardIsSupersededToo,
         testAReconnectResumesTheOpenChatWhileItsBotsAndListAreStillOut,
@@ -753,7 +757,7 @@ run tests before had 14 more, and every one of them passed on the new one or is 
     test_check_l10n_coverage: test_repo_catalog_covers_every_call_site
     test_check_hand_written_equality: test_the_repository_passes
 
-**`check-l10n-coverage.py`** fails on 487 keys: Quiet's own words are in English alone. It was 301 before these rounds, 310 before cards, email
+**`check-l10n-coverage.py`** fails on 491 keys: Quiet's own words are in English alone. It was 301 before these rounds, 310 before cards, email
 and the Mac's panels.
 A new one is fine when it is Quiet's; an upstream one isn't. The other three checks pass.
 
@@ -801,7 +805,9 @@ A new one is fine when it is Quiet's; an upstream one isn't. The other three che
   off, removed, in the main bot and in a second profile; the routes behind a token and behind a password; drafts of the
   same chat, a compacted one, a side task, a branch and another chat; the hook; the files it takes and refuses; the agent
   and the app at one draft at once. This app's own code read a draft there, changed it, fetched its files, took the turn and
-  sent it to the tests' mail server. Whether a real model picks the tool, fills in `reply` right and stops after one draft
+  sent it to the tests' mail server. Version 0.2.1 was installed there at one commit, by the command line and by the app's own
+  call, over a 0.1 with drafts in it. What was pushed after that commit never ran, and the old drafts could be read, changed
+  and settled. Three agents and the dashboard at a damaged store set it aside once and lost no new draft. Whether a real model picks the tool, fills in `reply` right and stops after one draft
   is known only with one (EM1, EM11). The settings page (EM23) was not opened against it.
 - The plugin with a terminal in a sandbox (EM25): a test says where Hermes keeps the chat's files there. And on Windows, at all.
 - Two devices and a send that takes long, or sleeps (EM20, EM21): tests stand in for both.
