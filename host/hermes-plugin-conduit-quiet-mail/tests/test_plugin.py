@@ -5,6 +5,7 @@ import contextlib
 import importlib.util
 import json
 import os
+import shutil
 import sqlite3
 import subprocess
 import sys
@@ -562,6 +563,7 @@ print(worst)
         self.assertIn("right now", self.tool(draft_id=draft, body="x")["error"])
         self.post(draft, "edit", 409, revision=1, to=[], cc=[], bcc=[], subject="", body="", attachments=[])
         self.post(draft, "outcome", 409, device=MAC, state="sent")
+        self.post(draft, "renew", device=PHONE, last=True)
         self.post(draft, "outcome", device=PHONE, state="sent")
         self.assertIn("was sent", self.tool(draft_id=draft, body="x")["error"])
         self.post(draft, "claim", 409, revision=1, device=PHONE)
@@ -783,6 +785,7 @@ print(worst)
         path = str(self.file(self.docs / "a.txt"))
         sent, declined, waiting = (self.draft(attachments=[path], body="a secret") for _ in range(3))
         self.post(sent, "claim", revision=1, device=PHONE)
+        self.post(sent, "renew", device=PHONE, last=True)
         self.post(sent, "outcome", device=PHONE, state="sent")
         self.post(declined, "outcome", device=PHONE, state="declined")
         self.assertEqual(len(self.copies()), 3)
@@ -838,6 +841,22 @@ print(worst)
             self.assertIn("most that is kept", self.tool(body="x", attachments=[str(path)])["error"])
             self.assertIn("most that is kept", self.tool(draft_id=draft, attachments=[str(path)])["error"])
             self.assertEqual(len(self.copies()), 1)
+
+    def test_side_tasks_count_with_their_chat(self):
+        self.session("chat-1")
+        self.session("chat-2")
+        for one in range(6):
+            self.session(f"task-{one}", parent="chat-1", delegate_from="chat-1")
+        with mock.patch.object(plugin.drafts, "MOST_WAITING", 3):
+            for one in range(3):
+                self.assertTrue(self.tool(f"task-{one}", to=["mei@example.com"], body="x")["ok"])
+            for session in ("task-3", "task-0", "chat-1"):
+                self.assertIn("3 drafts of this chat", self.tool(session, body="x")["error"])
+            self.assertTrue(self.tool("chat-2", body="x")["ok"], "another chat's has its own")
+            with mock.patch.object(_SessionDB, "get_session", side_effect=RuntimeError):
+                self.assertTrue(self.tool("chat-2", body="x")["ok"], "Hermes can't say, so a session stands for itself")
+                self.assertTrue(self.tool("chat-2", body="x")["ok"])
+                self.assertFalse(self.tool("chat-2", body="x")["ok"])
 
     def test_every_field_has_an_end(self):
         long = "x" * 1_000_000
@@ -913,6 +932,70 @@ print(worst)
         draft = self.draft()
         plugin.drafts._set_aside(4)
         self.assertEqual(self.read(draft)["state"], "draft")
+
+    def test_processes_that_find_it_damaged_at_once_share_the_new_one(self):
+        """All of them keep their draft, and one store is set aside."""
+        folder = self.hermes / "quiet-mail"
+        program = (
+            "import sys, types, importlib.util, pathlib, time\n"
+            f"sys.modules['hermes_constants'] = types.SimpleNamespace(get_hermes_home=lambda: {str(self.hermes)!r})\n"
+            f"spec = importlib.util.spec_from_file_location('drafts', {str(ROOT / 'drafts.py')!r})\n"
+            "drafts = importlib.util.module_from_spec(spec)\n"
+            "spec.loader.exec_module(drafts)\n"
+            "print(flush=True)\n"
+            "sys.stdin.readline()\n"
+            "for _ in range(5):\n"
+            "    print(drafts.save({'to': ['mei@example.com'], 'body': 'x'}, 'chat-1', None)['id'], flush=True)\n")
+        for _ in range(4):
+            folder.mkdir(exist_ok=True)
+            (folder / "drafts.db").write_bytes(b"not a store" * 500)
+            runs = [subprocess.Popen([sys.executable, "-B", "-c", program], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) for _ in range(4)]
+            for run in runs:
+                run.stdout.readline()
+            for run in runs:
+                run.stdin.write("\n")
+                run.stdin.flush()
+            told = [run.communicate(timeout=60) for run in runs]
+            made = [one for out, _ in told for one in out.split()]
+            self.assertEqual(len(made), 20, told)
+            self.assertEqual({one for (one,) in self.db("SELECT id FROM drafts")}, set(made))
+            self.assertEqual(len([*folder.glob("damaged-*")]), 1)
+            shutil.rmtree(folder)
+
+    def test_a_link_that_looks_like_one_set_aside_is_left_alone(self):
+        self.draft()
+        elsewhere = self.home / "elsewhere"
+        elsewhere.mkdir()
+        os.utime(elsewhere, (0, 0))
+        for name, to in (("damaged-1", self.home / "nowhere"), ("damaged-2", elsewhere)):
+            (self.hermes / "quiet-mail" / name).symlink_to(to)
+        (self.hermes / "quiet-mail" / "damaged-3").write_text("x")
+        self.assertEqual(self.client.get("/drafts/draft-00000000000000000000", params={"session": "chat-1"}).json()["detail"], "There is no draft with that id.")
+        with self.later(200 * self.DAY):
+            self.draft()
+        self.assertTrue(elsewhere.exists())
+
+    def test_the_drafts_of_version_0_1_are_brought_over(self):
+        draft = self.draft(body="Kept.", attachments=[str(self.file(self.docs / "a.txt"))])
+        others = [self.draft() for _ in range(3)]
+        self.post(others[0], "outcome", device=PHONE, state="declined")
+        self.post(others[1], "claim", revision=1, device=PHONE)
+        self.post(others[1], "renew", device=PHONE, last=True)
+        rows = self.db("SELECT id, session, updated, draft FROM drafts")
+        for name in ("DROP TABLE drafts", "CREATE TABLE drafts (id TEXT PRIMARY KEY, session TEXT, updated REAL, draft TEXT)"):
+            self.db(name)
+        for one, session, updated, text in rows:
+            old = {key: value for key, value in json.loads(text).items() if key != "hidden"}
+            self.db("INSERT INTO drafts VALUES (?, ?, ?, ?)", (one, session, updated, "{" if one == others[2] else json.dumps(old)))
+        kept = self.read(draft)
+        self.assertEqual((kept["body"], kept["state"], kept["hidden"], kept["attachments"][0]["name"]), ("Kept.", "draft", 0, "a.txt"))
+        part = self.client.get(f"/drafts/{draft}/attachments/0", params={"session": "chat-1", "revision": 1})
+        self.assertEqual(base64.b64decode(part.json()["data"]), b"one")
+        self.assertEqual(self.read(others[0])["state"], "declined")
+        self.assertEqual(self.post(others[1], "outcome", device=PHONE, state="sent")["state"], "sent")
+        self.gone(others[2], "damaged")
+        self.assertEqual([*(self.hermes / "quiet-mail").glob("damaged-*")], [])
+        self.assertEqual(self.tool(draft_id=draft, subject="Saturday")["revision"], 2)
 
     def test_damage_that_shows_later_is_said_and_then_over(self):
         for _ in range(30):
@@ -1034,6 +1117,10 @@ print(worst)
         with self.later(11):
             self.post(draft, "outcome", 409, device=PHONE, state="sent")
             self.assertEqual(self.read(draft)["state"], "draft")
+        self.assertIn("last line", self.client.post(f"/drafts/{draft}/outcome", params={"session": "chat-1"}, json={"device": PHONE, "state": "sent"}).json()["detail"])
+        self.post(draft, "renew", device=PHONE, last=False)
+        self.post(draft, "outcome", 409, device=PHONE, state="sent")
+        self.post(draft, "renew", device=PHONE, last=True)
         self.assertEqual(self.post(draft, "outcome", device=PHONE, state="sent")["state"], "sent")
         self.assertEqual(self.post(draft, "outcome", device=PHONE, state="sent")["state"], "sent", "a report that is made again")
 

@@ -15,7 +15,7 @@ private final class FakeHost: QuietMailHost {
     private(set) var claims = 0
     private(set) var renewals: [Bool] = []
     /// Devices let at the last line, as the plugin keeps them.
-    private var handed: Set<String> = []
+    var handed: Set<String> = []
     /// What happens as a device asks for its last line, before the answer.
     var atTheLastLine: (() async -> Void)?
     private(set) var outcomes: [QuietMailDraft.State] = []
@@ -50,6 +50,7 @@ private final class FakeHost: QuietMailHost {
         if isDown { throw QuietMailHostFailure.unreachable }
         if draft.state == .sending, draft.claimedBy != device, state != .sent || !handed.contains(device) { throw QuietMailHostFailure.conflict }
         if draft.state == .sent, state != .sent { throw QuietMailHostFailure.conflict }
+        if state == .sent, ![.sent, .uncertain].contains(draft.state), !handed.contains(device) { throw QuietMailHostFailure.conflict }
         outcomes.append(state)
         if state == .draft { handed.remove(device) }
         draft.state = state == .draft && !handed.isEmpty ? .uncertain : state
@@ -404,6 +405,8 @@ final class QuietMailOutboxTests: XCTestCase {
             host = FakeHost(draft())
             host.draft.state = .sending
             host.draft.claimedBy = box.device
+            // Before any stage but the first it had the yes for the last line.
+            if stage != "sending" { host.handed = [box.device] }
             return outbox()
         }
 

@@ -26,6 +26,11 @@ from typing import Any, Callable, Iterator
 
 from hermes_constants import get_hermes_home
 
+try:
+    import fcntl
+except ImportError:  # Windows
+    fcntl = None
+
 logger = logging.getLogger(__name__)
 
 TEXTS = ("subject", "body")
@@ -131,6 +136,8 @@ def _open(path: Path) -> sqlite3.Connection:
         db.execute("PRAGMA secure_delete = ON")
         db.execute("BEGIN IMMEDIATE")
         db.execute("CREATE TABLE IF NOT EXISTS drafts (id TEXT PRIMARY KEY, session TEXT, state TEXT, updated REAL, draft TEXT)")
+        if {one[1] for one in db.execute("PRAGMA table_info(drafts)")} == {"id", "session", "updated", "draft"}:
+            _bring_over(db)
         db.execute("SELECT id, session, state, updated, draft FROM drafts LIMIT 1").fetchall()
         db.execute("CREATE INDEX IF NOT EXISTS of_session ON drafts (session, state)")
         db.execute("CREATE INDEX IF NOT EXISTS by_age ON drafts (state, updated)")
@@ -140,22 +147,75 @@ def _open(path: Path) -> sqlite3.Connection:
     return db
 
 
+def _bring_over(db: sqlite3.Connection) -> None:
+    """Version 0.1 kept a draft's state in its text alone."""
+    db.execute("ALTER TABLE drafts ADD COLUMN state TEXT")
+    for draft_id, text in db.execute("SELECT id, draft FROM drafts").fetchall():
+        try:
+            state = json.loads(text)["state"]
+        except (ValueError, TypeError, KeyError, RecursionError):
+            state = None
+        # What is no draft says so once it is read.
+        db.execute("UPDATE drafts SET state = ? WHERE id = ?", (state if state in STATES else "draft", draft_id))
+    db.execute("COMMIT")
+    db.execute("BEGIN IMMEDIATE")
+
+
+def _inode(path: Path) -> int:
+    try:
+        return path.stat().st_ino
+    except FileNotFoundError:
+        return 0
+
+
+def _opened(path: Path) -> tuple[sqlite3.Connection, int]:
+    """The store that is in place, and which file that is: another process
+    can set one aside, and begin anew, at any moment."""
+    for _ in range(10):
+        inode = _inode(path)
+        try:
+            db = _open(path)
+        except (sqlite3.DatabaseError, OSError) as error:
+            # Whatever went wrong with one that was moved meanwhile.
+            if _inode(path) != inode:
+                continue
+            # Also one of another make, which hasn't the columns.
+            if not isinstance(error, sqlite3.DatabaseError) or _code(error) not in (sqlite3.SQLITE_CORRUPT, sqlite3.SQLITE_NOTADB, sqlite3.SQLITE_ERROR):
+                raise
+            _set_aside(inode)
+            continue
+        if inode and _inode(path) == inode:
+            return db, inode
+        db.close()
+    raise Unsure("The drafts are in use right now. Try again in a moment.")
+
+
 def _set_aside(inode: int) -> None:
     """Keeps a store that can't be read, out of the way, unless another
-    process has done so by now."""
-    path = _folder() / "drafts.db"
-    if not path.exists() or path.stat().st_ino != inode:
-        return
-    aside = _own(_folder() / f"damaged-{time.strftime('%Y%m%d-%H%M%S')}-{secrets.token_hex(3)}")
-    for name in ("drafts.db", "drafts.db-journal", "drafts.db-wal", "drafts.db-shm", "files"):
-        if (_folder() / name).exists():
-            os.replace(_folder() / name, aside / name)
+    process has done so by now. One of them at a time looks and moves it."""
+    folder = os.open(_folder(), os.O_RDONLY) if fcntl else None
+    try:
+        if folder is not None:
+            fcntl.flock(folder, fcntl.LOCK_EX)
+        if not inode or _inode(_folder() / "drafts.db") != inode:
+            return
+        aside = _own(_folder() / f"damaged-{time.strftime('%Y%m%d-%H%M%S')}-{secrets.token_hex(3)}")
+        for name in ("drafts.db", "drafts.db-journal", "drafts.db-wal", "drafts.db-shm", "files"):
+            if (_folder() / name).exists():
+                os.replace(_folder() / name, aside / name)
+    finally:
+        if folder is not None:
+            os.close(folder)
     logger.error("The store of email drafts was damaged. It was set aside as %s, and a new one begun.", aside)
+
+
+def _asides() -> list[Path]:
+    return sorted(one for one in _folder().glob("damaged-*") if one.is_dir() and not one.is_symlink())
 
 
 def _missing() -> str:
     words = "There is no draft with that id."
-    aside = sorted(one.name for one in _folder().glob("damaged-*"))
+    aside = [one.name for one in _asides()]
     return f"{words} The drafts from before were damaged and set aside on the Hermes host, in quiet-mail/{aside[-1]}." if aside else words
 
 
@@ -164,16 +224,7 @@ def _store() -> Iterator[sqlite3.Connection]:
     """One change at a time, whichever process makes it."""
     try:
         path = _folder() / "drafts.db"
-        inode = path.stat().st_ino if path.exists() else 0
-        try:
-            db = _open(path)
-        except sqlite3.DatabaseError as error:
-            # Also one of another make, which hasn't the columns.
-            if _code(error) not in (sqlite3.SQLITE_CORRUPT, sqlite3.SQLITE_NOTADB, sqlite3.SQLITE_ERROR):
-                raise
-            _set_aside(inode)
-            db = _open(path)
-        inode = path.stat().st_ino
+        db, inode = _opened(path)
         try:
             if time.monotonic() - _swept.get(path, -math.inf) > 3600:
                 _sweep(db)
@@ -214,7 +265,7 @@ def _sweep(db: sqlite3.Connection) -> None:
         for folder in files.iterdir():
             if folder.name not in kept:
                 shutil.rmtree(folder, ignore_errors=True)
-    for aside in _folder().glob("damaged-*"):
+    for aside in _asides():
         if aside.stat().st_mtime < now - WAITING_KEPT:
             shutil.rmtree(aside, ignore_errors=True)
 
@@ -401,7 +452,7 @@ def _unsent(draft: dict[str, Any]) -> str:
 
 def _write(db: sqlite3.Connection, draft: dict[str, Any], session: str | None = None) -> None:
     db.execute(
-        "INSERT INTO drafts VALUES (?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET "
+        "INSERT INTO drafts (id, session, state, updated, draft) VALUES (?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET "
         "state = excluded.state, updated = excluded.updated, draft = excluded.draft",
         (draft["id"], session or "", draft["state"], time.time(), json.dumps({key: value for key, value in draft.items() if key != "begun"}, ensure_ascii=False)),
     )
@@ -726,6 +777,7 @@ def save(given: dict[str, Any], session: str | None, take: Callable[[str, int], 
     draft_id = given.get("draft_id") or None
     begun = _agents(draft_id, session) if draft_id else ""
     files = None if given.get("attachments") is None else _taken(given["attachments"], take)
+    chat = [] if draft_id else _whole_chat(session or "")
     before: list[dict[str, Any]] = []
     with _store() as db:
         if draft_id:
@@ -739,7 +791,7 @@ def save(given: dict[str, Any], session: str | None, take: Callable[[str, int], 
         else:
             draft = {"id": "draft-" + secrets.token_hex(10), "revision": 0, "to": [], "cc": [], "bcc": [], "subject": "", "body": "",
                      "reply": None, "attachments": [], "handed": []}
-        _make_room(db, draft_id, session, sum(len(data) for _, data in files or []))
+        _make_room(db, chat, sum(len(data) for _, data in files or []))
         _answer_headers(draft, fields)
         if files is not None:
             before, draft["attachments"] = draft["attachments"], [file for file, _ in files]
@@ -757,17 +809,33 @@ def save(given: dict[str, Any], session: str | None, take: Callable[[str, int], 
     return draft
 
 
-def _make_room(db: sqlite3.Connection, draft_id: str | None, session: str | None, more: int) -> None:
+def _whole_chat(session: str) -> list[str]:
+    """The sessions that count as one with this: a side task's drafts are its
+    chat's too. Hermes is asked only when there are enough drafts to matter,
+    and if it can't say, a session stands for itself."""
+    with _store() as db:
+        owners = [one for one, in db.execute("SELECT session FROM drafts WHERE state = 'draft' AND draft != ''")]
+    if len(owners) < MOST_WAITING:
+        return [session]
+    chat = _Chat([session])
+    try:
+        return [session, *(one for one in set(owners) - {session} if chat.has(one) not in (None, "unknown"))]
+    except Unsure:
+        return [session]
+
+
+def _make_room(db: sqlite3.Connection, chat: list[str], more: int) -> None:
+    """With the sessions of its chat for a new draft."""
     _sweep(db)
-    if not draft_id:
-        waiting = db.execute("SELECT count(*) FROM drafts WHERE session = ? AND state = 'draft' AND draft != ''", (session or "",)).fetchone()[0]
+    if chat:
+        waiting = db.execute(f"SELECT count(*) FROM drafts WHERE session IN ({', '.join('?' * len(chat))}) AND state = 'draft' AND draft != ''", chat).fetchone()[0]
         if waiting >= MOST_WAITING:
             raise Refused(f"{waiting} drafts of this chat wait for the person already. Change one of them by its draft_id, or ask them to send or decline some.")
         if db.execute("SELECT count(*) FROM drafts WHERE draft != ''").fetchone()[0] >= MOST_DRAFTS:
-            raise Refused(f"There are {MOST_DRAFTS} drafts here, the most that are kept. Ask the person to decline the ones they don't need: those go after a week.")
+            raise Refused(f"There are {MOST_DRAFTS} drafts here, the most that are kept. Ask the person to decline the ones they don't need, which makes room after a week, or to clear them out on the Hermes host: the plugin's README says how.")
     if _size() + more > MOST_KEPT:
         raise Refused(f"The drafts and their files take {MOST_KEPT // 1_000_000} MB, the most that is kept here. "
-                      "Ask the person to send or decline some: their files go a day later.")
+                      "Ask the person to send or decline some: their files go a day later. The plugin's README says how to clear it at once.")
 
 
 def look(draft_id: str, session: str | None) -> dict[str, Any]:
@@ -884,6 +952,8 @@ def settle(draft_id: str, sessions: list[str], state: str, device: str) -> dict[
             pass
         elif draft["claimed_by"] != device:
             raise Conflict("The draft is another device's.")
+        elif state == "sent":
+            raise Conflict("This device didn't ask to send the last line, without which nothing goes.")
         elif state == "draft":
             draft["handed"] = [one for one in draft["handed"] if one != device]
             state = _unsent(draft)
