@@ -7,9 +7,20 @@ struct QuietMailCard: View {
     let message: ChatMessage
     let row: QuietMailRow
 
+    @Environment(\.chatRowsKeptChat) private var keptChat
+
+    var body: some View { QuietMailCardView(message: message, row: row, keptChat: keptChat) }
+}
+
+private struct QuietMailCardView: View {
+    let message: ChatMessage
+    let row: QuietMailRow
+    /// The chat it is drawn in, when that isn't the open one. Its draft is
+    /// read there, and what becomes of it is told there.
+    let keptChat: BackgroundChat?
+
     @Environment(\.chatRowActions) private var rowActions
     @Environment(\.chatRowState) private var rowState
-    @Environment(\.chatRowsKeptChat) private var keptChat
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ObservedObject private var outbox = QuietMailOutbox.shared
@@ -19,17 +30,18 @@ struct QuietMailCard: View {
     @State private var setsUp = false
     @State private var asksAgain = false
 
-    init(message: ChatMessage, row: QuietMailRow) {
+    init(message: ChatMessage, row: QuietMailRow, keptChat: BackgroundChat?) {
         self.message = message
         self.row = row
+        self.keptChat = keptChat
         let key: String = switch row {
         case .draft(let id): id
         case .newest: message.id
         }
-        _model = ObservedObject(wrappedValue: QuietMailCardModel.of(key))
+        _model = ObservedObject(wrappedValue: QuietMailCardModel.of(key, besideOpenChat: keptChat != nil))
     }
 
-    private var host: QuietMailHost? { rowActions?.appState.quietMailHost }
+    private var host: QuietMailHost? { rowActions?.appState.quietMailHost(in: keptChat) }
 
     private var standing: QuietMailStanding? {
         model.shown.map {
@@ -63,7 +75,7 @@ struct QuietMailCard: View {
         .animation(QuietTheme.motion(reduceMotion: reduceMotion), value: standing)
         .task(id: "\(message.id) \(scenePhase == .active) \(rowState.isBusy)") {
             // The chat's own from here on: another may be open by the next one.
-            guard scenePhase == .active, keptChat == nil, let host else { return }
+            guard scenePhase == .active, let host else { return }
             await load(from: host)
             // Another device has the turn: it ends there, and shows here.
             while standing == .sendingElsewhere, (try? await Task.sleep(for: .seconds(10))) != nil { await load(from: host) }
@@ -125,7 +137,7 @@ struct QuietMailCard: View {
                 Button("It did arrive") { arrived(draft) }
                     .buttonStyle(QuietAnswerButtonStyle())
             }
-            .disabled(outbox.busy.contains(draft.id) || keptChat != nil)
+            .disabled(outbox.busy.contains(draft.id))
         }
     }
 
@@ -216,7 +228,7 @@ struct QuietMailCard: View {
                         .accessibilityLabel(isSending ? Text("Sending") : Text("Send"))
                 }
             }
-            .disabled(isSending || outbox.busy.contains(draft.id) || keptChat != nil)
+            .disabled(isSending || outbox.busy.contains(draft.id))
         }
     }
 
@@ -264,7 +276,7 @@ struct QuietMailCard: View {
         }
     }
 
-    private var chat: String? { rowActions?.appState.richCardChat }
+    private var chat: String? { rowActions?.appState.quietMailChat(in: keptChat) }
 
     private func load(from host: QuietMailHost) async {
         await model.load(row, row: message.id, from: host)

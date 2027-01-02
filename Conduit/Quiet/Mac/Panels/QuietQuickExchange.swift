@@ -127,7 +127,7 @@ struct QuietQuickAnswer: Equatable {
         var parts: [String] = []
         for row in after[..<end] where !ask.isOfTurnBefore(row) {
             if row.turnFailure != nil { answer.failed = true }
-            if row.role == .tool, let tool = row.tool, RichBoard.board(for: tool) != nil { answer.hasMore = true }
+            if row.role == .tool, let tool = row.tool, RichBoard.board(for: tool) != nil || QuietMailRow.of(row) != nil { answer.hasMore = true }
             guard row.role == .partial || row.isAssistantReply, row.aside == nil else { continue }
             let (words, more) = shown(row.content)
             if more { answer.hasMore = true }

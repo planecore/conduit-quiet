@@ -49,7 +49,7 @@ extension AppState {
         readingKeptChatRuntime(chat) {
             chat.sessionIDs.lazy.compactMap { self.botChatSessionProfiles[$0] }
                 .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-                .first { !$0.isEmpty } ?? chat.profile
+                .first { !$0.isEmpty } ?? chat.botChatCopyOwner?.bot ?? chat.profile // QUIET: a panel's bot isn't the one in use
         }
     }
 

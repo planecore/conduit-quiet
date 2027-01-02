@@ -136,6 +136,26 @@ extension AppState {
         return quietMailPlugin(chats: chats, profile: activeChatStoreProfile, dashboard: richCardHostDashboard)
     }
 
+    /// The drafts of the chat a card is drawn in: the open one, or the one a
+    /// Mac panel or a pane shows beside it, by its own ids, bot and Hermes.
+    func quietMailHost(in chat: BackgroundChat?) -> QuietMailHost {
+        guard let chat else { return quietMailHost }
+        #if DEBUG
+        if let sample = QuietSampleMail.host { return sample }
+        #endif
+        return quietMailPlugin(chats: keptChatCardSessions(chat), profile: keptChatConversationProfile(chat), dashboard: chat.dashboardID)
+    }
+
+    /// That chat as the words for its agent are kept for it: what
+    /// `richCardChat` calls it once the main window has it open.
+    func quietMailChat(in chat: BackgroundChat?) -> String? {
+        guard let chat else { return richCardChat }
+        return RichCardActionContext.chat(
+            dashboard: "\(Optional(chat.dashboardID))", profile: keptChatConversationProfile(chat),
+            sessionID: chat.durableSessionID ?? chat.botChatCopyOwner?.openAs ?? keptChatCardSessions(chat).first
+        )
+    }
+
     /// Where the mail plugin is, and isn't, for a profile's bot.
     func quietMailPlaces(profile: String) async -> QuietMailPlaces? {
         #if DEBUG

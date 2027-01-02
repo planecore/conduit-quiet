@@ -56,7 +56,10 @@ enum QuietMailRow: Equatable {
 final class QuietMailCardModel: ObservableObject {
     private static var kept: [String: QuietMailCardModel] = [:]
 
-    static func of(_ key: String) -> QuietMailCardModel {
+    /// The main window and a panel can each draw the same draft: what was
+    /// read on one of the cards was not read on the other.
+    static func of(_ key: String, besideOpenChat: Bool = false) -> QuietMailCardModel {
+        let key = besideOpenChat ? "beside \(key)" : key
         if let model = kept[key] { return model }
         let model = QuietMailCardModel()
         kept[key] = model
@@ -109,6 +112,7 @@ final class QuietMailCardModel: ObservableObject {
             await QuietMailOutbox.shared.reconcile(found, with: host)
             take(found, isNewRow: self.row != row)
             self.row = row
+            tellOthers(found)
         } catch {
             failure = error as? QuietMailHostFailure ?? .unreachable
         }
@@ -132,6 +136,14 @@ final class QuietMailCardModel: ObservableObject {
         newer = draft
     }
 
+    /// Its other card hears of a new version, or of an end, without asking.
+    private func tellOthers(_ draft: QuietMailDraft) {
+        for other in Self.kept.values where other !== self {
+            guard let shown = other.shown, shown.id == draft.id, shown.revision <= draft.revision, shown != draft else { continue }
+            other.take(draft)
+        }
+    }
+
     func canBeSeen(at now: Date = Date()) -> Bool { now.timeIntervalSince(changed) > Self.glance }
 
     func showNewer(from host: QuietMailHost) async {
@@ -143,6 +155,7 @@ final class QuietMailCardModel: ObservableObject {
     /// The person's own version, from Edit, shown whole again.
     func edited(_ draft: QuietMailDraft, from host: QuietMailHost) async {
         take(draft, isNewRow: true)
+        tellOthers(draft)
         await fetchFiles(from: host)
     }
 

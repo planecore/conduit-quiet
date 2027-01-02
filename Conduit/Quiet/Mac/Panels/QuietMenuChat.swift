@@ -125,6 +125,29 @@ final class QuietMenuChat: ObservableObject {
         lost[place] = nil
     }
 
+    /// What mail has to say to this chat's bot is said here too, while the
+    /// window shows it at rest: otherwise the next time the main window does.
+    func tellAboutMail(_ outbox: QuietMailOutbox = .shared) async {
+        guard let (chat, key) = chatForMailWords else { return }
+        let app = appState
+        // Its own task: a say cut short would be taken for one that failed.
+        await Task {
+            await outbox.tell(in: key, isSame: app.richCardChatsAreSame) { words in
+                // Another bot may be here by now, or a reply under way.
+                guard let now = self.chatForMailWords, now.chat == chat else { return false }
+                _ = QuietLostSends.shared.take(chat)
+                // One whose answer got lost may be there: never said twice.
+                return await app.sendInKeptChat(chat, text: words, returnsWordsIfItsPaneWent: false) || QuietLostSends.shared.take(chat)
+            }
+        }.value
+    }
+
+    private var chatForMailWords: (chat: BackgroundChat, key: String)? {
+        guard isOpen, let place, let chat, chats.isLive(place), appState.canSendInKeptChat(chat), !chat.isRunning, !chats.isQueued(chat),
+              lost[place] == nil, chat.state.predictive.isEmpty, let key = appState.quietMailChat(in: chat) else { return nil }
+        return (chat, key)
+    }
+
     private func load() {
         guard isOpen, let place else { return }
         guard !appState.isSignedOutForBackgroundRun else {
