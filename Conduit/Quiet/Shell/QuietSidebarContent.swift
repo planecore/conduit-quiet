@@ -38,19 +38,21 @@ struct QuietSidebarContent: Equatable {
     var mainChatIsOpen = false
     var mainChatIsUnread = false
     var feedIsUnread = false
+    var ideasAreUnread = false
     var channels: [Channel] = []
     var sideChats: [SideChat] = []
     /// The chat list hasn't arrived yet, so an empty list says nothing.
     var isLoading = false
 
     var hasUnread: Bool {
-        mainChatIsUnread || feedIsUnread || sideChats.contains(where: \.isUnread) || agents.contains { $0.isUnread && !$0.isCurrent }
+        mainChatIsUnread || feedIsUnread || ideasAreUnread || sideChats.contains(where: \.isUnread) || agents.contains { $0.isUnread && !$0.isCurrent }
     }
 
     func isUnread(_ tab: QuietTab) -> Bool {
         switch tab {
         case .chat: mainChatIsUnread
         case .feed: feedIsUnread
+        case .ideas: ideasAreUnread
         default: false
         }
     }

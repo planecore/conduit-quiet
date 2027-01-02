@@ -280,6 +280,48 @@ final class QuietBotReadsTests: XCTestCase {
         XCTAssertFalse(news.hasVisited("atlas", since: came))
         XCTAssertTrue(QuietNews(defaults: defaults).hasVisited("juniper", since: came), "after a restart too")
     }
+
+    func testABotsDotGoesAsSoonAsItIsOnScreen() throws {
+        let suite = "QuietBotReadsTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
+        let news = QuietNews(defaults: defaults)
+        news.note(.init(agents: ["Juniper", "atlas"]))
+        news.visit("juniper")
+        XCTAssertEqual(news.unseen.agents, ["atlas"], "not at the next count of the notifications")
+        XCTAssertTrue(news.hasVisited("Juniper", since: Date(timeIntervalSinceNow: -5)), "one bot, however it is written")
+    }
+
+    /// A look at a bot too short for the notifications to be counted again.
+    func testTheShellNotesTheBotOnScreenByItself() throws {
+        try XCTSkipUnless(UIApplication.shared.applicationState == .active)
+        let appState = AppState()
+        appState.activeProfile = "juniper-\(UUID().uuidString.prefix(8))"
+        let came = Date(timeIntervalSinceNow: -5), before = QuietNews.shared.unseen
+        addTeardownBlock { @MainActor in QuietNews.shared.note(before) }
+        QuietNews.shared.note(.init(agents: [appState.activeProfile, "atlas"]))
+        QuietShellModel().follow(appState)
+        XCTAssertEqual(QuietNews.shared.unseen.agents, ["atlas"])
+        XCTAssertTrue(QuietNews.shared.hasVisited(appState.activeProfile, since: came))
+    }
+
+    func testAReportReadInTheChatIsItsNotificationsAnswer() throws {
+        let at = Date(timeIntervalSince1970: 1_800_000_000)
+        func said(_ words: String) -> ChatMessage {
+            ChatMessage(id: UUID().uuidString, role: .user, content: words, timestamp: ISO8601DateFormatter().string(from: at))
+        }
+        let report = #"[Cron job "kiln-daily-check" report: shown in the chat, no reply asked for]"# + "\nAll quiet."
+        let reports = QuietChatReport.all(in: [said("Hello"), said(report)])
+        XCTAssertEqual(reports.map(\.job), ["kiln-daily-check"])
+        let found = try XCTUnwrap(reports.first)
+        func answer(_ title: String, after: TimeInterval) -> QuietJobAnswer {
+            QuietJobAnswer(id: "cron_k_20270101_080000", profile: nil, title: title, date: at.addingTimeInterval(after))
+        }
+        XCTAssertTrue(found.tells(answer("kiln-daily-check", after: 20), job: nil))
+        XCTAssertTrue(found.tells(answer("Cron", after: 20), job: "Kiln daily check"))
+        XCTAssertFalse(found.tells(answer("kiln-daily-check", after: 86_400), job: nil), "the next day's is another")
+        XCTAssertFalse(found.tells(answer("Ferries", after: 20), job: nil))
+    }
 }
 
 /// Hermes' own notes aren't an item's headline.

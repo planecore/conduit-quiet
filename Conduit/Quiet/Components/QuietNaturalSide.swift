@@ -34,6 +34,16 @@ private struct QuietNaturalSide: ViewModifier {
     }
 }
 
+/// A job's report folded to its first words, on the side they read from, as
+/// it is once it's open.
+struct QuietReportSide: ViewModifier {
+    let text: String
+
+    func body(content: Content) -> some View {
+        if QuietPreference.isOn { content.quietNaturalSide(of: text) } else { content }
+    }
+}
+
 extension View {
     /// Fills the width with `text`'s view on the side the text reads from.
     /// Under a title of another direction it keeps to the title's side.

@@ -241,6 +241,7 @@ own for the rest.
 | PG3 | P C D M | Goals: with some, without any, while loading | Rows clear of the tab bar; a line when there are none |
 | PG4 | P D | On a test server: like one, decline one, and switch server | Each kept where it was made |
 | PG5 | P M | Open what a job or Pulse said, from the page and from a notification | The same page, and its dot goes |
+| PG9 | P C D M | With no Pulse: a notification of the Feed's job and one of the Ideas' job, then open each page | Each page has its own dot, and opening it takes it away for good |
 | PG6 | P C D M | Library: open an app, go back; pin it and open it from the sidebar | No tab bar under it on P and C; its own icon once opened |
 | PG7 | P M | Connectors | The servers of the bot chosen |
 | PG8 | P C M | Search a word you said, one only a tool returned, and one that was both said and returned | The first and the last show the words around them. A chat where only a tool had it is there by its title alone. One tap closes the page |
@@ -359,6 +360,8 @@ bots and chats made for it.
 | LI2 | After LI1, open the app for 2 to 3 s and leave again | The card comes back, and goes within about 20 s of the turn's end |
 | LI3 | See the turn end in the app | No card is left |
 | LI4 | Tap a notification of a chat, of a job and of Pulse, with the app open and quit | Each opens its own, and its dot goes |
+| LI6 | A reply in another bot's main chat; open that bot, and go back within a second | Its dot is gone, and doesn't come back |
+| LI7 | A job that reports into a bot's main chat, in Hebrew too: read it there (`-QUIET_UI_TEST_REPORTS` shows one) | The report is on its own side, under the job's name in words; "1 new answer", the dot and the number on the icon go |
 | LI5 | Each widget and control, and after a change of server | The server's own data |
 
 ### Voice

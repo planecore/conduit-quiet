@@ -139,6 +139,7 @@ extension AppState {
             mainChatIsOpen: quietMainChatIsOpen && picked == nil,
             mainChatIsUnread: quietMainBot.map { self.isBotChatUnread($0) } ?? false,
             feedIsUnread: pulseUnseen > 0 || QuietNews.shared.unseen.feed,
+            ideasAreUnread: QuietNews.shared.unseen.ideas,
             channels: rows.channels,
             sideChats: rows.sideChats,
             isLoading: listed.isEmpty && isRefreshingSessionCatalog

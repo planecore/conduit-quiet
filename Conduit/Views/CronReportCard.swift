@@ -206,7 +206,7 @@ struct CronReportCard: View {
                         .scaledFont(.caption.weight(.bold))
                         .foregroundStyle(Color.secondary)
                         .accessibilityHidden(true)
-                    Text(report.job)
+                    Text(QuietPreference.isOn ? QuietJobName.readable(report.job) : report.job) // QUIET
                         .scaledFont(.caption.weight(.bold))
                         .foregroundStyle(Color.secondary)
                         .lineLimit(1)
@@ -246,6 +246,7 @@ struct CronReportCard: View {
                                 .scaledFont(.subheadline)
                                 .foregroundStyle(Color.primary)
                                 .lineLimit(6)
+                                .modifier(QuietReportSide(text: report.preview)) // QUIET: Hebrew on its own side
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }
                         footer

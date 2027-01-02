@@ -69,6 +69,8 @@ final class QuietShellModel {
 
     func read() {
         guard let appState else { return }
+        if UIApplication.shared.applicationState == .active { QuietNews.shared.visit(appState.activeProfile) }
+        appState.quietSeeReportsInChat()
         var newHeader = Header(
             identity: appState.conversationAgentIdentity,
             status: appState.quietStatusLine,

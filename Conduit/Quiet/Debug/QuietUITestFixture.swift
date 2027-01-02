@@ -53,6 +53,7 @@ enum QuietUITestFixture {
     /// Ends the main chat on a job's report with a file, a login and a
     /// question to type into, and an approval.
     private static var showsCards: Bool { ProcessInfo.processInfo.arguments.contains("-QUIET_UI_TEST_CARDS") }
+    private static var showsReports: Bool { ProcessInfo.processInfo.arguments.contains("-QUIET_UI_TEST_REPORTS") }
     private static var asks: Bool { ProcessInfo.processInfo.arguments.contains(questionArgument) }
     private static var showsSteps: Bool { ProcessInfo.processInfo.arguments.contains("-QUIET_UI_TEST_STEPS") }
     private static var isWorking: Bool { ProcessInfo.processInfo.arguments.contains(workingArgument) }
@@ -69,7 +70,7 @@ enum QuietUITestFixture {
         // `-QUIET_UI_TEST_LONG`: the main chat has a long history over it,
         // with tables, code and tool rows, to scroll through.
         let history = ProcessInfo.processInfo.arguments.contains("-QUIET_UI_TEST_LONG") ? longMessages : []
-        let transcripts = [mainChat: history + mainMessages + (QuietSampleMail.isOn ? mail : QuietSampleBoards.isOn ? QuietSampleBoards.rows : showsSteps ? steps : showsCards ? cards : browses ? browsing : isWorking ? [approval] : asks ? [question] : drawsPages ? pages : drawsLists ? lists : []),
+        let transcripts = [mainChat: history + mainMessages + (QuietSampleMail.isOn ? mail : QuietSampleBoards.isOn ? QuietSampleBoards.rows : showsSteps ? steps : showsCards ? cards : showsReports ? reports : browses ? browsing : isWorking ? [approval] : asks ? [question] : drawsPages ? pages : drawsLists ? lists : []),
                            longChat: longMessages]
         let owner = Box()
         var operations = ChatResumeLifecycleOperations(
@@ -358,6 +359,15 @@ enum QuietUITestFixture {
             allowPermanent: false, smartDenied: false, status: .pending
         )
         return row
+    }
+
+    /// Ends the main chat on a job's report in Hebrew.
+    private static var reports: [ChatMessage] {
+        [message("card-report-hebrew", .system, """
+        [Cron job "kiln-daily-check" report: shown in the chat, no reply asked for]
+        התנור הגיע ל־1,240 מעלות והתקרר כמתוכנן.
+        שתי קערות נסדקו, והשאר מוכנות לגלזורה ביום ראשון.
+        """, rowId: 9)]
     }
 
     private static var cards: [ChatMessage] {

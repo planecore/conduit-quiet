@@ -93,7 +93,9 @@ final class QuietIdeasModel: ObservableObject {
         async let written: Void = digest.load()
         async let proposed: Void = loadCards(appState, scope: scope)
         _ = await (written, proposed)
-        if scope == self.scope, !Task.isCancelled { hasLoaded = true }
+        guard scope == self.scope, !Task.isCancelled else { return }
+        hasLoaded = true
+        if appState.isConnected { appState.quietSawIdeas() }
     }
 
     private func loadCards(_ appState: AppState, scope: String) async {

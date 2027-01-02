@@ -225,7 +225,11 @@ final class QuietFeedModel: ObservableObject {
         async let noticed: Void = loadCards(appState, scope: scope)
         async let sent: Void = loadReports(appState, scope: scope)
         _ = await (written, noticed, sent)
-        if scope == self.scope, !Task.isCancelled { hasLoaded = true }
+        guard scope == self.scope, !Task.isCancelled else { return }
+        hasLoaded = true
+        // Without Pulse nothing told that the Feed was read: its own job's
+        // dot stayed for good.
+        if appState.isConnected, !appState.showsPulseScreen { appState.quietSawFeed() }
     }
 
     func items() -> [QuietFeedItem] {

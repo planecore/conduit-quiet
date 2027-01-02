@@ -11,6 +11,7 @@ final class QuietNews: ObservableObject {
     struct Unseen: Equatable {
         var answers: [QuietJobAnswer] = []
         var feed = false
+        var ideas = false
         /// Bots with something new outside their main chat.
         var agents: Set<String> = []
     }
@@ -39,8 +40,17 @@ final class QuietNews: ObservableObject {
     private static let visitsKey = "quiet.bots.visited"
     private lazy var visits = defaults.dictionary(forKey: Self.visitsKey) as? [String: Double] ?? [:]
 
-    /// The bot is on screen: its own sidebar shows what it has from here on.
+    /// One name for a bot, however a push and the list write it.
+    private static func key(_ bot: String) -> String { bot.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+
+    /// The bot is on screen: its own sidebar shows what it has from here on,
+    /// and its dot goes at once. It was left to the next count of the
+    /// notifications, which waits for the app to be still: a look at the bot
+    /// shorter than that was never noted, and the dot stayed.
     func visit(_ bot: String, at now: Date = .now) {
+        let called = unseen.agents.filter { Self.key($0) == Self.key(bot) }
+        if !called.isEmpty { unseen.agents.subtract(called) }
+        let bot = Self.key(bot)
         let last = visits[bot] ?? 0
         visits[bot] = max(last, now.timeIntervalSince1970)
         // Not at every pass: a change to the settings wakes their sync.
@@ -48,9 +58,11 @@ final class QuietNews: ObservableObject {
         if now.timeIntervalSince1970 - saved > 30 { defaults.set(visits, forKey: Self.visitsKey) }
     }
 
-    func hasVisited(_ bot: String, since date: Date) -> Bool { visits[bot].map { $0 > date.timeIntervalSince1970 } ?? false }
+    func hasVisited(_ bot: String, since date: Date) -> Bool { visits[Self.key(bot)].map { $0 > date.timeIntervalSince1970 } ?? false }
 
     func seeFeed() { if unseen.feed { unseen.feed = false } }
+
+    func seeIdeas() { if unseen.ideas { unseen.ideas = false } }
 }
 
 extension AppState {
@@ -119,7 +131,8 @@ extension AppState {
             guard let target = PushNotificationService.readChatTarget(from: content.userInfo, records: records),
                   quietOwns(target) else { continue }
             switch quietPlace(of: target) {
-            case .feed, .ideas: unseen.feed = true
+            case .feed: unseen.feed = true
+            case .ideas: unseen.ideas = true
             case .answer(var answer):
                 guard !unseen.answers.contains(where: { $0.id == answer.id }) else { continue }
                 answer.title = quietJobTitle(answer) ?? content.title
@@ -143,6 +156,25 @@ extension AppState {
         QuietNews.shared.seeFeed()
         quietTellRead([pulseHomeChat].compactMap { $0 }, profile: pulseHomeProfile)
         Task { await quietClearNotifications { $0.quietPlaceIsFeed(in: self) } }
+    }
+
+    /// The Ideas were opened. Their job's notification gave the Feed a dot
+    /// that reading the Feed didn't take away.
+    func quietSawIdeas() {
+        QuietNews.shared.seeIdeas()
+        Task { await quietClearNotifications { self.quietPlace(of: $0) == .ideas } }
+    }
+
+    /// The main chat shows a report whose notification is still out: read
+    /// there, it is no new answer anymore.
+    func quietSeeReportsInChat() {
+        let news = QuietNews.shared.unseen.answers
+        guard !news.isEmpty, quietMainChatIsOpen, chatShownOnScreen != nil, !shownChatIsCovered, !showsOfflineChatCopy,
+              UIApplication.shared.applicationState == .active else { return }
+        let mine = news.filter { profilesMatch($0.profile ?? activeProfile, activeProfile) }
+        guard !mine.isEmpty else { return }
+        let reports = QuietChatReport.all(in: messages)
+        for answer in mine where reports.contains(where: { $0.tells(answer, job: quietJobTitle(answer)) }) { quietSaw(answer) }
     }
 
     /// A job's answer was opened: the job's earlier ones go with it.
@@ -198,6 +230,35 @@ extension AppState {
     func quietJobTitle(_ answer: QuietJobAnswer) -> String? {
         if let job = answer.jobID, let name = cronJobs.first(where: { $0.id == job })?.displayName { return name }
         return cronSessions.first { $0.nestingIDs.contains(answer.id) }.flatMap(QuietActivity.title)
+    }
+}
+
+/// A job's report as the chat has it.
+struct QuietChatReport: Equatable {
+    let job: String
+    let date: Date
+
+    /// A chat is long, and a report that is news is near its end.
+    private static let looksAt = 200
+
+    static func all(in messages: [ChatMessage]) -> [QuietChatReport] {
+        messages.suffix(looksAt).flatMap { message -> [QuietChatReport] in
+            guard message.content.hasPrefix("["), let date = MessageTimestampFormatter.date(from: message.timestamp) else { return [] }
+            return (QuietHostNotes.parts(of: message.content) ?? [message.content]).compactMap {
+                CronBotChatReport.parse($0).map { QuietChatReport(job: $0.job, date: date) }
+            }
+        }
+    }
+
+    /// Whether this is what the notification was about. The run writes its
+    /// report and notifies in one go, by two clocks.
+    func tells(_ answer: QuietJobAnswer, job name: String?) -> Bool {
+        guard let came = answer.date, abs(came.timeIntervalSince(date)) < 10 * 60 else { return false }
+        return [name, answer.title].compactMap { $0 }.contains { Self.same($0, job) }
+    }
+
+    private static func same(_ one: String, _ other: String) -> Bool {
+        QuietJobName.readable(one).caseInsensitiveCompare(QuietJobName.readable(other)) == .orderedSame
     }
 }
 
