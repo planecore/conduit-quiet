@@ -1,4 +1,5 @@
 import AppKit
+import Quartz
 
 /// The icon in the menu bar, and the app's own window under it. That window
 /// is one of the app's scenes, so its chat is drawn by the app; here it only
@@ -14,6 +15,8 @@ final class MenuBar: NSObject {
     private var isOpen = false
     private var escape: Any?
     private var coming: (any NSObjectProtocol)?
+    private var previewing: (any NSObjectProtocol)?
+    private var previewLevel: NSWindow.Level?
     var faces: [String: NSImage] = [:]
     private var observers: [any NSObjectProtocol] = []
     private lazy var clicks = OutsideClicks(isInside: { [weak self] in self?.isOurs($0) ?? true },
@@ -243,6 +246,7 @@ final class MenuBar: NSObject {
         if window.parent !== carrier { carrier.addChildWindow(window, ordered: .above) }
         comeForward()
         clicks.start()
+        raisePreviews()
         if escape == nil {
             escape = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
                 guard let self, event.keyCode == 53, event.window === self.window, self.window?.attachedSheet == nil,
@@ -251,6 +255,26 @@ final class MenuBar: NSObject {
                 return nil
             }
         }
+    }
+
+    /// A file opened from the window showed behind it, in the system's own
+    /// preview, which is one for the whole app.
+    private func raisePreviews() {
+        guard previewing == nil else { return }
+        previewing = NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil, queue: nil) { [weak self] note in
+            MainActor.assumeIsolated {
+                guard let self, self.isOpen, self.previewLevel == nil, let preview = note.object as? QLPreviewPanel else { return }
+                self.previewLevel = preview.level
+                preview.level = NSWindow.Level(self.carrier.level.rawValue + 1)
+            }
+        }
+    }
+
+    private func lowerPreviews() {
+        if let previewing { NotificationCenter.default.removeObserver(previewing) }
+        previewing = nil
+        if let previewLevel, QLPreviewPanel.sharedPreviewPanelExists() { QLPreviewPanel.shared()?.level = previewLevel }
+        previewLevel = nil
     }
 
     /// A file from another app, which is in front now: here it is written on.
@@ -287,6 +311,7 @@ final class MenuBar: NSObject {
         guard isOpen else { return }
         isOpen = false
         clicks.stop()
+        lowerPreviews()
         if let escape { NSEvent.removeMonitor(escape) }
         escape = nil
         item?.button?.highlight(false)
