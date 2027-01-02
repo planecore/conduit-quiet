@@ -326,7 +326,7 @@ extension AppState {
             quietSignOuts: activeDashboardID.flatMap { QuietWatchSignOuts.count(of: $0, in: defaults) }, // QUIET
             guestOnly: Self.watchGuestOnly(hasDashboard: !savedDashboardRegistry.dashboards.isEmpty,
                                            guests: guests ?? .shared, said: WatchVoiceLink.shared.saidGuestOnly)
-        ))
+        ).quietToldToAnyWatch) // QUIET: without the dashboard once signed out
     }
 
     /// Whether the Watch has only shared bots to offer: the root's own rule (GuestRootRoute), also while

@@ -264,8 +264,9 @@ final class QuietWatchChatModel: ObservableObject {
     private func deliver(_ id: String, _ requests: (String) -> [QuietWatchWire.Request]) async {
         isSending = true
         defer { isSending = false }
-        let delivery = await waiting {
-            await QuietWatchDelivery.deliver(requests(id), question: .chat(agent: agent, sending: id)) {
+        let delivery: QuietWatchDelivery = await waiting {
+            guard await isNamed() else { return .nothing }
+            return await QuietWatchDelivery.deliver(requests(id), question: .chat(agent: agent, sending: id)) {
                 await WatchLink.shared.reply(to: $0)
             }
         }
@@ -274,6 +275,16 @@ final class QuietWatchChatModel: ObservableObject {
         if outbox.mayHaveGone { return fail(String(localized: "Your iPhone didn't answer.")) }
         if outbox.unsent != nil { return fail(String(localized: "Can't reach your iPhone. Nothing was sent.")) }
         await read()
+    }
+
+    /// Waits for the list of bots, or for the name that comes with the
+    /// chat (`read`), as long as the iPhone may take to answer.
+    private func isNamed() async -> Bool {
+        for _ in 0..<60 {
+            if QuietWatchRules.isNamed(agent, in: WatchLink.shared.phoneContext) { return true }
+            guard (try? await Task.sleep(for: .milliseconds(500))) != nil else { return false }
+        }
+        return false
     }
 
     /// A message is on its way, or its answer is: Type and Talk wait.

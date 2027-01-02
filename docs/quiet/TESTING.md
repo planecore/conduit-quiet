@@ -339,6 +339,7 @@ bots and chats made for it.
 | WA14 | Send a message on the Watch and take the iPhone out of reach as it goes | "It may have gone", or "Not sent" where the iPhone can't have it. Once it is back, the chat says which; the same words said again are there once |
 | WA15 | Sign out on the iPhone with the Watch's app shut, then open the chat on the Watch | No words of the account that left, and no faces |
 | WA16 | Record a message on the Watch, and close Conduit on the iPhone from its app switcher as it goes out | Its words show on the Watch with "It may have gone", and go once the chat has it. Never "Not sent" beside a message that is there |
+| WA17 | With the Watch's app a build behind the iPhone's: sign out on the iPhone; then tap the voice message complication with another bot open on the iPhone | The chats go from the Watch; the message goes to the main bot |
 
 ### Live Activities, notifications and widgets
 
@@ -560,8 +561,9 @@ another class is named.
 
 | Id | To bring it back | Expect | Code | Test | Seen |
 | --- | --- | --- | --- | --- | --- |
-| Z7 | WA16 | WA16. What was heard was in memory alone, so the Watch kept "Not sent" beside the message. The words stay on the iPhone for a day at most, ten of them, and go at a sign-out | `QuietWatchTaken`, `QuietWatchChats`, `QuietWatchOutbox` | `QuietWatchTakenTests` | test |
+| Z7 | WA16 | WA16. What was heard was in memory alone, so the Watch kept "Not sent" beside the message. The words stay on the iPhone for a day at most, ten of them, and go at a sign-out | `QuietWatchTaken`, `QuietWatchChats`, `QuietWatchOutbox` | `QuietWatchTakenTests` | app for the Watch, as Z1; test for the iPhone |
 | Z8 | SM1 with the bots or the main chat's open taking more than six seconds; NE9 | SM1, NE9. A clock of six seconds showed the side chat, and the main chat took its place. The title and Send were the side chat's meanwhile | `QuietLaunchCover`, `QuietComingChat` | `QuietLaunchOutcomeTests`, `QuietLaunchOutlookTests` | app P, with the sample chats held back 13 s, and without a connection |
+| Z9 | WA17 | WA17. An older Watch app was told of the dashboard alone, which outlives a sign-out. A newer one sent "nobody" to an iPhone app that takes it for the bot open there | `QuietWatchKeep`, `QuietWatchRules.isNamed` | `QuietWatchOtherVersionTests` | app for the newer Watch, as Z1; test for the older |
 
 A launch's cover ends on what comes of the main chat. At most:
 

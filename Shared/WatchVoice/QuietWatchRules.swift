@@ -42,6 +42,16 @@ struct QuietWatchRules: Equatable {
         profile.isEmpty ? profiles.first : profiles.contains(profile) ? profile : nil
     }
 
+    /// Whether the iPhone knows whose chat `profile` is. Empty is its main
+    /// bot, and an iPhone app from before `quietSignedOut` takes that for
+    /// the bot open there: one known to have several is not told "nobody",
+    /// nor is one that has yet to say anything.
+    static func isNamed(_ profile: String, in context: WatchPhoneContext?) -> Bool {
+        guard profile.isEmpty else { return true }
+        guard let context else { return false }
+        return context.quietSignedOut != nil || context.agents?.isEmpty != false
+    }
+
     /// An answer asked for while the iPhone was signed in to `asked`, come
     /// after it left: nothing of it is shown or kept.
     static func isStale(askedOn asked: String?, now account: String?) -> Bool {

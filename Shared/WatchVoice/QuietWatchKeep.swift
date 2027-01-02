@@ -13,6 +13,17 @@ extension WatchPhoneContext {
         guard !quietNeedsPhone else { return nil }
         return (activeDashboardID ?? "") + (quietSignOuts.map { "#\($0)" } ?? "")
     }
+
+    /// As it goes to the Watch. A Watch app from before `quietSignedOut`
+    /// takes an iPhone without a dashboard and bots for a signed-out one,
+    /// and lets the chats go; told of the dashboard alone, it kept them.
+    /// The Watch's app can be hours behind the iPhone's.
+    var quietToldToAnyWatch: Self {
+        guard quietSignedOut == true else { return self }
+        var told = self
+        (told.activeDashboardID, told.agents) = (nil, nil)
+        return told
+    }
 }
 
 /// Each bot's chat as the Watch last saw it, kept on the Watch. Opened with

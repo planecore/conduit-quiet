@@ -153,7 +153,7 @@ it answers yes, so upstream's own rules for a Mac hold.
 | File | Change |
 | --- | --- |
 | `Conduit/Services/AppState+Widgets.swift`, `ProfileAppearanceStore.swift` | Quiet's widgets reload with upstream's |
-| `Shared/WatchVoice/WatchCallVoices.swift`, `Conduit/Services/AppState+HermesCalls.swift` | The phone tells the Watch whether Quiet is on, and of a sign-out (`quietSignedOut`, `quietSignOuts`) |
+| `Shared/WatchVoice/WatchCallVoices.swift`, `Conduit/Services/AppState+HermesCalls.swift` | The phone tells the Watch whether Quiet is on, and of a sign-out (`quietSignedOut`, `quietSignOuts`); once signed out the dashboard and the bots are left out, which an older Watch app goes by (`quietToldToAnyWatch`) |
 | `Conduit/Watch/WatchVoiceLink.swift`, `ConduitWatch/WatchLink.swift` | Carry Quiet's own messages: chats, faces, words and recordings |
 | `Conduit/Watch/WatchSettingsSection.swift`, `Conduit/Views/HandsFreeProfileSettingsSection.swift` | The iPhone's Apple Watch settings describe Quiet's Watch app, its faces and chats, while Quiet is on (`QuietWatchWords`) |
 | `ConduitWatch/ConduitWatchApp.swift`, `WatchCallView.swift`, `WatchTheme.swift` | `QuietWatchHome` and `QuietWatchCall`; blue on plain black; no mode's name as a title |

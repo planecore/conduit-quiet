@@ -174,7 +174,7 @@ final class QuietWatchMainBotTests: XCTestCase {
 
         appState.signOutDashboard(dashboard.id)
         let out = try XCTUnwrap(WatchVoiceLink.shared.context)
-        XCTAssertEqual(out.activeDashboardID, dashboard.id.uuidString, "upstream keeps the dashboard")
+        XCTAssertEqual(appState.activeDashboardID, dashboard.id, "upstream keeps the dashboard")
         XCTAssertTrue(out.quietNeedsPhone)
         XCTAssertNil(out.quietAccount)
         // And the word of it reaches the Watch whole.

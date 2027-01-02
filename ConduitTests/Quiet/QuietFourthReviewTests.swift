@@ -259,3 +259,56 @@ final class QuietLaunchOutlookTests: XCTestCase {
         XCTAssertFalse(appState.quietMissesMainChat(showing: "another"))
     }
 }
+
+/// The iPhone's app and the Watch's are updated together, but the Watch's can
+/// come hours later. The other one is the build before sign-outs were told
+/// (4698797aa), as it read and wrote these.
+final class QuietWatchOtherVersionTests: XCTestCase {
+    /// What that Watch app knows of the context.
+    private struct OlderContext: Codable {
+        struct Bot: Codable { var profile: String }
+        var activeDashboardID: String?
+        var agents: [Bot]?
+        /// Its rule for letting every chat go.
+        var needsPhone: Bool { activeDashboardID == nil && agents?.isEmpty != false }
+    }
+
+    private func older(_ context: WatchPhoneContext) throws -> OlderContext {
+        try JSONDecoder().decode(OlderContext.self, from: JSONEncoder().encode(context.quietToldToAnyWatch))
+    }
+
+    func testAnOlderWatchLetsTheChatsGoAtASignOut() throws {
+        var context = WatchPhoneContext(activeDashboardID: "a", agents: [.init(profile: "work", name: "Juniper")])
+        context.quietSignedOut = false
+        XCTAssertFalse(try older(context).needsPhone)
+        XCTAssertEqual(try older(context).activeDashboardID, "a")
+        context.quietSignedOut = true
+        XCTAssertTrue(try older(context).needsPhone)
+        XCTAssertTrue(context.quietToldToAnyWatch.quietNeedsPhone, "and so does this one")
+    }
+
+    func testAnOlderWatchStillReadsHowAMessageWent() throws {
+        struct OlderAnswer: Codable { var isWorking: Bool; var needsPhone: Bool; var sending: QuietWatchWire.Sending? }
+        let answer = QuietWatchChats.tell(in: .init(), live: nil, kept: nil, wasTaken: true)
+        let read = try JSONDecoder().decode(OlderAnswer.self, from: JSONEncoder().encode(answer))
+        guard case .failed(let words) = read.sending else { return XCTFail("nothing it knows") }
+        XCTAssertFalse(words.isEmpty)
+    }
+
+    func testAnOlderIPhoneWithSeveralBotsIsntAskedForNobodys() {
+        // It hasn't said anything: whether it knows "nobody" can't be told.
+        XCTAssertFalse(QuietWatchRules.isNamed("", in: nil))
+        // It says who its bots are: the chat is about to take the first one's name.
+        var older = WatchPhoneContext(activeDashboardID: "a", agents: [.init(profile: "home", name: "Juniper"), .init(profile: "work", name: "Atlas")])
+        XCTAssertFalse(QuietWatchRules.isNamed("", in: older))
+        XCTAssertTrue(QuietWatchRules.isNamed("home", in: older))
+        // With a single one it lists none, and that one is who is open there.
+        older.agents = nil
+        XCTAssertTrue(QuietWatchRules.isNamed("", in: older))
+        // Today's says whether it is signed out, and takes "nobody" for its main bot.
+        var today = older
+        today.quietSignedOut = false
+        today.agents = [.init(profile: "home", name: "Juniper")]
+        XCTAssertTrue(QuietWatchRules.isNamed("", in: today))
+    }
+}
