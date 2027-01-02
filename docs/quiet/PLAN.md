@@ -763,6 +763,23 @@ Two reviews of the plugin alone, before it goes on a server. Version 0.2.0 is wh
 - **Hermes' installer reads the plugin too**, and refuses one that looks as if it went for keys. It did at first, for a list that named
   files not to take. What is refused is now said without naming more than it must.
 
+**After the two checks of that (2027-01-02)**
+
+Version 0.2.1. The same two reviewers read it again.
+
+- **One rule for what doesn't show, by what it does and not by a list.** 1,607 characters went along inside one word as
+  shapes of a letter. A character that only changes its neighbor now stays where it has something to change, once; what draws
+  nothing goes, and is counted. The app's word counts, since it sends what it showed. Both are held to one file of examples.
+- **The ids before the answered email are not sent.** Twenty of them, seen by nobody, had room for pages. Mail joins an answer by the
+  one id, which the card now shows.
+- **The home folder is not a place to take files from.** What lies loose in it is anything. Documents, Downloads and the like are
+  what people send from.
+- **The app installs one commit**, `mailCommit`, and says before the tap what it is, where it is from and what it may do.
+- **The clock stays as it is.** One set years ahead lets go of every draft at the next use. Whoever can set it has the computer, and
+  a host that was off for a year looks just the same.
+- **What was set aside counts towards the 300 MB**, or a store that is damaged again and again would fill the disk. The README
+  says how to clear it.
+
 ## 25. Quick Chat and the menu bar (2027-01-01)
 
 Asked for by the owner: a small input over any app, opened by a hot key, and the main bot's chat under an icon in the

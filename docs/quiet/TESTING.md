@@ -73,7 +73,7 @@ Regressions are in *italics*.
 | `Conduit/Quiet/Shell/` | SM1, SM5, SM8, SM11, LA, CO, DU, PG8, *C2 C5 F1 F6 F7 F8 L4 M23 N1 V2 V7 V10 V12 S4 V11 P1 P3 P4 P5 P8 P15 R10f R11 R12 Y3 Y7 Z5 Z6 Z8* |
 | `Conduit/Quiet/Chat/` | SM2–SM7, CO, SE, RE, *"Sending and reading" and "Opening chats"; J6 M11 P26 Y1 Y2 Y5 Y6 Y8 Y11 Y13* |
 | `Conduit/Cards/`, `Conduit/Quiet/Cards/` | SM16, CA1–CA12 |
-| `Conduit/Quiet/Mail/`, `host/hermes-plugin-conduit-quiet-mail/` | SM17, EM1–EM26, `QuietMailUITests`, the plugin's own tests |
+| `Conduit/Quiet/Mail/`, `host/hermes-plugin-conduit-quiet-mail/` | SM17, EM1–EM29, `QuietMailUITests`, the plugin's own tests |
 | `Conduit/Quiet/Feed/`, `Ideas/`, `Goals/` | PG1–PG5, PG11, PG12, *F2 F3 O5 P2 P20 R8 R10b R10c R10f R17e R17f V9 Y10* |
 | `Conduit/Quiet/Library/`, `Servers/` | PG6, PG7, *P16 P28 R9 R17a* |
 | `Conduit/Quiet/Browser/` | PG9, *R16 R17b R17c* |
@@ -195,9 +195,12 @@ own for the rest.
 | EM21 | P M | Tap Send on the iPhone, lock it at once with the network off, wait 11 minutes, send from the Mac, then unlock the iPhone with the network on | One email. The iPhone says the draft changed or was sent elsewhere |
 | EM22 | P M | Ask the bot in another chat for a draft by its id; compact the draft's own chat and ask there | "another chat's", with nothing of the draft; in its own chat it is there and can be sent |
 | EM23 | P M | Settings > Mail for a bot with its own profile: without the plugin, with it only in the profile, with it in both | The lines for both; those for the dashboard; no lines |
-| EM24 | P | Ask for a draft with a file from the bot's working folder, then one with `~/.ssh/config`, then one with a file in `/tmp` | The first is on the card. For the others the bot says where a draft takes files from |
+| EM24 | P | Ask for a draft with a file from the bot's working folder and one from Downloads, then one with `~/.ssh/config`, one with a file in `/tmp`, one with a file that lies loose in the home folder | The first two are on the card. For the others the bot says where a draft takes files from |
 | EM25 | P | Send the bot a photo in the chat and ask for a draft with it; again with its terminal in a sandbox | The photo is on the card both times |
 | EM26 | P M | Open a chat with a draft that was sent more than a week ago, and one that was sent yesterday | For the first, "Sent" and the day on the device that sent it, and "no longer on your Hermes" on the others. The second still shows its text |
+| EM27 | P M | Ask for a draft with an emoji that has a skin tone, a flag, Hebrew with niqqud; then for one with a zero-width space in a word | All of the first is as written, and nothing is said of it. The second says how many characters were taken out |
+| EM28 | P M | A reply to an email; tap what it answers | Their words, and under them the one id that goes along. Nothing else of theirs is in what arrives |
+| EM29 | P M | Settings > Mail on a Hermes without the plugin | Before the tap it says what is installed, from where, and that it runs with Hermes' rights. The line under it has `--ref` and a commit of 40 characters |
 
 ### Keyboard and field
 

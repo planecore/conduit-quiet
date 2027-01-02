@@ -166,7 +166,7 @@ the open chat has:
 | `POST drafts/<id>/edit` | The person's own version, as a new revision |
 | `POST drafts/<id>/claim` | One device's turn to send one revision. 409 for any other device, and for an older revision |
 | `POST drafts/<id>/renew` | Keeps the turn while the device works. With `last` it asks to send the last line. 409 once the turn is over |
-| `POST drafts/<id>/outcome` | `sent`, `uncertain`, `declined`, or `draft` when nothing was sent. `sent` is taken from the device that had the turn, and for an `uncertain` one from any: the person found it. 409 for a draft nobody was sending |
+| `POST drafts/<id>/outcome` | `sent`, `uncertain`, `declined`, or `draft` when nothing was sent. `sent` is taken from a device that asked for the last line, and for an `uncertain` one from any: the person found it. 409 for a draft nobody was sending |
 
 401 without a sign-in, 403 for another chat's draft, 410 for one that isn't kept, 422 for what doesn't fit, 503 for a store that is
 busy or can't be read. Nothing else comes from the plugin.
@@ -187,19 +187,27 @@ busy or can't be read. Nothing else comes from the plugin.
   it. The plugin's README has the lines.
 - **What goes is what was on the screen.** The app sends its own copy of the card, never what the host has by then. A
   draft the agent changed has a new revision: the card says so, and has no Send until the new one was shown.
-- **A draft takes files from few places**: the chat's working folder, the home folder, and Hermes' own folders for what was sent to
-  a chat or made in one. Nothing hidden, nothing else of Hermes' home, no names that are keys or stores of passwords, nothing
-  that begins with a private key, nothing that Hermes' own tools won't read or write, and no file with a second name on the disk.
-  The file is opened first, and what was checked is what is copied. With a terminal in a sandbox or on another computer only what
-  was sent or made in the chat goes: nothing from in there, and nothing from the host in its place. Limit: an agent with a shell on
-  the host can put a copy where a draft may take it. The card shows each file before Send.
+- **Nothing that doesn't show goes along.** The plugin and the app take the same characters out of the subject, the text, names, file
+  names and what is shown of the email it answers: `drafts.py` `visible` and `QuietMailText`, held together by
+  `tests/visible.json`. The plugin's `hidden` is how many it took, the app adds what it finds itself, and the card says so. Of
+  the email it answers only the Message-ID is sent along, and the card shows it. Limits: letters that look like others, and how
+  something is worded.
+- **A draft takes files from few places**: the chat's working folder; Documents, Downloads, Desktop, Pictures, Music, Movies and
+  Videos in the home folder, and not the home folder itself, whether or not the chat works there; and Hermes' own folders for
+  what was sent to a chat or made in one. Nothing hidden, nothing else of Hermes' home, no names that are keys or stores of
+  passwords, nothing with a private key in its text, nothing that Hermes' own tools won't read or write, and no file with a
+  second name on the disk. The file is opened first, and what was checked is what is copied. With a terminal in a sandbox or on
+  another computer only what was sent or made in the chat goes: nothing from in there, and nothing from the host in its place.
+  Limits: a secret under an everyday name or in an archive isn't known for one, and the agent can put a copy where a draft may
+  take it. The card shows each file before Send.
 - **The host's word sends nothing.** Every state it reports, true or not, only changes what the card says. Send is a tap.
 - **The agent hears the outcome** as the person's own message in the chat Send was tapped in, and can ask the tool.
   Neither can become a send. If that chat isn't open when it ends, the words wait on that device, over a relaunch too,
   until it is.
 - Drafts are on the host in plain text, readable by Hermes' user, as the chat itself is. A sent or declined one's files go after a
   day and its text after a week, any other's after 30 days. How it ended is known for 90. There is room for 50 waiting drafts in a
-  chat, 1,000 in all and 300 MB of files. A store found damaged is set aside, and a new one begun.
+  chat with its side tasks, 1,000 in all and 300 MB. A store found damaged is set aside, and a new one begun. One of version 0.1
+  is brought over. The plugin's README says how to clear it by hand.
 
 **Its public copy** is `planecore/hermes-plugin-conduit-quiet-mail`, which is this folder and nothing else. Change it here, with a
 new version in `plugin.yaml` and `dashboard/manifest.json`, then fill an empty clone of that repository from a commit of this one:
@@ -209,11 +217,18 @@ new version in `plugin.yaml` and `dashboard/manifest.json`, then fill an empty c
 Before it is pushed, `hermes plugins validate <the clone>` has to say "security scan — safe". Hermes' installer makes the same check and
 asks about, or refuses, what doesn't pass.
 
+**The app installs one commit of it**, the one it was made with (`ref` in `plugins.manage`, `--ref` in the lines Settings shows), since a
+plugin has all of Hermes' rights and whoever could push there would have them too. After each push put the whole commit
+(`git rev-parse HEAD` in the clone) in `mailCommit` in `Conduit/Quiet/Settings/QuietHostPlugin.swift`. Until it is a commit the app
+installs nothing and shows the way by hand, and `testTheMailPluginIsInstalledAtTheCommitThisBuildGoesWith` fails. Hermes moves
+such an install only with `install --force --ref <new>`: `plugins update` refuses it. The app doesn't say yet when the one on the
+host is older than its own.
+
 ### If the agent can read the mailbox
 
 Reading mail is Hermes' own: its Himalaya skill, for example. The app has no mailbox and doesn't look for one. The draft tool
-takes what the agent read of the email it answers (Message-ID, References, who, when, the quote), so a reply joins its
-conversation. The app checks the ids, and uses the rest only to show what is answered and to warn when a reply goes to
+takes what the agent read of the email it answers (Message-ID, who, when, the quote), so a reply joins its
+conversation. The app checks the id, and uses the rest only to show what is answered and to warn when a reply goes to
 someone who wasn't on it.
 
 **An iCloud app-specific password isn't limited to reading.** Apple has no read-only one: the same password signs in to

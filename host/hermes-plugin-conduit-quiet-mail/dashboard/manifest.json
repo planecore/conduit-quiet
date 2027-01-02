@@ -2,7 +2,7 @@
   "name": "hermes-plugin-conduit-quiet-mail",
   "label": "Quiet mail",
   "description": "Email drafts for the person to read, change and send from their own device",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "tab": { "path": "/hermes-plugin-conduit-quiet-mail", "hidden": true },
   "entry": "dist/index.js",
   "api": "plugin_api.py"

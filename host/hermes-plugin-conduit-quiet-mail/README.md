@@ -9,6 +9,11 @@ says how one stands. The app shows the draft as a card in the chat with every
 recipient and every word. On Send the app itself signs in to the person's mail
 server and sends what it showed.
 
+Characters that don't show can't come along: text can be hidden in them. This
+plugin takes them out, the app does so again with the same rule, and the card
+says how many there were. What a language or an emoji needs stays. Letters that
+look like others stay too: no rule can tell those from writing.
+
 This plugin has no password, no mail server and no way to send. Without it the
 app works as before, without email cards. What it can't stop is under "What
 this can't stop": read that if the agent can also read the mailbox.
@@ -18,10 +23,10 @@ this can't stop": read that if the agent can also read the mailbox.
 Reading stays with Himalaya, Hermes' mail client, where it is set up. The
 agent reads an email with it, then drafts the answer here:
 
-- It fills in `reply` from that email: its Message-ID and References, so the
-  answer joins the same conversation, and who wrote it, to whom, when and
-  what. The card shows that beside the draft, with the quote folded. The quote
-  isn't sent.
+- It fills in `reply` from that email: its Message-ID, and who wrote it, to
+  whom, when and what. The card shows that beside the draft, with the quote
+  folded. Only the Message-ID is sent along, so that the answer joins the same
+  conversation, and the card shows it with the quote.
 - `reply.all` says whether the answer goes to everyone on it or only to who
   wrote it. The agent has to say which.
 - The app warns when an answer goes to someone who wasn't on that email, or
@@ -29,12 +34,13 @@ agent reads an email with it, then drafts the answer here:
 - The tool tells the agent to read with `himalaya message read --preview`.
   Without `--preview` Himalaya marks the email as read.
 
-The tool also tells the agent never to run `himalaya message send`, `reply`,
-`forward`, `write` or `template send`, and a `pre_tool_call` hook turns those
-commands back with a pointer to the draft tool. That is a rail against a
-mistake. It is not security: a command can be written in many ways. The hook
-reads the first 20,000 characters of a command, and one it can't make out goes
-through, so it never keeps the agent from its work.
+The tool also tells the agent to send email with no mail client, script,
+website or other tool. A `pre_tool_call` hook turns `himalaya message send`,
+`reply`, `forward`, `write` and `template send` back, with a pointer to the
+draft tool. That is a rail against a mistake. It is not security: a command can
+be written in many ways. The hook reads the first 20,000 characters of a
+command, and one it can't make out goes through, so it never keeps the agent
+from its work.
 
 Its routes, under `/api/plugins/hermes-plugin-conduit-quiet-mail/` behind
 Hermes' own sign-in:
@@ -47,7 +53,8 @@ Hermes' own sign-in:
 - `POST drafts/{id}/renew` keeps the turn while that device works. With `last`
   it asks to send the last line, before which nothing was sent.
 - `POST drafts/{id}/outcome` says how it ended: `sent`, `uncertain`,
-  `declined`, or `draft` when nothing was sent.
+  `declined`, or `draft` when nothing was sent. `sent` is taken only from a
+  device that asked for the last line, or of a draft that may have been sent.
 
 Each takes `?session=…`, once for every session id the open chat has. A draft
 that is no longer kept is a 410, what doesn't fit is a 422, and a store that is
@@ -134,10 +141,15 @@ person opened is what goes. A draft takes files only from:
 
 - the folder the chat works in, as it was set for the chat or for this Hermes,
   and not wherever the agent's shell went;
-- the home folder of Hermes' user;
+- Documents, Downloads, Desktop, Pictures, Music, Movies and Videos in the home
+  folder of Hermes' user, and in a bot's own `home`;
 - Hermes' own folders for what was sent to a chat or made in one: its pictures,
-  audio, videos, documents, screenshots and attachments, and a bot's `workspace`
-  and `home`.
+  audio, videos, documents, screenshots and attachments, and a bot's
+  `workspace`.
+
+Not from the home folder itself, nor from another folder in it unless the chat
+works in that one. A chat whose working folder is the home folder gets the
+list above and no more.
 
 Everywhere, these are refused:
 
@@ -145,8 +157,9 @@ Everywhere, these are refused:
   `~/Library` on a Mac;
 - the rest of Hermes' home: its settings, its sign-ins, its chats, these drafts;
 - names that are keys or stores of passwords (`id_*`, `*.pem`, `*.key`, `.env`,
-  `credentials.json`, `state.db`), a copy of one such as `id_rsa.bak`, and a
-  file that begins with a private key under any name;
+  `credentials.json`, `kubeconfig`, `my passwords.txt`, `state.db`) and a copy of
+  one such as `id_rsa.bak`;
+- a file with a private key anywhere in its text, under any name;
 - what Hermes' own file tools won't read or write;
 - a folder, a pipe, a device, and a file with a second name on the disk (a hard
   link).
@@ -159,9 +172,11 @@ and type, and opens it, before Send.
 what was sent to the chat or made in it. Nothing comes from the sandbox, and
 nothing from the host in its place.
 
-This is no wall against an agent with a shell on the host: it can put a copy
-of what it can read where a draft takes files from. The person sees each file
-before Send.
+**What that doesn't catch:** a secret under an everyday name, in an archive, or
+written in another way (base64, a picture of it). And the agent can put a copy
+of what it can read where a draft takes files from, with a shell or with
+Hermes' own file tools. The person sees each file, its name and its size, and
+can open it, before Send. Look at them.
 
 ## What is kept, and for how long
 
@@ -175,13 +190,22 @@ rights back to that each time.
 | Any other | 30 days | 30 days | 90 days |
 
 All counted from the last change, and removed when the plugin is next used.
-What a store may hold: 50 waiting drafts in one chat, 1,000 drafts, and 300 MB
-of files. Above that the tool says so, and drafts nothing until some were
-sent, declined or have run out. One email takes 10 files, 14 MB of them, 100
-people and 200,000 characters.
+What a store may hold: 50 waiting drafts in one chat with its side tasks,
+1,000 drafts whose text is kept, and 300 MB, with what was put aside. Above
+that the tool says so and makes no new draft. To send or decline one makes
+room among the 50 at once, among the 1,000 after a week, and among the 300 MB
+after a day. One email takes 10 files, 14 MB of them, 200,000 characters, and
+100 people in each of To, Cc and Bcc.
+
+**To clear it at once**, delete `quiet-mail/` in that Hermes home
+(`~/.hermes/quiet-mail`, or `~/.hermes/profiles/<name>/quiet-mail`). That is
+every draft of that bot, with its files. A card then says that its draft isn't
+there any more, and the next draft begins a new store. Do it while no email is
+being sent.
 
 If the store is damaged it is put aside in `quiet-mail/damaged-…`, a new one is
-begun, and the tool says where the old one is. It goes after 30 days.
+begun, and the tool says where the old one is. It goes after 30 days, or when
+you delete it.
 
 ## What this can't stop
 
@@ -247,6 +271,9 @@ address, an answer to someone who wasn't asked.
     python3 -m unittest discover -s tests
 
 (needs Python 3.11 or later, `fastapi` and `httpx`; not Hermes)
+
+`tests/visible.json` is what has to come out of text with hidden characters in
+it. The app's tests go by the same file.
 
 MIT, as in `LICENSE`. It is a copy of `host/hermes-plugin-conduit-quiet-mail`
 in Conduit Quiet's repository, where changes are made.
