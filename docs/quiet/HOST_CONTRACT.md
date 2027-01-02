@@ -162,11 +162,14 @@ the open chat has:
 | Route, under `/api/plugins/hermes-plugin-conduit-quiet-mail/` | |
 | --- | --- |
 | `GET drafts/<id>`, `GET drafts` | A draft, or a chat's |
-| `GET drafts/<id>/attachments/<n>?revision=…` | A file's bytes. The app checks their size and SHA-256 against what the card lists. The copy is made when the agent drafts, of the file a link ends at and under that file's name; what Hermes' own file tools refuse to read is refused |
+| `GET drafts/<id>/attachments/<n>?revision=…` | A file's bytes. The app checks their size and SHA-256 against what the card lists. The copy is made when the agent drafts, of the file a link ends at and under that file's name |
 | `POST drafts/<id>/edit` | The person's own version, as a new revision |
 | `POST drafts/<id>/claim` | One device's turn to send one revision. 409 for any other device, and for an older revision |
 | `POST drafts/<id>/renew` | Keeps the turn while the device works. With `last` it asks to send the last line. 409 once the turn is over |
-| `POST drafts/<id>/outcome` | `sent`, `uncertain`, `declined`, or `draft` when nothing was sent. Any device can say that an `uncertain` one was `sent` after all: the person found it |
+| `POST drafts/<id>/outcome` | `sent`, `uncertain`, `declined`, or `draft` when nothing was sent. `sent` is taken from the device that had the turn, and for an `uncertain` one from any: the person found it. 409 for a draft nobody was sending |
+
+401 without a sign-in, 403 for another chat's draft, 410 for one that isn't kept, 422 for what doesn't fit, 503 for a store that is
+busy or can't be read. Nothing else comes from the plugin.
 
 - **A draft is its chat's.** The tool and the routes give it to the chat it was begun in, in that bot. The same chat under a
   new session id (compacted, opened again, on another device) is that chat, and so is a side task's with the chat that started
@@ -184,11 +187,27 @@ the open chat has:
   it. The plugin's README has the lines.
 - **What goes is what was on the screen.** The app sends its own copy of the card, never what the host has by then. A
   draft the agent changed has a new revision: the card says so, and has no Send until the new one was shown.
+- **A draft takes files from few places**: the chat's working folder, the home folder, and Hermes' own folders for what was sent to
+  a chat or made in one. Nothing hidden, nothing else of Hermes' home, no names that are keys or stores of passwords, nothing
+  that begins with a private key, nothing that Hermes' own tools won't read or write, and no file with a second name on the disk.
+  The file is opened first, and what was checked is what is copied. With a terminal in a sandbox or on another computer only what
+  was sent or made in the chat goes: nothing from in there, and nothing from the host in its place. Limit: an agent with a shell on
+  the host can put a copy where a draft may take it. The card shows each file before Send.
 - **The host's word sends nothing.** Every state it reports, true or not, only changes what the card says. Send is a tap.
 - **The agent hears the outcome** as the person's own message in the chat Send was tapped in, and can ask the tool.
   Neither can become a send. If that chat isn't open when it ends, the words wait on that device, over a relaunch too,
   until it is.
-- Drafts are on the host in plain text for 90 days, readable by Hermes' user, as the chat itself is.
+- Drafts are on the host in plain text, readable by Hermes' user, as the chat itself is. A sent or declined one's files go after a
+  day and its text after a week, any other's after 30 days. How it ended is known for 90. There is room for 50 waiting drafts in a
+  chat, 1,000 in all and 300 MB of files. A store found damaged is set aside, and a new one begun.
+
+**Its public copy** is `planecore/hermes-plugin-conduit-quiet-mail`, which is this folder and nothing else. Change it here, with a
+new version in `plugin.yaml` and `dashboard/manifest.json`, then fill an empty clone of that repository from a commit of this one:
+
+    git archive <commit>:host/hermes-plugin-conduit-quiet-mail | tar -x -C <the clone>
+
+Before it is pushed, `hermes plugins validate <the clone>` has to say "security scan — safe". Hermes' installer makes the same check and
+asks about, or refuses, what doesn't pass.
 
 ### If the agent can read the mailbox
 

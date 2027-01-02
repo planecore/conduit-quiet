@@ -1,7 +1,8 @@
 # hermes-plugin-conduit-quiet-mail
 
-A small Hermes plugin for Conduit Quiet. With it the agent can draft an email;
-only the person can send it.
+A small [Hermes](https://github.com/NousResearch/hermes-agent) plugin for
+[Conduit Quiet](https://github.com/planecore/conduit-quiet). With it the agent
+can draft an email; only the person can send it.
 
 The agent gets one tool, `quiet_mail_draft`. It saves a draft, changes one, or
 says how one stands. The app shows the draft as a card in the chat with every
@@ -31,7 +32,9 @@ agent reads an email with it, then drafts the answer here:
 The tool also tells the agent never to run `himalaya message send`, `reply`,
 `forward`, `write` or `template send`, and a `pre_tool_call` hook turns those
 commands back with a pointer to the draft tool. That is a rail against a
-mistake. It is not security: a command can be written in many ways.
+mistake. It is not security: a command can be written in many ways. The hook
+reads the first 20,000 characters of a command, and one it can't make out goes
+through, so it never keeps the agent from its work.
 
 Its routes, under `/api/plugins/hermes-plugin-conduit-quiet-mail/` behind
 Hermes' own sign-in:
@@ -46,7 +49,9 @@ Hermes' own sign-in:
 - `POST drafts/{id}/outcome` says how it ended: `sent`, `uncertain`,
   `declined`, or `draft` when nothing was sent.
 
-Each takes `?session=…`, once for every session id the open chat has.
+Each takes `?session=…`, once for every session id the open chat has. A draft
+that is no longer kept is a 410, what doesn't fit is a 422, and a store that is
+busy is a 503.
 
 ## A draft is its chat's
 
@@ -76,9 +81,6 @@ last line, no older than a minute by a clock that runs while it sleeps, so one
 that wakes after its turn went to another sends nothing. The ten minutes are
 counted by the host alone, and by the shorter of two clocks, so setting a
 clock takes nobody's turn.
-
-Drafts and copies of their files are in `quiet-mail/` in the profile's Hermes
-home, readable by its user only, for 90 days after their last change.
 
 ## Install
 
@@ -121,23 +123,70 @@ In the app, Settings > Mail shows the lines for the bot that is open, and only
 those for the place where the plugin is missing: with the bot, or with the
 dashboard.
 
-Once it is published, `hermes -p <name> plugins install <its repository>
---enable` takes the place of the copying, and the app's `QuietHostPlugin.mail`
-has one constant to turn on, after which Settings offers to install it.
+**To remove it**, run `hermes plugins remove hermes-plugin-conduit-quiet-mail`,
+with `-p <name>` for a profile's copy, and start the gateway and the dashboard
+again. The drafts stay until you delete `quiet-mail/` in that Hermes home.
 
 ## Files
 
 A file that goes with an email is copied when the agent drafts it, so what the
-person opened is what goes. The link to a file is followed first, and the card
-shows the real file's name. What Hermes' own file tools refuse to read (its
-credential stores, any `.env`) can't be attached, under no name. An agent with
-a shell can still copy such a file somewhere else and attach the copy: the
-card shows each file's type, and opens it, before Send.
+person opened is what goes. A draft takes files only from:
+
+- the folder the chat works in, as it was set for the chat or for this Hermes,
+  and not wherever the agent's shell went;
+- the home folder of Hermes' user;
+- Hermes' own folders for what was sent to a chat or made in one: its pictures,
+  audio, videos, documents, screenshots and attachments, and a bot's `workspace`
+  and `home`.
+
+Everywhere, these are refused:
+
+- anything hidden, or in a hidden folder (`~/.ssh`, `~/.aws`, `~/.config`), and
+  `~/Library` on a Mac;
+- the rest of Hermes' home: its settings, its sign-ins, its chats, these drafts;
+- names that are keys or stores of passwords (`id_*`, `*.pem`, `*.key`, `.env`,
+  `credentials.json`, `state.db`), a copy of one such as `id_rsa.bak`, and a
+  file that begins with a private key under any name;
+- what Hermes' own file tools won't read or write;
+- a folder, a pipe, a device, and a file with a second name on the disk (a hard
+  link).
+
+Links are followed first. What counts is where the file really is, and the
+copy is read from the very file that was checked. The card shows its real name
+and type, and opens it, before Send.
+
+**If the chat's terminal is a sandbox or another computer**, a draft takes only
+what was sent to the chat or made in it. Nothing comes from the sandbox, and
+nothing from the host in its place.
+
+This is no wall against an agent with a shell on the host: it can put a copy
+of what it can read where a draft takes files from. The person sees each file
+before Send.
+
+## What is kept, and for how long
+
+Drafts are in `quiet-mail/` in the profile's Hermes home, in plain text, as the
+chat itself is. Only Hermes' user can open that folder, and the plugin puts its
+rights back to that each time.
+
+| | The files' copies | The text | Only how it ended |
+| --- | --- | --- | --- |
+| Sent, or declined | 1 day | 7 days | 90 days |
+| Any other | 30 days | 30 days | 90 days |
+
+All counted from the last change, and removed when the plugin is next used.
+What a store may hold: 50 waiting drafts in one chat, 1,000 drafts, and 300 MB
+of files. Above that the tool says so, and drafts nothing until some were
+sent, declined or have run out. One email takes 10 files, 14 MB of them, 100
+people and 200,000 characters.
+
+If the store is damaged it is put aside in `quiet-mail/damaged-…`, a new one is
+begun, and the tool says where the old one is. It goes after 30 days.
+
+## What this can't stop
 
 If the agent has another way to send email (Hermes' email gateway, an MCP
 server, a command line mail client), turn that off.
-
-## What this can't stop
 
 The password the app sends with is on the person's device and never here. But
 an iCloud app-specific password isn't limited to reading: the same one signs
@@ -197,4 +246,7 @@ address, an answer to someone who wasn't asked.
 
     python3 -m unittest discover -s tests
 
-(needs `fastapi` and `httpx`)
+(needs Python 3.11 or later, `fastapi` and `httpx`; not Hermes)
+
+MIT, as in `LICENSE`. It is a copy of `host/hermes-plugin-conduit-quiet-mail`
+in Conduit Quiet's repository, where changes are made.

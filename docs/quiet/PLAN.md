@@ -741,6 +741,28 @@ owner sends. HQ gave the ideas; its design, names and text were not used.
   another device both stay open.
 - **A card sends one answer at a time**, whichever button it is. One that didn't arrive can be tapped again at once.
 
+**After the plugin's own review (2027-01-02)**
+
+Two reviews of the plugin alone, before it goes on a server. Version 0.2.0 is what came of them.
+
+- **The hook reads a command once, from front to back.** Its patterns could go back over one again and again, and a line of
+  sixty backslashes stopped the whole gateway. It now has no pattern that does, reads 20,000 characters, and lets through
+  what it can't read or fails at: it is a rail, and the agent's other work is worth more than it.
+- **A draft says where it takes files from**, and no to the rest. The list of what it may not take missed the SSH keys and
+  Himalaya's own settings, and would always have missed something. `HOST_CONTRACT.md` has the rule. `/tmp` isn't in it: everyone's
+  files are there.
+- **From a sandbox nothing is taken.** Hermes has no way for a plugin to read a file in one that is sure to be that file. Taking the
+  host's file of the same name, as it did, was worse than a no.
+- **What was settled goes soon**: the files after a day, the text after a week. What waits keeps 30 days.
+- **Sent is the word of the device that sent**, or the owner's own "It did arrive". A draft nobody took a turn for can't be
+  made sent.
+- **The same hidden characters are refused on the host as in the app**, and a name that shows another address too. The app
+  still checks for itself: it doesn't believe the host.
+- **The draft isn't signed by what it says.** One review asked that the turn be given for a hash of the content. The app sends its own
+  copy of what it showed and nothing it reads later, so a hash would check the host against itself.
+- **Hermes' installer reads the plugin too**, and refuses one that looks as if it went for keys. It did at first, for a list that named
+  files not to take. What is refused is now said without naming more than it must.
+
 ## 25. Quick Chat and the menu bar (2027-01-01)
 
 Asked for by the owner: a small input over any app, opened by a hot key, and the main bot's chat under an icon in the
