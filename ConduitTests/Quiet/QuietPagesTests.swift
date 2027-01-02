@@ -1083,6 +1083,24 @@ final class QuietPagesTests: XCTestCase {
         XCTAssertEqual(asked.last, "install")
     }
 
+    /// A row as Hermes' `plugins.manage` gives it, which has no `runtime_status`.
+    func testAPluginThatIsOnIsKnownToBe() async throws {
+        func state(_ row: [String: Any]) async throws -> QuietHostPlugin.State {
+            try await QuietHostPlugin.mail.state { _, _ in ["plugins": [["name": "disk-cleanup", "status": "enabled"], row]] }
+        }
+        let name = QuietHostPlugin.mail.name
+        let on = try await state(["name": name, "key": name, "version": "0.2.0", "source": "git", "status": "enabled"])
+        XCTAssertEqual(on, .on)
+        for word in ["not enabled", "disabled"] {
+            let off = try await state(["name": name, "status": word])
+            XCTAssertEqual(off, .off, word)
+        }
+        let dashboard = try await state(["name": name, "runtime_status": "enabled"])
+        XCTAssertEqual(dashboard, .on)
+        let missing = try await state(["name": "conduit-push", "status": "enabled"])
+        XCTAssertEqual(missing, .missing)
+    }
+
     /// A named profile's bot loads plugins from its own folder, and the
     /// dashboard from the main one.
     func testThePluginsStepsNameEachPlaceItIsMissingFrom() {

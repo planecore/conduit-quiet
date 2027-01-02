@@ -40,7 +40,8 @@ struct QuietHostPlugin {
     func state(_ manage: Manage) async throws -> State {
         let rows = try await manage("list", [:])["plugins"] as? [[String: Any]] ?? []
         guard let row = rows.first(where: { $0["name"] as? String == name }) else { return .missing }
-        return row["runtime_status"] as? String == "enabled" ? .on : .off
+        // The gateway's own word for it; the dashboard calls it the other.
+        return (row["status"] ?? row["runtime_status"]) as? String == "enabled" ? .on : .off
     }
 
     /// Installs it and turns it on, or only turns it on when it is there.
