@@ -244,7 +244,7 @@ final class QuietMacPanelsTests: XCTestCase {
         let approval = ApprovalActivity(sessionId: "a", requestId: "r", command: "rm x", description: "Delete x", choices: ["once"],
                                         allowPermanent: false, smartDenied: false, status: .pending)
         waits.note(.approval(sessionId: "a", activity: approval))
-        XCTAssertEqual(waits.wait(in: ["a", "z"]), .approval("Delete x"))
+        XCTAssertEqual(waits.wait(in: ["a", "z"]), .approval(approval))
         XCTAssertNil(waits.wait(in: ["b"]))
         waits.note(.messageDelta(sessionId: "b", text: "x"))
         XCTAssertNotNil(waits.wait(in: ["a"]), "another chat's words")

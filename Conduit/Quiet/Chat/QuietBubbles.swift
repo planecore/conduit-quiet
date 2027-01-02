@@ -590,11 +590,16 @@ struct QuietApprovalMessage: View {
         }
     }
 
+    private static var answeredElsewhere: String { AppLocalization.string("This approval was answered elsewhere.") }
+    private static var noLongerActive: String { AppLocalization.string("This approval is no longer active.") }
+
     static func outcome(_ approval: ApprovalActivity) -> String {
         switch approval.status {
         case .approved: String(localized: "You allowed this")
         case .rejected: String(localized: "You didn't allow this")
-        default: String(localized: "This wasn't answered in time")
+        // Hermes says more than that when it was answered on another device,
+        // or its turn ended.
+        default: [answeredElsewhere, noLongerActive].first { $0 == approval.error } ?? String(localized: "This wasn't answered in time")
         }
     }
 }

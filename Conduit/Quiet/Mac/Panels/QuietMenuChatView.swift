@@ -46,6 +46,8 @@ struct QuietMenuChatView: View {
     @ObservedObject private var pick = QuietMenuChat.shared.pick
     @ObservedObject private var waits = QuietChatWaits.shared
 
+    @ObservedObject private var mail = QuietMailOutbox.shared
+
     private var appState: AppState { .quiet }
 
     var body: some View {
@@ -55,15 +57,27 @@ struct QuietMenuChatView: View {
             header(shown, name: name)
             if let notice = shown.notice { line(QuietQuickChat.words(for: notice, main: name), symbol: "info.circle") }
             if let chat = model.chat {
-                QuietMenuTranscript(live: appState.besideChatLive.notice(for: chat), chat: chat,
+                let ask = appState.quietPanelAsk(chat)?.wait
+                let card = ask.flatMap(AppState.quietCard)
+                QuietMenuTranscript(live: appState.besideChatLive.notice(for: chat), chat: chat, ask: card,
                                     gatewayResolver: appState.keptChatMediaResolver(chat), openChat: openChat)
                     .id(ObjectIdentifier(chat.state))
-                if let wait = appState.quietPanelWait(chat, name: name) { waiting(wait) }
+                    .onChange(of: ask.map { AppState.quietWords(for: $0, name: name) }) { _, words in
+                        if let words, model.isOpen { AccessibilityNotification.Announcement(words).post() }
+                    }
+                if card == nil, let wait = appState.quietPanelWait(chat, name: name) { waiting(wait) }
                 if !appState.isConnected { line(String(localized: "Connecting…"), symbol: "wifi.slash") }
                 if model.mayHaveGone { line(QuietLostSend.words, symbol: "questionmark.circle") }
                 QuietMenuField(model: model, appState: appState)
             } else {
                 standIn(name)
+            }
+        }
+        .task(id: "\(model.isOpen) \(mail.held)") {
+            // Looks again rather than being told, as `QuietMailTelling` does.
+            while model.isOpen, !Task.isCancelled, !mail.untold.isEmpty {
+                await model.tellAboutMail()
+                try? await Task.sleep(for: .seconds(2))
             }
         }
         .voiceMessageLockAccessoryHost(recorder: VoiceMessageRecorder.shared)
@@ -124,11 +138,10 @@ struct QuietMenuChatView: View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             Text(verbatim: words).font(.subheadline).lineLimit(3)
             Spacer(minLength: 0)
-            Button("Answer", action: openChat)
+            Button("Open in Conduit", action: openChat)
                 .buttonStyle(.plain)
                 .fontWeight(.medium)
                 .foregroundStyle(QuietTheme.accent)
-                .accessibilityHint(Text("Open in Conduit"))
         }
         .padding(12)
         .background(QuietTheme.agentBubble, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -195,6 +208,8 @@ private struct QuietPanelBotItems: View {
 private struct QuietMenuTranscript: View {
     @ObservedObject var live: BesideChatLive.Chat
     let chat: BackgroundChat
+    /// What it waits on, to answer here.
+    let ask: ChatMessage?
     let gatewayResolver: GatewayMediaDataURLResolver
     let openChat: () -> Void
 
@@ -207,7 +222,7 @@ private struct QuietMenuTranscript: View {
         let isRunning = chat.isRunning
         let settled = chat.newestSettledRows(QuietMenuRows.limit)
         let boards = placement.placement(in: settled)
-        let items = QuietMenuRows.items(settled, hidden: boards.hiddenRows) { $0.tool.flatMap { RichBoard.board(for: $0) } != nil }
+        let items = QuietMenuRows.items(QuietMenuRows.rows(settled, among: state.messages), hidden: boards.hiddenRows) { $0.tool.flatMap { RichBoard.board(for: $0) } != nil }
         gallery.update { [gatewayResolver, chat] in
             ChatImageGallery.items(in: state.messages, resolver: gatewayResolver, keptChat: chat)
         }
@@ -228,9 +243,12 @@ private struct QuietMenuTranscript: View {
                 }
                 if !state.streamingBuffer.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     StreamingBubble(text: state.streamingBuffer, active: isRunning).allowsHitTesting(false)
-                } else if isRunning {
+                } else if isRunning, ask == nil {
                     ProgressView().controlSize(.small).padding(.leading, 16).accessibilityLabel(Text("Working"))
                 }
+                // Its own, one ask after another: what was typed for one is no
+                // answer to the next.
+                if let ask { bubble(ask).id(ask.id) }
             }
             .padding(.horizontal, 6)
             .padding(.vertical, 8)
@@ -242,11 +260,20 @@ private struct QuietMenuTranscript: View {
         .environment(\.gatewayMediaFiles, gatewayResolver)
     }
 
+    @ViewBuilder
     private func bubble(_ row: ChatMessage) -> some View {
-        // A failed turn's buttons act on the chat on screen, not on this one.
+        let isAnswered = !QuietMenuRows.isForMainWindow(row)
         MessageBubble(message: row, gatewayResolver: gatewayResolver)
             .equatable()
-            .allowsHitTesting(row.turnFailure == nil)
+            .disabled(!isAnswered)
+            .allowsHitTesting(isAnswered)
+        if !isAnswered {
+            Button("Open in Conduit", action: openChat)
+                .buttonStyle(.plain)
+                .font(.footnote.weight(.medium))
+                .foregroundStyle(QuietTheme.accent)
+                .padding(.leading, QuietBubbleMetrics.horizontalPadding)
+        }
     }
 
     @ViewBuilder
@@ -258,7 +285,12 @@ private struct QuietMenuTranscript: View {
             QuietWorkedLabel(seconds: QuietMenuRows.seconds(rows), toolCount: rows.count { $0.role == .tool }, isLive: isLive, isExpanded: isOpen)
         }
         .buttonStyle(.plain)
-        if isOpen { ForEach(rows) { bubble($0) } }
+        if isOpen {
+            ForEach(rows) { row in
+                // An email draft's earlier save is a step: its card is the newest.
+                if QuietMailRow.of(row) != nil { ToolCard(message: row) } else { bubble(row) }
+            }
+        }
     }
 }
 #endif

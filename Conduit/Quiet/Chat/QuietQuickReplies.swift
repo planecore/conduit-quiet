@@ -162,6 +162,8 @@ struct QuietQuestionMessage: View {
 
     @Environment(\.chatRowActions) private var rowActions
     @Environment(\.chatRowDisclosure) private var disclosure
+    /// A Mac panel's chat, which the answer goes to.
+    @Environment(\.chatRowsKeptChat) private var keptChat
     /// The person's own words, kept when sending them fails.
     @State private var typed = ""
     @State private var isTyping = false
@@ -226,6 +228,12 @@ struct QuietQuestionMessage: View {
     private func answer(_ value: String?, _ question: ClarifyQuestion, _ clarify: ClarifyActivity) {
         Haptics.selection()
         guard let appState = rowActions?.appState else { return }
+        if let keptChat {
+            #if targetEnvironment(macCatalyst) || DEBUG
+            Task { await appState.quietAnswer(clarify, with: value, inPanel: keptChat) }
+            #endif
+            return
+        }
         Task { await appState.respondToClarify(requestId: clarify.requestId, questionId: question.id, answer: value) }
     }
 }

@@ -28,6 +28,20 @@ final class QuietPanelHost {
     private(set) var sideChats: [String] = []
     private(set) var madeMain: [String] = []
     private(set) var ranCommands: [String] = []
+    /// What was answered here, as it reached Hermes.
+    struct Answer: Equatable {
+        var site = "home"
+        var chat: String
+        var request: String
+        var answer: String
+        var bot: String
+    }
+    private(set) var answers: [Answer] = []
+    /// What becomes of the next answers.
+    enum AnswerFate { case taken, tooLate, failed, answeredElsewhere, turnOver }
+    var answerFate = AnswerFate.taken
+    /// An answer waits on its way until `release()`.
+    var holdsAnswers = false
     var fate = Fate.accepted
     /// Bots by site: id, name, and its main chat's stored id, nil for none yet.
     var bots: [String: [(id: String, name: String, chat: String?)]] = [
@@ -38,6 +52,8 @@ final class QuietPanelHost {
     var stored: [String: [ChatMessage]] = [:]
     /// Chats with a turn running as they are read.
     var running: Set<String> = []
+    /// What a chat waits on as it is read, in Hermes' words.
+    var waitsOn: [String: [String: AnyCodable]] = [:]
     /// When the bots' main chats last had something new, by Hermes' clock.
     var lastActive = 1_000.0
     /// What a command answers.
@@ -70,8 +86,16 @@ final class QuietPanelHost {
 
     func release() {
         heldChat = nil
+        holdsAnswers = false
         held.forEach { $0.resume() }
         held = []
+    }
+
+    private func take(_ answer: Answer) async throws {
+        answers.append(answer)
+        if holdsAnswers { await withCheckedContinuation { held.append($0) } }
+        if answerFate == .failed { throw HermesError.notConnected }
+        if answerFate == .turnOver { throw RpcError(code: 4001, message: "session not found") }
     }
 
     // MARK: The app over it
@@ -96,7 +120,9 @@ final class QuietPanelHost {
             openSessionWithProfile: { [unowned self] _, id, _, _ in
                 if id == heldChat { await withCheckedContinuation { self.held.append($0) } }
                 return SessionResumeResult(sessionId: live(id), storedSessionId: id, messages: stored[id] ?? [],
-                                           snapshot: SessionRuntimeSnapshot(object: ["running": .bool(running.contains(id))]))
+                                           snapshot: SessionRuntimeSnapshot(
+                                               object: (waitsOn[id] ?? [:]).merging(["running": .bool(running.contains(id))]) { $1 }
+                                           ))
             },
             refreshContext: { _, _ in },
             verifyTransportHealth: { _ in },
@@ -145,6 +171,18 @@ final class QuietPanelHost {
             return commands[command] ?? .object([:])
         }
         operations.stopProcesses = { _, _ in 0 }
+        operations.respondToApproval = { [unowned self] client, chat, request, choice, bot in
+            try await take(Answer(site: site(client), chat: chat, request: request ?? "", answer: choice, bot: bot ?? ""))
+            return answerFate == .taken
+        }
+        operations.respondToClarification = { [unowned self] client, request, answer, _, chat, bot in
+            try await take(Answer(site: site(client), chat: chat ?? "", request: request, answer: answer, bot: bot ?? ""))
+            return switch answerFate {
+            case .answeredElsewhere: .answeredElsewhere
+            case .taken: .accepted(remaining: nil)
+            default: .expired
+            }
+        }
         let app = AppState(
             defaults: defaults, loadSavedConnection: false,
             dashboardRegistry: SavedDashboardRegistry(activeDashboardID: Self.home, dashboards: [
@@ -216,11 +254,25 @@ final class QuietPanelHost {
         tell(.sessionBusy(sessionId: live(chat), busy: false))
     }
 
-    func asksForOK(_ chat: String, _ what: String) {
+    func asksForOK(_ chat: String, _ what: String, request: String = "quiet-panels-test") {
         tell(.approval(sessionId: live(chat), activity: ApprovalActivity(
-            sessionId: live(chat), requestId: "quiet-panels-test", command: "rm x", description: what, choices: ["once"],
+            sessionId: live(chat), requestId: request, command: "rm x", description: what, choices: ["once"],
             allowPermanent: false, smartDenied: false, status: .pending
         )))
+    }
+
+    func question(_ words: String, request: String = "srq-question", choices: [String] = ["Yes", "No"]) -> ClarifyActivity {
+        ClarifyActivity(requestId: request, questions: [
+            ClarifyQuestion(id: "q-1", question: words, choices: choices.map { .init(label: $0, value: $0) }, multiSelect: false)
+        ])
+    }
+
+    func asks(_ chat: String, _ question: ClarifyActivity) { tell(.clarify(sessionId: live(chat), activity: question)) }
+
+    /// Answered on another device.
+    func takesBack(_ chat: String, request: String) {
+        tell(.approvalWithdrawn(sessionId: live(chat), requestId: request, reason: "resolved"))
+        tell(.clarifyExpire(sessionId: live(chat), requestId: request, reason: "resolved"))
     }
 }
 

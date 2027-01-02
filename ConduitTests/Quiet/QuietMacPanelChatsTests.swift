@@ -549,12 +549,11 @@ final class QuietMacPanelChatsTests: XCTestCase {
 
     func testAnApprovalOutlivesAToolThatEndsBesideIt() {
         let waits = QuietChatWaits()
-        waits.note(.approval(sessionId: "a", activity: ApprovalActivity(
-            sessionId: "a", requestId: "r", command: "rm x", description: "Delete x", choices: ["once"],
-            allowPermanent: false, smartDenied: false, status: .pending
-        )))
+        let approval = ApprovalActivity(sessionId: "a", requestId: "r", command: "rm x", description: "Delete x", choices: ["once"],
+                                        allowPermanent: false, smartDenied: false, status: .pending)
+        waits.note(.approval(sessionId: "a", activity: approval))
         waits.note(.toolComplete(sessionId: "a", toolName: "web_search", toolOutput: "x"))
-        XCTAssertEqual(waits.wait(in: ["a"]), .approval("Delete x"))
+        XCTAssertEqual(waits.wait(in: ["a"]), .approval(approval))
     }
 
     // MARK: A message whose confirmation never came

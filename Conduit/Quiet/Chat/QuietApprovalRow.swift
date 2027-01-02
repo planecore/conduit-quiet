@@ -5,6 +5,8 @@ struct QuietApprovalRow: View {
     let approval: QuietActivity.Approval
 
     @EnvironmentObject private var appState: AppState
+    /// A Mac panel's chat, which its answers go to.
+    @Environment(\.chatRowsKeptChat) private var keptChat
     @State private var isSending = false
 
     var body: some View {
@@ -34,8 +36,9 @@ struct QuietApprovalRow: View {
 
     private func answer(allow: Bool) {
         isSending = true
+        let keptChat = keptChat
         Task {
-            await appState.quietAnswer(approval, allow: allow)
+            await appState.quietAnswer(approval, allow: allow, inPanel: keptChat)
             isSending = false
         }
     }

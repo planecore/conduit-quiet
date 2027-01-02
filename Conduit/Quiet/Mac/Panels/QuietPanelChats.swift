@@ -309,6 +309,8 @@ final class QuietPanelChats: ObservableObject {
             app.closeChatWindow(place.key)
             return nil
         }
+        // What it waits on stands in those rows, and no event tells it again.
+        note(app.openChatWaitingCards, in: open)
         return chat
     }
 
@@ -331,14 +333,41 @@ final class QuietPanelChats: ObservableObject {
         // What it was waiting on may have been answered meanwhile; what it
         // waits on now it says.
         QuietChatWaits.shared.forget([target, resumed.sessionId, stored].reduce(into: chat(place)?.sessionIDs ?? []) { $0.insert($1) })
-        if state.turnState.isRunning, let last = resumed.messages.last(where: { $0.role != .reasoning }) {
-            if let approval = last.approval { QuietChatWaits.shared.note(.approval(sessionId: resumed.sessionId, activity: approval)) }
-            if let question = last.clarify { QuietChatWaits.shared.note(.clarify(sessionId: resumed.sessionId, activity: question)) }
-        }
+        if state.turnState.isRunning { noteWaits(of: resumed) }
         let chat = adopt([target, resumed.sessionId, stored], runtime: resumed.sessionId, stored: stored,
                          title: title, state: state, for: place)
         await app.rereadFollowedTurn(resumed, seeded: state, on: runtime, profile: place.bot)
         return chat
+    }
+
+    /// What the chat's turn stands at, asked before anybody followed it here.
+    private func noteWaits(of resumed: SessionResumeResult) {
+        let waits = QuietChatWaits.shared, id = resumed.sessionId, now = resumed.snapshot
+        // The rows of the last turn, and what Hermes lists beside them.
+        note(resumed.messages[ChatMessage.lastTurnStart(in: resumed.messages)...], in: id)
+        for asked in [now.pendingClarify].compactMap({ $0 }) + now.additionalPendingClarifies {
+            waits.note(.clarify(sessionId: id, activity: asked))
+        }
+        for asked in ([now.pendingApprovalPayload].compactMap { $0 } + now.promptApprovalPayloads)
+            .compactMap({ MessageNormalizer.approvalActivity(from: $0, sessionId: id) }) {
+            waits.note(.approval(sessionId: id, activity: asked))
+        }
+        for asked in now.pendingInputPrompts { waits.note(.inputPrompt(sessionId: id, activity: asked)) }
+        if let asked = now.pendingConnectionPayload.flatMap({ ConnectionActivity.from(payload: $0, sessionId: id) }) {
+            waits.note(.connection(sessionId: id, activity: asked))
+        }
+    }
+
+    private func note(_ rows: some Collection<ChatMessage>, in id: String) {
+        for row in rows {
+            if var asked = row.approval, AppState.quietWait(row) != nil {
+                asked.status = .pending
+                QuietChatWaits.shared.note(.approval(sessionId: id, activity: asked))
+            }
+            if let asked = row.clarify { QuietChatWaits.shared.note(.clarify(sessionId: id, activity: asked)) }
+            if let asked = row.inputPrompt, asked.isAnswerable { QuietChatWaits.shared.note(.inputPrompt(sessionId: id, activity: asked)) }
+            if let asked = row.connection { QuietChatWaits.shared.note(.connection(sessionId: id, activity: asked)) }
+        }
     }
 
     private func adopt(_ ids: Set<String>, runtime: String, stored: String?, title: String,

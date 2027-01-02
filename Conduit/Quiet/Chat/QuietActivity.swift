@@ -179,9 +179,16 @@ extension AppState {
         )
     }
 
-    func quietAnswer(_ approval: QuietActivity.Approval, allow: Bool) async {
+    /// `inPanel`: the chat it was drawn for, when that isn't the open one.
+    func quietAnswer(_ approval: QuietActivity.Approval, allow: Bool, inPanel chat: BackgroundChat? = nil) async {
         switch approval.source {
         case .message(let id, let shown):
+            if let chat {
+                #if targetEnvironment(macCatalyst) || DEBUG
+                await quietAnswer(shown, allow: allow, inPanel: chat)
+                #endif
+                return
+            }
             await respondToApproval(messageId: id, choice: allow ? "once" : "deny", shown: shown)
         case .work(let item, let asked):
             await answerWorkstreamApproval(asked, item: item, profile: chatBotChatProfile ?? activeProfile, approve: allow)

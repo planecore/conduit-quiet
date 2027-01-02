@@ -679,21 +679,27 @@ extension AppState {
 
     /// What a chat waits on the person for, in a line.
     func quietPanelWait(_ chat: BackgroundChat, name: String) -> String? {
-        // A turn that is over waits for nobody.
         guard chat.isRunning else { return nil }
-        let ids = chat.sessionIDs.union(keptChatSendTarget(chat).map { [$0] } ?? [])
-        if let wait = QuietChatWaits.shared.wait(in: ids) {
-            switch wait {
-            case .approval(let what) where !what.isEmpty: return String(localized: "\(name) needs your OK: \(what)")
-            case .approval: return String(localized: "\(name) needs your OK.")
-            case .question(let question) where !question.isEmpty: return String(localized: "\(name) asks: \(question)")
-            case .question: return String(localized: "\(name) has a question.")
-            case .entry: return String(localized: "\(name) needs something typed in the chat.")
-            }
-        }
+        if let (_, wait) = quietPanelAsk(chat) { return Self.quietWords(for: wait, name: name) }
+        let ids = quietPanelIDs(chat)
+        guard !QuietChatWaits.shared.wasJustSettled(in: ids) else { return nil }
         guard let item = needsYou.items.first(where: { $0.roomID == nil && $0.asked == nil && !ids.isDisjoint(with: $0.sessionIDs) })
         else { return nil }
         return item.summary.isEmpty ? String(localized: "\(name) is waiting for you.") : String(localized: "\(name) is waiting for you: \(item.summary)")
+    }
+
+    /// Never an approval's command: VoiceOver says these by itself.
+    static func quietWords(for wait: QuietChatWaits.Wait, name: String) -> String {
+        switch wait {
+        case .approval(let asked):
+            let what = ApprovalDisplayText.revealingHidden(HermesApprovalText.description(asked.description))
+            return what.isEmpty ? String(localized: "\(name) needs your OK.") : String(localized: "\(name) needs your OK: \(what)")
+        case .question(let asked):
+            let question = asked.questions.first?.question ?? ""
+            return question.isEmpty ? String(localized: "\(name) has a question.") : String(localized: "\(name) asks: \(question)")
+        case .entry: return String(localized: "\(name) needs something typed in the chat.")
+        case .connection: return String(localized: "\(name) is waiting for you.")
+        }
     }
 }
 #endif
