@@ -156,16 +156,32 @@ iCloud's server itself, with a password that is in that device's Keychain alone:
 in a log, and not asked of the host.
 
 The agent gets one tool, `quiet_mail_draft`, which makes a draft, changes one or says how one stands. Its answer names the
-draft; the app then reads it from the plugin, behind Hermes' own sign-in:
+draft; the app then reads it from the plugin, behind Hermes' own sign-in. Every route takes `?session=…`, once for each id
+the open chat has:
 
 | Route, under `/api/plugins/hermes-plugin-conduit-quiet-mail/` | |
 | --- | --- |
-| `GET drafts/<id>`, `GET drafts?session=…` | A draft, or a chat's |
+| `GET drafts/<id>`, `GET drafts` | A draft, or a chat's |
 | `GET drafts/<id>/attachments/<n>?revision=…` | A file's bytes. The app checks their size and SHA-256 against what the card lists. The copy is made when the agent drafts, of the file a link ends at and under that file's name; what Hermes' own file tools refuse to read is refused |
 | `POST drafts/<id>/edit` | The person's own version, as a new revision |
 | `POST drafts/<id>/claim` | One device's turn to send one revision. 409 for any other device, and for an older revision |
+| `POST drafts/<id>/renew` | Keeps the turn while the device works. With `last` it asks to send the last line. 409 once the turn is over |
 | `POST drafts/<id>/outcome` | `sent`, `uncertain`, `declined`, or `draft` when nothing was sent. Any device can say that an `uncertain` one was `sent` after all: the person found it |
 
+- **A draft is its chat's.** The tool and the routes give it to the chat it was begun in, in that bot. The same chat under a
+  new session id (compacted, opened again, on another device) is that chat, and so is a side task's with the chat that started
+  it, in both directions; the card says so. Another chat's agent is told that the draft is another's and whether it waits or
+  was sent, and nothing else. Its app gets a 403. Hermes' session store decides, and where it can't be read the plugin answers
+  503. A draft without a noted chat opens in the app, whose card says that, but not for an agent. Limits: Hermes' own search
+  over sessions, and a shell, still read whatever Hermes' user can.
+- **One device sends, however slow it is.** It renews its turn every 30 seconds. After ten minutes without a word the turn is
+  over: the draft waits again, or, if that device had asked for the last line, may have been sent. Before the last line,
+  without which the server has nothing, the device needs the host's yes, less than a minute old by a clock that runs while it
+  sleeps. So one that was asleep or cut off stops there when another has the turn. Until then the other says "It's being sent
+  from another of your devices."
+- **The plugin is needed in two places.** The bot's gateway loads plugins from its own profile, the dashboard its routes from
+  Hermes' main folder, and each only if it is on in that profile's settings. Settings > Mail asks both and says which lacks
+  it. The plugin's README has the lines.
 - **What goes is what was on the screen.** The app sends its own copy of the card, never what the host has by then. A
   draft the agent changed has a new revision: the card says so, and has no Send until the new one was shown.
 - **The host's word sends nothing.** Every state it reports, true or not, only changes what the card says. Send is a tap.

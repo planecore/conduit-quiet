@@ -70,8 +70,8 @@ Regressions are in *italics*.
 | `CarPlay/`, `Intents/`, `Phone/`, `HealthSettingsViews.swift` | Unit tests only: nothing here was tried by hand |
 | `Conduit/Quiet/Shell/` | SM1, SM5, SM8, SM11, LA, CO, DU, PG8, *C2 C5 F1 F6 F7 F8 L4 M23 N1 V2 V7 V10 V12 S4 V11 P1 P3 P4 P5 P8 P15 R10f R11 R12 Y3 Y7 Z5 Z6* |
 | `Conduit/Quiet/Chat/` | SM2–SM7, CO, SE, RE, *"Sending and reading" and "Opening chats"; J6 M11 P26 Y1 Y2 Y5 Y6 Y8 Y11 Y13* |
-| `Conduit/Cards/`, `Conduit/Quiet/Cards/` | SM16, CA1–CA10 |
-| `Conduit/Quiet/Mail/`, `host/hermes-plugin-conduit-quiet-mail/` | SM17, EM1–EM19, `QuietMailUITests`, the plugin's own tests |
+| `Conduit/Cards/`, `Conduit/Quiet/Cards/` | SM16, CA1–CA12 |
+| `Conduit/Quiet/Mail/`, `host/hermes-plugin-conduit-quiet-mail/` | SM17, EM1–EM23, `QuietMailUITests`, the plugin's own tests |
 | `Conduit/Quiet/Feed/`, `Ideas/`, `Goals/` | PG1–PG5, PG11, PG12, *F2 F3 O5 P2 P20 R8 R10b R10c R10f R17e R17f V9 Y10* |
 | `Conduit/Quiet/Library/`, `Servers/` | PG6, PG7, *P16 P28 R9 R17a* |
 | `Conduit/Quiet/Browser/` | PG9, *R16 R17b R17c* |
@@ -159,6 +159,8 @@ P is an iPhone, C a Duo's cover, D a Duo open, M a Mac, W a Watch.
 | CA8 | P M | An approval: read the command, Allow once; open the line after | The whole command, in both. Don't allow beside it |
 | CA9 | P | The same at the largest text size, in Hebrew, and with VoiceOver | Buttons stack and nothing is cut; a Hebrew card from the right, its table too; each button says its name and whether it was sent |
 | CA10 | P M | Leave a card with Yes and No, talk of something else, then say "Yes" to another question | The card stays a card |
+| CA11 | P M | Ask for two cards with the same Yes and No, one after the other. Tap Yes on the first; quit and open; look on another device | Only the first folds, after the relaunch too. On the other device both stay open |
+| CA12 | P M | Tap Yes and No of one card as close together as you can; Choose twice | One message |
 
 ### Email
 
@@ -170,7 +172,7 @@ own for the rest.
 | EM1 | P C D M | Ask for a draft; ask for a change to it | One card, at the newest place, with From, everyone in To, Cc and Bcc, the subject, the text and each file with its size |
 | EM2 | P M | Set up Mail with a wrong password, then the right one; Check connection | "wrong" in plain words, with the way to Apple's page; then that it works. Nothing is sent |
 | EM3 | P M | Edit, change a word and someone in Cc, Save, Send | What arrives is the edited one, and the bot is told of your changes |
-| EM4 | P | Tap Send twice, fast; Send on two devices | One email. The other device says it was sent elsewhere |
+| EM4 | P | Tap Send twice, fast; Send on two devices | One email. The other device says "It's being sent from another of your devices.", then that it was sent |
 | EM5 | P | Ask the bot for a change while the card is on the screen | The card says it was changed, and has no Send until the new version was shown |
 | EM6 | P | Send out of reach of the network | "offline" in words, and Send is there again. Nothing goes later by itself |
 | EM7 | P | Kill the app during Send | "nothing was sent" or "may have been sent", and never a second email |
@@ -186,6 +188,10 @@ own for the rest.
 | EM17 | P M | Lose the network at the very end of a send, find the email in Sent, tap It did arrive | One line that says Sent, the bot hears it, and no device offers Send |
 | EM18 | P M | A draft to 12 people; double-click Show all | "and 8 more", and Show all where Send would be. The second click doesn't send |
 | EM19 | P M | Open the app from a notification while the phone is locked, then unlock; sign out of Hermes and in again | Never "Set up Mail" once it is set up |
+| EM20 | P M | Send a draft with some MB over a very slow line (more than ten minutes), and look at it on the other device | There it is being sent the whole time, with no Send |
+| EM21 | P M | Tap Send on the iPhone, lock it at once with the network off, wait 11 minutes, send from the Mac, then unlock the iPhone with the network on | One email. The iPhone says the draft changed or was sent elsewhere |
+| EM22 | P M | Ask the bot in another chat for a draft by its id; compact the draft's own chat and ask there | "another chat's", with nothing of the draft; in its own chat it is there and can be sent |
+| EM23 | P M | Settings > Mail for a bot with its own profile: without the plugin, with it only in the profile, with it in both | The lines for both; those for the dashboard; no lines |
 
 ### Keyboard and field
 
@@ -671,6 +677,9 @@ A new one is fine when it is Quiet's; an upstream one isn't. The other three che
   6. The same draft on the iPhone and the Mac. Send on both (EM4).
   7. An approval with a long command: scroll all of it, Allow once, and see that the next one asks again (CA8).
   8. Copy the Feed job's prompt on the host, open the Feed, and compare the two (PG12).
+- The plugin in a real Hermes: with a profile of its own, a compacted chat, a side task (EM22, EM23). Its rules for chats ran
+  against Hermes' own session store, in an empty home made for the test, and never in a gateway or a dashboard.
+- Two devices and a send that takes long, or sleeps (EM20, EM21): tests stand in for both.
 - **No email was ever sent to a real server.** Signing in, sending and keeping a copy were run against a mail server with
   TLS made for the tests, on this Mac. Apple's may answer otherwise. SM17 is the first real one: to yourself.
 - Whether iCloud puts what is sent over SMTP in Sent by itself. Apple doesn't say. The app looks for the email there first, and

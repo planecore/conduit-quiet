@@ -722,3 +722,18 @@ owner sends. HQ gave the ideas; its design, names and text were not used.
   put it there by hand.
 - **A prompt edited by hand is the owner's.** `HOST_CONTRACT.md` says what is kept and when the app's is only offered.
 - **A card answered in words that don't name it**, such as "Yes", counts only as the next thing said.
+
+**After the second review (2027-01-02)**
+
+- **The turn to send follows the sender, not a clock.** A send of more than ten minutes read as "may have been sent", and the
+  other device could send it again. Now the sender says every 30 seconds that it is at it, and needs the host's yes right
+  before the last line. Whoever lost the turn stops there.
+- **A draft is its chat's**, in the tool and in every route. A chat that was compacted or opened again is the same chat. A side
+  task and the chat it works for see each other's drafts, since its card comes up there, and the card says where it was begun.
+  A branch is another chat. Where Hermes' store can't say, nobody gets it.
+- **The bot and the dashboard each need the plugin.** For a bot with its own profile those are two folders. Settings asks both
+  and shows only the lines that are missing.
+- **Two cards that could say the same.** An answer nobody can place is given to neither: both stay open. The device it was
+  tapped on remembers the tap, as a hash and nothing of the chat, and shows the right card answered over a relaunch too. On
+  another device both stay open.
+- **A card sends one answer at a time**, whichever button it is. One that didn't arrive can be tapped again at once.

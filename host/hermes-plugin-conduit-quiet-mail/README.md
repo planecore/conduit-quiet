@@ -36,13 +36,46 @@ mistake. It is not security: a command can be written in many ways.
 Its routes, under `/api/plugins/hermes-plugin-conduit-quiet-mail/` behind
 Hermes' own sign-in:
 
-- `GET drafts/{id}` and `GET drafts?session=…` read drafts.
+- `GET drafts/{id}` and `GET drafts` read drafts.
 - `GET drafts/{id}/attachments/{n}?revision=…` reads a file that goes with one.
 - `POST drafts/{id}/edit` saves the person's own version.
 - `POST drafts/{id}/claim` gives one device the turn to send one version; any
   other gets a 409.
+- `POST drafts/{id}/renew` keeps the turn while that device works. With `last`
+  it asks to send the last line, before which nothing was sent.
 - `POST drafts/{id}/outcome` says how it ended: `sent`, `uncertain`,
   `declined`, or `draft` when nothing was sent.
+
+Each takes `?session=…`, once for every session id the open chat has.
+
+## A draft is its chat's
+
+The agent and the app reach a draft only from the chat it was begun in, in the
+same bot. From any other the tool says that it is another chat's and how it
+stands (waiting, sent), and a route answers 403. Neither shows a word of it.
+
+These count as the same chat: one that Hermes compacted or that was opened
+again, under its new session id, and a side task (a subagent) with the chat
+that started it. The card then says that the draft was begun there. A branch
+and a chat that was started over are chats of their own. Hermes' own session
+store says which is which; if it can't be read the answer is 503, not a guess.
+
+A draft Hermes gave no session for can be read and sent in the app by whoever
+has its id, and the card says that its chat isn't known.
+
+This keeps one chat's agent from reading another chat's draft by mistake or
+because an email told it to. It isn't a wall: an agent with a shell, or with
+Hermes' search over sessions, can read what Hermes' user can.
+
+## One turn to send
+
+The device that sends says so every 30 seconds. Silent for ten minutes, its
+turn is over: the draft waits again if the device never asked for the last
+line, and "may have been sent" if it did. A device needs a fresh yes for the
+last line, no older than a minute by a clock that runs while it sleeps, so one
+that wakes after its turn went to another sends nothing. The ten minutes are
+counted by the host alone, and by the shorter of two clocks, so setting a
+clock takes nobody's turn.
 
 Drafts and copies of their files are in `quiet-mail/` in the profile's Hermes
 home, readable by its user only, for 90 days after their last change.
@@ -52,6 +85,7 @@ home, readable by its user only, for 90 days after their last change.
 Hermes installs plugins from a git repository, and this one has none of its
 own yet. Until it has, copy this folder. On the Hermes host:
 
+    mkdir -p ~/.hermes/plugins
     cp -R hermes-plugin-conduit-quiet-mail ~/.hermes/plugins/
     hermes plugins enable hermes-plugin-conduit-quiet-mail
     hermes gateway restart
@@ -59,15 +93,37 @@ own yet. Until it has, copy this folder. On the Hermes host:
 Then restart the dashboard (`hermes dashboard`, or its service) as well. The
 gateway gives the agent the tool in its next chat; the dashboard has the
 routes the app reads the drafts from, and takes new ones in only at its start.
-Without the second restart the agent can draft, and the app says the plugin
-isn't there.
 
-Hermes keeps plugins per profile, so do it in each one that has its own
-(`~/.hermes/profiles/<name>/plugins/`). Then in the app: Settings, Mail.
+**For a bot with a profile of its own** (`work` below) it has to be in two
+places, and on in both. The bot's gateway loads plugins from that profile
+alone. The dashboard, one for all the profiles, looks in Hermes' main folder:
 
-Once it is published, `hermes plugins install <its repository> --enable` takes
-the place of the first two lines, and the app's `QuietHostPlugin.mail` has one
-constant to turn on, after which Settings offers to install it.
+    mkdir -p ~/.hermes/plugins
+    cp -R hermes-plugin-conduit-quiet-mail ~/.hermes/plugins/
+    hermes -p default plugins enable hermes-plugin-conduit-quiet-mail
+
+    mkdir -p ~/.hermes/profiles/work/plugins
+    cp -R hermes-plugin-conduit-quiet-mail ~/.hermes/profiles/work/plugins/
+    hermes -p work plugins enable hermes-plugin-conduit-quiet-mail
+    hermes -p work gateway restart
+
+Then the dashboard, as above. Once more for each further profile: its second
+half, and its gateway.
+
+- The first half also gives the tool to the main bot, from its gateway's next
+  start. Hermes has one switch for the two.
+- A dashboard started for a profile (`hermes -p work dashboard`) asks that
+  profile's settings what is on. Then the first half needs no
+  `hermes -p default plugins enable`.
+- To update the plugin, replace both copies.
+
+In the app, Settings > Mail shows the lines for the bot that is open, and only
+those for the place where the plugin is missing: with the bot, or with the
+dashboard.
+
+Once it is published, `hermes -p <name> plugins install <its repository>
+--enable` takes the place of the copying, and the app's `QuietHostPlugin.mail`
+has one constant to turn on, after which Settings offers to install it.
 
 ## Files
 
