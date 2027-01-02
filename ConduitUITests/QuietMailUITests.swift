@@ -54,4 +54,16 @@ final class QuietMailUITests: XCTestCase {
         XCTAssertTrue(anything(app, "The email “Kiln on Friday” to mei@example.com did arrive.").waitForExistence(timeout: 20))
         XCTAssertFalse(button(app, "Send again…").exists)
     }
+
+    /// Another chat's draft, and one that is on its way from another device:
+    /// the card says so, with nothing to send.
+    func testWhatIsntThisDevicesToSendHasNoSend() {
+        for (mail, words) in [("foreign", "This email draft belongs to another chat."), ("elsewhere", "It's being sent from another of your devices.")] {
+            let app = launch(mail)
+            XCTAssertTrue(anything(app, words).waitForExistence(timeout: 60), mail)
+            XCTAssertFalse(button(app, "Send").exists, mail)
+            XCTAssertEqual(anything(app, "mei@example.com").exists, mail == "elsewhere", mail)
+            app.terminate()
+        }
+    }
 }

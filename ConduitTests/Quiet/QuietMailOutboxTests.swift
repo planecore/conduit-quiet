@@ -76,7 +76,12 @@ private final class Post: @unchecked Sendable {
     var transport: QuietMailTransport {
         QuietMailTransport(
             deliver: { [self] _, letter, _, handingOver in
-                while isHeld { try await Task.sleep(for: .milliseconds(5)) }
+                let held = ContinuousClock.now
+                while isHeld {
+                    try await Task.sleep(for: .milliseconds(5))
+                    // One nobody lets go of ends, for the test to fail rather than wait.
+                    if ContinuousClock.now - held > .seconds(10) { throw QuietMailFailure.dropped }
+                }
                 if case .failsBefore(let why) = end { throw why }
                 try await handingOver()
                 journalAtTheEnd = file.flatMap { try? String(contentsOf: $0, encoding: .utf8) }
@@ -231,7 +236,7 @@ final class QuietMailOutboxTests: XCTestCase {
         let box = outbox(renewal: .milliseconds(5))
         post.isHeld = true
         async let sending: Void = box.send(letter(), in: chat, through: host)
-        while host.renewals.count < 3 { try? await Task.sleep(for: .milliseconds(5)) }
+        while host.renewals.count < 3, box.problems[id] == nil { try? await Task.sleep(for: .milliseconds(5)) }
         XCTAssertEqual(Set(host.renewals), [false])
         post.isHeld = false
         await sending
@@ -262,7 +267,7 @@ final class QuietMailOutboxTests: XCTestCase {
         let box = outbox(renewal: .milliseconds(5))
         post.isHeld = true
         async let sending: Void = box.send(letter(), in: chat, through: host)
-        while host.renewals.isEmpty { try? await Task.sleep(for: .milliseconds(5)) }
+        while host.renewals.isEmpty, box.problems[id] == nil { try? await Task.sleep(for: .milliseconds(5)) }
         host.lapse()
         await sending
         XCTAssertEqual(post.letters, [])
