@@ -721,8 +721,8 @@ owner sends. HQ gave the ideas; its design, names and text were not used.
 - **More than six people in a field fold**, and Show all stands in Send's place until they were shown, as for a long text.
 - **The password stays until Remove**, also after signing out of Hermes, and Settings says so. On a Mac it is in a Keychain
   group of the app's alone, apart from the one the widgets and notifications share for the sign-in.
-- **The plugin isn't offered until it is published.** `mailIsPublished` is the one switch. Before that, Settings shows how to
-  put it there by hand.
+- **The plugin wasn't offered until it was published.** `mailIsPublished` is the switch, on since version 0.2.1, and `mailCommit` beside
+  it is what gets installed. A build without either shows how to put the plugin there by hand.
 - **A prompt edited by hand is the owner's.** `HOST_CONTRACT.md` says what is kept and when the app's is only offered.
 - **A card answered in words that don't name it**, such as "Yes", counts only as the next thing said.
 

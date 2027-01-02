@@ -91,44 +91,57 @@ clock takes nobody's turn.
 
 ## Install
 
-Hermes installs plugins from a git repository, and this one has none of its
-own yet. Until it has, copy this folder. On the Hermes host:
+A plugin is a program. This one runs inside Hermes, as Hermes' user, with all
+that user may do: read every chat, every setting and every sign-in. Installing
+or updating it runs what is in this repository on that day, so install one
+commit that you or someone you trust has read, and not whatever is the newest.
 
-    mkdir -p ~/.hermes/plugins
-    cp -R hermes-plugin-conduit-quiet-mail ~/.hermes/plugins/
-    hermes plugins enable hermes-plugin-conduit-quiet-mail
-    hermes gateway restart
+In the app, open Settings > Mail and tap "Add the mail plugin to your Hermes".
+It installs the one commit that version of the app was made with. Or on the
+Hermes host, with all 40 characters of a commit:
 
-Then restart the dashboard (`hermes dashboard`, or its service) as well. The
-gateway gives the agent the tool in its next chat; the dashboard has the
-routes the app reads the drafts from, and takes new ones in only at its start.
+    hermes plugins install planecore/hermes-plugin-conduit-quiet-mail --ref <commit> --enable
+
+Settings > Mail shows that line with the commit filled in. Each release's is
+also in what this says:
+
+    git ls-remote --tags https://github.com/planecore/hermes-plugin-conduit-quiet-mail
+
+Either way, then restart the gateway (`hermes gateway restart`) and the
+dashboard (`hermes dashboard`, or its service). The gateway gives the agent the
+tool in its next chat; the dashboard has the routes the app reads the drafts
+from, and takes new ones in only at its start.
 
 **For a bot with a profile of its own** (`work` below) it has to be in two
 places, and on in both. The bot's gateway loads plugins from that profile
 alone. The dashboard, one for all the profiles, looks in Hermes' main folder:
 
-    mkdir -p ~/.hermes/plugins
-    cp -R hermes-plugin-conduit-quiet-mail ~/.hermes/plugins/
-    hermes -p default plugins enable hermes-plugin-conduit-quiet-mail
-
-    mkdir -p ~/.hermes/profiles/work/plugins
-    cp -R hermes-plugin-conduit-quiet-mail ~/.hermes/profiles/work/plugins/
-    hermes -p work plugins enable hermes-plugin-conduit-quiet-mail
+    hermes -p default plugins install planecore/hermes-plugin-conduit-quiet-mail --ref <commit> --enable
+    hermes -p work plugins install planecore/hermes-plugin-conduit-quiet-mail --ref <commit> --enable
     hermes -p work gateway restart
 
-Then the dashboard, as above. Once more for each further profile: its second
-half, and its gateway.
+Then the dashboard, as above. Once more for each further profile: its own
+install, and its gateway.
 
-- The first half also gives the tool to the main bot, from its gateway's next
-  start. Hermes has one switch for the two.
+- The first line also gives the tool to the main bot, from its gateway's next
+  start. Hermes has one switch for the two. Every chat of a bot that has the
+  tool carries its description along, about 3 KB.
 - A dashboard started for a profile (`hermes -p work dashboard`) asks that
-  profile's settings what is on. Then the first half needs no
-  `hermes -p default plugins enable`.
-- To update the plugin, replace both copies.
+  profile's settings what is on. Then the first line needs no `--enable`.
+- From a copy of this folder it works as well: put it in `plugins/` of the
+  Hermes home, under its own name, and run `hermes plugins enable` with it.
 
 In the app, Settings > Mail shows the lines for the bot that is open, and only
 those for the place where the plugin is missing: with the bot, or with the
 dashboard.
+
+**To update it**, install the new commit over the old one, with `-p <name>` for
+a profile's copy, and start the gateway and the dashboard again:
+
+    hermes plugins install planecore/hermes-plugin-conduit-quiet-mail --ref <new commit> --force --enable
+
+`hermes plugins update` says no to one that was installed at a commit, which is
+what that is for. Drafts stay, those of version 0.1 too.
 
 **To remove it**, run `hermes plugins remove hermes-plugin-conduit-quiet-mail`,
 with `-p <name>` for a profile's copy, and start the gateway and the dashboard

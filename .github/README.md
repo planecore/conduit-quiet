@@ -130,7 +130,7 @@ All four run on your Hermes host, and all are optional. Chat works without any o
 | [Hermes Conduit Notifier](https://github.com/kaishi00/hermes-conduit-notifier), by upstream | Notifications, live voice, cards and the phone features |
 | [Artifacts](https://github.com/planecore/hermes-plugin-artifacts), made for this app and usable without it | A site of your own for what your bots build |
 | [Conduit Quiet Browser](https://github.com/planecore/hermes-plugin-conduit-quiet-browser), made for this app | The bot's browser fits your screen |
-| [Conduit Quiet Mail](../host/hermes-plugin-conduit-quiet-mail), made for this app | The bot drafts email, and you send it from the app |
+| [Conduit Quiet Mail](https://github.com/planecore/hermes-plugin-conduit-quiet-mail), made for this app | The bot drafts email, and you send it from the app |
 
 ### Artifacts: a home for what your bots build
 

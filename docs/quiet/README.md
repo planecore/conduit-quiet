@@ -117,31 +117,26 @@ Pushes arrive this way on a physical iPhone Duo with a build Xcode installed. Th
 
 ## Email: the bot writes, you send
 
-1. Put the plugin on the Hermes host. Copy this repository's `host/hermes-plugin-conduit-quiet-mail` there, and beside it:
+1. Put the plugin on your Hermes. It is a program that runs with all of Hermes' rights, so it is installed at one commit, and
+   not at whatever is the newest. In the app: Settings > Mail, "Add the mail plugin to your Hermes". Or on the host, with the
+   commit that page shows:
 
-       mkdir -p ~/.hermes/plugins
-       cp -R hermes-plugin-conduit-quiet-mail ~/.hermes/plugins/
-       hermes plugins enable hermes-plugin-conduit-quiet-mail
+       hermes plugins install planecore/hermes-plugin-conduit-quiet-mail --ref <commit> --enable
        hermes gateway restart
 
-   Restart the dashboard as well (`hermes dashboard`, or its service): it takes new plugins' routes in only at its start.
+   Then restart the dashboard (`hermes dashboard`, or its service): it takes new plugins' routes in only at its start.
 
    That is for the main bot. A bot with a profile of its own, `work` here, loads plugins from that profile alone, and the
-   dashboard from Hermes' main folder alone. So it goes in both, and is turned on in both:
+   dashboard from Hermes' main folder alone. So it goes in both:
 
-       mkdir -p ~/.hermes/plugins ~/.hermes/profiles/work/plugins
-       cp -R hermes-plugin-conduit-quiet-mail ~/.hermes/plugins/
-       cp -R hermes-plugin-conduit-quiet-mail ~/.hermes/profiles/work/plugins/
-       hermes -p default plugins enable hermes-plugin-conduit-quiet-mail
-       hermes -p work plugins enable hermes-plugin-conduit-quiet-mail
+       hermes -p default plugins install planecore/hermes-plugin-conduit-quiet-mail --ref <commit> --enable
+       hermes -p work plugins install planecore/hermes-plugin-conduit-quiet-mail --ref <commit> --enable
        hermes -p work gateway restart
 
-   Then restart the dashboard. The main bot gets the tool too, from its gateway's next start. To update the plugin, replace
-   every copy.
+   Then restart the dashboard. The main bot gets the tool too, from its gateway's next start. To update it, run the same with the
+   new commit and `--force`, and restart both.
 
    Settings > Mail shows these lines for the bot that is open, and says whether the bot or the dashboard is missing it.
-   Hermes installs in one line only from a git repository, and this folder has none yet. Once `planecore/hermes-plugin-conduit-quiet-mail` exists, set `mailIsPublished` to `true` in
-   `Conduit/Quiet/Settings/QuietHostPlugin.swift`. Settings then offers to install it.
 2. At account.apple.com, under Sign-In and Security, make an app-specific password for the app alone. It needs two-factor
    authentication. Don't reuse the one a mail client on the host has.
 3. In the app: Settings > Mail. Enter your name, address and that password, and tap Check connection. It signs in and sends

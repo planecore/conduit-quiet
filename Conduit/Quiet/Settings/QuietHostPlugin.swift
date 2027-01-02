@@ -44,8 +44,8 @@ struct QuietHostPlugin {
     static let mail = QuietHostPlugin(
         name: QuietMailPlugin.name, source: "planecore/\(QuietMailPlugin.name)", isPublished: mailIsPublished, commit: mailCommit
     )
-    /// Turn on once the folder has its public copy at `mail.source`.
-    private static let mailIsPublished = false
+    /// Whether the folder has its public copy at `mail.source`.
+    private static let mailIsPublished = true
     /// The commit in `mail.source` this build goes with, all 40 characters of
     /// what `git rev-parse HEAD` says there, and a new one with each version
     /// of the plugin. Until it is filled in nothing offers to install it.
