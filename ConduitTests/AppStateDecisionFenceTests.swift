@@ -643,6 +643,23 @@ final class AppStateDecisionFenceTests: XCTestCase {
         XCTAssertNil(appState.errorMessage)
     }
 
+    // QUIET: two taps on an answer in one turn send one answer.
+    func testAQuestionAnsweredTwiceAtOnceIsAnsweredOnce() async throws {
+        let appState = makeAppState()
+        appState.messages = [clarifyFixture()]
+        let socket = ClarifyFakeSocket()
+        _ = try await installConnectedClient(appState, socket: socket, transport: ClarifyFakeTransport())
+        let before = socket.sentTexts.count
+
+        async let other: Void = appState.respondToClarify(requestId: "req-gw", questionId: "environment", answer: "prod")
+        let parked = try await parkClarifyRespond(appState: appState, socket: socket)
+        for _ in 0..<50 { await Task.yield() }
+        XCTAssertEqual(socket.sentTexts.dropFirst(before).filter { $0.contains("clarify.respond") }.count, 1)
+        deliverResult(socket, rpcID: parked.rpcID, result: ["status": "ok", "remaining": []])
+        await parked.task.value
+        await other
+    }
+
     // MARK: - Same-client controls: existing behavior unchanged
 
     func testSameClientApprovalSuccessStillCommits() async throws {
