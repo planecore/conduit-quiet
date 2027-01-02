@@ -199,14 +199,15 @@ final class QuietWatchChatModel: ObservableObject {
         shown = ask
         // The main bot has a name now: the next message goes to it by that.
         if agent.isEmpty, let named = answer.agent, !named.isEmpty { name(named) }
-        if let state = answer.sending, let asked, asked == outbox.asked { settle(state, heard: answer.heard) }
+        var failure: String?
+        if let state = answer.sending, let asked, asked == outbox.asked { failure = settle(state, answer) }
         if let messages = answer.messages {
             if self.messages != messages {
                 self.messages = messages
                 if let account { keep.keep(messages, of: agent, on: account) }
             }
             // "Not sent" stood beside the message in the chat.
-            if outbox.read(messages) { problem = nil }
+            if outbox.read(messages) { (problem, failure) = (nil, nil) }
             // As the reply shows, not when Hermes counts the turn as over,
             // which came ten to twenty seconds after the words.
             if rules.taps(for: messages) { WKInterfaceDevice.current().play(.notification) }
@@ -218,15 +219,19 @@ final class QuietWatchChatModel: ObservableObject {
         }
         isWorking = answer.isWorking
         needsPhone = answer.needsPhone
+        // After the chat that came with it, which may hold the message.
+        if let failure { fail(failure) }
     }
 
-    private func settle(_ state: QuietWatchWire.Sending, heard: String?) {
-        outbox.settle(state, heard: heard)
+    /// The words for why it didn't go, if so.
+    private func settle(_ state: QuietWatchWire.Sending, _ answer: QuietWatchWire.Answer) -> String? {
+        outbox.settle(state, heard: answer.heard, mayHaveGone: answer.mayHaveGone == true)
         switch state {
         case .working: problem = nil
         case .sent: isWorking = true
-        case .failed(let words): fail(words)
+        case .failed(let words): return words
         }
+        return nil
     }
 
     /// Said until the next try.
@@ -265,7 +270,7 @@ final class QuietWatchChatModel: ObservableObject {
             }
         }
         outbox.ended(delivery)
-        if case .answered(.failed(let words), _) = delivery { return fail(words) }
+        if case .answered(.failed(let words), _, _) = delivery { return fail(words) }
         if outbox.mayHaveGone { return fail(String(localized: "Your iPhone didn't answer.")) }
         if outbox.unsent != nil { return fail(String(localized: "Can't reach your iPhone. Nothing was sent.")) }
         await read()

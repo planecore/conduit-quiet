@@ -67,7 +67,7 @@ Regressions are in *italics*.
 | `SessionContentSearch.swift` | PG8, *P3 P8 Y3* |
 | `AppState+ScheduledJobs.swift`, `PushNotificationService.swift`, `AppState+AppIconBadge.swift`, `AppState+OneChatTwoDevices.swift` | PG1–PG5, LI4, *F2 F3 R10b R10c R17e R17f V9* |
 | `LiveTurnActivities.swift`, `ConduitWidgets/`, `AppState+Widgets.swift`, `Shared/Widgets/` | SM10, LI1–LI5, *R10d R10e C1 Y13* |
-| `Conduit/Watch/`, `ConduitWatch/`, `AppState+WatchCalls.swift`, `Shared/WatchVoice/` | SM15, WA1–WA12, *W2 W3 W4 W5 W6 W7 W8 W9 W12 W13 W14 W15 W16 W17 W18 W19 Y15 Z1 Z2 Z3 Z4* |
+| `Conduit/Watch/`, `ConduitWatch/`, `AppState+WatchCalls.swift`, `Shared/WatchVoice/` | SM15, WA1–WA17, *W2 W3 W4 W5 W6 W7 W8 W9 W12 W13 W14 W15 W16 W17 W18 W19 Y15 Z1 Z2 Z3 Z4 Z7 Z9* |
 | `ImageGalleryViewer.swift`, `HTMLPreviewBlock.swift` | RE6, RE7, MA11, DU3, *M20 M21 P14* |
 | `AuxiliaryViews.swift`, `WatchSettingsSection.swift`, `HandsFree…`, `Strings/*.xcstrings` | ST1–ST6, *M10 M22 P17 W14* |
 | `Views/Login/`, `ConnectionSetupView.swift` | ST7, NE7 |
@@ -83,7 +83,7 @@ Regressions are in *italics*.
 | `AppState+StreamEvents.swift`, `BackgroundChat*.swift`, `KeptComposerChat.swift`, `AppState+KeptChatSend.swift`, `ComposerDraftStore.swift` | SM16, SM17, MA19, MA20, MP1–MP5, *Q1 Q4 Q8 Q9* |
 | `Conduit/Quiet/Mac/`, `QuietMacKit/`, `Config/Mac/` | SM12–SM14, SM16, SM17, all MA, *M1 M2 M3 M4 M5 M6 M7 M8 M9 M10 M11 M13 M14 M15 M20 M21 M22 P27 V1 V3 V5 V11 Y4 Y14 Q1 Q2 Q3 Q4 Q5 Q6 Q7 Q8 Q9 Q10 Q11*; for the panels MP1–MP9 |
 | `Conduit/Quiet/Voice/` | VO1–VO6 |
-| `Conduit/Quiet/Watch/`, `ConduitWatch/Quiet/` | SM15, WA1–WA12, *W2 W3 W4 W5 W6 W7 W8 W9 W12 W13 W14 W15 W16 W17 W18 W19 Y15 Z1 Z2 Z3 Z4* |
+| `Conduit/Quiet/Watch/`, `ConduitWatch/Quiet/` | SM15, WA1–WA17, *W2 W3 W4 W5 W6 W7 W8 W9 W12 W13 W14 W15 W16 W17 W18 W19 Y15 Z1 Z2 Z3 Z4 Z7 Z9* |
 | `Conduit/Quiet/Widgets/` | LI1–LI5, *C1 R10d* |
 | A new iOS, macOS or Xcode | Everything. First DU1–DU9, MA4, MA9, MA15 and LA5: they lean on how the system behaves |
 
@@ -337,6 +337,7 @@ bots and chats made for it.
 | WA13 | With a bot open on the iPhone that isn't the main one, restart the Watch and tap the voice message complication at once | It records from the first moment; the main bot's name comes over it; the message is in that bot's chat |
 | WA14 | Send a message on the Watch and take the iPhone out of reach as it goes | "It may have gone", or "Not sent" where the iPhone can't have it. Once it is back, the chat says which; the same words said again are there once |
 | WA15 | Sign out on the iPhone with the Watch's app shut, then open the chat on the Watch | No words of the account that left, and no faces |
+| WA16 | Record a message on the Watch, and close Conduit on the iPhone from its app switcher as it goes out | Its words show on the Watch with "It may have gone", and go once the chat has it. Never "Not sent" beside a message that is there |
 
 ### Live Activities, notifications and widgets
 
@@ -553,6 +554,12 @@ another class is named.
 | Q9 | MP3 | MP3 | `QuietLostSends`, `QuietPanelChats.verdict`, `QuietMenuField` | testALostConfirmationIsNotOfferedAsUnsent, testALostConfirmationIsNotJudgedByTheMainWindowsOldRows, testAMessageThatTrulyNeverCameIsGivenBackOnceThatIsKnown, testALostFirstMessageNeverMakesASecondSideChat, testAMenuMessageThatMayHaveGoneIsSaidAndNotOfferedAgain, testAMenuMessageThatNeverCameIsBackInTheFieldItself, testWordsInTheMenuWindowsFieldStayThereThroughADrop | host; app with `-QUIET_UI_TEST_ANSWERS` |
 | Q10 | A bot made a moment ago, never opened, in both panels | It answers; the main window stays where it was | `QuietPanelChats.firstChat` | testABotsFirstMessageMakesItsMainChatAndLeavesTheOpenOne, testABotWithNoChatYetGetsOneInTheMenuWindow | host |
 | Q11 | MP8; ⌘C as a hot key; an answer read in the panel; a `/new` on the phone just before Return; a display unplugged with the panel open; three chat windows | Return waits for the file; refused; no dot for it; the new chat; the panel whole on the display left; the panels take no window's place | `PastedFiles.Arrivals`, `QuietHotKey`, `noteSeen`, `QuietPanelChats.open`, `displaysChanged`, `quietChatWindowCount` | testReturnWaitsForAFileOnItsWay, `QuietMacPanelsTests`, testAnAnswerReadHereIsNoNews, testAMessageGoesToTheMainChatThereIsAsItIsSent, `QuickPanelTests`, testThePanelsAreNoChatWindows | host |
+
+### Found by the fourth review
+
+| Id | To bring it back | Expect | Code | Test | Seen |
+| --- | --- | --- | --- | --- | --- |
+| Z7 | WA16 | WA16. What was heard was in memory alone, so the Watch kept "Not sent" beside the message. The words stay on the iPhone for a day at most, ten of them, and go at a sign-out | `QuietWatchTaken`, `QuietWatchChats`, `QuietWatchOutbox` | `QuietWatchTakenTests` | test |
 
 ## How to run it
 

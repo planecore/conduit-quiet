@@ -15,6 +15,7 @@ enum QuietWatchSignOuts {
         let defaults = appState.defaults
         defaults.set(defaults.integer(forKey: countKey(dashboard)) + 1, forKey: countKey(dashboard))
         defaults.set(true, forKey: outKey(dashboard))
+        QuietWatchChats.shared.forget()
         appState.shareWatchCallVoices()
     }
 

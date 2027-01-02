@@ -43,6 +43,9 @@ enum QuietWatchWire {
         var sending: Sending?
         /// A recording's words, once it has them, also where it didn't go.
         var heard: String? = nil
+        /// Nobody knows how it went, though `sending` calls it failed:
+        /// Conduit was closed on the iPhone as it went out.
+        var mayHaveGone: Bool? = nil
         /// Whose chat it is, where the Watch asked for the main bot's.
         var agent: String? = nil
         var face: Data?

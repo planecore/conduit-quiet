@@ -61,6 +61,7 @@ struct QuietShellDuties: ViewModifier {
             .modifier(QuietPreferenceSync(botsHaveNews: botsHaveNews))
             .modifier(QuietMailTelling(chatIsVisible: chatIsVisible))
             .task(id: facts.pulse) { await appState.quietReadPulse() }
+            .task { QuietWatchTaken().tidy() }
             .task(id: facts.waitsForHermes) { await appState.quietRetryWhenReachable() }
             .onChange(of: facts.waitsForHermes, initial: true) { _, waits in
                 // A launch that can't reach Hermes, with no main chat on

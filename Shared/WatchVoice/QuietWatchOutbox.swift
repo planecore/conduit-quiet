@@ -12,6 +12,9 @@ struct QuietWatchOutbox: Equatable {
         case gone
         /// The iPhone was given it and never said what became of it.
         case unsure
+        /// The iPhone took it and can't ever say: asked again, it says the
+        /// same, and it won't send that id a second time.
+        case untold
         case failed
     }
 
@@ -24,14 +27,14 @@ struct QuietWatchOutbox: Equatable {
 
     var pending: QuietWatchWire.Message? { unsent == nil ? message : nil }
     /// Until the next try: gone from sight, it read as sent.
-    var unsent: QuietWatchWire.Message? { state == .failed || state == .unsure ? message : nil }
+    var unsent: QuietWatchWire.Message? { state == .failed || mayHaveGone ? message : nil }
     /// "Not sent" would be a guess.
-    var mayHaveGone: Bool { message != nil && state == .unsure }
+    var mayHaveGone: Bool { message != nil && (state == .unsure || state == .untold) }
     var isTaken: Bool { message != nil && state == .taken }
     /// Nobody has said yet what became of it.
     var isUndecided: Bool { message != nil && (state == .handingOver || state == .taken || state == .unsure) }
     /// The message the iPhone is asked about with the chat.
-    var asked: String? { isTaken || mayHaveGone ? message?.id : nil }
+    var asked: String? { isTaken || state == .unsure ? message?.id : nil }
 
     /// `text` is empty for a recording. `earlier` is the last one of this
     /// chat that is undecided: the same words said again are that message
@@ -57,14 +60,14 @@ struct QuietWatchOutbox: Equatable {
         case .taken: state = .taken
         case .nothing: state = wasGiven ? .unsure : .failed
         case .unknown: state = .unsure
-        case .answered(let sending, let heard):
+        case .answered(let sending, let heard, let mayHaveGone):
             state = .taken
-            settle(sending, heard: heard)
+            settle(sending, heard: heard, mayHaveGone: mayHaveGone)
         }
     }
 
     /// The iPhone's word on `asked`.
-    mutating func settle(_ sending: QuietWatchWire.Sending, heard: String?) {
+    mutating func settle(_ sending: QuietWatchWire.Sending, heard: String?, mayHaveGone: Bool = false) {
         guard asked != nil else { return }
         switch sending {
         case .working: state = .taken
@@ -74,7 +77,7 @@ struct QuietWatchOutbox: Equatable {
         case .failed:
             // What it heard tells a recording from any other message.
             if let heard, message?.text.isEmpty == true { message?.text = heard }
-            state = .failed
+            state = mayHaveGone ? .untold : .failed
         }
     }
 
@@ -113,7 +116,7 @@ enum QuietWatchDelivery: Equatable {
     /// Given to it, and it says nothing.
     case unknown
     /// Its answers were lost, and then it said how the message went.
-    case answered(QuietWatchWire.Sending, heard: String?)
+    case answered(QuietWatchWire.Sending, heard: String?, mayHaveGone: Bool = false)
 
     /// Gives the iPhone each part, twice if no answer comes: it takes the
     /// same one twice as once. `question` asks after the message; where both
@@ -131,7 +134,7 @@ enum QuietWatchDelivery: Equatable {
             // Without the last part the iPhone holds a piece, and sends nothing.
             guard index == parts.count - 1, first == .lost || second == .lost else { return .nothing }
             guard let answer = await ask(question).answer, let sending = answer.sending else { return .unknown }
-            return .answered(sending, heard: answer.heard)
+            return .answered(sending, heard: answer.heard, mayHaveGone: answer.mayHaveGone == true)
         }
         return .taken
     }
