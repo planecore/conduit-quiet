@@ -26,7 +26,8 @@ SCHEMA = {
         "out when it goes only to who wrote it; for everyone, put the others in `to` and `cc`, without the person's own address.\n"
         "To change a draft, give its draft_id and only the fields that change; the person has to look at it again. With a draft_id alone it "
         "answers with the draft as it is now, with the person's own changes, and its state: draft (waiting for them), declined (they chose not "
-        "to send it), sending, sent, or uncertain (it may have been sent: ask them, don't draft it again).\n"
+        "to send it), sending, sent, or uncertain (it may have been sent: ask them, don't draft it again). A draft "
+        "belongs to the chat it was made in, with the tasks you hand on from there. Of another chat's you only learn its state.\n"
         "Draft only addresses the person gave you or that you found in their own contacts or mail, never a guessed one; leave `to` empty "
         "and say so when you don't know it."
     ),
@@ -83,7 +84,7 @@ def handle(args: dict[str, Any], session_id: str | None = None, **_: Any) -> str
     try:
         changes = {key for key, value in args.items() if value is not None} - {"draft_id"}
         if args.get("draft_id") and not changes:
-            draft = drafts.get(args["draft_id"])
+            draft = drafts.look(args["draft_id"], session_id)
             answer = {"ok": True, "draft_id": draft["id"], "state": draft["state"], "note": _NOTES[draft["state"]], "draft": drafts.shown(draft)}
         elif not changes & {"to", "cc", "bcc", "subject", "body", "reply", "attachments"}:
             raise drafts.Refused("Give the email: to, subject and body.")
@@ -91,6 +92,10 @@ def handle(args: dict[str, Any], session_id: str | None = None, **_: Any) -> str
             draft = drafts.save(args, session_id)
             answer = {"ok": True, "draft_id": draft["id"], "revision": draft["revision"], "state": "draft",
                       "note": "Saved as a draft. NOT sent: the person sees it in the chat and decides."}
+    except drafts.Elsewhere as error:
+        # How it stands says nothing of who it is to or what it says. A work
+        # that reports "the email is ready" can be asked about from its chat.
+        answer = {"ok": False, "error": f"{error} Say so, and draft here only if they want another email from here.", "state": error.state}
     except drafts.Refused as error:
         answer = {"ok": False, "error": str(error)}
     return json.dumps(answer, ensure_ascii=False)

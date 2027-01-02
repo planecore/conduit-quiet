@@ -37,7 +37,8 @@ MOST_QUOTE = 20_000
 _ANSWERS = re.compile(r"(re|aw|sv|antw|השב|תגובה)\s*:", re.IGNORECASE)
 # iCloud takes 20 MB a message, and files grow by a third on the way.
 MOST_BYTES = 14_000_000
-# A send that said nothing for this long may or may not have happened.
+# A device that sends says so every half minute, and none of its waits on a
+# mail server is longer than three. One silent for this long has stopped.
 STALE = 10 * 60
 KEPT = 90 * 24 * 3600
 
@@ -48,6 +49,18 @@ class Refused(ValueError):
 
 class Conflict(Refused):
     """The draft isn't what the app thought it was."""
+
+
+class Elsewhere(Refused):
+    """The draft is another chat's."""
+
+    def __init__(self, state: str) -> None:
+        super().__init__("That draft belongs to another chat. It can be read, changed and sent only there.")
+        self.state = state
+
+
+class Unsure(Refused):
+    """Hermes can't say right now which chat is which."""
 
 
 def _folder() -> Path:
@@ -75,23 +88,134 @@ def _store() -> Iterator[sqlite3.Connection]:
         db.close()
 
 
-def _read(db: sqlite3.Connection, draft_id: str) -> dict[str, Any]:
+class _Chat:
+    """The chat someone asks from, by any of its sessions' ids, and whether a
+    draft is its own.
+
+    A chat goes on under a new session when Hermes compacts it, and a side
+    task (a delegated agent) has a session of its own that works for its
+    chat's. Hermes keeps both links. A branch and a chat begun anew point back
+    as well, and are chats of their own.
+    """
+
+    def __init__(self, sessions: list[str]) -> None:
+        self._sessions = [one for one in sessions if one]
+        self._known: dict[str, tuple[str, str]] = {}
+        self._tops: set[tuple[str, str]] | None = None
+
+    def has(self, owner: str) -> str | None:
+        """Where the draft of session ``owner`` was begun: "" for this very
+        chat, "task" and "chat" for a side task's seen from its chat and the
+        other way round, "unknown" when nobody noted it, None for elsewhere."""
+        if owner in self._sessions or not owner and not self._sessions:
+            return ""
+        if not owner:
+            return "unknown"
+        if not self._sessions:
+            return None
+        if self._tops is None:
+            self._find(self._sessions)
+            self._tops = {self._known[one] for one in self._sessions}
+        self._find([owner])
+        first, top = self._known[owner]
+        if (first, top) in self._tops:
+            return ""
+        if any(top == one for _, one in self._tops):
+            return "chat" if first == top else "task"
+        return None
+
+    def _find(self, sessions: list[str]) -> None:
+        """For each, the session its chat began with, and the one that the
+        chat it works for did."""
+        sessions = [one for one in sessions if one not in self._known]
+        path = Path(get_hermes_home()) / "state.db"
+        if not sessions:
+            return
+        if not path.exists():
+            self._known.update({one: (one, one) for one in sessions})
+            return
+        try:
+            from hermes_state import SessionDB
+            state = SessionDB(path, read_only=True)
+            try:
+                for one in sessions:
+                    self._known[one] = _beginning(state, one)
+            finally:
+                state.close()
+        except Exception as error:  # noqa: BLE001 - whatever went wrong, it isn't known
+            raise Unsure("Hermes can't say right now which chat this draft belongs to. Try again in a moment.") from error
+
+
+def _beginning(state: Any, session: str) -> tuple[str, str]:
+    first, current, seen = None, session, {session}
+    while row := state.get_session(current):
+        parent = row.get("parent_session_id")
+        if not parent or parent in seen or row.get("source") == "tool":
+            break
+        config = row.get("model_config") or {}
+        try:
+            config = json.loads(config) if isinstance(config, str) else config
+        except ValueError:
+            config = {}
+        if config.get("_delegate_from") == parent:
+            first = first or current
+        elif parent in (config.get("_branched_from"), config.get("_reset_from")):
+            break
+        elif (state.get_session(parent) or {}).get("end_reason") != "compression":
+            break
+        seen.add(parent)
+        current = parent
+    return first or current, current
+
+
+def _read(db: sqlite3.Connection, draft_id: str, sessions: list[str]) -> dict[str, Any]:
     row = None
     if isinstance(draft_id, str) and DRAFT_ID.fullmatch(draft_id):
-        row = db.execute("SELECT draft FROM drafts WHERE id = ?", (draft_id,)).fetchone()
+        row = db.execute("SELECT draft, session FROM drafts WHERE id = ?", (draft_id,)).fetchone()
     if row is None:
         raise Refused("There is no draft with that id.")
-    draft = json.loads(row[0])
-    if draft["state"] == "sending" and time.time() - draft["since"] > STALE:
-        draft["state"] = "uncertain"
+    draft = _now(row[0])
+    draft["begun"] = _Chat(sessions).has(row[1])
+    if draft["begun"] is None:
+        raise Elsewhere(draft["state"])
     return draft
+
+
+def _agents(db: sqlite3.Connection, draft_id: str, session: str | None) -> dict[str, Any]:
+    """For the agent, who has to be in the chat itself. One that nobody noted
+    the chat of is the person's: its card still shows it."""
+    draft = _read(db, draft_id, [session or ""])
+    if draft["begun"] == "unknown":
+        raise Elsewhere(draft["state"])
+    return draft
+
+
+def _now(text: str) -> dict[str, Any]:
+    draft = json.loads(text)
+    if draft["state"] == "sending" and _silence(draft) > STALE:
+        draft["state"] = _unsent(draft)
+    return draft
+
+
+def _silence(draft: dict[str, Any]) -> float:
+    """How long its sender has said nothing. By both clocks, so one that was
+    set, or a computer that slept, takes nobody's turn; after a restart only
+    the first is left."""
+    wall, steady = time.time() - draft["heard"][0], time.monotonic() - draft["heard"][1]
+    return wall if steady < 0 else min(wall, steady)
+
+
+def _unsent(draft: dict[str, Any]) -> str:
+    """What a draft is whose sender is out: nobody knows, if anyone was let
+    at the last line of it and hasn't said that it didn't go."""
+    return "uncertain" if draft["handed"] else "draft"
 
 
 def _write(db: sqlite3.Connection, draft: dict[str, Any], session: str | None = None) -> None:
     now = time.time()
     db.execute(
         "INSERT INTO drafts VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET updated = excluded.updated, draft = excluded.draft",
-        (draft["id"], session or "", now, json.dumps(draft, ensure_ascii=False)),
+        (draft["id"], session or "", now, json.dumps({key: value for key, value in draft.items() if key != "begun"}, ensure_ascii=False)),
     )
     for (old,) in db.execute("SELECT id FROM drafts WHERE updated < ?", (now - KEPT,)).fetchall():
         db.execute("DELETE FROM drafts WHERE id = ?", (old,))
@@ -231,6 +355,11 @@ def _drop_files(draft_id: str, files: list[dict[str, Any]]) -> None:
 
 def _set_state(draft: dict[str, Any], state: str, device: str | None = None) -> None:
     draft.update(state=state, since=time.time(), claimed_by=device)
+    _hear(draft)
+
+
+def _hear(draft: dict[str, Any]) -> None:
+    draft["heard"] = [time.time(), time.monotonic()]
 
 
 def save(given: dict[str, Any], session: str | None) -> dict[str, Any]:
@@ -239,7 +368,7 @@ def save(given: dict[str, Any], session: str | None) -> dict[str, Any]:
     draft_id = given.get("draft_id") or None
     with _store() as db:
         if draft_id:
-            draft = _read(db, draft_id)
+            draft = _agents(db, draft_id, session)
             if draft["state"] in ("sending", "sent", "uncertain"):
                 raise Refused({
                     "sending": "The person is sending this draft right now, so it can't be changed.",
@@ -248,7 +377,7 @@ def save(given: dict[str, Any], session: str | None) -> dict[str, Any]:
                 }[draft["state"]])
         else:
             draft = {"id": "draft-" + secrets.token_hex(10), "revision": 0, "to": [], "cc": [], "bcc": [], "subject": "", "body": "",
-                     "reply": None, "attachments": []}
+                     "reply": None, "attachments": [], "handed": []}
         _answer_headers(draft, fields)
         before = draft["attachments"]
         if given.get("attachments") is not None:
@@ -263,17 +392,23 @@ def save(given: dict[str, Any], session: str | None) -> dict[str, Any]:
     return draft
 
 
-def get(draft_id: str) -> dict[str, Any]:
+def look(draft_id: str, session: str | None) -> dict[str, Any]:
+    """The agent's: how one stands."""
     with _store() as db:
-        return _read(db, draft_id)
+        return _agents(db, draft_id, session)
 
 
-def of_sessions(sessions: list[str]) -> list[dict[str, Any]]:
-    """A chat's drafts, the newest first."""
+def get(draft_id: str, sessions: list[str]) -> dict[str, Any]:
     with _store() as db:
-        marks = ",".join("?" * len(sessions))
-        ids = db.execute(f"SELECT id FROM drafts WHERE session IN ({marks}) ORDER BY rowid DESC LIMIT 50", sessions).fetchall()
-        return [_read(db, row[0]) for row in ids]
+        return _read(db, draft_id, sessions)
+
+
+def of_chat(sessions: list[str]) -> list[dict[str, Any]]:
+    """A chat's own drafts, the newest first."""
+    chat = _Chat(sessions)
+    with _store() as db:
+        rows = db.execute("SELECT draft, session FROM drafts ORDER BY rowid DESC").fetchall()
+        return [{**_now(text), "begun": ""} for text, owner in rows if chat.has(owner) == ""][:50]
 
 
 def _expect(draft: dict[str, Any], revision: int) -> None:
@@ -281,11 +416,11 @@ def _expect(draft: dict[str, Any], revision: int) -> None:
         raise Conflict("The draft was changed.")
 
 
-def edit(draft_id: str, revision: int, given: dict[str, Any], keeps: list[int]) -> dict[str, Any]:
+def edit(draft_id: str, sessions: list[str], revision: int, given: dict[str, Any], keeps: list[int]) -> dict[str, Any]:
     """The person's own version, from the app. Files can only be taken off."""
     fields = _clean(given)
     with _store() as db:
-        draft = _read(db, draft_id)
+        draft = _read(db, draft_id, sessions)
         _expect(draft, revision)
         if draft["state"] not in ("draft", "declined"):
             raise Conflict("The draft can't be changed now.")
@@ -300,13 +435,14 @@ def edit(draft_id: str, revision: int, given: dict[str, Any], keeps: list[int]) 
     return draft
 
 
-def claim(draft_id: str, revision: int, device: str, again: bool) -> dict[str, Any]:
+def claim(draft_id: str, sessions: list[str], revision: int, device: str, again: bool) -> dict[str, Any]:
     """One device's turn to send this very version."""
     with _store() as db:
-        draft = _read(db, draft_id)
+        draft = _read(db, draft_id, sessions)
         _expect(draft, revision)
         state = draft["state"]
-        mine = state == "sending" and draft["claimed_by"] == device
+        # Its first claim's answer was lost. Past its last line it asks the person.
+        mine = state == "sending" and draft["claimed_by"] == device and device not in draft["handed"]
         if not (state in ("draft", "declined") or mine or (again and state == "uncertain")):
             raise Conflict("The draft was sent, or is being sent from another device.")
         _set_state(draft, "sending", device)
@@ -314,30 +450,50 @@ def claim(draft_id: str, revision: int, device: str, again: bool) -> dict[str, A
     return draft
 
 
-def settle(draft_id: str, state: str, device: str) -> dict[str, Any]:
-    """How it ended, from the device that had its turn. ``draft`` gives the
-    turn back: nothing was sent."""
+def renew(draft_id: str, sessions: list[str], device: str, last: bool) -> dict[str, Any]:
+    """The device is still at it. With ``last`` it asks to send the last
+    line, before which nothing was sent: only a yes from here lets it, and
+    from then on nobody else is told that it didn't go."""
     with _store() as db:
-        draft = _read(db, draft_id)
+        draft = _read(db, draft_id, sessions)
+        if draft["state"] != "sending" or draft["claimed_by"] != device:
+            raise Conflict("The turn to send it is over.")
+        if last and device not in draft["handed"]:
+            draft["handed"].append(device)
+        _hear(draft)
+        _write(db, draft)
+    return draft
+
+
+def settle(draft_id: str, sessions: list[str], state: str, device: str) -> dict[str, Any]:
+    """How it ended, from the device that had its turn. ``draft`` gives the
+    turn back: nothing was sent, by this try."""
+    with _store() as db:
+        draft = _read(db, draft_id, sessions)
         now = draft["state"]
         if state == "declined":
             if now not in ("draft", "declined"):
                 raise Conflict("The draft isn't waiting any more.")
         elif now == "sent" and state != "sent":
             raise Conflict("The draft was sent.")
-        elif now == "sending" and draft["claimed_by"] != device or now == "uncertain" and state != "sent" and draft["claimed_by"] != device:
-            raise Conflict("The draft is another device's.")
         elif now in ("draft", "declined") and state != "sent":
             return draft
+        elif state == "sent" and (now != "sending" or device in draft["handed"]):
+            pass  # It went, whoever has the turn by now: that one is stopped before its last line.
+        elif draft["claimed_by"] != device:
+            raise Conflict("The draft is another device's.")
+        elif state == "draft":
+            draft["handed"] = [one for one in draft["handed"] if one != device]
+            state = _unsent(draft)
         if now != state:
             _set_state(draft, state, None if state in ("draft", "declined") else device)
-            _write(db, draft)
+        _write(db, draft)
     return draft
 
 
-def read_file(draft_id: str, index: int, revision: int, offset: int, length: int) -> bytes:
+def read_file(draft_id: str, sessions: list[str], index: int, revision: int, offset: int, length: int) -> bytes:
     with _store() as db:
-        draft = _read(db, draft_id)
+        draft = _read(db, draft_id, sessions)
         _expect(draft, revision)
         if not 0 <= index < len(draft["attachments"]):
             raise Refused("There is no such file.")
@@ -351,5 +507,5 @@ def read_file(draft_id: str, index: int, revision: int, offset: int, length: int
 
 
 def shown(draft: dict[str, Any]) -> dict[str, Any]:
-    """For the app and the agent: without where the copies are."""
-    return {**draft, "attachments": [{key: file[key] for key in ("name", "size", "sha256")} for file in draft["attachments"]]}
+    """For the app and the agent: without what is only kept here."""
+    return {**{key: value for key, value in draft.items() if key not in ("heard", "handed")}, "attachments": [{key: file[key] for key in ("name", "size", "sha256")} for file in draft["attachments"]]}

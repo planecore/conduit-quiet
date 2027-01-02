@@ -1,5 +1,5 @@
 """The app's side of the drafts: read one, save the person's own version, take
-the turn to send it, and say how that ended. There is no route that sends, and
+the turn to send it, keep that turn, and say how it ended. There is no route that sends, and
 none that takes a password.
 """
 
@@ -30,6 +30,8 @@ router = APIRouter()
 
 Device = Annotated[str, StringConstraints(pattern=r"^[0-9A-Za-z-]{8,64}$")]
 Person = Annotated[str, StringConstraints(max_length=400)]
+# The chat the card is in, by the session ids the app knows it under.
+Chat = Annotated[list[str], Query(min_length=1, max_length=50, alias="session")]
 
 
 class Version(BaseModel):
@@ -50,6 +52,11 @@ class Claim(Version):
     again: bool = False
 
 
+class Renewal(BaseModel):
+    device: Device
+    last: bool = False
+
+
 class Outcome(BaseModel):
     device: Device
     state: Literal["draft", "declined", "sent", "uncertain"]
@@ -60,39 +67,48 @@ def _answer(work: Callable[[], Any]) -> Any:
         return work()
     except drafts.Conflict as error:
         raise HTTPException(409, str(error)) from error
+    except drafts.Elsewhere as error:
+        raise HTTPException(403, str(error)) from error
+    except drafts.Unsure as error:
+        raise HTTPException(503, str(error)) from error
     except drafts.Refused as error:
         # 410, as 404 is what Hermes says when the plugin isn't there.
         raise HTTPException(410 if "no draft" in str(error) else 422, str(error)) from error
 
 
 @router.get("/drafts")
-def list_drafts(session: Annotated[list[str], Query(min_length=1, max_length=8)]) -> dict[str, Any]:
-    return _answer(lambda: {"drafts": [drafts.shown(one) for one in drafts.of_sessions(session)]})
+def list_drafts(chat: Chat) -> dict[str, Any]:
+    return _answer(lambda: {"drafts": [drafts.shown(one) for one in drafts.of_chat(chat)]})
 
 
 @router.get("/drafts/{draft_id}")
-def read_draft(draft_id: str) -> dict[str, Any]:
-    return _answer(lambda: {"draft": drafts.shown(drafts.get(draft_id))})
+def read_draft(draft_id: str, chat: Chat) -> dict[str, Any]:
+    return _answer(lambda: {"draft": drafts.shown(drafts.get(draft_id, chat))})
 
 
 @router.get("/drafts/{draft_id}/attachments/{index}")
 def read_attachment(
-    draft_id: str, index: int, revision: int, offset: Annotated[int, Query(ge=0)] = 0, length: Annotated[int, Query(ge=1, le=1 << 20)] = 1 << 20,
+    draft_id: str, chat: Chat, index: int, revision: int, offset: Annotated[int, Query(ge=0)] = 0, length: Annotated[int, Query(ge=1, le=1 << 20)] = 1 << 20,
 ) -> dict[str, Any]:
-    return _answer(lambda: {"data": base64.b64encode(drafts.read_file(draft_id, index, revision, offset, length)).decode()})
+    return _answer(lambda: {"data": base64.b64encode(drafts.read_file(draft_id, chat, index, revision, offset, length)).decode()})
 
 
 @router.post("/drafts/{draft_id}/edit")
-def edit_draft(draft_id: str, edit: Edit) -> dict[str, Any]:
+def edit_draft(draft_id: str, chat: Chat, edit: Edit) -> dict[str, Any]:
     given = edit.model_dump(include={"to", "cc", "bcc", "subject", "body"})
-    return _answer(lambda: {"draft": drafts.shown(drafts.edit(draft_id, edit.revision, given, edit.attachments))})
+    return _answer(lambda: {"draft": drafts.shown(drafts.edit(draft_id, chat, edit.revision, given, edit.attachments))})
 
 
 @router.post("/drafts/{draft_id}/claim")
-def claim_draft(draft_id: str, claim: Claim) -> dict[str, Any]:
-    return _answer(lambda: {"draft": drafts.shown(drafts.claim(draft_id, claim.revision, claim.device, claim.again))})
+def claim_draft(draft_id: str, chat: Chat, claim: Claim) -> dict[str, Any]:
+    return _answer(lambda: {"draft": drafts.shown(drafts.claim(draft_id, chat, claim.revision, claim.device, claim.again))})
+
+
+@router.post("/drafts/{draft_id}/renew")
+def renew_claim(draft_id: str, chat: Chat, renewal: Renewal) -> dict[str, Any]:
+    return _answer(lambda: {"draft": drafts.shown(drafts.renew(draft_id, chat, renewal.device, renewal.last))})
 
 
 @router.post("/drafts/{draft_id}/outcome")
-def settle_draft(draft_id: str, outcome: Outcome) -> dict[str, Any]:
-    return _answer(lambda: {"draft": drafts.shown(drafts.settle(draft_id, outcome.state, outcome.device))})
+def settle_draft(draft_id: str, chat: Chat, outcome: Outcome) -> dict[str, Any]:
+    return _answer(lambda: {"draft": drafts.shown(drafts.settle(draft_id, chat, outcome.state, outcome.device))})

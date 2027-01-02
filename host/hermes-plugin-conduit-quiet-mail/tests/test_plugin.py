@@ -1,10 +1,12 @@
 """The tool and the routes together, with a stand-in for Hermes' home."""
 
 import base64
+import contextlib
 import importlib.util
 import json
 import sys
 import tempfile
+import time
 import types
 import unittest
 from concurrent.futures import ThreadPoolExecutor
@@ -34,6 +36,26 @@ _safety.get_read_block_error = _blocked
 sys.modules.update({"agent": _agent, "agent.file_safety": _safety})
 
 
+class _SessionDB:
+    """What of Hermes' own the plugin asks: one session's row."""
+
+    rows = {}
+
+    def __init__(self, db_path=None, read_only=False):
+        assert read_only and db_path == Path(HOME[0]) / "state.db"
+
+    def get_session(self, session_id):
+        return self.rows.get(session_id)
+
+    def close(self):
+        pass
+
+
+_state = types.ModuleType("hermes_state")
+_state.SessionDB = _SessionDB
+sys.modules["hermes_state"] = _state
+
+
 def _load(name, path, **more):
     spec = importlib.util.spec_from_file_location(name, path, **more)
     module = importlib.util.module_from_spec(spec)
@@ -56,6 +78,7 @@ class Mail(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         HOME[0] = folder.name
+        _SessionDB.rows = {}
         self.client = TestClient(app)
 
     def tool(self, session="chat-1", **args):
@@ -66,13 +89,21 @@ class Mail(unittest.TestCase):
         self.assertTrue(answer["ok"], answer)
         return answer["draft_id"]
 
-    def post(self, draft, what, status=200, **body):
-        answer = self.client.post(f"/drafts/{draft}/{what}", json=body)
+    def post(self, draft, what, status=200, chat="chat-1", **body):
+        answer = self.client.post(f"/drafts/{draft}/{what}", json=body, params={"session": chat})
         self.assertEqual(answer.status_code, status, answer.text)
         return answer.json().get("draft")
 
-    def read(self, draft):
-        return self.client.get(f"/drafts/{draft}").json()["draft"]
+    def read(self, draft, *chat):
+        answer = self.client.get(f"/drafts/{draft}", params={"session": chat or "chat-1"})
+        self.assertEqual(answer.status_code, 200, answer.text)
+        return answer.json()["draft"]
+
+    def session(self, name, parent=None, ended=None, **config):
+        """One of Hermes' own, which then has a history to look in."""
+        (Path(HOME[0]) / "state.db").touch()
+        _SessionDB.rows[name] = {"id": name, "parent_session_id": parent, "end_reason": ended, "source": "x",
+                                 "model_config": json.dumps({f"_{key}": value for key, value in config.items()}) if config else None}
 
     # The agent
 
@@ -210,11 +241,11 @@ class Mail(unittest.TestCase):
         file = self.read(draft)["attachments"][0]
         self.assertEqual((file["name"], file["size"]), ("plan.txt", 3))
         self.assertNotIn("key", file)
-        part = lambda **query: self.client.get(f"/drafts/{draft}/attachments/0", params=query)
+        part = lambda **query: self.client.get(f"/drafts/{draft}/attachments/0", params={"session": "chat-1", **query})
         self.assertEqual(base64.b64decode(part(revision=1).json()["data"]), b"one")
         self.assertEqual(base64.b64decode(part(revision=1, offset=1, length=1).json()["data"]), b"n")
         self.assertEqual(part(revision=2).status_code, 409)
-        self.assertEqual(self.client.get(f"/drafts/{draft}/attachments/1", params={"revision": 1}).status_code, 422)
+        self.assertEqual(self.client.get(f"/drafts/{draft}/attachments/1", params={"session": "chat-1", "revision": 1}).status_code, 422)
 
     def test_a_secret_is_no_attachment_whatever_it_is_called(self):
         home = Path(HOME[0])
@@ -270,7 +301,7 @@ class Mail(unittest.TestCase):
         draft = self.draft()
         devices = [f"device-{number:04}" for number in range(12)]
         with ThreadPoolExecutor(12) as pool:
-            codes = list(pool.map(lambda one: self.client.post(f"/drafts/{draft}/claim", json={"revision": 1, "device": one}).status_code, devices))
+            codes = list(pool.map(lambda one: self.client.post(f"/drafts/{draft}/claim", params={"session": "chat-1"}, json={"revision": 1, "device": one}).status_code, devices))
         self.assertEqual(sorted(codes), [200] + [409] * 11)
 
     def test_a_draft_on_its_way_or_sent_stays_as_it_is(self):
@@ -293,14 +324,83 @@ class Mail(unittest.TestCase):
         self.assertEqual(self.post(draft, "outcome", device=PHONE, state="draft")["state"], "draft")
         self.post(draft, "claim", revision=1, device=MAC)
 
-    def test_a_send_that_went_silent_may_have_happened(self):
+    @contextlib.contextmanager
+    def later(self, minutes, steady=None):
+        """What the computer's clocks say from now on."""
+        wall, still = time.time(), time.monotonic()
+        with mock.patch.object(time, "time", lambda: wall + minutes * 60), \
+                mock.patch.object(time, "monotonic", lambda: still + (minutes if steady is None else steady) * 60):
+            yield
+
+    def test_a_slow_send_keeps_its_turn(self):
         draft = self.draft()
         self.post(draft, "claim", revision=1, device=PHONE)
-        with mock.patch.object(api.drafts, "STALE", -1):
+        for minutes in (9, 18, 27):
+            with self.later(minutes):
+                self.assertEqual(self.read(draft)["state"], "sending")
+                self.post(draft, "claim", 409, revision=1, device=MAC)
+                self.post(draft, "claim", 409, revision=1, device=MAC, again=True)
+                self.post(draft, "renew", device=PHONE)
+        with self.later(28):
+            self.post(draft, "renew", device=PHONE, last=True)
+            self.post(draft, "outcome", device=PHONE, state="sent")
+
+    def test_one_that_went_silent_early_sent_nothing_and_never_will(self):
+        draft = self.draft()
+        self.post(draft, "claim", revision=1, device=PHONE)
+        with self.later(11):
+            self.assertEqual(self.read(draft)["state"], "draft", "it never asked for its last line")
+            self.post(draft, "renew", 409, device=PHONE)
+            self.post(draft, "claim", revision=1, device=MAC)
+            # Awake again, in the middle of it.
+            self.post(draft, "renew", 409, device=PHONE, last=True)
+            self.post(draft, "outcome", 409, device=PHONE, state="sent")
+            self.post(draft, "outcome", 409, device=PHONE, state="draft")
+            self.post(draft, "renew", device=MAC, last=True)
+            self.assertEqual(self.post(draft, "outcome", device=MAC, state="sent")["claimed_by"], MAC)
+
+    def test_one_that_went_silent_at_its_last_line_may_have_gone(self):
+        draft = self.draft()
+        self.post(draft, "claim", revision=1, device=PHONE)
+        self.post(draft, "renew", device=PHONE, last=True)
+        self.post(draft, "claim", 409, revision=1, device=PHONE)
+        with self.later(11):
             self.assertEqual(self.read(draft)["state"], "uncertain")
             self.post(draft, "claim", 409, revision=1, device=MAC)
             self.assertEqual(self.post(draft, "claim", revision=1, device=MAC, again=True)["claimed_by"], MAC)
-        self.post(draft, "outcome", device=MAC, state="sent")
+            # The first one did go: the second is stopped before its last line.
+            self.assertEqual(self.post(draft, "outcome", device=PHONE, state="sent")["state"], "sent")
+            self.post(draft, "renew", 409, device=MAC, last=True)
+            self.post(draft, "outcome", 409, device=MAC, state="uncertain")
+            self.assertEqual(self.read(draft)["state"], "sent")
+
+    def test_another_try_that_fails_says_nothing_of_the_first(self):
+        draft = self.draft()
+        self.post(draft, "claim", revision=1, device=PHONE)
+        self.post(draft, "renew", device=PHONE, last=True)
+        self.post(draft, "outcome", device=PHONE, state="uncertain")
+        self.post(draft, "claim", revision=1, device=MAC, again=True)
+        self.assertEqual(self.post(draft, "outcome", device=MAC, state="draft")["state"], "uncertain")
+        self.post(draft, "claim", revision=1, device=MAC, again=True)
+        with self.later(11):
+            self.assertEqual(self.read(draft)["state"], "uncertain", "nor one that went silent")
+
+    def test_the_last_line_that_did_not_go_gives_the_turn_back(self):
+        draft = self.draft()
+        self.post(draft, "claim", revision=1, device=PHONE)
+        self.post(draft, "renew", device=PHONE, last=True)
+        self.assertEqual(self.post(draft, "outcome", device=PHONE, state="draft")["state"], "draft")
+        self.post(draft, "claim", revision=1, device=MAC)
+
+    def test_a_clock_that_was_set_takes_nobodys_turn(self):
+        draft = self.draft()
+        self.post(draft, "claim", revision=1, device=PHONE)
+        with self.later(600, steady=1):
+            self.assertEqual(self.read(draft)["state"], "sending")
+        with self.later(1, steady=600):
+            self.assertEqual(self.read(draft)["state"], "sending")
+        with self.later(11, steady=-10 ** 6):
+            self.assertEqual(self.read(draft)["state"], "draft", "the computer was started again: only one clock is left")
 
     def test_an_uncertain_one_is_settled_by_its_device(self):
         draft = self.draft()
@@ -319,6 +419,96 @@ class Mail(unittest.TestCase):
         self.assertEqual(self.post(draft, "outcome", device=MAC, state="sent")["state"], "sent")
         self.post(draft, "claim", 409, revision=1, device=PHONE, again=True)
 
+    # Whose draft it is
+
+    def refused(self, draft, chat):
+        """Every way to it, from another chat."""
+        secret = ("someone@example.com", "See you")
+        for path in ("", "/attachments/0?revision=1"):
+            answer = self.client.get(f"/drafts/{draft}{path}", params={"session": chat, "revision": 1})
+            self.assertEqual(answer.status_code, 403, path)
+            self.assertFalse([one for one in secret if one in answer.text])
+        people = {"to": [], "cc": [], "bcc": [], "subject": "", "body": "", "attachments": []}
+        for what, body in (("edit", {"revision": 1, **people}), ("claim", {"revision": 1, "device": MAC}), ("renew", {"device": MAC}),
+                           ("outcome", {"device": MAC, "state": "sent"})):
+            self.post(draft, what, 403, chat=chat, **body)
+        for change in ({}, {"body": "x"}, {"to": ["x@example.com"]}):
+            answer = self.tool(chat, draft_id=draft, **change)
+            self.assertFalse(answer["ok"])
+            self.assertIn("another chat", answer["error"])
+            self.assertEqual(answer["state"], "draft", "how it stands is no secret: a work reports to the main chat")
+            self.assertFalse([one for one in secret if one in json.dumps(answer)])
+
+    def test_another_chat_cant_read_change_or_send_it(self):
+        draft = self.draft(bcc=["someone@example.com"])
+        self.refused(draft, "chat-2")
+        self.session("chat-1")
+        self.session("chat-2")
+        self.refused(draft, "chat-2")
+        kept = self.read(draft)
+        self.assertEqual((kept["revision"], kept["bcc"], kept["begun"]), (1, ["someone@example.com"], ""))
+        self.assertEqual(self.client.get(f"/drafts/{draft}").status_code, 422, "nor can nobody")
+        self.assertFalse(self.tool(None, draft_id=draft)["ok"])
+
+    def test_a_chat_goes_on_under_a_new_id(self):
+        self.session("chat-1", ended="compression")
+        self.session("chat-1b", "chat-1", ended="compression")
+        self.session("chat-1c", "chat-1b")
+        draft = self.draft()
+        self.assertEqual(self.read(draft, "chat-1c")["begun"], "")
+        self.assertTrue(self.tool("chat-1c", draft_id=draft, body="x")["ok"])
+        self.assertEqual(self.read(draft, "a-runtime-id", "chat-1b")["revision"], 2)
+        later = self.draft(session="chat-1c")
+        self.assertEqual(self.read(later)["begun"], "", "a device that hasn't heard of the new id yet")
+        found = self.client.get("/drafts", params={"session": "chat-1b"}).json()["drafts"]
+        self.assertEqual([one["id"] for one in found], [later, draft])
+
+    def test_a_branch_and_a_chat_begun_anew_are_others(self):
+        self.session("chat-1", ended="compression")
+        draft = self.draft(bcc=["someone@example.com"])
+        for name, more in (("branch", {"branched_from": "chat-1"}), ("anew", {"reset_from": "chat-1"})):
+            self.session(name, "chat-1", **more)
+            self.refused(draft, name)
+        self.session("chat-1", ended="session_reset")
+        self.session("after", "chat-1")
+        self.refused(draft, "after")
+
+    def test_a_side_task_works_for_its_chat(self):
+        self.session("chat-1", ended="compression")
+        self.session("chat-1b", "chat-1")
+        self.session("task", "chat-1", ended="compression", delegate_from="chat-1")
+        self.session("task-b", "task", delegate_from="chat-1")
+        self.session("chat-2")
+        draft = self.draft(session="task", bcc=["someone@example.com"])
+        self.assertEqual(self.read(draft, "chat-1b")["begun"], "task")
+        self.assertEqual(self.read(draft, "task-b")["begun"], "")
+        self.assertEqual(self.tool("chat-1b", draft_id=draft)["draft"]["bcc"], ["someone@example.com"])
+        self.assertEqual(self.tool("chat-1b", draft_id=draft, body="x")["revision"], 2)
+        self.assertEqual(self.read(draft, "chat-1")["begun"], "task", "a change doesn't make it the chat's")
+        self.assertEqual(self.client.get("/drafts", params={"session": "chat-1b"}).json()["drafts"], [], "its card is where it was changed")
+        self.assertEqual(self.read(self.draft(), "task")["begun"], "chat")
+        self.refused(self.draft(session="task", bcc=["someone@example.com"]), "chat-2")
+
+    def test_one_without_a_chat_is_the_persons_alone(self):
+        draft = self.draft(session=None)
+        self.assertEqual(self.read(draft)["begun"], "unknown")
+        self.assertFalse(self.tool("chat-1", draft_id=draft)["ok"])
+        self.assertTrue(self.tool(None, draft_id=draft)["ok"], "a Hermes that names no chats")
+        self.assertEqual(self.client.get("/drafts", params={"session": "chat-1"}).json()["drafts"], [])
+
+    def test_while_hermes_cant_say_nothing_is_shown(self):
+        self.session("chat-1")
+        draft = self.draft()
+        with mock.patch.object(_SessionDB, "get_session", side_effect=OSError):
+            self.assertEqual(self.client.get(f"/drafts/{draft}", params={"session": "chat-2"}).status_code, 503)
+            self.assertIn("right now", self.tool("chat-2", draft_id=draft)["error"])
+            self.assertEqual(self.read(draft)["begun"], "", "its own id needs no looking up")
+
+    def test_what_is_only_kept_here_stays_here(self):
+        draft = self.draft()
+        self.post(draft, "claim", revision=1, device=PHONE)
+        self.assertFalse({"heard", "handed", "key"} & set(self.read(draft)))
+
     # The rest
 
     def test_a_chats_drafts_newest_first(self):
@@ -328,13 +518,13 @@ class Mail(unittest.TestCase):
         self.assertEqual([one["id"] for one in found], [second, first])
 
     def test_a_draft_that_is_gone_is_not_a_plugin_that_is_gone(self):
-        self.assertEqual(self.client.get("/drafts/draft-00000000000000000000").status_code, 410)
+        self.assertEqual(self.client.get("/drafts/draft-00000000000000000000", params={"session": "chat-1"}).status_code, 410)
 
     def test_old_drafts_go(self):
         draft = self.draft()
         with mock.patch.object(plugin.drafts, "KEPT", -1):
             self.draft()
-        self.assertEqual(self.client.get(f"/drafts/{draft}").status_code, 410)
+        self.assertEqual(self.client.get(f"/drafts/{draft}", params={"session": "chat-1"}).status_code, 410)
 
     def test_nobody_else_on_the_computer_can_read_them(self):
         self.draft()
@@ -345,7 +535,7 @@ class Mail(unittest.TestCase):
     def test_nothing_here_can_send(self):
         routes = {(method, route.path) for route in api.router.routes for method in route.methods}
         self.assertEqual({path for method, path in routes if method == "POST"},
-                         {"/drafts/{draft_id}/edit", "/drafts/{draft_id}/claim", "/drafts/{draft_id}/outcome"})
+                         {f"/drafts/{{draft_id}}/{what}" for what in ("edit", "claim", "renew", "outcome")})
         for file in ("__init__.py", "drafts.py", "himalaya.py", "dashboard/plugin_api.py"):
             text = (ROOT / file).read_text()
             for word in ("smtplib", "imaplib", "urllib", "socket", "subprocess", "requests"):
