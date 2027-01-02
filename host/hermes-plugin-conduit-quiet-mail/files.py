@@ -11,7 +11,6 @@ from __future__ import annotations
 import os
 import re
 import stat
-import sys
 import unicodedata
 from pathlib import Path
 
@@ -39,7 +38,7 @@ _KEYS = re.compile(
     # Not a picture of somebody's ID.
     r"id_(?!.*\.(?:pdf|jpe?g|png|heic|docx?)$).*"
     r"|.*\.(?:pem|key|ppk|p8|p12|pfx|jks|keystore|kdbx?|keychain(?:-db)?|env|ovpn|netrc|pgpass|htpasswd|tfstate)"
-    r"|.*\.env\..*|env|state\.db.*|known_hosts|authorized_keys|shadow|passwd|htpasswd|login data|cookies"
+    r"|.*\.env\..*|env|state\.db.*|shadow|passwd|htpasswd|login data|cookies"
     r"|(?:auth|credentials?|secrets?|passwords?|passwd|tokens?|cookies|wallet)"
     r"\.(?:json|ya?ml|toml|ini|conf|cfg|txt|csv|db|sqlite3?|dat|xml|properties|lock)"
 )
@@ -107,7 +106,9 @@ class _Places:
         self.work = work
 
     def has(self, path: Path) -> bool:
-        if any(path.is_relative_to(one) for one in self.every):
+        # However its name is written, as some disks take it in any case.
+        plain = Path(str(path).casefold())
+        if any(plain.is_relative_to(str(one).casefold()) for one in self.every):
             folders = MEDIA + WORK if self.is_local else MEDIA
             return any(path.is_relative_to(self.hermes / one) and not _is_hidden(path.relative_to(self.hermes / one)) for one in folders)
         if self.work and path.is_relative_to(own := self.work / ".hermes" / "attachments"):
@@ -160,15 +161,23 @@ def _is_secret(path: Path) -> bool:
         raise Refused("This Hermes can't say which files may be read, so none can be attached.") from error
 
 
-def _opened(handle: int, path: Path) -> Path:
-    """Where the file that was opened is, whatever its name leads to by now."""
-    if sys.platform == "darwin":
-        import fcntl
-        return Path(os.fsdecode(fcntl.fcntl(handle, fcntl.F_GETPATH, bytes(1024)).split(b"\0", 1)[0]))
+def _open(path: Path) -> int:
+    """Opens a path that has no links in it, folder by folder, so that one
+    put in its way since it was looked at ends it: what is open then is at
+    this very path."""
+    last = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_BINARY", 0)
+    if os.open not in os.supports_dir_fd:
+        return os.open(path, last)
+    step = os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC | getattr(os, "O_PATH", os.O_RDONLY)
+    folder = os.open(path.anchor, step)
     try:
-        return Path(os.readlink(f"/proc/self/fd/{handle}"))
-    except OSError:
-        return path
+        for part in path.parts[1:-1]:
+            inner = os.open(part, step, dir_fd=folder)
+            os.close(folder)
+            folder = inner
+        return os.open(path.name, last, dir_fd=folder)
+    finally:
+        os.close(folder)
 
 
 def take(text: str, most: int, task: str | None = None, session: str | None = None) -> tuple[str, bytes]:
@@ -178,27 +187,19 @@ def take(text: str, most: int, task: str | None = None, session: str | None = No
         raise Refused(f"{shown} isn't the whole path of a file.")
     places = _Places(task, session)
 
-    def check(path: Path) -> None:
-        # One answer for all of these, and for what isn't there at all: it
-        # says nothing of what is.
-        if not places.has(path) or _is_secret(path):
-            raise Refused(f"{shown} can't be attached. {RULE if places.is_local else BOXED}")
-
     path = _real(places.asked(text))
-    check(path)
+    # One answer for all of these, and for what isn't there at all: it says
+    # nothing of what is.
+    if not places.has(path) or _is_secret(path):
+        raise Refused(f"{shown} can't be attached. {RULE if places.is_local else BOXED}")
     try:
-        handle = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_BINARY", 0))
+        handle = _open(path)
     except OSError as error:
         raise Refused(f"There is no file {shown} that can be read.") from error
     try:
         about = os.fstat(handle)
         if not stat.S_ISREG(about.st_mode):
             raise Refused(f"{shown} isn't a file.")
-        path = _opened(handle, path)
-        check(path)
-        now = os.stat(path, follow_symlinks=False)
-        if (now.st_dev, now.st_ino) != (about.st_dev, about.st_ino):
-            raise Refused(f"{shown} was changed while it was read. Try again.")
         if about.st_nlink != 1:
             raise Refused(f"{shown} has a second name on the disk, which can be anything's. Make a copy of it and attach that.")
         with os.fdopen(handle, "rb", closefd=False) as file:

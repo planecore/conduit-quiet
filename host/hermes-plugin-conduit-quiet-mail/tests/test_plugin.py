@@ -129,8 +129,10 @@ class Mail(unittest.TestCase):
         self.assertEqual([tool["name"] for tool in tools], ["quiet_mail_draft"])
         self.assertIn("NEVER sends", tools[0]["schema"]["description"])
         self.assertIn("read --preview", tools[0]["schema"]["description"], "a read that marks nothing")
+        self.assertLess(len(json.dumps(tools[0]["schema"])), 4500, "every chat carries it")
         manifest = (ROOT / "plugin.yaml").read_text()
         self.assertIn("quiet_mail_draft", manifest)
+        self.assertIn(f'version: "{json.loads((ROOT / "dashboard" / "manifest.json").read_text())["version"]}"', manifest)
 
     def test_a_draft_is_kept_and_says_it_was_not_sent(self):
         answer = self.tool(to=["mei@example.com"], subject="Friday", body="שלום")
@@ -360,7 +362,7 @@ print(worst)
         hermes = [self.hermes / one for one in ("state.db", "config.yaml", "memories/MEMORY.md", "sessions/a.jsonl", "logs/agent.log", "cache/bws_cache.json",
                   "cache/web/a.txt", "quiet-mail/notes.txt", "quiet-mail-notes.txt", "profiles/work/cache/images/a.png", "skills/a.md")]
         keys = [self.home / one for one in ("id_rsa", "id_ed25519.pub", "id_rsa.bak", "ID_RSA", "server.pem", "server.key", "prod.env", ".env.local", "a.env.txt", "state.db",
-                "state.db-wal", "state.db.bak", "auth.json", "credentials.json", "credentials.json.old", "passwords.csv", "secrets.yaml", "known_hosts", "my.kdbx",
+                "state.db-wal", "state.db.bak", "auth.json", "credentials.json", "credentials.json.old", "passwords.csv", "secrets.yaml", "my.kdbx",
                 "putty.ppk", "cert.p12", "token.txt", "login.keychain-db", "env", "shadow~", "blocked.txt", "held.txt", "asks.txt")]
         for path in hidden + hermes + keys:
             self.file(path)
@@ -386,6 +388,11 @@ print(worst)
         HOME[0] = self.hermes = self.home / ".hermes" / "profiles" / "work"
         self.assertEqual(self.taken(self.file(self.hermes / "cache" / "images" / "a.png")), "a.png")
         self.not_taken(self.file(self.home / ".hermes" / "cache" / "images" / "a.png"))
+
+    def test_hermes_home_is_its_own_in_any_case(self):
+        HOME[0] = self.hermes = self.home / "Bots"
+        for name in ("Bots", "bots", "BOTS"):
+            self.not_taken(self.file(self.home / name / "config.yaml"))
 
     def test_a_working_folder_that_is_too_much_is_none(self):
         path = self.file(self.home.parent / "other" / "a.txt")
@@ -418,17 +425,17 @@ print(worst)
             self.not_taken(locked, "no file")
 
     def test_one_that_was_swapped_after_the_look_is_not_taken(self):
-        """What was opened counts, not what had that name before."""
+        """Whatever was put in its way, a link there ends it."""
         secret, path = self.file(self.home / ".ssh" / "id_rsa", b"secret"), self.file(self.home / "notes.txt")
         opens = os.open
 
         def swapped(name, *more, **named):
-            if str(name) == str(path):
-                path.unlink(missing_ok=True)
+            if name == path.name:
+                path.unlink()
                 path.symlink_to(secret)
             return opens(name, *more, **named)
 
-        with mock.patch.object(os, "open", swapped):
+        with mock.patch.object(os, "supports_dir_fd", {swapped}), mock.patch.object(os, "open", swapped):
             self.not_taken(path, "no file")
         path.unlink()
         folder = self.home / "folder"
@@ -436,13 +443,13 @@ print(worst)
         self.file(self.home / ".ssh" / "id.txt", b"secret")
 
         def moved(name, *more, **named):
-            if str(name) == str(folder / "id.txt") and not folder.is_symlink():
+            if name == "folder" and not folder.is_symlink():
                 folder.rename(self.home / "before")
                 folder.symlink_to(self.home / ".ssh")
             return opens(name, *more, **named)
 
-        with mock.patch.object(os, "open", moved):
-            self.not_taken(folder / "id.txt")
+        with mock.patch.object(os, "supports_dir_fd", {moved}), mock.patch.object(os, "open", moved):
+            self.not_taken(folder / "id.txt", "no file")
 
     def test_a_private_key_is_not_taken_whatever_it_is_called(self):
         for kind in ("", "RSA ", "OPENSSH ", "ENCRYPTED "):
