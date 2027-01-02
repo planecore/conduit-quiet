@@ -866,6 +866,11 @@ print(worst)
             self.draft()
             self.assertEqual([*folder.glob("damaged-*")], [])
 
+    def test_a_store_another_process_began_anew_stays(self):
+        draft = self.draft()
+        plugin.drafts._set_aside(4)
+        self.assertEqual(self.read(draft)["state"], "draft")
+
     def test_damage_that_shows_later_is_said_and_then_over(self):
         for _ in range(30):
             self.draft(body="x" * 5000)
@@ -894,6 +899,9 @@ print(worst)
         for text in ("{", "[]", "null", "[" * 100_000, "4"):
             self.db("UPDATE drafts SET draft = ?", (text,))
             self.gone(draft, "damaged")
+        for key in ("../../../auth.json", "", "A" * 16, None, 4):
+            with self.assertRaises(plugin.drafts.Refused):
+                plugin.drafts._copy(draft, key)
         # And a link in the place of a copy.
         self.db("UPDATE drafts SET draft = ?", (json.dumps(whole),))
         copy = self.copies()[0]
@@ -949,6 +957,7 @@ print(worst)
     def test_only_who_had_the_turn_can_say_that_it_was_sent(self):
         draft = self.draft()
         self.post(draft, "outcome", 409, device=PHONE, state="sent")
+        self.assertEqual(self.post(draft, "outcome", device=PHONE, state="draft")["state"], "draft", "one whose claim never came through")
         self.post(draft, "outcome", device=PHONE, state="declined")
         self.post(draft, "outcome", 409, device=PHONE, state="sent")
         self.post(draft, "claim", revision=1, device=PHONE)
