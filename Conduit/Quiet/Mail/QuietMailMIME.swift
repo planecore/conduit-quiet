@@ -39,8 +39,7 @@ struct QuietMailMIME {
         lines.append("Message-ID: \(messageID)")
         if let reply = content.inReplyTo {
             lines.append("In-Reply-To: \(reply)")
-            let chain = content.references.filter { $0 != reply } + [reply]
-            lines.append("References: " + chain.joined(separator: "\r\n "))
+            lines.append("References: \(reply)")
         }
         lines.append("MIME-Version: 1.0")
 

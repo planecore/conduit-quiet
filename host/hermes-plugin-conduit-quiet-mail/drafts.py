@@ -8,6 +8,7 @@ that one device at a time sends it.
 
 from __future__ import annotations
 
+import functools
 import hashlib
 import json
 import logging
@@ -43,7 +44,6 @@ MOST_SUBJECT = 500
 MOST_FILES = 10
 MOST_QUOTE = 20_000
 MOST_ID = 300
-MOST_CHAIN = 1000
 _ANSWERS = re.compile(r"(re|aw|sv|antw|השב|תגובה)\s*:", re.IGNORECASE)
 # iCloud takes 20 MB a message, and files grow by a third on the way.
 MOST_BYTES = 14_000_000
@@ -377,6 +377,7 @@ def _is_whole(draft: dict[str, Any]) -> bool:
         draft["state"] in STATES and type(draft["revision"]) is int and isinstance(draft["edited_by_person"], bool)
         and all(texts(draft[key]) for key in (*PEOPLE, "handed")) and all(isinstance(draft[key], str) for key in TEXTS)
         and (reply is None or isinstance(reply, dict)) and isinstance(draft["claimed_by"], (str, type(None)))
+        and isinstance(draft.get("hidden", {}), dict) and all(type(one) is int for one in draft.get("hidden", {}).values())
         and len(draft["heard"]) == 2 and all(type(one) in (int, float) for one in (*draft["heard"], draft["since"]))
         and isinstance(draft["attachments"], list) and all(
             _KEY.fullmatch(file["key"]) and isinstance(file["name"], str) and type(file["size"]) is int and isinstance(file["sha256"], str)
@@ -406,39 +407,156 @@ def _write(db: sqlite3.Connection, draft: dict[str, Any], session: str | None = 
     )
 
 
-_FLAGS = re.compile("(\U0001F3F4(?:%s)\U000E007F)" % "|".join("".join(chr(0xE0000 + ord(one)) for one in flag) for flag in ("gbeng", "gbsct", "gbwls")))
-_MARKS = "\n\t\u200e\u200f\u061c"
-_BLANKS = "\u115f\u1160\u3164\uffa0\u2800\u034f"
+# What `visible` goes by. The app has the same lists and the same rule
+# (QuietMailText), and tests/visible.json holds both to it: a change here is a
+# change there.
+_RANGES = {
+    # These draw nothing, wherever they are.
+    "nothing": ((0x00AD, 0x00AD), (0x034F, 0x034F), (0x115F, 0x1160), (0x17B4, 0x17B5), (0x200B, 0x200B), (0x202A, 0x202E), (0x2060, 0x206F),
+                (0x2800, 0x2800), (0x3164, 0x3164), (0xFDD0, 0xFDEF), (0xFEFF, 0xFEFF), (0xFFA0, 0xFFA0), (0xFFF0, 0xFFFC), (0x13430, 0x1345F),
+                (0x16FE4, 0x16FE4), (0x1BCA0, 0x1BCA3), (0x1D159, 0x1D159), (0x1D173, 0x1D17A), (0xE0000, 0xE0FFF)),
+    # Signs of Arabic that Unicode counts as format characters.
+    "sign": ((0x0600, 0x0605), (0x06DD, 0x06DD), (0x0890, 0x0891), (0x08E2, 0x08E2)),
+    "emoji": ((0x00A9, 0x00A9), (0x00AE, 0x00AE), (0x203C, 0x203C), (0x2049, 0x2049), (0x2122, 0x2122), (0x2139, 0x2139), (0x2194, 0x21AA),
+              (0x231A, 0x23FF), (0x24C2, 0x24C2), (0x25AA, 0x25FE), (0x2600, 0x27BF), (0x2934, 0x2935), (0x2B05, 0x2B55), (0x3030, 0x3030),
+              (0x303D, 0x303D), (0x3297, 0x3299), (0x1F000, 0x1F3FA), (0x1F400, 0x1FAFF)),
+    "tone": ((0x1F3FB, 0x1F3FF),),
+    # Alphabets whose letters look different beside a joiner.
+    "joined": ((0x0600, 0x08FF), (0x0900, 0x0DFF), (0x1000, 0x109F), (0x1780, 0x18AF), (0x1A00, 0x1CFF), (0xA840, 0xABFF), (0xFB50, 0xFDFF),
+               (0xFE70, 0xFEFC), (0x11000, 0x11FFF), (0x1E900, 0x1E95F)),
+    "arabic": ((0x0600, 0x08FF),),
+    "mongolian": ((0x1820, 0x18AA),),
+    "han": ((0x3400, 0x4DBF), (0x4E00, 0x9FFF), (0xF900, 0xFAFF), (0x20000, 0x3FFFD)),
+    # Signs with a second shape.
+    "shaped": ((0x2200, 0x22FF), (0x2A00, 0x2AFF), (0x3001, 0x3002), (0xFF01, 0xFF1F)),
+    "right": ((0x0590, 0x08FF), (0xFB1D, 0xFDFF), (0xFE70, 0xFEFC), (0x10800, 0x10FFF), (0x1E800, 0x1EFFF)),
+    "turn": ((0x061C, 0x061C), (0x200E, 0x200F)),
+    "joiner": ((0x200C, 0x200D),),
+    "selector": ((0x180B, 0x180F), (0xFE00, 0xFE0F), (0xE0100, 0xE01EF)),
+}
+_FLAGS = tuple("".join(chr(0xE0000 + ord(one)) for one in flag) + "\U000E007F" for flag in ("gbeng", "gbsct", "gbwls"))
+# Rare shapes of a letter: enough for the names in an email, and no more.
+MOST_SHAPES = 16
+MOST_MARKS = 8
+MOST_BLANKS = 40
+MOST_LINES = 10
+
+
+@functools.lru_cache(1 << 14)
+def _kinds(one: str) -> frozenset[str]:
+    """What a character is to `visible`."""
+    code, kind = ord(one), unicodedata.category(one)
+    found = {name for name, ranges in _RANGES.items() if any(first <= code <= last for first, last in ranges)}
+    if kind[0] in "LM":
+        found.add("letter")
+    if kind[0] == "M":
+        found.add("mark")
+    if kind == "Zs" or one == "\t":
+        found.add("blank")
+    # One that is only newer than this Python draws a box at least.
+    if kind in ("Cc", "Cs", "Co") and one not in "\n\t" or kind == "Cf" and "sign" not in found or code & 0xFFFE == 0xFFFE:
+        found.add("nothing")
+    return frozenset(found)
 
 
 def visible(text: str) -> tuple[str, int]:
-    """Without what changes how text reads and doesn't show, and how much of
-    that there was: as the app does (QuietMailText.visible). The marks and
-    joiners that languages and emoji need stay."""
-    text = re.sub("\r\n?|[\u2028\u2029]", "\n", text)
+    """Only what shows, and how much else there was, so that what the person
+    reads is all there is. What languages and emoji need stays, where it does
+    something and once."""
+    text, hidden = re.sub("\r\n?|[\u2028\u2029]", "\n", text), 0
+    # One thing taken out can leave its neighbor with nothing to do. Whoever
+    # builds more than a few such steps loses all of them.
+    for is_last in (False, False, False, True):
+        text, more = _showing(text, is_last)
+        hidden += more
+        if not more:
+            break
+    return _spaced(text, hidden)
+
+
+def _showing(text: str, is_strict: bool) -> tuple[str, int]:
+    """With `is_strict` nothing stays that only changes its neighbors."""
+    passing = {"blank", "turn", "joiner", "selector", "nothing"}
+    turns_matter = any("right" in kinds and "letter" in kinds for kinds in map(_kinds, set(text)))
+    # For each, the next that stands for itself.
+    following, next_one = [], "\n"
+    for one in reversed(text):
+        following.append(next_one)
+        if passing.isdisjoint(_kinds(one)):
+            next_one = one
+    following.reverse()
+
     kept: list[str] = []
-    hidden = 0
-
-    def joins(one: str) -> bool:
-        return not one.isascii() and unicodedata.category(one)[0] in "LMSC" and unicodedata.category(one) not in ("Cc", "Cf", "Cs")
-
-    for part in _FLAGS.split(text):
-        if _FLAGS.fullmatch(part):
-            kept.append(part)
-            continue
-        for index, one in enumerate(part):
-            if one in _MARKS:
-                shows = True
-            elif one in "\u200c\u200d":
-                shows = 0 < index < len(part) - 1 and joins(part[index - 1]) and joins(part[index + 1])
+    last, has_turned, shapes, marks, flag = "\n", False, 0, 0, 0
+    for index, one in enumerate(text):
+        kinds = _kinds(one)
+        before, after = kept[-1] if kept else "\n", text[index + 1] if index + 1 < len(text) else "\n"
+        beside, beyond = _kinds(before), _kinds(after)
+        if flag:
+            flag -= 1
+            shows = True
+        elif one == "\U0001F3F4" and text[index + 1:index + 7] in _FLAGS:
+            flag, shows = 6, True
+        elif "turn" in kinds:
+            # Between letters, and where nothing is written from right to
+            # left, it changes nothing.
+            ends = [end for end in (last, following[index]) if end != "\n"]
+            shows = turns_matter and not has_turned and not is_strict and (any("letter" not in _kinds(end) for end in ends) or last == "\n" and bool(ends))
+            has_turned = has_turned or shows
+        elif "joiner" in kinds:
+            is_wide = one == "\u200D"
+            shows = not is_strict and (
+                is_wide and (not beside.isdisjoint(("emoji", "tone")) or before == "\uFE0F") and "emoji" in beyond
+                or beside >= {"joined", "letter"} and (beyond >= {"joined", "letter"} or is_wide and "arabic" in beside and "letter" not in beyond))
+        elif "selector" in kinds:
+            if is_strict:
+                shows = False
+            elif one in "\uFE0E\uFE0F":
+                shows = after == "\u20E3" if before in "0123456789#*" else "emoji" in beside
+            elif one < "\u1900":
+                shows = "mongolian" in beside and (one != "\u180E" or "mongolian" in beyond)
             else:
-                # An unassigned one may only be newer than this Python.
-                shows = unicodedata.category(one) not in ("Cc", "Cf", "Cs", "Co") and one not in _BLANKS and ord(one) & 0xFFFE != 0xFFFE
-            if shows:
-                kept.append(one)
-            else:
-                hidden += 1
-    return "".join(kept), hidden
+                shows = shapes < MOST_SHAPES and ("han" in beside and (one <= "\uFE02" or "\U000E0100" <= one <= "\U000E011F")
+                                                  or one == "\uFE00" and "shaped" in beside)
+                shapes += shows
+        elif "mark" in kinds and "nothing" not in kinds:
+            marks += 1
+            # The same point twice is drawn over itself.
+            shows = marks <= MOST_MARKS and not (one == before and unicodedata.combining(one))
+        else:
+            shows = "nothing" not in kinds
+            marks = 0 if shows else marks
+        if shows:
+            kept.append(one)
+            if passing.isdisjoint(kinds):
+                last, has_turned = one, False
+    return "".join(kept), len(text) - len(kept)
+
+
+def _spaced(text: str, hidden: int) -> tuple[str, int]:
+    """Blanks as they look: none at the end of a line, and one kind of them
+    in a row."""
+    def run(found: re.Match[str]) -> str:
+        nonlocal hidden
+        blanks, before, after = found[0], text[:found.start()][-1:], text[found.end():found.end() + 1]
+        if after in ("", "\n"):
+            left = ""
+        elif len(blanks) > 1:
+            kind = next(one for one in "\t\u3000 " if one in blanks or one == " ")
+            left = kind * min(MOST_BLANKS, len(blanks) if kind == " " else blanks.count(kind))
+        elif blanks in "\u00A0\u202F":
+            # What holds a number to its unit, and French to its signs.
+            left = blanks if any(one not in ("", "\n") and "letter" not in _kinds(one) for one in (before, after)) else " "
+        else:
+            left = blanks
+        # A blank or two too many is how people write.
+        hidden += len(blanks) - len(left) if len(blanks) - len(left) > 3 else 0
+        return left
+
+    text = "".join(" " if "blank" in _kinds(one) and one not in "\t \u00A0\u202F\u3000" else one for one in text)
+    text = re.sub("[\t \u00A0\u202F\u3000]+", run, text)
+    fewer = re.sub(rf"\n{{{MOST_LINES + 1},}}", "\n" * MOST_LINES, text).strip("\n")
+    return fewer, hidden + (len(text) - len(fewer) if len(text) - len(fewer) > 3 else 0)
 
 
 def _says_another(name: str, address: str) -> bool:
@@ -467,12 +585,13 @@ def _person(key: str, given: str, is_persons: bool) -> str:
     if not found:
         raise Refused(f"{key}: {one[:MOST_PERSON]!r} isn't one email address. Write each as name@example.com or Name <name@example.com>.")
     name, address = found["name"] or "", found["in"] or found["alone"]
-    if visible(one) != (one, 0) or any(unicodedata.category(letter)[0] == "C" for letter in address):
+    seen, hidden = visible(one)
+    if hidden or "\n" in seen or any(unicodedata.category(letter)[0] == "C" for letter in address):
         raise Refused(f"{key}: {one!r} has characters in it that don't show. Write it without them.")
     # What the person wrote, the app warned them of.
     if not is_persons and _says_another(name, address):
         raise Refused(f"{key}: the name in {one!r} reads like another address than the one it goes to. Leave the name out, or write who it is.")
-    return one
+    return seen
 
 
 def _clean(given: dict[str, Any], is_persons: bool = False) -> dict[str, Any]:
@@ -493,7 +612,9 @@ def _clean(given: dict[str, Any], is_persons: bool = False) -> dict[str, Any]:
         text = given[key]
         if not isinstance(text, str) or len(text) > most:
             raise Refused(f"{key} is text of {most} characters at most.")
-        found[key] = visible(text)[0]
+        found[key], hidden = visible(text)
+        # The card says how much was taken out of what the agent wrote.
+        found.setdefault("hidden", {})[key] = 0 if is_persons else hidden
         if key == "subject" and "\n" in found[key]:
             raise Refused("The subject is one line.")
     if given.get("reply") is not None:
@@ -519,10 +640,6 @@ def _reply(given: Any) -> dict[str, Any] | None:
     message_id = str(given.get("message_id") or "")[:MOST_ID + 2].strip()
     if not _is_message_id(message_id):
         raise Refused("reply.message_id is the one Message-ID header of the email you answer, with its < and >.")
-    chain = given.get("references") or []
-    chain = chain[:MOST_CHAIN * MOST_ID].split() if isinstance(chain, str) else chain
-    if not isinstance(chain, list) or len(chain) > MOST_CHAIN or not all(_is_message_id(one.strip()) if isinstance(one, str) else False for one in chain):
-        raise Refused(f"reply.references is that email's References header: Message-IDs, each with its < and >, of {MOST_ID} characters at most.")
     if not isinstance(given.get("all"), bool):
         raise Refused("Say in reply.all whether this goes to everyone on that email (true) or only to who wrote it (false).")
     people = {}
@@ -530,11 +647,15 @@ def _reply(given: Any) -> dict[str, Any] | None:
         some = given.get(key) or []
         people[key] = [_one_line(one) for one in ([some] if isinstance(some, str) else some if isinstance(some, list) else [])[:MOST_PEOPLE]]
     quote = given.get("quote")
+    quote, hidden = visible(quote[:MOST_QUOTE]) if isinstance(quote, str) else ("", 0)
     return {
-        "message_id": message_id, "references": [one.strip() for one in chain][-20:], "all": given["all"],
+        # The ids before this one are no more than that email's own business:
+        # every mail app joins an answer by the id of what it answers, and
+        # twenty ids nobody reads had room for pages of text.
+        "message_id": message_id, "references": [], "all": given["all"],
         "from": _one_line(given.get("from")), "reply_to": _one_line(given.get("reply_to")), **people,
         "subject": _one_line(given.get("subject"), MOST_SUBJECT), "date": _one_line(given.get("date"), 100),
-        "quote": visible(quote[:MOST_QUOTE])[0] if isinstance(quote, str) else "",
+        "quote": quote, "hidden": hidden,
     }
 
 
@@ -622,7 +743,7 @@ def save(given: dict[str, Any], session: str | None, take: Callable[[str, int], 
         _answer_headers(draft, fields)
         if files is not None:
             before, draft["attachments"] = draft["attachments"], [file for file, _ in files]
-        draft.update(fields)
+        draft.update({**fields, "hidden": {**draft.get("hidden", {}), **fields.get("hidden", {})}})
         draft["revision"] += 1
         draft["edited_by_person"] = False
         _set_state(draft, "draft")
@@ -789,4 +910,10 @@ def read_file(draft_id: str, sessions: list[str], index: int, revision: int, off
 
 def shown(draft: dict[str, Any]) -> dict[str, Any]:
     """For the app and the agent: without what is only kept here."""
-    return {**{key: value for key, value in draft.items() if key not in ("heard", "handed")}, "attachments": [{key: file[key] for key in ("name", "size", "sha256")} for file in draft["attachments"]]}
+    files = draft["attachments"]
+    return {
+        **{key: value for key, value in draft.items() if key not in ("heard", "handed")},
+        "attachments": [{key: file[key] for key in ("name", "size", "sha256")} for file in files],
+        # How many characters that don't show were taken out of it.
+        "hidden": sum(draft.get("hidden", {}).values()) + sum(file.get("hidden", 0) for file in files),
+    }

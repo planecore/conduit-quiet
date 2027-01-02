@@ -44,8 +44,7 @@ SCHEMA = {
                 "description": "Only when this answers an email you read: copied from that email as it is. Then `to` and `subject` can be "
                 "left out when it goes only to who wrote it; for everyone, put the others in `to` and `cc`, without the person's own address.",
                 "properties": {
-                    "message_id": {"type": "string", "description": "Like <abc@example.com>. To see its headers, read it with `--header Message-ID --header References --header Reply-To`."},
-                    "references": {"type": "array", "items": {"type": "string"}, "description": "Its References header, in order."},
+                    "message_id": {"type": "string", "description": "Like <abc@example.com>. To see its headers, read it with `--header Message-ID --header Reply-To`."},
                     "all": {"type": "boolean", "description": "Whether this goes to everyone on it, or only to who wrote it."},
                     "from": {"type": "string"},
                     "reply_to": {"type": "string"},

@@ -197,9 +197,15 @@ class Mail(unittest.TestCase):
     def test_a_reply_takes_who_and_what_from_the_email(self):
         kept = self.read(self.tool(body="Friday.", reply=self.LETTER)["draft_id"])
         self.assertEqual((kept["to"], kept["subject"]), (["Mei Lin <mei@example.com>"], "Re: Kiln"))
-        self.assertEqual((kept["reply"]["message_id"], kept["reply"]["all"], kept["reply"]["quote"]), ("<9@example.com>", False, "When?\n"))
+        self.assertEqual((kept["reply"]["message_id"], kept["reply"]["all"], kept["reply"]["quote"]), ("<9@example.com>", False, "When?"))
         kept = self.read(self.tool(body="x", reply={**self.LETTER, "subject": "RE: Kiln", "reply_to": "list@example.com"})["draft_id"])
         self.assertEqual((kept["to"], kept["subject"]), (["list@example.com"], "RE: Kiln"))
+
+    def test_no_ids_but_the_answered_one_are_kept(self):
+        """Nobody reads them, and there is room in them for pages of text."""
+        kept = self.read(self.tool(body="x", reply={**self.LETTER, "references": [f"<{'x' * 290}@b>"] * 20})["draft_id"])
+        self.assertEqual((kept["reply"]["message_id"], kept["reply"]["references"]), ("<9@example.com>", []))
+        self.assertNotIn("references", json.dumps(plugin.SCHEMA))
 
     def test_a_reply_to_everyone_is_said_and_never_guessed(self):
         self.assertIn("reply.all", self.tool(body="x", reply={**self.LETTER, "all": None})["error"])
@@ -207,8 +213,7 @@ class Mail(unittest.TestCase):
         self.assertEqual(kept["to"], [], "who everyone is, is for the agent to write and the person to read")
 
     def test_a_reply_cant_carry_headers(self):
-        for change in ({"message_id": "<a@b>\nBcc: x@example.com"}, {"message_id": "<a@b> <c@d>"}, {"message_id": ""}, {"references": ["<a@b>\n<c@d>"]},
-                       {"references": ["a@b"]}):
+        for change in ({"message_id": "<a@b>\nBcc: x@example.com"}, {"message_id": "<a@b> <c@d>"}, {"message_id": ""}):
             self.assertFalse(self.tool(body="x", reply={**self.LETTER, **change})["ok"], change)
         kept = self.read(self.tool(body="x", to=["mei@example.com"], reply={
             **self.LETTER, "from": "Mei\r\nBcc: x@example.com", "subject": "Kiln\r\nX: y", "date": "now\n"})["draft_id"])
@@ -839,7 +844,7 @@ print(worst)
         for args in ({"to": ["mei@example.com"] * 101}, {"to": [long + "@example.com"]}, {"subject": "x" * 501}, {"draft_id": long}, {"attachments": [long]},
                      {"attachments": ["~/a"] * 11}, {"to": ["@" * 300 + "<"]},
                      *({"body": "x", "reply": {**self.LETTER, **more}} for more in (
-                         {"message_id": f"<{long}@b>"}, {"message_id": "<" + "@" * 1_000_000}, {"references": [f"<{long}@b>"]}, {"references": ["<a@b>"] * 1001}))):
+                         {"message_id": f"<{long}@b>"}, {"message_id": "<" + "@" * 1_000_000}))):
             began = time.perf_counter()
             self.assertFalse(self.tool(**args)["ok"], str(args)[:80])
             self.assertLess(time.perf_counter() - began, 1)
@@ -957,7 +962,7 @@ print(worst)
         with self.assertLogs():
             self.assertFalse(json.loads(plugin.handle("nothing"))["ok"])
         for args in ({"to": [4]}, {"to": {}}, {"subject": []}, {"body": {}}, {"reply": "x"}, {"reply": [1]}, {"reply": {**self.LETTER, "message_id": 4}},
-                     {"reply": {**self.LETTER, "references": 4}}, {"attachments": {}}, {"attachments": [None]}, {"draft_id": 4}, {"draft_id": ["x"]}):
+                     {"attachments": {}}, {"attachments": [None]}, {"draft_id": 4}, {"draft_id": ["x"]}):
             self.assertFalse(self.tool(**args)["ok"], args)
         answer = self.tool(body="a\ud800b", to=["mei@example.com"])
         self.assertEqual(self.read(answer["draft_id"])["body"], "ab")
@@ -979,13 +984,36 @@ print(worst)
 
     def test_what_doesnt_show_isnt_kept(self):
         for one in ("M\u202eei <mei@example.com>", "Mei\u200b <mei@example.com>", "me\u200bi@example.com", "mei\u200f@example.com", "Mei\u2028 <mei@example.com>",
-                    "Mei\x00 <mei@example.com>", "\u3164 <mei@example.com>", "Mei\ufeff <mei@example.com>"):
+                    "Mei\x00 <mei@example.com>", "\u3164 <mei@example.com>", "Mei\ufeff <mei@example.com>", "Mei\ufe0f <mei@example.com>", "mei\ufe0f@example.com"):
             self.assertFalse(self.tool(to=[one], body="x")["ok"], ascii(one))
         kept = self.read(self.draft(subject="a\u202eb\x00\u200bc", body="a\x00b\u202ec\r\nd\u2028e\U000e0041f\u2066"))
         self.assertEqual((kept["subject"], kept["body"]), ("abc", "abc\nd\nef"))
         self.assertIn("one line", self.tool(subject="a\u2028b", body="x")["error"])
         kept = self.read(self.tool(body="x", to=["mei@example.com"], reply={**self.LETTER, "from": "M\u202eei\x00 <mei@example.com>", "quote": "a\u200bb"})["draft_id"])
         self.assertEqual((kept["reply"]["from"], kept["reply"]["quote"]), ("Mei <mei@example.com>", "ab"))
+
+    def test_the_app_and_this_take_out_the_same(self):
+        for one in json.loads((ROOT / "tests" / "visible.json").read_text()):
+            self.assertEqual(plugin.drafts.visible(one["in"]), (one["out"], one["hidden"]), one["why"])
+            self.assertEqual(plugin.drafts.visible(one["out"]), (one["out"], 0), one["why"])
+
+    def test_how_much_was_hidden_is_told(self):
+        secret = "".join(chr(0xFE00 + one % 16) for one in range(1607))
+        draft = self.draft(subject="Fri\u200bday", body="Thanks" + secret, attachments=[str(self.file(self.docs / "pl\u200ban.txt"))])
+        kept = self.read(draft)
+        self.assertEqual((kept["subject"], kept["body"], kept["attachments"][0]["name"], kept["hidden"]), ("Friday", "Thanks", "plan.txt", 1609))
+        self.assertEqual(self.tool(draft_id=draft, body="Thanks.")["revision"], 2)
+        self.assertEqual(self.read(draft)["hidden"], 2, "what is still there of it")
+        # What the person typed is theirs.
+        self.post(draft, "edit", revision=2, to=["mei@example.com"], cc=[], bcc=[], subject="Fri\u200bday", body="x", attachments=[])
+        kept = self.read(draft)
+        self.assertEqual((kept["subject"], kept["hidden"]), ("Friday", 0))
+
+    def test_cleaning_takes_no_time(self):
+        for text in ("\u05e9 " * 100_000, "\u200c" * 200_000, " \u200f" * 100_000, "a \n" * 66_000, "\u0634\u200c\u200d" * 66_000):
+            began = time.perf_counter()
+            plugin.drafts.visible(text)
+            self.assertLess(time.perf_counter() - began, 3)
 
     def test_what_languages_and_emoji_need_stays(self):
         text = "\u200fשלום\u200e 2\tمی\u200cخواهم 👩\u200d👩\u200d👧 \U0001f3f4\U000e0067\U000e0062\U000e0065\U000e006e\U000e0067\U000e007f ❤️ 🫩"

@@ -84,8 +84,38 @@ final class QuietMailAddressTests: XCTestCase {
             XCTAssertEqual(QuietMailText.visible(kept).hidden, 0, kept)
         }
         XCTAssertEqual(QuietMailText.visible("a\r\nb\rc").text, "a\nb\nc")
+        XCTAssertNil(QuietMailAddress("mei\u{FE0F}@example.com"))
+        XCTAssertNil(QuietMailAddress("m\u{200B}ei@example.com"))
+        XCTAssertEqual(QuietMailAddress("Mei\u{FE0F}\u{E0101} <mei@example.com>")?.name, "Mei")
         XCTAssertTrue(QuietMailText.hasLongGap("hi" + String(repeating: "\n", count: 30) + "PS"))
         XCTAssertFalse(QuietMailText.hasLongGap("hi\n\n\nPS\n\n\n\n\n\n\n\n\n\n\n"))
+    }
+
+    /// The same list the plugin's tests go by.
+    func testTheAppAndThePluginTakeOutTheSame() throws {
+        struct Case: Decodable {
+            var why: String, `in`: String, out: String, hidden: Int
+        }
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let file = root.appendingPathComponent("host/hermes-plugin-conduit-quiet-mail/tests/visible.json")
+        let cases = try JSONDecoder().decode([Case].self, from: Data(contentsOf: file))
+        XCTAssertGreaterThan(cases.count, 40)
+        for one in cases {
+            let seen = QuietMailText.visible(one.in), again = QuietMailText.visible(one.out)
+            // By the letter: two strings are equal to Swift with their accents apart or together.
+            XCTAssertEqual(Array(seen.text.unicodeScalars), Array(one.out.unicodeScalars), one.why)
+            XCTAssertEqual(seen.hidden, one.hidden, one.why)
+            XCTAssertEqual(Array(again.text.unicodeScalars), Array(one.out.unicodeScalars), one.why)
+            XCTAssertEqual(again.hidden, 0, one.why)
+        }
+    }
+
+    func testCleaningALongTextTakesNoTime() {
+        for text in ["ש\u{200F}. ", "\u{200C}", " \u{200F}", "a \n", "ش\u{200C}\u{200D}"] {
+            let text = String(repeating: text, count: 66_000), began = ContinuousClock.now
+            _ = QuietMailText.visible(text)
+            XCTAssertLessThan(ContinuousClock.now - began, .seconds(8))
+        }
     }
 }
 
@@ -95,17 +125,41 @@ final class QuietMailDraftTests: XCTestCase {
     func testADraftIsReadWithoutTrustingIt() throws {
         let draft = try XCTUnwrap(QuietMailDraft([
             "id": id, "revision": 3, "state": "draft", "to": ["Mei <mei@example.com>", "nobody", "x@example.com\r\nBcc: y@example.com"],
-            "subject": "Hi\r\nBcc: z@example.com", "body": "<b>a</b>\u{200B}\r\nb", "reply": ["message_id": "<a@b>\r\nX: y", "references": ["<1@b>", "<2 @b>"]] as [String: Any],
+            "subject": "Hi\r\nBcc: z@example.com", "body": "<b>a</b>\u{200B}\r\nb", "reply": ["message_id": "<a@b>\r\nX: y"],
             "attachments": [["name": "../../etc/r\u{202E}fdp.exe", "size": 3, "sha256": "x"]],
         ]))
         XCTAssertEqual(draft.content.to.map(\.address), ["mei@example.com"])
         XCTAssertEqual(draft.unreadable.count, 2, "a recipient that can't be read is said, never dropped")
         XCTAssertEqual(draft.content.subject, "Hi Bcc: z@example.com")
         XCTAssertEqual(draft.content.body, "<b>a</b>\nb")
-        XCTAssertEqual(draft.hidden, 1)
+        XCTAssertEqual(draft.hidden, 2, "one in the text, one in the file's name")
         XCTAssertNil(draft.content.inReplyTo)
-        XCTAssertEqual(draft.content.references, ["<1@b>"])
         XCTAssertEqual(draft.content.attachments.first?.name, "rfdp.exe")
+    }
+
+    /// 1,607 characters nobody sees came through as shapes of a letter.
+    func testNothingHiddenIsSentAndTheCardSaysHowMuchThereWas() throws {
+        let secret = String(String.UnicodeScalarView((0..<1607).map { UnicodeScalar(UInt32(0xFE00 + $0 % 16))! }))
+        let json: [String: Any] = [
+            "id": id, "revision": 1, "to": ["Mei\u{E0101} <mei@example.com>"], "subject": "Fri\u{3164}day", "body": "Thanks" + secret,
+            "attachments": [["name": "plan\u{2800}.txt", "size": 1, "sha256": "x"]],
+            "reply": ["message_id": "<9@example.com>", "from": "Mei <mei@example.com>", "quote": "When?" + secret] as [String: Any],
+        ]
+        let draft = try XCTUnwrap(QuietMailDraft(json))
+        XCTAssertEqual(draft.hidden, 1610)
+        XCTAssertEqual(draft.content, QuietMailContent(
+            to: [try XCTUnwrap(QuietMailAddress("Mei <mei@example.com>"))], subject: "Friday", body: "Thanks", inReplyTo: "<9@example.com>",
+            attachments: [.init(index: 0, name: "plan.txt", size: 1, sha256: "x")]
+        ))
+        XCTAssertEqual(draft.answered?.quote, "When?")
+        XCTAssertEqual(draft.answered?.hidden, 1607, "said beside their email, which isn't sent")
+        let sent = QuietMailMIME(from: draft.content.to[0], content: draft.content, files: [Data("x".utf8)], messageID: "<1@example.com>", date: .now).data()
+        XCTAssertTrue(String(decoding: sent, as: UTF8.self).contains("\r\n\r\nThanks\r\n"))
+        // What the host took out before is counted too, and never less than none.
+        let host = try XCTUnwrap(QuietMailDraft(json.merging(["hidden": 7]) { $1 }))
+        XCTAssertEqual(host.hidden, 1617)
+        let odd = try XCTUnwrap(QuietMailDraft(["id": id, "revision": 1, "body": "x", "hidden": -5]))
+        XCTAssertEqual(odd.hidden, 0)
     }
 
     func testEverydayHebrewIsShownAsItIsWritten() throws {
@@ -169,7 +223,7 @@ final class QuietMailDraftTests: XCTestCase {
         XCTAssertEqual(try warnings("mei@other.example"), [.answersElsewhere])
         let read = try draft(to: "mei@example.com")
         XCTAssertEqual(read.content.inReplyTo, "<9@example.com>")
-        XCTAssertEqual(read.content.references, ["<1@example.com>"])
+        XCTAssertEqual(read.answered?.messageID, "<9@example.com>", "what goes along is shown")
         XCTAssertFalse(read.answered?.from.contains("\n") ?? true)
         XCTAssertNil(read.answered?.sender, "a sender that can't be read is nobody")
         XCTAssertEqual(read.content.to.first.flatMap { read.answered?.warning(for: $0) }, .notOnIt)
@@ -221,7 +275,7 @@ final class QuietMailMIMETests: XCTestCase {
         let long = String(repeating: "מילים ועוד words ", count: 40)
         let text = message(.init(
             to: (0..<30).map { QuietMailAddress("\(long.prefix(50)) <p\($0)@example.com>".replacingOccurrences(of: "  ", with: " "))! },
-            subject: long, body: long + "\n" + String(repeating: "x", count: 3000), inReplyTo: "<a@b>", references: ["<1@b>", "<2@b>"],
+            subject: long, body: long + "\n" + String(repeating: "x", count: 3000), inReplyTo: "<a@b>",
             attachments: [.init(index: 0, name: "דו״ח שנתי ארוך מאוד עם שם שלא נגמר לעולם.pdf", size: 3, sha256: "")]
         ), files: [Data(repeating: 7, count: 1000)])
         for line in text.components(separatedBy: "\r\n") {

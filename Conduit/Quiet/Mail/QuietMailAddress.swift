@@ -82,6 +82,7 @@ struct QuietMailAddress: Codable, Hashable {
         guard text.utf8.count <= 254, let at = text.lastIndex(of: "@") else { return nil }
         let mailbox = text[..<at]
         guard !mailbox.isEmpty, mailbox.utf8.count <= 64, mailbox.first != ".", mailbox.last != ".", !mailbox.contains("..") else { return nil }
+        guard QuietMailText.visible(String(mailbox)) == (String(mailbox), 0) else { return nil }
         // RFC 5322's atext, and letters of other alphabets (RFC 6531).
         guard mailbox.unicodeScalars.allSatisfy({ scalar in
             scalar.isASCII
@@ -198,71 +199,4 @@ enum QuietPunycode {
         }
         return String(String.UnicodeScalarView(output))
     }
-}
-
-/// Text from a draft with nothing in it that can't be seen.
-enum QuietMailText {
-    /// Drops what changes how text reads without showing: bidi overrides and
-    /// isolates, zero-width spaces, tag letters, control characters. What
-    /// languages need stays: the left-to-right and right-to-left marks, the
-    /// joiner and non-joiner beside letters or emoji.
-    static func visible(_ text: String) -> (text: String, hidden: Int) {
-        let text = text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
-        var kept = String.UnicodeScalarView(), hidden = 0
-        let scalars = Array(text.unicodeScalars)
-        for (index, scalar) in scalars.enumerated() {
-            if scalar == "\n" || scalar == "\t" || scalar == "\u{200E}" || scalar == "\u{200F}" || scalar == "\u{061C}" {
-                kept.append(scalar)
-                continue
-            }
-            if scalar == "\u{2028}" || scalar == "\u{2029}" { kept.append("\n"); continue }
-            if scalar == "\u{200D}" || scalar == "\u{200C}" {
-                let joins = index > 0 && index + 1 < scalars.count && isJoined(scalars[index - 1]) && isJoined(scalars[index + 1])
-                if joins { kept.append(scalar) } else { hidden += 1 }
-                continue
-            }
-            if isFlagTag(index, scalars) { kept.append(scalar); continue }
-            switch scalar.properties.generalCategory {
-            case .control, .format, .surrogate, .privateUse, .unassigned: hidden += 1
-            default:
-                // Blank letters that pass for spaces.
-                if ["\u{115F}", "\u{1160}", "\u{3164}", "\u{FFA0}", "\u{2800}", "\u{034F}"].contains(scalar) { hidden += 1 } else { kept.append(scalar) }
-            }
-        }
-        return (String(kept), hidden)
-    }
-
-    private static func isJoined(_ scalar: UnicodeScalar) -> Bool {
-        !scalar.isASCII && (scalar.properties.isAlphabetic || scalar.properties.isEmoji || scalar == "\u{FE0F}"
-            || scalar.properties.isEmojiModifier || scalar.properties.generalCategory == .nonspacingMark)
-    }
-
-    /// The tag letters of England's, Scotland's and Wales' flags.
-    private static func isFlagTag(_ index: Int, _ scalars: [UnicodeScalar]) -> Bool {
-        guard (0xE0020...0xE007F).contains(scalars[index].value) else { return false }
-        var start = index
-        while start > 0, index - start < 7, (0xE0020...0xE007F).contains(scalars[start - 1].value) { start -= 1 }
-        guard start > 0, scalars[start - 1].value == 0x1F3F4 else { return false }
-        var end = start, letters = ""
-        while end < scalars.count, end - start < 7, (0xE0020...0xE007F).contains(scalars[end].value) {
-            if scalars[end].value == 0xE007F { return ["gbeng", "gbsct", "gbwls"].contains(letters) && index <= end }
-            letters.unicodeScalars.append(UnicodeScalar(UInt8(scalars[end].value - 0xE0000)))
-            end += 1
-        }
-        return false
-    }
-
-    /// A long empty stretch with more text under it, which hides that text.
-    static func hasLongGap(_ text: String) -> Bool {
-        text.trimmingCharacters(in: .whitespacesAndNewlines).range(of: "(\\n[ \\t\\p{Zs}]*){8,}|[ \\t\\p{Zs}]{40,}", options: .regularExpression) != nil
-    }
-
-    static func isRightToLeft(_ scalar: UnicodeScalar) -> Bool {
-        switch scalar.value {
-        case 0x0590...0x08FF, 0xFB1D...0xFDFF, 0xFE70...0xFEFF, 0x10800...0x10FFF, 0x1E800...0x1EFFF: scalar.properties.isAlphabetic
-        default: false
-        }
-    }
-
-    static func hasRightToLeft(_ text: String) -> Bool { text.unicodeScalars.contains(where: isRightToLeft) }
 }

@@ -513,6 +513,7 @@ private struct QuietMailAnsweredView: View {
     @State private var showsQuote = false
 
     var body: some View {
+        let hasMore = !answered.quote.isEmpty || answered.messageID != nil
         let title = answered.toAll ? String(localized: "Answer to everyone on") : String(localized: "Answer to")
         Button { showsQuote = true } label: {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -524,23 +525,31 @@ private struct QuietMailAnsweredView: View {
                 }
                 .multilineTextAlignment(.leading)
                 Spacer(minLength: 4)
-                if !answered.quote.isEmpty {
+                if hasMore {
                     Image(systemName: "chevron.forward").font(.caption.weight(.semibold)).accessibilityHidden(true)
                 }
             }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .disabled(answered.quote.isEmpty)
+        .disabled(!hasMore)
         .font(.footnote)
         .foregroundStyle(QuietTheme.textSecondary)
-        .accessibilityHint(answered.quote.isEmpty ? Text(verbatim: "") : Text("Opens what they wrote"))
+        .accessibilityHint(hasMore ? Text("Opens what they wrote") : Text(verbatim: ""))
         .sheet(isPresented: $showsQuote) {
             QuietStepSheet(title: answered.subject.isEmpty ? String(localized: "Their email") : answered.subject) {
                 // In a sheet of its own, so it can't pass for a part of the draft.
                 Text("As your bot read it. It isn't sent along.").font(.footnote).foregroundStyle(QuietTheme.textSecondary)
                 Text(verbatim: answered.from).font(.subheadline)
+                if answered.hidden > 0 {
+                    Text("There were \(answered.hidden) characters in it that don't show. They were taken out.")
+                        .font(.footnote).foregroundStyle(QuietTheme.textSecondary)
+                }
                 Text(verbatim: answered.quote).quietNaturalSide(of: answered.quote).textSelection(.enabled)
+                if let id = answered.messageID {
+                    Text("Only the id of their email goes along, so that yours joins the conversation:").font(.footnote).foregroundStyle(QuietTheme.textSecondary)
+                    Text(verbatim: id).font(.footnote.monospaced()).textSelection(.enabled)
+                }
             }
         }
     }

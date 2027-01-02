@@ -67,7 +67,7 @@ enum QuietSampleMail {
             draft["subject"] = "Re: Which day for the kiln?"
             draft["cc"] = ["Theo <theo@example.com>"]
             draft["reply"] = [
-                "message_id": "<9@example.com>", "references": [], "all": true, "from": "Mei Lin <mei@example.com>", "to": ["dana@example.com"],
+                "message_id": "<9@example.com>", "all": true, "from": "Mei Lin <mei@example.com>", "to": ["dana@example.com"],
                 "cc": ["theo@example.com"], "subject": "Which day for the kiln?", "date": "Thu, 31 Dec 2026 18:20",
                 "quote": "Hi Dana,\n\nWhich day suits you for the kiln? I can do Friday or Sunday.\n\nMei",
             ] as [String: Any]

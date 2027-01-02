@@ -61,7 +61,6 @@ struct QuietMailContent: Codable, Equatable {
     var subject = ""
     var body = ""
     var inReplyTo: String?
-    var references: [String] = []
     var attachments: [QuietMailAttachment] = []
 
     /// Once each, as the server is told them.
@@ -81,8 +80,8 @@ struct QuietMailContent: Codable, Equatable {
 }
 
 /// The email a draft answers, as the agent says it read it. Shown beside the
-/// draft and never sent: only its id and the chain of ids before it go along,
-/// and those are in the draft's content.
+/// draft and never sent: only its id goes along, and that is in the draft's
+/// content too.
 struct QuietMailAnswered: Equatable {
     /// To everyone on it, rather than only to who wrote it.
     var toAll = false
@@ -90,6 +89,9 @@ struct QuietMailAnswered: Equatable {
     var subject = ""
     var date = ""
     var quote = ""
+    var messageID: String?
+    /// Characters that don't show, taken out of their email.
+    var hidden = 0
     var sender: QuietMailAddress?
     /// Where its writer asks for answers.
     var replyTo: QuietMailAddress?
@@ -98,17 +100,23 @@ struct QuietMailAnswered: Equatable {
 
     init?(_ json: [String: Any]?) {
         guard let json else { return nil }
-        func line(_ key: String) -> String {
-            QuietMailText.visible(json[key] as? String ?? "").text.components(separatedBy: .newlines).joined(separator: " ")
+        var hidden = (json["hidden"] as? Int).map { max(0, $0) } ?? 0
+        func clean(_ key: String) -> String {
+            let seen = QuietMailText.visible(json[key] as? String ?? "")
+            hidden += seen.hidden
+            return seen.text
         }
+        func line(_ key: String) -> String { clean(key).components(separatedBy: .newlines).joined(separator: " ") }
         toAll = json["all"] as? Bool ?? false
         from = line("from")
         subject = line("subject")
         date = line("date")
-        quote = QuietMailText.visible(json["quote"] as? String ?? "").text.trimmingCharacters(in: .whitespacesAndNewlines)
+        quote = clean("quote").trimmingCharacters(in: .whitespacesAndNewlines)
+        messageID = (json["message_id"] as? String).flatMap(QuietMailMIME.reference)
         sender = QuietMailAddress(from)
         replyTo = QuietMailAddress(line("reply_to"))
         others = ["to", "cc"].flatMap { json[$0] as? [String] ?? [] }.compactMap(QuietMailAddress.init)
+        self.hidden = hidden
     }
 
     /// What is odd about answering it to `person`.
@@ -144,7 +152,8 @@ struct QuietMailDraft: Equatable, Identifiable {
     var answered: QuietMailAnswered?
     /// Recipients as written, that aren't addresses, and where they were.
     var unreadable: [Unreadable] = []
-    /// Characters that don't show, taken out of what the agent wrote.
+    /// Characters that don't show, taken out of what the agent wrote: by the
+    /// host, and by this app of what the host let through.
     var hidden = 0
     var begun: Begun?
 
@@ -169,7 +178,7 @@ struct QuietMailDraft: Equatable, Identifiable {
         isEdited = json["edited_by_person"] as? Bool ?? false
         begun = (json["begun"] as? String).flatMap(Begun.init)
 
-        var hidden = 0
+        var hidden = (json["hidden"] as? Int).map { max(0, $0) } ?? 0
         func clean(_ text: String) -> String {
             let seen = QuietMailText.visible(text)
             hidden += seen.hidden
@@ -195,11 +204,10 @@ struct QuietMailDraft: Equatable, Identifiable {
         content.body = clean(json["body"] as? String ?? "")
         let reply = json["reply"] as? [String: Any]
         answered = QuietMailAnswered(reply)
-        content.inReplyTo = (reply?["message_id"] as? String).flatMap(QuietMailMIME.reference)
-        content.references = (reply?["references"] as? [String] ?? []).compactMap(QuietMailMIME.reference).suffix(20)
+        content.inReplyTo = answered?.messageID
         content.attachments = (json["attachments"] as? [[String: Any]] ?? []).enumerated().map { index, file in
             QuietMailAttachment(
-                index: index, name: QuietMailAttachment.safeName(file["name"] as? String ?? ""),
+                index: index, name: QuietMailAttachment.safeName(clean(file["name"] as? String ?? "")),
                 size: file["size"] as? Int ?? 0, sha256: file["sha256"] as? String ?? ""
             )
         }
