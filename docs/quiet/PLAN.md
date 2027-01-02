@@ -622,6 +622,9 @@ Two decisions of the owner's first. They reverse parts of §20 and §22, and are
   glass for all of them (§22) is gone. Only where iOS has no room for them, over a keyboard with a Live Activity in
   it, do they fold, and then its "…" menu lists all three by name. iOS folds them all or none, so there is no
   half-way. They come back as soon as there is room.
+  *Since 2 January there are two over the keyboard: the sidebar's, and "…" with Call and New chat.* The owner asked for it, since
+  two fit. iOS folds two of its own as well, so the page draws them where iOS's first stood (`QuietWatchesStrip`), and the
+  toolbar has none meanwhile. With no Live Activity three fit, and stay. The call button is called Call everywhere.
   The menu lists a button only if the system can name it. A `Label` names it, but the system then draws it its own way:
   smaller, and with no place to put the unread dot. So the page draws the button, and its name for the menu is set on the
   bar's item (`QuietBarMenuEntry`), again after each update, since SwiftUI takes it off.

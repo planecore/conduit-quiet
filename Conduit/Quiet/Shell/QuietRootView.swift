@@ -59,6 +59,9 @@ struct QuietRootView: View {
     @State private var stripButton: CGPoint?
     /// False while the strip, short of room, has that button in its menu.
     @State private var stripHasButton = false
+    /// Where the page's own two buttons start in a strip too short for iOS's
+    /// three, over a keyboard. Nil: iOS stands them there.
+    @State private var stripPairTop: CGFloat?
     @SceneStorage("quiet.sidebarIsHidden") private var sidebarIsHidden = false
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -127,6 +130,10 @@ struct QuietRootView: View {
             }
             .tint(QuietTheme.textPrimary)
             .overlay { stripDot(layout) }
+            .overlay { stripPair(layout) }
+            .modifier(QuietWatchesStrip(
+                buttonY: layout.isInStrip ? stripButton?.y : nil, hasButton: stripHasButton, pairTop: $stripPairTop
+            ))
             .overlay(alignment: .topTrailing) {
                 if !layout.isDuo, !layout.usesTabBar {
                     railButtons(layout)
@@ -680,11 +687,12 @@ struct QuietRootView: View {
 
     /// On a Duo iOS stands toolbar items in the strip beside the clock by
     /// itself, in both poses, each in its own glass. The cover's strip is
-    /// short: over a keyboard, with a Live Activity in it, iOS folds what
-    /// has no room into its "More" menu, which lists only what has a name.
+    /// short: over a keyboard, with a Live Activity in it, there is room for
+    /// two. iOS folds them all into one menu then, and did so with two
+    /// buttons as well: so there the page stands its own (`stripPair`).
     @ToolbarContentBuilder
     private func stripButtons(_ layout: QuietLayout) -> some ToolbarContent {
-        if layout.isDuo, !(layout.isUpright && drawer.isOut) {
+        if layout.isDuo, !(layout.isUpright && drawer.isOut), !hasStripPair(layout) {
             sidebarItem(layout, placement: layout.isUpright ? .topBarLeading : .topBarTrailing)
             // Held upright the face stands in the bar's row, as on a phone.
             if layout.isUpright { faceTarget }
@@ -732,6 +740,39 @@ struct QuietRootView: View {
         .buttonStyle(.plain)
     }
 
+    private func hasStripPair(_ layout: QuietLayout) -> Bool {
+        layout.isInStrip && destination == .chat && trail.stops.isEmpty && stripPairTop != nil && stripButton != nil
+    }
+
+    /// The sidebar's button and one for the rest, where iOS's own stand.
+    @ViewBuilder
+    private func stripPair(_ layout: QuietLayout) -> some View {
+        if hasStripPair(layout), let stripPairTop, let stripButton {
+            GeometryReader { page in
+                let origin = page.frame(in: .global).origin
+                VStack(spacing: QuietTheme.controlGap) {
+                    sidebarButton(layout)
+                    QuietRailCircle { moreButton }.modifier(QuietDimsBesideDrawer(drawer: drawer))
+                }
+                .buttonStyle(.plain)
+                .position(x: stripButton.x - origin.x, y: stripPairTop + QuietWatchesStrip.pairHeight / 2 - origin.y)
+            }
+            .ignoresSafeArea()
+            .environment(\.layoutDirection, .leftToRight)
+        }
+    }
+
+    /// The short strip's second button, for what has no room beside it.
+    private var moreButton: some View {
+        Menu("More", systemImage: "ellipsis") {
+            QuietMenuItems {
+                V2VoiceButton(context: .conversation, style: .toolbar)
+                newChatButton
+            }
+        }
+        .menuOrder(.fixed)
+    }
+
     /// Not over a work's chat, which belongs to the one under it.
     private var newChatButton: some View {
         QuietNewChatButton(agents: model.sidebar.agents, compose: compose).labelStyle(.iconOnly)
@@ -748,7 +789,7 @@ struct QuietRootView: View {
                     .onGeometryChange(for: CGPoint.self) {
                         let frame = $0.frame(in: .global)
                         return CGPoint(x: frame.midX, y: frame.midY)
-                    } action: { stripButton = $0 }
+                    } action: { if layout.strip?.holds($0, in: layout.width) ?? true { stripButton = $0 } }
             }
             // The way to everything else: the last to leave a short strip.
             .quietStaysInBar()
@@ -763,7 +804,7 @@ struct QuietRootView: View {
     @ViewBuilder
     private func stripDot(_ layout: QuietLayout) -> some View {
         let isUnderPushedChat = destination == .chat && !layout.isOpen && !trail.stops.isEmpty
-        if layout.isInStrip, model.sidebar.hasUnread, !isUnderPushedChat, stripHasButton, let stripButton {
+        if layout.isInStrip, model.sidebar.hasUnread, !isUnderPushedChat, stripHasButton, !hasStripPair(layout), let stripButton {
             GeometryReader { page in
                 let origin = page.frame(in: .global).origin
                 let rim = QuietUnreadDot.offset(diameter: QuietTheme.controlDiameter)

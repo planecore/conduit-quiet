@@ -191,6 +191,45 @@ struct QuietBarMenuEntry: UIViewRepresentable {
     }
 }
 
+/// Says when a Duo's strip has room for two buttons over the keyboard, and
+/// not for the three iOS stands there.
+struct QuietWatchesStrip: ViewModifier {
+    /// The middle of the first button, kept from when it last stood there.
+    let buttonY: CGFloat?
+    /// False while iOS has that button in its own menu.
+    let hasButton: Bool
+    /// Where the two start, on the screen.
+    @Binding var pairTop: CGFloat?
+
+    nonisolated static let pairHeight: CGFloat = 108
+    private nonisolated static let threeHeight: CGFloat = 168
+    private nonisolated static let margin: CGFloat = 7
+
+    /// With a Live Activity come or gone meanwhile the first button's place
+    /// isn't the last one seen: the two keep to the keyboard, where it is free.
+    nonisolated static func pairTop(buttonY: CGFloat, keyboardTop: CGFloat, hasButton: Bool) -> CGFloat? {
+        let top = buttonY - 24
+        let room = keyboardTop - top
+        guard room >= pairHeight, !hasButton || room < threeHeight else { return nil }
+        return max(top, keyboardTop - margin - pairHeight)
+    }
+
+    private struct Place: Equatable {
+        let buttonY: CGFloat?
+        let keyboardTop: CGFloat?
+        let hasButton: Bool
+    }
+
+    func body(content: Content) -> some View {
+        content.onChange(of: Place(buttonY: buttonY, keyboardTop: QuietKeyboard.shared.top, hasButton: hasButton), initial: true) { _, now in
+            let next = now.keyboardTop.flatMap { keyboard in
+                now.buttonY.flatMap { Self.pairTop(buttonY: $0, keyboardTop: keyboard, hasButton: now.hasButton) }
+            }
+            if pairTop != next { pairTop = next }
+        }
+    }
+}
+
 extension ToolbarContent {
     /// Kept in the bar when there is no room for all of it: the others go
     /// into the system's menu first. A Duo's strip is short over a keyboard

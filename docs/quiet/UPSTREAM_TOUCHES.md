@@ -29,7 +29,7 @@ List them again after a merge:
 | `Conduit/Views/LiveVoiceCallSheet.swift` | Live calls draw `QuietCallScreen`; the transcript leaves out its own status row |
 | `Conduit/Views/VoiceConversationSheet.swift` | Classic voice draws `QuietCallScreen` too |
 | `Conduit/Views/HealthSettingsViews.swift` | "Allow all" above the kinds of data |
-| `Conduit/Views/V2/V2VoiceButton.swift` | A plain button in toolbars, so the Duo's strip stacks it, with its name, so the menu a short strip folds into lists it; never disabled in a Mac's toolbar, which would keep it dimmed (`QuietMacToolbar`) |
+| `Conduit/Views/V2/V2VoiceButton.swift` | A plain button in toolbars, so the Duo's strip stacks it, with its name, so the menu a short strip folds into lists it, and that name is "Call" in a chat; never disabled in a Mac's toolbar, which would keep it dimmed (`QuietMacToolbar`) |
 | `Conduit/Info.plist`, `ConduitTests/InterfaceOrientationTests.swift` | Portrait alone for an iPhone, so one held sideways isn't started sideways and spun upright. What turns later is the app delegate's to say |
 | `Conduit/Services/InterfaceOrientationGate.swift`, `Conduit/ConduitApp.swift` | A Duo's cover turns with the phone, which the list above would stop (`QuietDuoTurning`) |
 | `Conduit/Services/DashboardTicketBridge.swift` | The hidden page that holds the sign-in shows the host's status as text: hidden from VoiceOver, page and all |

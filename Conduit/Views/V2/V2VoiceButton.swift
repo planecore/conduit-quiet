@@ -200,6 +200,9 @@ struct V2VoiceButtonInputs: Equatable {
             conversationCallLabel = ""
         } else if appState.openChatCallToResume != nil {
             conversationCallLabel = AppLocalization.string("Resume call")
+        } else if QuietPreference.isOn {
+            // QUIET: a word, since a Duo's menu shows it; the chat's header says whom
+            conversationCallLabel = String(localized: "Call")
         } else if appState.activeBotChatProfile != nil {
             conversationCallLabel = AppLocalization.string("Call \(appState.conversationAgentIdentity.name)", table: .voice)
         } else {

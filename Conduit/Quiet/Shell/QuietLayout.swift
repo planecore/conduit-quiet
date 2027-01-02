@@ -75,6 +75,14 @@ struct QuietLayout: Equatable {
     var sidebarWidth: CGFloat { min(340, (width * 0.30).rounded()) }
 }
 
+extension V2StatusStrip {
+    /// Whether a button is there, under the clock. One that iOS has put in
+    /// its menu still says where it is, by its own corner and not the screen's.
+    func holds(_ middle: CGPoint, in width: CGFloat) -> Bool {
+        middle.y > 60 && (edge == .trailing ? middle.x > width - self.width : middle.x < self.width)
+    }
+}
+
 /// The page as a card over the drawer: out to the screen's edges, which a
 /// plain clip would stop short of.
 struct QuietCardShape: Shape {

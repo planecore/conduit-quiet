@@ -268,7 +268,7 @@ own for the rest.
 | Id | Do | Expect |
 | --- | --- | --- |
 | DU1 | Cover, keyboard down and up, no Live Activity; then a Live Activity with the keyboard down; light and dark | Sidebar, call and New chat as three round buttons, each in its own glass |
-| DU2 | Cover, keyboard up, one and two Live Activities | They don't fit, so iOS folds them into its "…" menu. It lists all three by name, the sidebar too, and each works. Close the keyboard: three buttons again |
+| DU2 | Cover, keyboard up, one and two Live Activities | Two buttons: the sidebar's with its dot, and "…" with Call and New chat; each works. No jump as the keyboard comes. Close it, or end the activity and open the chat again: three buttons. Also let one begin and end with the keyboard up: never over the clock |
 | DU3 | Cover: hold it sideways and back, six times | It turns each time. It stopped once, see *L5* |
 | DU4 | Open upright, one and two Live Activities, in a main and a side chat | The face moves aside, whole; the buttons are whole |
 | DU5 | Open sideways: three columns | Sidebar, chat and the bot's page; its rows clear of Settings and Search |
@@ -853,7 +853,7 @@ A new one is fine when it is Quiet's; an upstream one isn't. The other three che
 - M16: for 0.2 to 0.5 s a Mac's window opens with the title in the middle. Three ways to hide it were tried; the first
   frame is drawn before UIKit moves the bar into the window.
 - M23: one stall of about 0.4 s when a long chat of another bot is laid out for the first time.
-- DU2: three buttons don't fit beside a Live Activity on the cover with the keyboard up, so they are in a menu there.
+- DU2: three buttons don't fit beside a Live Activity on the cover with the keyboard up, so Call and New chat are in a menu there.
 - W10: the system's own code ends the Watch's widget extension when a control's intent can't be found, on a simulator.
 - M10: about 100 of upstream's sentences about things a Mac doesn't have still say iPhone.
 - Not seen again, and not explained: a right-to-left reply cut at the edge (F10), the chat bouncing as the keyboard

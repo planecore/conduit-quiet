@@ -125,6 +125,20 @@ final class QuietAdapterTests: XCTestCase {
         XCTAssertEqual(pad.railInset, 60)
     }
 
+    /// The cover's measures: 374 is the keyboard's top, 283 the first button's
+    /// middle under a Live Activity, 203 without one.
+    func testAShortStripGetsTwoButtonsOverTheKeyboard() {
+        let pairTop = QuietWatchesStrip.pairTop
+        XCTAssertEqual(pairTop(283, 374, true), 259, "iOS would fold all three")
+        XCTAssertNil(pairTop(198, 374, true), "three fit")
+        XCTAssertEqual(pairTop(198, 374, false), 259, "an activity came meanwhile: clear of the clock it pushed down")
+        XCTAssertNil(pairTop(300, 374, true), "not even two fit: iOS's menu")
+
+        let strip = V2StatusStrip(insets: EdgeInsets(top: 0, leading: 0, bottom: 34, trailing: 84), isPhone: true)
+        XCTAssertEqual(strip?.holds(CGPoint(x: 418, y: 283), in: 466), true)
+        XCTAssertEqual(strip?.holds(CGPoint(x: 19, y: 19), in: 466), false, "a folded button's place is its own corner's")
+    }
+
     @MainActor
     func testRepliesOfferedBeforeAreKeptForTheNextVisit() {
         let kept = QuietKeptReplies()
