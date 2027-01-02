@@ -4,6 +4,7 @@ import base64
 import contextlib
 import importlib.util
 import json
+import subprocess
 import sys
 import tempfile
 import time
@@ -230,6 +231,60 @@ class Mail(unittest.TestCase):
         code = lambda text: plugin.himalaya.before_tool(tool_name="execute_code", args={"code": text})
         self.assertEqual(code('import os\nos.system("himalaya message send < a")')["action"], "block")
         self.assertIsNone(code('notes = """\nhimalaya message send\n"""'))
+
+    HOSTILE = """
+import importlib.util, sys, time
+spec = importlib.util.spec_from_file_location("himalaya", sys.argv[1])
+hook = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(hook)
+most = int(sys.argv[2])
+hook.MOST_READ = most
+shapes = [
+    'run("%s' % (chr(92) * 41), 'run("' + chr(92) * most, "run('" + chr(92) + "a" * most, 'run("' * most, "run('x run(" * most, "run(" + " " * most, "run(command" + " " * most,
+    "$(" * most, "$(`" * most, "`" * most, "(" * most, ")" * most, '"$(' * most, "$((" * most, '"' * most, "'" * most, chr(92) * most, chr(92) + chr(10),
+    "<<X " * most, "<<X" + chr(10) * most, ("<<X" + chr(10)) * most, "<<" * most, "<<" + " " * most, "<< " * most, "<<'" + "a" * most, "<<'a" * most, "bash <<X" + chr(10) + "x<<X" * most,
+    "bash <<X" + chr(10) + ("bash <<Y" + chr(10)) * most, "sudo " * most, "sudo sh " * most, "if " * most, "a=1 " * most, "a" * most, "a=" * most, "h=himalaya " * most,
+    "h=himalaya;$h " * most, '"himalaya"' + " " * most, '"himalaya",' * most, '["himalaya", ' * most, '"' + "/" * most, '"' + "a/" * most, "/" * most, ".exe" * most,
+    "bash -c 'himalaya x' " * most, "bash -c " + chr(34) + "bash -c " * most, "himalaya " * most, "himalaya -a " * most, "himalaya;" * most, "#" * most, " #" * most,
+    chr(10) * most, " " * most, chr(0) * most, "&&|;" * most,
+]
+worst = 0
+for shape in shapes:
+    for text in ("himalaya " + shape, shape[:most - 30] + " himalaya message read 4", "himalaya " + shape[:most // 2] + "')" + chr(34) + ")`" + shape[:most // 2]):
+        for key in ("command", "code"):
+            began = time.perf_counter()
+            hook.before_tool(tool_name="terminal", args={key: text[:most]})
+            hook.sends(text[:most], is_shell=key == "command")
+            worst = max(worst, time.perf_counter() - began)
+print(worst)
+"""
+
+    def hostile(self, most):
+        """The slowest of them all, from a process that can be ended."""
+        ran = subprocess.run([sys.executable, "-B", "-c", self.HOSTILE, str(ROOT / "himalaya.py"), str(most)], capture_output=True, text=True, timeout=60)
+        self.assertEqual(ran.returncode, 0, ran.stderr)
+        return float(ran.stdout)
+
+    def test_no_command_holds_hermes_up(self):
+        self.assertLess(self.hostile(plugin.himalaya.MOST_READ), 1)
+
+    def test_a_longer_command_takes_no_more_than_its_share(self):
+        """Four times as long. A pattern that goes back over its text would be
+        sixteen times as slow."""
+        self.assertLess(self.hostile(80_000), 2)
+
+    def test_only_the_beginning_of_a_long_command_is_read(self):
+        call = lambda command: plugin.himalaya.before_tool(args={"command": command})
+        letter = "himalaya message send <<X\n" + "word " * 100_000
+        self.assertEqual(call(letter)["action"], "block")
+        self.assertIsNone(call("echo " + "word " * 100_000 + "; himalaya message send"))
+
+    def test_what_goes_wrong_in_the_hook_stops_no_command(self):
+        for error in (RecursionError, ValueError, MemoryError):
+            with mock.patch.object(plugin.himalaya, "sends", side_effect=error), self.assertLogs(plugin.himalaya.logger):
+                self.assertIsNone(plugin.himalaya.before_tool(args={"command": "himalaya envelope list"}))
+        for args in (None, [], "himalaya", {"command": None}, {"command": ["himalaya"]}, {"code": 4}):
+            self.assertIsNone(plugin.himalaya.before_tool(args=args))
 
     # Files
 
