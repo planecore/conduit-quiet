@@ -54,6 +54,10 @@ private struct QuietMailCardView: View {
             VStack(alignment: .leading, spacing: 14) {
                 if let draft = model.shown, let standing {
                     card(draft, standing)
+                } else if model.failure == .gone, let time = outbox.sentHere(row) {
+                    Label(Self.sent(time, here: true), systemImage: "checkmark")
+                        .font(.subheadline)
+                        .foregroundStyle(QuietTheme.textSecondary)
                 } else if let failure = model.failure {
                     unavailable(failure)
                 } else if let preview = QuietMailRow.preview(message.tool) {

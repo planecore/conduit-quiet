@@ -292,6 +292,13 @@ final class QuietMailOutbox: ObservableObject {
         throw Problem.host(.unreachable)
     }
 
+    /// When a row's email went from this device. The host keeps its text for
+    /// a week, and the chat is there for longer.
+    func sentHere(_ row: QuietMailRow) -> Date? {
+        guard case .draft(let id) = row, let record = records[id], record.stage == .sent else { return nil }
+        return record.at
+    }
+
     /// The person found one that may have been sent: it did arrive.
     func arrived(_ draft: QuietMailDraft, in chat: String?, through host: QuietMailHost) async {
         let id = draft.id, before = records[id]
