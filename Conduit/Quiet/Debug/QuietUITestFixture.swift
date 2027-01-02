@@ -84,7 +84,9 @@ enum QuietUITestFixture {
                     sessionId: id,
                     storedSessionId: id,
                     messages: messages + owner.stored[id, default: []],
-                    snapshot: SessionRuntimeSnapshot(object: ["running": .bool((isWorking || showsCards) && id == mainChat)])
+                    snapshot: SessionRuntimeSnapshot(object: (owner.waits[id] ?? [:]).merging(
+                        ["running": .bool((isWorking || showsCards) && id == mainChat || owner.waits[id] != nil)]
+                    ) { $1 })
                 )
             },
             refreshContext: { _, _ in },
@@ -122,7 +124,18 @@ enum QuietUITestFixture {
 
         if answersPanels {
             operations.executeSlash = { _, _, command in .object(["output": .string("\(command): two jobs, both at rest.")]) }
+            operations.respondToApproval = { _, chat, _, choice, _ in
+                try await Task.sleep(for: .milliseconds(700))
+                Task { @MainActor in await say(choice == "deny" ? "Then the photos stay." : "Deleted: 38 blurry photos of the same bowl.", in: chat, of: owner) }
+                return true
+            }
+            operations.respondToClarification = { _, _, answer, _, chat, _ in
+                try await Task.sleep(for: .milliseconds(700))
+                if let chat { Task { @MainActor in await say("Good, \(answer) it is.", in: chat, of: owner) } }
+                return .accepted(remaining: nil)
+            }
         }
+        QuietUITestLaunch.slow(&operations)
 
         let dashboard = SavedDashboard(
             id: dashboardID, label: "Quiet UI Test", normalizedURL: "https://quiet-ui-test.invalid"
@@ -170,6 +183,7 @@ enum QuietUITestFixture {
                 appState.turnState = .idle
             }
         }
+        QuietUITestLaunch.begin(appState, mainChat: mainChat, rows: mainMessages, roster: rosterResult)
         Task {
             await appState.refreshBotRoster()
             if hasPicture { appState.botAvatarImages[profile] = picture }
@@ -181,6 +195,9 @@ enum QuietUITestFixture {
         weak var appState: AppState?
         /// What was said since the launch, as Hermes would have it.
         var stored: [String: [ChatMessage]] = [:]
+
+        /// What a chat waits on, as Hermes lists it to who opens it then.
+        var waits: [String: [String: AnyCodable]] = [:]
 
         func store(_ role: MessageRole, _ text: String, in chat: String) {
             stored[chat, default: []].append(message("\(chat)-said-\(stored[chat, default: []].count)", role, text))
@@ -209,7 +226,8 @@ enum QuietUITestFixture {
     private static let botChats = [profile: mainChat, "research": "quiet-atlas-1", "money": "quiet-penny-1"]
 
     /// `-QUIET_UI_TEST_ANSWERS`: a message sent gets a reply, word by word,
-    /// in the chat it went to. One with "allow" in it waits for an approval.
+    /// in the chat it went to. One with "allow" in it waits for an approval,
+    /// one with "which" for an answer, and one with "password" for that.
     /// With "lose" in it the connection goes as the message does, for four
     /// seconds: it had arrived, and with "lose it" it hadn't. A command prints
     /// a line.
@@ -231,7 +249,11 @@ enum QuietUITestFixture {
         guard let appState = owner.appState else { return }
         try? await Task.sleep(for: .milliseconds(500))
         appState.handleStreamEvent(.messageStart(sessionId: chat))
-        if words.contains("allow") {
+        if words.localizedCaseInsensitiveContains("allow") {
+            owner.waits[chat] = ["pending_approval": .object([
+                "request_id": .string("quiet-panel-approval"), "command": .string("rm -r ~/studio/photos/blurry"),
+                "description": .string("Delete 38 blurry photos of the same bowl"), "choices": .array([.string("once"), .string("deny")]),
+            ])]
             appState.handleStreamEvent(.approval(sessionId: chat, activity: ApprovalActivity(
                 sessionId: chat, requestId: "quiet-panel-approval", command: "rm -r ~/studio/photos/blurry",
                 description: "Delete 38 blurry photos of the same bowl", choices: ["once", "deny"],
@@ -239,7 +261,24 @@ enum QuietUITestFixture {
             )))
             return
         }
-        let reply = """
+        if words.localizedCaseInsensitiveContains("which") {
+            owner.waits[chat] = ["pending_clarify": .object(["request_id": .string("srq-quiet-panel"), "questions": .array([.object([
+                "qid": .string("day"), "question": .string("Which day suits you for the kiln?"), "choices": .array([.string("Friday"), .string("Sunday")]),
+            ])])])]
+            appState.handleStreamEvent(.clarify(sessionId: chat, activity: ClarifyActivity(requestId: "srq-quiet-panel", questions: [
+                ClarifyQuestion(id: "day", question: "Which day suits you for the kiln?", choices: ["Friday", "Sunday"].map { .init(label: $0, value: $0) }),
+            ])))
+            return
+        }
+        if words.localizedCaseInsensitiveContains("password") {
+            owner.waits[chat] = ["open_requests": .array([.object([
+                "id": .string("srq-quiet-password"), "method": .string("sudo"),
+                "params": .object(["session_id": .string(chat), "command": .string("brew upgrade")]),
+            ])])]
+            appState.handleStreamEvent(.inputPrompt(sessionId: chat, activity: InputPromptActivity(requestId: "srq-quiet-password", sessionId: chat, kind: .sudo, command: "brew upgrade")))
+            return
+        }
+        await say("""
         The kiln is at **140°**, so give it until ten. Then, in this order:
 
         1. Crack the lid and leave it a while
@@ -253,7 +292,12 @@ enum QuietUITestFixture {
         | Bottom | One vase |
 
         והמפתח של הסטודיו אצל נורה. More in [the guide](https://example.com/guide).
-        """
+        """, in: chat, of: owner)
+    }
+
+    private static func say(_ reply: String, in chat: String, of owner: Box) async {
+        guard let appState = owner.appState else { return }
+        owner.waits[chat] = nil
         var rest = Substring(reply)
         while !rest.isEmpty {
             appState.handleStreamEvent(.messageDelta(sessionId: chat, text: String(rest.prefix(6))))

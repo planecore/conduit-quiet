@@ -223,7 +223,8 @@ More arguments choose what it shows:
 | `-QUIET_UI_TEST_SETTINGS walk` | Switches Mac Settings pages, including Voice to General and leaving MCP servers. Look for `QUIET-SETTINGS done` |
 | `-QUIET_UI_TEST_PANEL quick` | The Mac's Quick Chat, `quick`, or the menu bar's window, `menu`, two seconds in, or `-QUIET_UI_TEST_PANEL_AFTER` that many |
 | `-QUIET_UI_TEST_PANEL_ASK "Hello"` | Sends that from Quick Chat; `-QUIET_UI_TEST_PANEL_BOT research` picks that bot first |
-| `-QUIET_UI_TEST_ANSWERS` | Every message gets a reply, word by word. One with "allow" in it waits for an approval, and one with "lose" loses its connection as it goes ("lose it": before it arrived). `/status` prints a line |
+| `-QUIET_UI_TEST_ANSWERS` | Every message gets a reply, word by word. One with "allow" in it waits for an approval, one with "which" for an answer, one with "password" for that, and one with "lose" loses its connection as it goes ("lose it": before it arrived). `/status` prints a line |
+| `-QUIET_UI_TEST_LAUNCH side` | A launch that brings a side chat back, with Hermes three seconds away; `saved`, `unsaved` and `nobots`, with Hermes out of reach for fifteen and the main chat's copy here, not here, and the bots never saved either |
 | `-QUIET_UI_TEST_HEAVY` | With `-QUIET_UI_TEST_PAGES`: the same pages with far more to draw |
 | `-QUIET_UI_TEST_PICTURE` | The bot with a see-through picture |
 | `-QUIET_UI_TEST_EMPTY` | The pages before there is anything in them |
