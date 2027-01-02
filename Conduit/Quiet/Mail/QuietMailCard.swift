@@ -83,7 +83,7 @@ struct QuietMailCard: View {
             paper(draft)
             notes(draft)
             if standing == .sendingElsewhere {
-                Label("Another device is sending this.", systemImage: "arrow.up.circle")
+                Label("It's being sent from another of your devices.", systemImage: "arrow.up.circle")
                     .font(.footnote).foregroundStyle(QuietTheme.textSecondary)
             } else {
                 answers(draft, isSending: standing == .sending)
@@ -146,6 +146,7 @@ struct QuietMailCard: View {
         if !draft.unreadable.isEmpty {
             note("This can't be sent until you put right who it goes to: \(draft.unreadable.map(\.text).joined(separator: ", "))", isSerious: true)
         }
+        if let begun = draft.begun { note(verbatim: begun.words, isSerious: false) }
         if draft.hidden > 0 {
             note("There were \(draft.hidden) characters in it that don't show. They were taken out.")
         }
@@ -225,7 +226,8 @@ struct QuietMailCard: View {
         VStack(alignment: .leading, spacing: 10) {
             switch failure {
             case .gone: Label("This email draft is no longer on your Hermes.", systemImage: "envelope")
-            case .noPlugin: Label("The mail plugin isn't on your Hermes any more, so this draft can't be shown.", systemImage: "envelope")
+            case .elsewhere: Label("This email draft belongs to another chat. Open that chat to read or send it.", systemImage: "envelope")
+            case .noPlugin: Label("Your Hermes' dashboard doesn't have the mail plugin, so this draft can't be shown. Settings > Mail says what to do.", systemImage: "envelope")
             default:
                 Label("This email draft can't be reached right now.", systemImage: "envelope")
                 Button("Try again") { if let host { Task { await load(from: host) } } }.buttonStyle(QuietAnswerButtonStyle())

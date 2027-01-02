@@ -23,6 +23,8 @@ enum QuietMailHostFailure: Error, Equatable {
     /// The draft isn't what the card showed any more.
     case conflict
     case gone
+    /// It is another chat's.
+    case elsewhere
     /// The plugin isn't there, or is off.
     case noPlugin
     case refused(String)
@@ -33,19 +35,28 @@ enum QuietMailHostFailure: Error, Equatable {
 struct QuietMailPlugin: QuietMailHost {
     static let name = "hermes-plugin-conduit-quiet-mail"
 
+    /// The open chat, by each session id the app knows it under. The plugin
+    /// shows a draft to its own chat only.
     let chats: [String]
     let profile: String
     /// Asked for at each call: the chat's own Hermes, or nothing.
     let requester: () throws -> DashboardJSONRequester
 
-    private func ask(_ route: String, _ body: [String: Any]? = nil) async throws -> [String: Any] {
+    func path(_ route: String, _ query: [String] = []) -> String {
+        let chats = chats.prefix(50).compactMap { $0.addingPercentEncoding(withAllowedCharacters: .alphanumerics) }.map { "session=\($0)" }
+        return DashboardPath.withExplicitProfile("/api/plugins/\(Self.name)/\(route)?" + (query + chats).joined(separator: "&"), profile: profile)
+    }
+
+    private func ask(_ route: String, _ query: [String] = [], body: [String: Any]? = nil) async throws -> [String: Any] {
+        guard !chats.isEmpty else { throw QuietMailHostFailure.unreachable }
         do {
             return try await requester().requestJSON(
-                path: DashboardPath.withExplicitProfile("/api/plugins/\(Self.name)/\(route)", profile: profile),
+                path: path(route, query),
                 method: body == nil ? "GET" : "POST", body: body, timeoutMilliseconds: 20_000, maxResponseBytes: 3 * 1024 * 1024
             )
         } catch DashboardTicketBridgeError.http(let status, let detail) {
             switch status {
+            case 403: throw QuietMailHostFailure.elsewhere
             case 404, 405: throw QuietMailHostFailure.noPlugin
             case 409: throw QuietMailHostFailure.conflict
             case 410: throw QuietMailHostFailure.gone
@@ -69,39 +80,47 @@ struct QuietMailPlugin: QuietMailHost {
     }
 
     func newest() async throws -> QuietMailDraft? {
-        guard !chats.isEmpty else { return nil }
-        let query = chats.prefix(8).compactMap { $0.addingPercentEncoding(withAllowedCharacters: .alphanumerics) }.map { "session=\($0)" }
-        let drafts = try await ask("drafts?" + query.joined(separator: "&"))["drafts"] as? [[String: Any]] ?? []
+        let drafts = try await ask("drafts")["drafts"] as? [[String: Any]] ?? []
         return drafts.first.flatMap(QuietMailDraft.init)
     }
 
     func edit(_ draft: QuietMailDraft, to content: QuietMailContent) async throws -> QuietMailDraft {
         var body = QuietMailDraft.json(content)
         body["revision"] = draft.revision
-        return try self.draft(await ask("drafts/\(draft.id)/edit", body))
+        return try self.draft(await ask("drafts/\(draft.id)/edit", body: body))
     }
 
     func claim(_ id: String, revision: Int, device: String, again: Bool) async throws {
-        _ = try await ask("drafts/\(id)/claim", ["revision": revision, "device": device, "again": again])
+        _ = try await ask("drafts/\(id)/claim", body: ["revision": revision, "device": device, "again": again])
     }
 
     func renew(_ id: String, device: String, last: Bool) async throws {
-        _ = try await ask("drafts/\(id)/renew", ["device": device, "last": last])
+        _ = try await ask("drafts/\(id)/renew", body: ["device": device, "last": last])
     }
 
     func settle(_ id: String, as state: QuietMailDraft.State, device: String) async throws {
-        _ = try await ask("drafts/\(id)/outcome", ["state": state.rawValue, "device": device])
+        _ = try await ask("drafts/\(id)/outcome", body: ["state": state.rawValue, "device": device])
     }
 
     func file(_ file: QuietMailAttachment, of draft: QuietMailDraft) async throws -> Data {
         var data = Data()
         while data.count < file.size {
-            let answer = try await ask("drafts/\(draft.id)/attachments/\(file.index)?revision=\(draft.revision)&offset=\(data.count)")
+            let answer = try await ask("drafts/\(draft.id)/attachments/\(file.index)", ["revision=\(draft.revision)", "offset=\(data.count)"])
             guard let part = (answer["data"] as? String).flatMap({ Data(base64Encoded: $0) }), !part.isEmpty else { throw QuietMailHostFailure.gone }
             data.append(part)
         }
         guard data.count == file.size, QuietMailAttachment.hash(data) == file.sha256 else { throw QuietMailHostFailure.conflict }
         return data
+    }
+
+    /// Whether the dashboard has the plugin's routes; nil when it can't be asked.
+    func isThere() async -> Bool? {
+        do {
+            _ = try await ask("drafts")
+            return true
+        } catch {
+            return error as? QuietMailHostFailure == .noPlugin ? false : nil
+        }
     }
 }
 
@@ -111,8 +130,14 @@ extension AppState {
         #if DEBUG
         if let sample = QuietSampleMail.host { return sample }
         #endif
-        let dashboard = richCardHostDashboard
-        return QuietMailPlugin(chats: activeChatArtifactSessionIDs, profile: activeChatStoreProfile) { [weak self] in
+        var chats = activeChatArtifactSessionIDs
+        // A chat the list hasn't heard of yet still has its own id.
+        if let own = richCardChat.flatMap(RichCardActionContext.parts)?.sessionID, !chats.contains(own) { chats.insert(own, at: 0) }
+        return quietMailPlugin(chats: chats, profile: activeChatStoreProfile, dashboard: richCardHostDashboard)
+    }
+
+    private func quietMailPlugin(chats: [String], profile: String, dashboard: UUID?) -> QuietMailPlugin {
+        QuietMailPlugin(chats: chats, profile: profile) { [weak self] in
             guard let self else { throw DashboardTicketBridgeError.notReady }
             return try richChecklistBridge(for: dashboard)
         }

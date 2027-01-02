@@ -124,6 +124,8 @@ struct QuietMailAnswered: Equatable {
 struct QuietMailDraft: Equatable, Identifiable {
     enum State: String { case draft, sending, sent, declined, uncertain }
     enum Field: String { case to, cc, bcc }
+    /// Where it was begun, when that wasn't in the chat it is shown in.
+    enum Begun: String { case task, chat, unknown }
     struct Unreadable: Equatable {
         var field: Field
         var text: String
@@ -144,6 +146,7 @@ struct QuietMailDraft: Equatable, Identifiable {
     var unreadable: [Unreadable] = []
     /// Characters that don't show, taken out of what the agent wrote.
     var hidden = 0
+    var begun: Begun?
 
     static let idPattern = "draft-[0-9a-f]{20}"
 
@@ -164,6 +167,7 @@ struct QuietMailDraft: Equatable, Identifiable {
         since = (json["since"] as? Double).map(Date.init(timeIntervalSince1970:))
         claimedBy = json["claimed_by"] as? String
         isEdited = json["edited_by_person"] as? Bool ?? false
+        begun = (json["begun"] as? String).flatMap(Begun.init)
 
         var hidden = 0
         func clean(_ text: String) -> String {

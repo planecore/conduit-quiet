@@ -645,6 +645,56 @@ final class QuietMailOutboxTests: XCTestCase {
         XCTAssertNil(model.letter(from: from), "one recipient can't be read")
     }
 
+    // MARK: Whose draft it is
+
+    /// Every question to the plugin says which chat it is asked from.
+    func testThePluginIsToldTheChatEachTime() async throws {
+        final class Requester: DashboardJSONRequester {
+            var paths: [String] = []
+            var status: Int?
+            func requestJSON(path: String, method: String, body: [String: Any]?, timeoutMilliseconds: Int, maxResponseBytes: Int) async throws -> [String: Any] {
+                paths.append(path)
+                if let status { throw DashboardTicketBridgeError.http(status: status, detail: "x") }
+                return ["draft": ["id": "draft-0123456789abcdef0123", "revision": 1, "begun": "task"], "drafts": [], "data": "YQ=="]
+            }
+        }
+        let asked = Requester()
+        let plugin = QuietMailPlugin(chats: ["kiln", "a b&c"], profile: "work") { asked }
+        let read = try await plugin.read(id)
+        XCTAssertEqual(read.begun, .task)
+        _ = try await plugin.newest()
+        _ = try await plugin.edit(draft(), to: draft().content)
+        try await plugin.claim(id, revision: 1, device: "phone-0001", again: false)
+        try await plugin.renew(id, device: "phone-0001", last: true)
+        try await plugin.settle(id, as: .draft, device: "phone-0001")
+        _ = try await plugin.file(QuietMailAttachment(index: 0, name: "a", size: 1, sha256: QuietMailAttachment.hash(Data("a".utf8))), of: draft())
+        XCTAssertEqual(asked.paths.count, 7)
+        for path in asked.paths {
+            let query = try XCTUnwrap(URLComponents(string: "https://example.com" + path)?.queryItems)
+            XCTAssertEqual(query.filter { $0.name == "session" }.map(\.value), ["kiln", "a b&c"], path)
+            XCTAssertEqual(query.filter { $0.name == "profile" }.map(\.value), ["work"], path)
+        }
+        for (status, failure) in [403: QuietMailHostFailure.elsewhere, 404: .noPlugin, 503: .unreachable] {
+            asked.status = status
+            do {
+                _ = try await plugin.read(id)
+                XCTFail("\(status)")
+            } catch { XCTAssertEqual(error as? QuietMailHostFailure, failure) }
+        }
+        asked.status = 404
+        let isThere = await plugin.isThere()
+        XCTAssertEqual(isThere, false)
+        asked.status = 503
+        let unknown = await plugin.isThere()
+        XCTAssertNil(unknown)
+        // Without a chat nobody is asked.
+        let before = asked.paths.count
+        let nobody = QuietMailPlugin(chats: [], profile: "work") { asked }
+        let found = try? await nobody.read(id)
+        XCTAssertNil(found)
+        XCTAssertEqual(asked.paths.count, before)
+    }
+
     // MARK: Which row is the card
 
     private func row(_ output: String?, id: String = UUID().uuidString, name: String = QuietMailRow.tool) -> ChatMessage {

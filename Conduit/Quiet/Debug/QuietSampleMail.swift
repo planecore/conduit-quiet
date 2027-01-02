@@ -4,7 +4,7 @@ import Foundation
 /// An invented account and host for looking at the email card with no Hermes
 /// and no mail server: `-QUIET_UI_TEST_MAIL draft` (or `hebrew`, `reply`,
 /// `long`, `people`, `odd`, `sent`, `declined`, `slow`, `failed`, `uncertain`,
-/// `elsewhere`, `nosetup`).
+/// `elsewhere`, `task`, `foreign`, `nosetup`).
 /// Nothing is sent: the outbox's transport is a pause.
 @MainActor
 enum QuietSampleMail {
@@ -75,6 +75,7 @@ enum QuietSampleMail {
             draft["attachments"] = [["name": "Kiln.pdf", "size": plan.count, "sha256": QuietMailAttachment.hash(plan)] as [String: Any]]
         case "sent": draft["state"] = "sent"; draft["since"] = Date().timeIntervalSince1970 - 600
         case "declined": draft["state"] = "declined"
+        case "task": draft["begun"] = "task"
         case "elsewhere": draft["state"] = "sending"; draft["claimed_by"] = "another-device"
         default: break
         }
@@ -86,6 +87,7 @@ enum QuietSampleMail {
 
         func read(_ id: String) async throws -> QuietMailDraft {
             try? await Task.sleep(for: .milliseconds(300))
+            if QuietSampleMail.name == "foreign" { throw QuietMailHostFailure.elsewhere }
             return draft
         }
         func newest() async throws -> QuietMailDraft? { draft }

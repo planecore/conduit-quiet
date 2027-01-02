@@ -8,7 +8,8 @@ extension QuietMailOutbox.Problem {
         case .host(.unreachable): String(localized: "Not sent: your Hermes can't be reached right now.")
         case .host(.conflict): String(localized: "Not sent: the draft was changed, or is being sent from another device.")
         case .host(.gone): String(localized: "Not sent: the draft is no longer on your Hermes.")
-        case .host(.noPlugin): String(localized: "Not sent: the mail plugin isn't on your Hermes any more.")
+        case .host(.elsewhere): String(localized: "Not sent: this draft belongs to another chat.")
+        case .host(.noPlugin): String(localized: "Not sent: your Hermes' dashboard doesn't have the mail plugin any more.")
         case .host(.refused(let why)): String(localized: "Not sent: \(why)")
         case .closed: String(localized: "Not sent: the app was closed before it went out.")
         case .noAccount: String(localized: "Not sent: this address isn't set up on this device.")
@@ -45,6 +46,16 @@ extension QuietMailFailure {
         case .recipientRefused(_, let server), .overLimit(let server), .refused(let server): String(localized: "The mail server said no. It says: \(server)")
         case .tooLarge, .dropped: String(localized: "The connection was lost.")
         case .timedOut: String(localized: "The mail server took too long.")
+        }
+    }
+}
+
+extension QuietMailDraft.Begun {
+    var words: String {
+        switch self {
+        case .task: String(localized: "Your bot began this draft in a side task of this chat.")
+        case .chat: String(localized: "This draft was begun in the chat this task is for.")
+        case .unknown: String(localized: "Your Hermes didn't note which chat this draft was begun in.")
         }
     }
 }
