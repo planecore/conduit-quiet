@@ -538,10 +538,12 @@ final class QuietMacPanelChatsTests: XCTestCase {
         host.begin("main-chat")
         host.asksForOK("main-chat", "Delete x")
         await eventually("the approval was never said") { panel.shown.waiting != nil }
+        // Answered elsewhere, and the turn goes on in the chat Hermes kept.
         host.drop()
+        host.reconnect(stillOpen: true)
+        await eventually("it still asks: \(panel.shown)") { panel.shown.waiting == nil && panel.shown.isWorking }
         host.end("main-chat", "Deleted")
-        host.reconnect()
-        await eventually("it still asks: \(panel.shown)") { panel.shown.waiting == nil && panel.shown.answer == "Deleted" }
+        await eventually("no answer: \(panel.shown)") { panel.shown.waiting == nil && panel.shown.answer == "Deleted" }
         XCTAssertFalse(panel.shown.isWorking)
     }
 
