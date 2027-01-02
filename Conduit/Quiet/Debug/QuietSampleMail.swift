@@ -4,7 +4,8 @@ import Foundation
 /// An invented account and host for looking at the email card with no Hermes
 /// and no mail server: `-QUIET_UI_TEST_MAIL draft` (or `hebrew`, `reply`,
 /// `long`, `people`, `odd`, `sent`, `declined`, `slow`, `failed`, `uncertain`,
-/// `elsewhere`, `task`, `foreign`, `nosetup`).
+/// `elsewhere`, `task`, `foreign`, `nosetup`), and the steps in Settings with
+/// `noplugin` or `nodashboard`.
 /// Nothing is sent: the outbox's transport is a pause.
 @MainActor
 enum QuietSampleMail {
@@ -20,6 +21,14 @@ enum QuietSampleMail {
         return QuietMailAccount(
             name: "Dana Cohen", address: QuietMailAddress("dana@example.com")!, others: [QuietMailAddress("studio@example.com")!], password: "sample"
         )
+    }
+
+    static var places: QuietMailPlaces? {
+        switch name {
+        case "noplugin": QuietMailPlaces(agent: .missing, dashboard: false, profile: "studio")
+        case "nodashboard": QuietMailPlaces(agent: .on, dashboard: false, profile: "studio")
+        default: nil
+        }
     }
 
     static let id = "draft-0123456789abcdef0123"

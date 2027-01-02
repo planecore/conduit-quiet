@@ -1073,20 +1073,50 @@ final class QuietPagesTests: XCTestCase {
             XCTFail("there is nothing to install from")
         } catch {}
         XCTAssertEqual(asked, ["list"])
-        XCTAssertEqual(QuietMailPluginSection.commands(.missing, plugin).first, "cp -R \(plugin.name) ~/.hermes/plugins/")
-        XCTAssertFalse(QuietMailPluginSection.commands(.missing, plugin).contains { $0.contains("install") })
         // There, and only off.
         rows = [["name": plugin.name]]
         try await plugin.install(manage)
         XCTAssertEqual(asked.last, "toggle")
         plugin.isPublished = true
-        XCTAssertEqual(QuietMailPluginSection.commands(.missing, plugin).first, "hermes plugins install \(plugin.source) --enable")
         rows = []
         try await plugin.install(manage)
         XCTAssertEqual(asked.last, "install")
-        for state in [QuietHostPlugin.State.missing, .off] {
-            XCTAssertEqual(QuietMailPluginSection.commands(state, plugin).last, "hermes gateway restart")
+    }
+
+    /// A named profile's bot loads plugins from its own folder, and the
+    /// dashboard from the main one.
+    func testThePluginsStepsNameEachPlaceItIsMissingFrom() {
+        var plugin = QuietHostPlugin(name: "mail", source: "someone/mail", isPublished: false)
+        func steps(_ agent: QuietHostPlugin.State, _ dashboard: Bool?, _ profile: String = "default") -> [String] {
+            QuietMailPlaces(agent: agent, dashboard: dashboard, profile: profile).commands(plugin)
         }
+        let main = ["mkdir -p ~/.hermes/plugins", "cp -R mail ~/.hermes/plugins/", "hermes plugins enable mail", "hermes gateway restart"]
+        XCTAssertEqual(steps(.missing, false), main)
+        XCTAssertEqual(steps(.missing, nil), main)
+        XCTAssertEqual(steps(.off, false), ["hermes plugins enable mail", "hermes gateway restart"])
+
+        let dashboard = ["mkdir -p ~/.hermes/plugins", "cp -R mail ~/.hermes/plugins/", "hermes -p default plugins enable mail"]
+        let agent = [
+            "mkdir -p ~/.hermes/profiles/work/plugins", "cp -R mail ~/.hermes/profiles/work/plugins/", "hermes -p work plugins enable mail",
+            "hermes -p work gateway restart",
+        ]
+        XCTAssertEqual(steps(.missing, false, "work"), dashboard + agent)
+        XCTAssertEqual(steps(.missing, nil, "work"), dashboard + agent)
+        XCTAssertEqual(steps(.missing, true, "work"), agent, "the dashboard has it already")
+        XCTAssertEqual(steps(.on, false, "work"), dashboard, "and here the bot does")
+        XCTAssertEqual(steps(.off, true, "work"), ["hermes -p work plugins enable mail", "hermes -p work gateway restart"])
+
+        XCTAssertTrue(QuietMailPlaces(agent: .on, dashboard: true, profile: "work").isWhole)
+        XCTAssertTrue(QuietMailPlaces(agent: .on, dashboard: nil).isWhole, "nothing is said of what couldn't be asked")
+        XCTAssertFalse(QuietMailPlaces(agent: .on, dashboard: false, profile: "work").isWhole)
+        XCTAssertTrue(QuietMailPlaces(agent: .on, dashboard: false).onlyNeedsRestart)
+        XCTAssertFalse(QuietMailPlaces(agent: .on, dashboard: false, profile: "work").onlyNeedsRestart)
+
+        plugin.isPublished = true
+        XCTAssertEqual(steps(.missing, false).first, "hermes plugins install someone/mail --enable")
+        XCTAssertEqual(steps(.missing, false, "work"), [
+            "hermes -p default plugins install someone/mail --enable", "hermes -p work plugins install someone/mail --enable", "hermes -p work gateway restart",
+        ])
     }
 
     func testWhatIsTypedGoesKeyByKey() {

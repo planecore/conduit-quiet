@@ -136,6 +136,17 @@ extension AppState {
         return quietMailPlugin(chats: chats, profile: activeChatStoreProfile, dashboard: richCardHostDashboard)
     }
 
+    /// Where the mail plugin is, and isn't, for a profile's bot.
+    func quietMailPlaces(profile: String) async -> QuietMailPlaces? {
+        #if DEBUG
+        if let sample = QuietSampleMail.places { return sample }
+        #endif
+        guard let manage = quietPluginManager(profile: profile), let agent = try? await QuietHostPlugin.mail.state(manage) else { return nil }
+        // No chat of anyone's: only whether somebody answers.
+        let routes = quietMailPlugin(chats: ["-"], profile: profile, dashboard: activeDashboardID)
+        return QuietMailPlaces(agent: agent, dashboard: await routes.isThere(), profile: profile)
+    }
+
     private func quietMailPlugin(chats: [String], profile: String, dashboard: UUID?) -> QuietMailPlugin {
         QuietMailPlugin(chats: chats, profile: profile) { [weak self] in
             guard let self else { throw DashboardTicketBridgeError.notReady }

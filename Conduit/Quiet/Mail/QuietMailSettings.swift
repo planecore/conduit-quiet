@@ -16,7 +16,7 @@ struct QuietMailSettings: View {
     @State private var isChecking = false
     @State private var outcome: Outcome?
     @State private var asksToRemove = false
-    @State private var plugin: QuietHostPlugin.State?
+    @State private var places: QuietMailPlaces?
 
     private var manage: QuietHostPlugin.Manage? { appState.quietPluginManager(profile: appState.activeProfile) }
 
@@ -81,7 +81,7 @@ struct QuietMailSettings: View {
                     }
                 }
             }
-            QuietMailPluginSection(state: plugin, manage: manage) { plugin = .on }
+            QuietMailPluginSection(places: places, manage: manage) { places?.agent = .on }
             if !identity.isMissing {
                 Section {
                     Button("Remove from this device", role: .destructive) { asksToRemove = true }
@@ -109,8 +109,7 @@ struct QuietMailSettings: View {
         // Opened while the device was locked, or set up in another window.
         .onChange(of: identity.senders) { if !hasPassword { fill() } }
         .task {
-            guard let manage else { return }
-            plugin = try? await QuietHostPlugin.mail.state(manage)
+            places = await appState.quietMailPlaces(profile: appState.activeProfile)
         }
     }
 
@@ -182,9 +181,46 @@ enum QuietMailCheck {
     }
 }
 
+/// The mail plugin has to be in two places. Hermes loads a bot's plugins from
+/// its own profile, and the dashboard's, with the routes the app reads drafts
+/// from, from the main folder as the dashboard starts.
+struct QuietMailPlaces: Equatable {
+    /// With the bot, which writes the drafts.
+    var agent: QuietHostPlugin.State
+    /// With the dashboard; nil when it couldn't be asked.
+    var dashboard: Bool?
+    var profile = "default"
+
+    /// Whose folder and settings are Hermes' main ones.
+    private var isMain: Bool { ["", "default"].contains(profile.lowercased()) }
+    var isWhole: Bool { agent == .on && dashboard != false }
+    /// In place for the bot, and the dashboard only has to start again.
+    var onlyNeedsRestart: Bool { agent == .on && isMain }
+
+    /// What puts it where it's missing, on the host. The dashboard's restart
+    /// has no one command: it may be a service.
+    func commands(_ plugin: QuietHostPlugin = .mail) -> [String] {
+        func put(in home: String, _ flag: String) -> [String] {
+            let enable = "hermes \(flag)plugins enable \(plugin.name)"
+            guard !plugin.isPublished else { return ["hermes \(flag)plugins install \(plugin.source) --enable"] }
+            return ["mkdir -p \(home)/plugins", "cp -R \(plugin.name) \(home)/plugins/", enable]
+        }
+        let flag = isMain ? "" : "-p \(profile) "
+        var all: [String] = []
+        // Asked for by name: another profile may be the one in use there.
+        if !isMain, dashboard == false || dashboard == nil && agent == .missing { all += put(in: "~/.hermes", "-p default ") }
+        switch agent {
+        case .on: break
+        case .off: all.append("hermes \(flag)plugins enable \(plugin.name)")
+        case .missing: all += put(in: isMain ? "~/.hermes" : "~/.hermes/profiles/\(profile)", flag)
+        }
+        return agent == .on ? all : all + ["hermes \(flag)gateway restart"]
+    }
+}
+
 /// What the bot needs to write an email: the plugin on the host.
 struct QuietMailPluginSection: View {
-    let state: QuietHostPlugin.State?
+    let places: QuietMailPlaces?
     /// Nil while there is no Hermes to ask.
     let manage: QuietHostPlugin.Manage?
     let installed: () -> Void
@@ -193,47 +229,52 @@ struct QuietMailPluginSection: View {
     @State private var failure: String?
 
     var body: some View {
-        if let state, state != .on {
+        if let places, !places.isWhole {
+            let canInstall = places.agent == .off || places.agent == .missing && QuietHostPlugin.mail.isPublished
             Section {
-                if state == .missing, !QuietHostPlugin.mail.isPublished {
-                    QuietSettingLabel(title: "Your Hermes needs the mail plugin", symbol: "puzzlepiece.extension")
-                } else {
+                if canInstall {
                     Button { install() } label: {
                         HStack {
-                            state == .off ? Text("Turn on the mail plugin") : Text("Add the mail plugin to your Hermes")
+                            places.agent == .off ? Text("Turn on the mail plugin") : Text("Add the mail plugin to your Hermes")
                             Spacer()
                             if isInstalling { ProgressView() }
                         }
                     }
                     .disabled(isInstalling || manage == nil)
+                } else {
+                    QuietSettingLabel(
+                        title: places.agent == .on ? "The dashboard needs the mail plugin" : places.dashboard == true ? "Your bot needs the mail plugin"
+                            : "Your Hermes needs the mail plugin",
+                        symbol: "puzzlepiece.extension"
+                    )
                 }
             } footer: {
                 VStack(alignment: .leading, spacing: 8) {
                     if let failure { Text(verbatim: failure).foregroundStyle(QuietTheme.negative) }
-                    if state == .missing, !QuietHostPlugin.mail.isPublished {
-                        Text("With it your bot can write drafts, and not send them. Copy the folder host/\(QuietHostPlugin.mail.name) of this app's source to where your Hermes is, run this beside it, and then restart the dashboard:")
-                    } else {
-                        Text("With it your bot can write drafts, and not send them. Hermes and its dashboard need a restart after. You can also run this where your Hermes is:")
+                    explanation(places, canInstall: canInstall)
+                    let commands = places.onlyNeedsRestart ? [] : places.commands()
+                    if !commands.isEmpty {
+                        Text(verbatim: commands.joined(separator: "\n"))
+                            .font(.footnote.monospaced())
+                            .textSelection(.enabled)
+                        Text("Then restart the dashboard. It takes new plugins in only as it starts.")
                     }
-                    Text(verbatim: Self.commands(state).joined(separator: "\n"))
-                        .font(.footnote.monospaced())
-                        .textSelection(.enabled)
                 }
             }
         }
     }
 
-    /// What does the same on the host.
-    static func commands(_ state: QuietHostPlugin.State, _ plugin: QuietHostPlugin = .mail) -> [String] {
-        let enable = "hermes plugins enable \(plugin.name)", restart = "hermes gateway restart"
-        switch state {
-        case .on: return []
-        case .off: return [enable, restart]
-        case .missing:
-            return plugin.isPublished
-                ? ["hermes plugins install \(plugin.source) --enable", restart]
-                : ["cp -R \(plugin.name) ~/.hermes/plugins/", enable, restart]
+    private func explanation(_ places: QuietMailPlaces, canInstall: Bool) -> Text {
+        if places.onlyNeedsRestart {
+            return Text("Your bot can write drafts, but this app can't read them yet. Restart your Hermes' dashboard: it takes new plugins in only as it starts.")
         }
+        if places.agent == .on {
+            return Text("Your bot can write drafts, but this app can't read them yet: the dashboard looks for plugins in Hermes' main folder, not in this bot's. Copy the folder host/\(QuietHostPlugin.mail.name) of this app's source to where your Hermes is, and run this beside it:")
+        }
+        if canInstall {
+            return Text("With it your bot can write drafts, and not send them. Hermes and its dashboard need a restart after. You can also run this where your Hermes is:")
+        }
+        return Text("With it your bot can write drafts, and not send them. Copy the folder host/\(QuietHostPlugin.mail.name) of this app's source to where your Hermes is, and run this beside it:")
     }
 
     private func install() {
