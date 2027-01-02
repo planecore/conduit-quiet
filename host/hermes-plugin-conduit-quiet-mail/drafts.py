@@ -570,7 +570,9 @@ def _taken(paths: Any, take: Callable[[str, int], tuple[str, bytes]]) -> list[tu
         room -= len(data)
         if room < 0:
             raise Refused(f"The files are over {MOST_BYTES // 1_000_000} MB together, more than an email takes.")
-        files.append(({"key": secrets.token_hex(8), "name": name, "size": len(data), "sha256": hashlib.sha256(data).hexdigest()}, data))
+        name, hidden = visible(name)
+        name = name.replace("\n", " ").strip()[-255:] or "file"
+        files.append(({"key": secrets.token_hex(8), "name": name, "hidden": hidden, "size": len(data), "sha256": hashlib.sha256(data).hexdigest()}, data))
     return files
 
 

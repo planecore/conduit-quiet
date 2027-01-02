@@ -16,15 +16,18 @@ from pathlib import Path
 
 from hermes_constants import get_default_hermes_root, get_hermes_home
 
-from .drafts import Refused, visible
+from .drafts import Refused
 
 # Under Hermes' home: what was sent to the chat or made for it. The rest of
 # `cache/` has other things in it, secrets too.
 MEDIA = ("cache/images", "cache/audio", "cache/videos", "cache/documents", "cache/screenshots",
          "image_cache", "audio_cache", "video_cache", "document_cache", "browser_screenshots",
          "images", "attachments", "composer-pastes")
-# And where a bot of its own works.
-WORK = ("workspace", "home")
+# And where a bot of its own works; its `home` is a home like the person's.
+WORK = MEDIA + ("workspace",)
+# In a home, where people keep what they mean to send. Not the home itself:
+# what lies loose there is anything.
+USUAL = {"documents", "downloads", "desktop", "pictures", "music", "movies", "videos"}
 
 # Never a home or a working folder.
 _NEVER = ("/etc", "/proc", "/sys", "/dev", "/boot", "/run", "/var/run")
@@ -39,13 +42,17 @@ _KEYS = re.compile(
     r"id_(?!.*\.(?:pdf|jpe?g|png|heic|docx?)$).*"
     r"|.*\.(?:pem|key|ppk|p8|p12|pfx|jks|keystore|kdbx?|keychain(?:-db)?|env|ovpn|netrc|pgpass|htpasswd|tfstate)"
     r"|.*\.env\..*|env|state\.db.*|shadow|passwd|htpasswd|login data|cookies"
-    r"|(?:auth|credentials?|secrets?|passwords?|passwd|tokens?|cookies|wallet)"
+    r"|kubeconfig|(?:.*[^a-z])?(?:auth|credentials?|secrets?|passwords?|passwd|tokens?|cookies|wallet|(?:access|api)[-_ ]?keys?"
+    r"|client_secret.*|service[-_ ]?account.*|(?:recovery|backup)[-_ ]?codes?)"
     r"\.(?:json|ya?ml|toml|ini|conf|cfg|txt|csv|db|sqlite3?|dat|xml|properties|lock)"
 )
 _KEY_TEXT = re.compile(rb"-----BEGIN [A-Z ]{0,40}PRIVATE KEY|PuTTY-User-Key-File-")
+# The same as a Windows editor may save it, with a zero beside each letter.
+_WIDE_KEY_TEXT = re.compile(rb"-\x00?-\x00?B\x00?E\x00?G\x00?I\x00?N\x00? \x00?(?:[A-Z ]\x00?){0,40}P\x00?R\x00?I\x00?V\x00?A\x00?T\x00?E\x00? \x00?K\x00?E\x00?Y")
 
-RULE = ("A draft takes ordinary files from this chat's working folder, from the home folder, and ones that were sent or made in the chat. "
-        "Nothing hidden, no keys or stores of passwords, nothing else of Hermes' own.")
+RULE = ("A draft takes ordinary files from this chat's working folder, from Documents, Downloads, Desktop, Pictures, Music, Movies or Videos "
+        "in the home folder, and ones that were sent or made in the chat. Nothing hidden, nothing named like a key or a list of passwords, "
+        "nothing else of Hermes' own, and nothing that lies in the home folder itself.")
 BOXED = ("This chat's terminal is a sandbox or another computer, and a draft can't take files from there, nor from Hermes' computer in its place. "
          "It takes only files that were sent or made in the chat.")
 
@@ -60,6 +67,17 @@ def _is_in(path: Path, folders: tuple[str, ...]) -> bool:
 
 def _is_hidden(path: Path) -> bool:
     return any(part.startswith(".") for part in path.parts)
+
+
+def _plain(path: Path) -> Path:
+    """However its name is written: some disks take it in any case, and with
+    its accents apart or together."""
+    return Path(unicodedata.normalize("NFC", unicodedata.normalize("NFC", str(path)).casefold()))
+
+
+def _is_usual(rest: Path) -> bool:
+    """A path in a home."""
+    return len(rest.parts) > 1 and not _is_hidden(rest) and rest.parts[0].casefold() in USUAL
 
 
 def _is_local(task: str | None) -> bool:
@@ -103,20 +121,25 @@ class _Places:
         # One with the home or Hermes in it is no folder to work in.
         if work and (_is_in(work, _NEVER) or any(one != work and one.is_relative_to(work) for one in (*self.every, self.home) if one)):
             work = None
-        self.work = work
+        self.work = self.home if work and self.home and _plain(work) == _plain(self.home) else work
 
     def has(self, path: Path) -> bool:
-        # However its name is written, as some disks take it in any case.
-        plain = Path(str(path).casefold())
-        if any(plain.is_relative_to(str(one).casefold()) for one in self.every):
-            folders = MEDIA + WORK if self.is_local else MEDIA
+        if any(_plain(path).is_relative_to(_plain(one)) for one in self.every):
+            if self.is_local and path.is_relative_to(own := self.hermes / "home"):
+                return _is_usual(path.relative_to(own))
+            folders = WORK if self.is_local else MEDIA
             return any(path.is_relative_to(self.hermes / one) and not _is_hidden(path.relative_to(self.hermes / one)) for one in folders)
         if self.work and path.is_relative_to(own := self.work / ".hermes" / "attachments"):
             return not _is_hidden(path.relative_to(own))
-        if self.home and path.is_relative_to(self.home):
-            rest = path.relative_to(self.home)
-            return bool(rest.parts) and not _is_hidden(rest) and rest.parts[0].casefold() not in _APPS
-        return bool(self.work) and path.is_relative_to(self.work) and not _is_hidden(path) and not _is_in(path, _SYSTEM)
+        rest = path.relative_to(self.home) if self.home and path.is_relative_to(self.home) else None
+        if rest and _is_usual(rest):
+            return True
+        # The home is no more of a folder to work in than it is a home.
+        if not self.work or self.work == self.home or not path.is_relative_to(self.work):
+            return False
+        if rest:
+            return not _is_hidden(rest) and rest.parts[0].casefold() not in _APPS
+        return not _is_hidden(path) and not _is_in(path, _SYSTEM)
 
     def asked(self, text: str) -> Path:
         """What the agent means by it. In a sandbox it sees what was sent to
@@ -208,6 +231,6 @@ def take(text: str, most: int, task: str | None = None, session: str | None = No
         raise Refused(f"{shown} can't be read.") from error
     finally:
         os.close(handle)
-    if _KEY_TEXT.search(data[:1 << 16]):
+    if _KEY_TEXT.search(data) or _WIDE_KEY_TEXT.search(data):
         raise Refused(f"{shown} can't be attached: it has a private key in it.")
-    return visible(path.name)[0].replace("\n", " ").strip()[-255:] or "file", data
+    return path.name, data

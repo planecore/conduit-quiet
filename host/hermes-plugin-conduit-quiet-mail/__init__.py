@@ -59,8 +59,9 @@ SCHEMA = {
             },
             "attachments": {
                 "type": "array", "items": {"type": "string"},
-                "description": "Whole paths, 14 MB together at most: ordinary files in this chat's working folder or the home folder, and ones "
-                "sent or made in the chat. Nothing hidden, no keys or passwords. Given again, it replaces all of them; [] takes them off.",
+                "description": "Whole paths, 14 MB together at most: ordinary files in this chat's working folder, in Documents, Downloads, Desktop, "
+                "Pictures, Music, Movies or Videos in the home folder, and ones sent or made in the chat. Nothing hidden, and nothing named "
+                "like a key or a list of passwords. Given again, it replaces all of them; [] takes them off.",
             },
         },
     },
